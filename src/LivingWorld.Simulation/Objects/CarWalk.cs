@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
@@ -16,33 +17,36 @@ internal static class CarWalk
     private const int Margin = 5, Lead = 2; // células em volta do trecho em que se procura a volta, e quantas antes e depois do carro ela começa e acaba
 
     /// <summary>Os carros largados fora de vaga (<see cref="WorldState.CarsStray"/>), refeitos quando algum muda de lugar.</summary>
-    internal sealed class Strays(CarBays.Lot lot, HashSet<CellCoord> cells)
+    internal sealed class Strays(CarBays.Lot lot, HashSet<CellCoord> cells, List<(Building Home, CellCoord At, (int X, int Y) Axis)> cars)
     {
         public readonly CarBays.Lot Lot = lot;
         public readonly HashSet<CellCoord> Cells = cells;
+        public readonly List<(Building Home, CellCoord At, (int X, int Y) Axis)> Cars = cars;
         public readonly ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> Walks = new();
     }
 
-    private static Strays StraysOf(WorldState world, CarBays.Lot lot)
+    internal static Strays StraysOf(WorldState world, CarBays.Lot lot)
     {
         if (world.CarsStray is Strays known && ReferenceEquals(known.Lot, lot)) return known;
         var cells = new HashSet<CellCoord>();
+        var cars = new List<(Building Home, CellCoord At, (int X, int Y) Axis)>();
         foreach (var home in world.Buildings)
         {
             if (home.Edit is not { } edit) continue;
             if (edit.Trip is { Lost: true, Off: false } trip && trip.Route.Count > 0)
             {
-                Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1));
+                Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1), home);
             }
-            else if (edit is { Trip: null, Car: { By: null } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home));
+            else if (edit is { Trip: null, Car: { By: null } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home), home);
         }
-        var fresh = new Strays(lot, cells);
+        var fresh = new Strays(lot, cells, cars);
         world.CarsStray = fresh;
         return fresh;
 
-        void Cover(CellCoord at, (int X, int Y) axis)
+        void Cover(CellCoord at, (int X, int Y) axis, Building home)
         {
-            foreach (var cell in HomeFreight.Covered(world, at, axis, (axis.Y, axis.X)))
+            cars.Add((home, at, axis));
+            foreach (var cell in HomeFreight.Covered(world, at, axis, (axis.Y, axis.X), home))
                 if (!lot.Steps.Contains(cell) && !BuildingGroundIndex.Covered(world, cell)) cells.Add(cell);
         }
     }
@@ -105,15 +109,15 @@ internal static class CarWalk
                 while (to < path.Count - 1 && to - last < Lead && Open(path[to + 1])) to++;
                 var (near, far) = (from, to);
                 List<CellCoord>? around = null;
-                for (int inside = 0; around is null && inside < 2; inside++) // por fora dos prédios; só a rota que já saía pela parede dá a volta por dentro do prédio em que começa ou acaba
+                for (int ease = 0; around is null && ease < 3; ease++) // por fora dos prédios; só a rota que já saía pela parede dá a volta por dentro do prédio em que começa ou acaba; por último, pelo quintal sem cerca no meio: melhor que por cima do carro
                 {
                     (from, to) = (near, far);
-                    around = Detour(world, path[from], path[to], Car, path, inside > 0);
+                    around = Detour(world, path[from], path[to], Car, path, ease);
                     for (int wide = 0; around is null && wide < Widen && (from > done || to < path.Count - 1); wide++) // o carro tapa a boca de um vão: sai da rota antes e volta a ela depois
                     {
                         do from = Math.Max(done, from - 1); while (from > done && !Open(path[from]));
                         do to = Math.Min(path.Count - 1, to + 1); while (to < path.Count - 1 && !Open(path[to]));
-                        if (!Car(path[from]) && !Car(path[to])) around = Detour(world, path[from], path[to], Car, path, inside > 0);
+                        if (!Car(path[from]) && !Car(path[to])) around = Detour(world, path[from], path[to], Car, path, ease);
                     }
                 }
 
@@ -135,10 +139,10 @@ internal static class CarWalk
         bool Open(CellCoord cell) => !Car(cell) && !BuildingGroundIndex.Covered(world, cell);
     }
 
-    /// <summary>A volta mais curta de <paramref name="from"/> a <paramref name="to"/> (as duas inclusive) por chão livre, sem carro, prédio, água, quintal alheio nem quina cortada; nula sem ela na janela.</summary>
-    private static List<CellCoord>? Detour(WorldState world, CellCoord from, CellCoord to, Func<CellCoord, bool> car, IReadOnlyList<CellCoord> path, bool indoors)
+    /// <summary>A volta mais curta de <paramref name="from"/> a <paramref name="to"/> (as duas inclusive) por chão livre, sem carro, prédio, água, cerca nem quina cortada, e por quintal só com <paramref name="ease"/> em 2; nula sem ela na janela.</summary>
+    private static List<CellCoord>? Detour(WorldState world, CellCoord from, CellCoord to, Func<CellCoord, bool> car, IReadOnlyList<CellCoord> path, int ease)
     {
-        var (inside, into) = indoors ? (BuildingGroundIndex.Covering(world, from), BuildingGroundIndex.Covering(world, to)) : default;
+        var (inside, into) = ease > 0 ? (BuildingGroundIndex.Covering(world, from), BuildingGroundIndex.Covering(world, to)) : default;
         int x0 = Math.Min(from.X, to.X) - Margin, y0 = Math.Min(from.Y, to.Y) - Margin;
         int w = Math.Max(from.X, to.X) + Margin - x0 + 1, h = Math.Max(from.Y, to.Y) + Margin - y0 + 1;
         var cost = new int[w * h];
@@ -184,7 +188,7 @@ internal static class CarWalk
             if (i == goal || i == start) return true;
             if (free[i] != 0) return free[i] > 0;
             var cell = new CellCoord(x0 + i % w, y0 + i / w);
-            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && (BuildingGroundIndex.Covering(world, cell) is not { } building || building == inside || building == into || path.Contains(cell)) && StreetRoutes.YardOwnerAt(world, cell) is null;
+            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && (BuildingGroundIndex.Covering(world, cell) is not { } building || building == inside || building == into || path.Contains(cell)) && (ease > 1 || StreetRoutes.YardOwnerAt(world, cell) is null);
             free[i] = ok ? (sbyte)1 : (sbyte)-1;
             return ok;
         }

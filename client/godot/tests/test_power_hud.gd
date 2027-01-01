@@ -129,6 +129,16 @@ func test_a_weakened_body_says_how_much_and_of_what_it_knows() -> void:
 	view.free()
 
 
+## #1435: a pedra aparece pelo nome do catálogo, nunca pelo id, nos dois idiomas.
+func test_the_sheet_names_what_weakens_it_as_the_catalog_does() -> void:
+	const Lang := preload("res://lang/lang.gd")
+	var read := PowerHud.weakness([{"strength": 60.0, "type": "caco-do-poente", "name": "pedra de Kriptar"}])
+	eq(read, "Fraco 60% (pedra de Kriptar)")
+	Lang.use("en_US")
+	eq(Lang.say(read), "Weakened 60% (stone from Kriptar)")
+	Lang.use("pt_BR")
+
+
 ## #1156: quem vive do sol lê por que ele rende assim.
 func test_the_sheet_says_why_the_sun_yields_as_it_does() -> void:
 	var view := PowerHud.new()

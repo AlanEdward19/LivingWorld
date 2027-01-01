@@ -6,16 +6,20 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
+const PowerSynth := preload("res://Scenes/power/power_synth.gd")
 
-const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
-const LOOK_M := 4.6 ## #1418: até onde, do meio do carro, quem dirige olha se há gente na frente (m)
-const HALF_WIDTH_M := 1.25 ## ... e a que distância do rumo dele, para cada lado (m)
-const REACH_M := 3.8 ## do meio do carro, para a frente e para trás: a lataria (2,1 m) e a célula de onde ele veio
-const SIDE_M := 0.9 ## ... e para cada lado: a lataria
+const LOOK_M := 2.5 ## #1418: até onde, da frente do carro, quem dirige olha se há gente (m)
+const ROOM_M := 0.35 ## ... e a folga para cada lado (m)
+const BEHIND_M := 1.7 ## da ponta do carro até a célula de onde ele veio
 const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem não sai do lugar
 const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 const LAST_WAIT_S := 3.0 ## #1418: ... e quando o motor já o tem na vaga: espera pouco e recupera logo, com quem dirige ainda ao volante
 const LAST_CATCH := 0.8
+const CRASH := {"wave": "noise", "baseHz": 190.0, "noise": 0.9} ## #1433: a lataria que bate: o golpe, o ruído e os cacos
+const CRASH_NEAR_M := 14.0
+const CRASH_FAR_M := 160.0
+const LOOSE_S := 2.2 ## quanto dura a peça que solta, em segundos de quem joga
 
 const HANDS_M := 1.95 ## #1369: o fundo do carro sobre as mãos de quem o ergue (m)
 const FALL_MPS2 := 9.8
@@ -30,6 +34,7 @@ var _flung: Dictionary = {} ## #1369: casa -> {from, to, turn, t, air, up}: o vo
 var _late: Dictionary = {} ## #1418: casa -> horas de mundo que o carro está atrás do motor, por ter freado para alguém passar
 var _ending: Dictionary = {} ## casa -> o carro ainda na ida que o motor já deu por acabada, até chegar à vaga
 var _last_now := INF
+static var _crash_sound: AudioStreamWAV
 var _shown: Dictionary = {} ## casa -> o carro como a ida em curso o desenha
 
 
@@ -59,8 +64,15 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			_drawn[id] = node
 		if fresh or node.get_meta("look", "") != look:
 			node.mesh = VehicleModels.merged(car.look)
+			VehicleModels.VehicleShape.dress(node, car.look.color, car.look.get("wear", 0) * 0.01, car.look.get("dent", 0) * 0.01)
+			if not fresh and int(car.look.get("dent", 0)) > int(node.get_meta("dent", 0)):
+				_crash(node)
+			node.set_meta("dent", int(car.look.get("dent", 0)))
+			node.set_meta("ride", VehicleRider.ride_of(VehicleModels.model_of(car.look)))
 			node.scale = Vector3.ONE * Grid.units(1.0)
 			node.set_meta("look", look)
+			var size := VehicleModels.size_m(car.look)
+			node.set_meta("half", Vector2(Grid.units(size.x), Grid.units(size.z)) * 0.5)
 		if int(car.get("held_by", -1)) >= 0:
 			if _held.get(id, -1) != int(car.held_by):
 				_let_go(id)
@@ -122,7 +134,54 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			_stand(id)
 		if who != null and is_instance_valid(who):
 			_seated[id] = who
+			var ride: Dictionary = node.get_meta("ride", {})
+			if not ride.is_empty(): # #1426: no banco do modelo dele
+				ride.roll = node.get_meta("roll", 0.0)
+				who.sit_in(VehicleRider.spot(node, ride), node.rotation.y + PI / 2.0, -node.rotation.z, ride)
+				continue
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
+
+
+## #1433: bateu agora, à vista: o som ali e um pedaço da lataria que salta e cai.
+func _crash(node: MeshInstance3D) -> void:
+	if not is_inside_tree():
+		return
+	if _crash_sound == null:
+		_crash_sound = PowerSynth.stream(CRASH, "impact")
+	var voice := AudioStreamPlayer3D.new()
+	voice.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+	voice.unit_size = Grid.units(CRASH_NEAR_M)
+	voice.max_distance = Grid.units(CRASH_FAR_M)
+	voice.stream = _crash_sound
+	voice.finished.connect(voice.queue_free)
+	add_child(voice)
+	voice.position = node.position
+	voice.play()
+	var piece := MeshInstance3D.new()
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.12, 0.1, 0.7) * Grid.units(1.0)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.2, 0.2, 0.21)
+	plate.material = skin
+	piece.mesh = plate
+	add_child(piece)
+	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+	var from := node.position + ahead * _half(node).x + Vector3.UP * Grid.units(0.5)
+	var to := from + ahead * Grid.units(1.4) + ahead.cross(Vector3.UP) * Grid.units(0.9)
+	to.y = node.position.y + Grid.units(0.06)
+	piece.position = from
+	piece.rotation.y = node.rotation.y
+	var fall := create_tween()
+	fall.tween_method(func(t: float) -> void:
+		piece.position = from.lerp(to, t) + Vector3.UP * Grid.units(1.1) * t * (1.0 - t) * 2.0
+		piece.rotation.x = t * TAU, 0.0, 1.0, 0.7)
+	fall.tween_interval(LOOSE_S)
+	fall.tween_callback(piece.queue_free)
+
+
+## #1426: metade do comprimento e da largura deste modelo, em unidades do mundo.
+func _half(node: MeshInstance3D) -> Vector2:
+	return node.get_meta("half")
 
 
 ## A célula desta figura (a última que o motor mandou) ainda fica debaixo do carro, ou logo atrás dele, por onde ele chegou?
@@ -131,14 +190,14 @@ func _under(node: MeshInstance3D, who) -> bool:
 		return false
 	var to: Vector3 = Grid.to_world(who.cell) - node.position
 	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
-	return absf(to.x * ahead.x + to.z * ahead.z) < Grid.units(REACH_M) and absf(to.x * ahead.z - to.z * ahead.x) < Grid.units(SIDE_M)
+	return absf(to.x * ahead.x + to.z * ahead.z) < _half(node).x + Grid.units(BEHIND_M) and absf(to.x * ahead.z - to.z * ahead.x) < maxf(_half(node).y, Grid.units(0.9)) # numa moto, quem monta vem da célula ao lado
 
 
 ## #1418: há gente a pé na frente deste carro? Só a olha quem está num carro andando.
 func _someone_ahead(node: MeshInstance3D, driver: int) -> bool:
 	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
-	var look := Grid.units(LOOK_M)
-	var half := Grid.units(HALF_WIDTH_M)
+	var look := _half(node).x + Grid.units(LOOK_M)
+	var half := _half(node).y + Grid.units(ROOM_M)
 	for who in people:
 		var figure = people[who]
 		if who == driver or not is_instance_valid(figure) or not figure.visible or figure.seated:
@@ -161,6 +220,7 @@ func _stand(id) -> void:
 
 func _put(node: MeshInstance3D, spot: Dictionary) -> void:
 	node.visible = not spot.away
+	var from := node.position
 	if spot.head != Vector2.ZERO:
 		var heading := atan2(-spot.head.y, spot.head.x)
 		if not spot.moving and cos(heading - node.rotation.y) < 0.0: # #1418: a vaga só diz o eixo: o carro fica virado para o lado em que chegou
@@ -168,13 +228,18 @@ func _put(node: MeshInstance3D, spot: Dictionary) -> void:
 		node.rotation.y = heading # #1432: o rumo já vem da linha, sem atraso: a lataria fica onde o motor a mediu
 	node.position = Vector3(spot.at.x * Grid.CELL, 0.0, spot.at.y * Grid.CELL)
 	if Grid.hilly(): # #308: as quatro rodas na encosta: a altura e a inclinação são as do chão sob os dois eixos
-		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * Grid.units(AXLE_M)
+		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * _half(node).x * 0.62
 		var front := Grid.lift_at(node.position.x + axle.x, node.position.z + axle.z)
 		var back := Grid.lift_at(node.position.x - axle.x, node.position.z - axle.z)
 		node.position.y = (front + back) * 0.5
 		node.rotation.z = atan2(front - back, axle.length() * 2.0)
 	else:
 		node.rotation.z = 0.0
+	var moved := Vector2(node.position.x - from.x, node.position.z - from.z).length() / Grid.units(1.0)
+	if moved > 0.0001 and moved < 20.0: # #1426: as rodas giram com o que ele andou
+		var rolled: float = node.get_meta("roll", 0.0) + moved
+		node.set_meta("roll", rolled)
+		VehicleModels.VehicleShape.roll(node, rolled)
 
 
 ## #1369: quem ergue um carro anda com ele sobre a cabeça, e o que saiu das mãos voa até onde o motor o pôs. Depois das pessoas: o carro está no corpo de agora.

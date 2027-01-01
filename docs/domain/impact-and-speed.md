@@ -76,7 +76,7 @@ Um token por degrau no poder; entre dois degraus a passagem é contínua, e quem
 - **Quem corre**: a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, linhas, som abafado, câmera; na freada, o corpo se joga para trás e
   risca o chão. Com fome, o rastro falha, a respiração pesa e um aviso diz para comer.
 - `speed_trail.gd` desenha os dois casos; `speed_body.gd` tira a silhueta (corpo de peças ou de pele e osso). Nasce ao correr muito e se desfaz ao parar.
-- Fotos e vídeo: `Scenes/dev/speed_shots.gd`. Para jogar: Novo mundo → Modo carreira → "Elias, o rapaz de outro planeta"; ele já corre.
+- Fotos e vídeo: `Scenes/dev/speed_shots.gd`. Para jogar: Novo mundo → Modo carreira → "Liga dos Supers"; Elias já corre.
 
 ## Depois do golpe e da morte
 

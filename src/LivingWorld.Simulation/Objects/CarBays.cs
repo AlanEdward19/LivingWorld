@@ -23,6 +23,8 @@ internal static class CarBays
         public int Places; // quantos locais de trabalho havia: um novo pode ser a loja de móveis
         public long Tick; // de quando são os quintais lidos: eles se refazem na virada do mês, e não com os prédios
         public ulong Yards;
+        public long Version; // #1426: a vaga é do tamanho do veículo de cada casa
+        public ulong Models;
         public LandStamp Land;
         public long AtMs = -1, People; // de quando é a conta da gente de cada cidade, e quanta era
         /// <summary>As células que um carro na vaga cobre (menos as soleiras).</summary>
@@ -31,26 +33,49 @@ internal static class CarBays
         public readonly HashSet<CellCoord> Steps = [];
         /// <summary>#1417: as rotas a pé que já deram a volta nas vagas (<see cref="CarWalk"/>).</summary>
         public readonly ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> Walks = new();
-        /// <summary>#1432: o chão em que o carro cabe, com um carro em cada vaga, e o que já se conferiu nele (<see cref="CarRoad"/>).</summary>
-        public CarGround Ground = null!;
-        public readonly Dictionary<long, int> Room = []; // a manobra e o carro de vaga em que ela esbarra
-        public byte[]?[] Known = []; // por fileira: a manobra cabe entre o que não sai do lugar (1) ou não (2); 0: ainda não olhada
+        /// <summary>#1426: o chão visto por cada tamanho de veículo, feito na primeira pergunta dele.</summary>
+        private readonly Dictionary<CarGround.Body, Fit> _fits = [];
+        public Func<CarGround.Body, CarGround> Ground = null!;
         private readonly Dictionary<CellCoord, int> _at = [];
+        private readonly SortedDictionary<int, (Bay Bay, CarGround.Body Body)> _parked = [];
         private int _next;
         public readonly Dictionary<long, bool> Leaves = [];
         private readonly Dictionary<CellCoord, int[]> _away = []; // #1369: as distâncias até as saídas de cada cidade, pela primeira delas
-        public int[] Away(WorldState world, CellCoord[] exits) => _away.TryGetValue(exits[0], out var away) ? away : _away[exits[0]] = CarRoad.Away(world, Ground, exits);
+        public int[] Away(WorldState world, CarGround.Body body, CellCoord[] exits) => _away.TryGetValue(exits[0], out var away) ? away : _away[exits[0]] = CarRoad.Away(world, FitOf(body).Ground, exits);
         public int BayAt(CellCoord at) => _at.TryGetValue(at, out int bay) ? bay : -1;
-        public void Park(Bay bay)
+        public Fit FitOf(CarGround.Body body)
+        {
+            if (_fits.TryGetValue(body, out var fit)) return fit;
+            _fits[body] = fit = new Fit(Ground(body));
+            foreach (var (id, (bay, other)) in _parked) fit.Ground.Park(bay.At, bay.Axis, id, other);
+            return fit;
+        }
+        public void Park(Bay bay, CarGround.Body body)
         {
             _at.TryAdd(bay.At, _next++);
-            Ground.Park(bay.At, bay.Axis, _at[bay.At]);
-            Room.Clear();
+            int id = _at[bay.At];
+            if (!_parked.TryAdd(id, (bay, body))) return; // duas casas sem vaga própria no mesmo ponto
+            foreach (var fit in _fits.Values) { fit.Ground.Park(bay.At, bay.Axis, id, body); fit.Forget(); }
         }
         public void Leave(Bay bay)
         {
-            if (_at.Remove(bay.At, out int gone)) Ground.Leave(bay.At, gone);
-            Room.Clear();
+            if (!_at.Remove(bay.At, out int gone) || !_parked.Remove(gone, out var was)) return;
+            foreach (var fit in _fits.Values) { fit.Ground.Leave(bay.At, gone, was.Body); fit.Forget(); }
+        }
+    }
+
+    /// <summary>#1432: o chão em que um veículo deste tamanho cabe, com um carro em cada vaga, e o que já se conferiu nele (<see cref="CarRoad"/>).</summary>
+    internal sealed class Fit(CarGround ground)
+    {
+        public readonly CarGround Ground = ground;
+        public short[]?[] Room = []; // por fileira: o carro de vaga em que a manobra esbarra, mais 3; 0: ainda não olhada
+        public uint[]?[] Known = []; // por fileira: um bit por manobra já olhada e, 16 acima, um por manobra que cabe entre o que não sai do lugar
+        public CarGround.Foot[]?[] Feet = []; // as células que cada manobra toca
+        public int Checks; // quantas manobras foram conferidas canto por canto
+        /// <summary>Mudou uma vaga: em que carro cada manobra esbarra se olha de novo.</summary>
+        public void Forget()
+        {
+            foreach (var row in Room) if (row is not null) Array.Clear(row);
         }
     }
 
@@ -68,7 +93,7 @@ internal static class CarBays
     internal static Lot? Of(WorldState world)
     {
         if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
-        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) && SameLand(world, lot) ? lot : Made(world, cover, haul.CurbReach);
+        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) && SameModels(world, lot) && SameLand(world, lot) ? lot : Made(world, cover, haul.CurbReach);
     }
 
     /// <summary>Os quintais são os que as vagas leram? Sem isto a vaga dependeria de quando alguém perguntou por ela, e o save aberto daria outra.</summary>
@@ -79,6 +104,28 @@ internal static class CarBays
         if (lot.Yards != StreetRoutes.YardStampOf(world)) return false;
         lot.Tick = tick;
         return true;
+    }
+
+    /// <summary>#1426: cada casa ainda tem o modelo que as vagas leram?</summary>
+    private static bool SameModels(WorldState world, Lot lot)
+    {
+        long version = Building.VehicleVersion;
+        if (lot.Version == version) return true;
+        if (lot.Models != ModelStamp(world)) return false;
+        lot.Version = version;
+        return true;
+    }
+
+    private static ulong ModelStamp(WorldState world)
+    {
+        ulong stamp = 0;
+        foreach (var home in world.Buildings)
+        {
+            if (home.Vehicle is not { } own) continue;
+            stamp = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)stamp) ^ home.Id.Value);
+            foreach (char c in own.Model) stamp = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)stamp) ^ c);
+        }
+        return stamp;
     }
 
     /// <summary>O que muda o chão do carro sem mudar prédio nenhum: o calçamento (a obra de rua, o desgaste), os poços, a mina e até onde vai a cidade (nela não há árvore).</summary>
@@ -141,7 +188,7 @@ internal static class CarBays
 
     private static Lot Build(WorldState world, int reach)
     {
-        var lot = new Lot { Places = world.Workplaces.Count, Tick = world.Ground?.ObstacleTick ?? 0, Yards = StreetRoutes.YardStampOf(world), Land = LandOf(world, TownsOf(world)), AtMs = world.CurrentDate.TotalMilliseconds, People = PeopleOf(world) };
+        var lot = new Lot { Places = world.Workplaces.Count, Tick = world.Ground?.ObstacleTick ?? 0, Yards = StreetRoutes.YardStampOf(world), Version = Building.VehicleVersion, Models = ModelStamp(world), Land = LandOf(world, TownsOf(world)), AtMs = world.CurrentDate.TotalMilliseconds, People = PeopleOf(world) };
         var steps = lot.Steps;
         var paths = new HashSet<CellCoord>(); // por onde cada porta e cada portão de quintal chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua
@@ -159,44 +206,50 @@ internal static class CarBays
             foreach (var gate in StreetRoutes.GatesOf(world, building.Id.Value)) paths.Add(gate.To); // nem o portão do quintal
         }
 
-        lot.Ground = new CarGround(world, CarGround.Body.Of(world, HomeFreight.VehicleOf(HomeFreight.HaulOf(world)!))!.Value, buildings.Select(b => PlayerGround.DoorOf(b.Building)!.Value), c => buildings.Exists(b => b.Net.Contains(c)));
+        CarGround.Land? land = null;
+        lot.Ground = body => new CarGround(world, body, land ??= new CarGround.Land(world, buildings.Select(b => PlayerGround.DoorOf(b.Building)!.Value), c => buildings.Exists(b => b.Net.Contains(c))));
         int contractor = world.ObjectCatalog!.Home!.Build.Contractor;
         var shops = world.Workplaces.Where(w => w.LocationType.Id == contractor && w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
         var works = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
         foreach (var (building, step, outward, net) in buildings.OrderBy(b => shops.Contains(b.Building.Id) ? 0 : works.Contains(b.Building.Id) ? 2 : 1)) // estável: em cada grupo, a ordem de antes
         {
-            var bay = Curb(world, step, net, lot.Ground, reach, paths, near, facing).Select(b => (Bay?)b).FirstOrDefault() ?? new Bay(HomeFreight.FrontParkFor(world, step, outward), HomeFreight.FacadeAxis(outward), false);
+            var body = CarGround.BodyOf(world, building)!.Value;
+            var bay = Curb(world, building, step, net, lot.FitOf(body).Ground, reach, paths, near, facing).Select(b => (Bay?)b).FirstOrDefault() ?? new Bay(HomeFreight.FrontParkFor(world, step, outward, building), HomeFreight.FacadeAxis(outward), false);
             lot.Of[building.Id.Value] = bay;
-            lot.Park(bay);
-            Around(bay, net);
+            lot.Park(bay, body);
+            Around(building, bay, net);
         }
 
         // #1432: a casa de cuja vaga o carro não sai (a rua estreita que outro parado fecha) procura outra, a mais perto de que ele saia
         foreach (var (building, step, _, net) in buildings)
         {
+            var body = CarGround.BodyOf(world, building)!.Value;
             if (works.Contains(building.Id) || CarRoad.Exits(net, world.Map.Width, world.Map.Height) is not { Length: > 0 } exits || Out(lot.Of[building.Id.Value])) continue;
             var old = lot.Of[building.Id.Value];
             lot.Leave(old);
             near.Clear();
             facing.Clear();
-            foreach (var (other, _, _, streets) in buildings) if (other != building) Around(lot.Of[other.Id.Value], streets);
+            foreach (var (other, _, _, streets) in buildings) if (other != building) Around(other, lot.Of[other.Id.Value], streets);
             int series = CarRoad.Series;
-            var bay = Curb(world, step, net, lot.Ground, reach, paths, near, facing).Take(BaysTried).Where(b => b != old && Out(b, series)).Select(b => (Bay?)b).FirstOrDefault() ?? old;
+            var bay = Curb(world, building, step, net, lot.FitOf(body).Ground, reach, paths, near, facing).Take(BaysTried).Where(b => b != old && Out(b, series)).Select(b => (Bay?)b).FirstOrDefault() ?? old;
             lot.Of[building.Id.Value] = bay;
-            lot.Park(bay);
+            lot.Park(bay, body);
 
-            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, from.At, from.Axis, exits, null, None, since, lot.Away(world, exits)) is not null;
+            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, body, from.At, from.Axis, exits, null, None, since, away: lot.Away(world, body, exits)) is not null;
         }
 
-        foreach (var bay in lot.Of.Values)
-            foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, (bay.Axis.Y, bay.Axis.X)))
+        foreach (var (building, _, _, _) in buildings)
+        {
+            var bay = lot.Of[building.Id.Value];
+            foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, (bay.Axis.Y, bay.Axis.X), building))
                 if (!steps.Contains(cell)) lot.Cells.Add(cell);
+        }
         return lot;
 
-        void Around(Bay bay, StreetNetwork net) // a folga em volta de uma vaga dada
+        void Around(Building home, Bay bay, StreetNetwork net) // a folga em volta de uma vaga dada
         {
             (int X, int Y) side = (bay.Axis.Y, bay.Axis.X);
-            foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, side))
+            foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, side, home))
                 for (int k = -TurnCells; k <= TurnCells; k++)
                     for (int j = -2; j <= 2; j++)
                     {
@@ -249,7 +302,7 @@ internal static class CarBays
     }
 
     /// <summary>As vagas em que o carro cabe, no meio-fio ou rente à rua, da melhor para a pior (a mais perto da soleira). O empate é pela linha, a coluna e o eixo.</summary>
-    private static IEnumerable<Bay> Curb(WorldState world, CellCoord step, StreetNetwork net, CarGround ground, int reach, HashSet<CellCoord> paths, HashSet<CellCoord> near, HashSet<CellCoord> facing)
+    private static IEnumerable<Bay> Curb(WorldState world, Building home, CellCoord step, StreetNetwork net, CarGround ground, int reach, HashSet<CellCoord> paths, HashSet<CellCoord> near, HashSet<CellCoord> facing)
     {
         if (net.Count == 0) return [];
         var found = new List<(Bay Bay, int Cost)>();
@@ -263,7 +316,7 @@ internal static class CarBays
                 for (int a = 0; a < 2; a++)
                 {
                     (int X, int Y) axis = a == 0 ? (1, 0) : (0, 1);
-                    if ((street ? Room(world, at, axis, net, paths, near) : Verge(world, at, axis, net, paths, near)) is not { } wide || !ground.Clear(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y) || ground.Bay(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y) != -1) continue;
+                    if ((street ? Room(world, home, at, axis, net, paths, near) : Verge(world, home, at, axis, net, paths, near)) is not { } wide || !ground.Clear(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y) || ground.Bay(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y) != -1) continue;
                     int cost = far + (street ? 0 : VergeCost) + (wide ? 0 : NarrowCost) + (Shuts(world, at, axis, net) ? SquareCost : 0) + (facing.Contains(at) ? FacingCost : 0);
                     found.Add((new Bay(at, axis, true), cost));
                 }
@@ -287,10 +340,10 @@ internal static class CarBays
     }
 
     /// <summary>#1432: o carro cabe em <paramref name="at"/>, no chão livre rente à rua e ao comprido dela? Numa rua de duas células, é assim que os outros ainda passam.</summary>
-    private static bool? Verge(WorldState world, CellCoord at, (int X, int Y) axis, StreetNetwork net, HashSet<CellCoord> paths, HashSet<CellCoord> near)
+    private static bool? Verge(WorldState world, Building home, CellCoord at, (int X, int Y) axis, StreetNetwork net, HashSet<CellCoord> paths, HashSet<CellCoord> near)
     {
         (int X, int Y) side = (axis.Y, axis.X);
-        var cells = HomeFreight.Covered(world, at, axis, side);
+        var cells = HomeFreight.Covered(world, at, axis, side, home);
         foreach (var cell in cells)
             if (net.Contains(cell) || paths.Contains(cell) || near.Contains(cell) || !HomeFreight.Free(world, cell)) return null;
         for (int s = -1; s <= 1; s += 2)
@@ -302,19 +355,19 @@ internal static class CarBays
     internal static bool Leaves(WorldState world, Building home)
     {
         if (Of(world) is not { } lot || !lot.Of.TryGetValue(home.Id.Value, out var bay) || world.FindCity(home.City) is not { } city) return true;
-        lock (lot.Room)
+        lock (lot)
         {
             if (lot.Leaves.TryGetValue(home.Id.Value, out bool known)) return known;
             var net = CityStreets.Of(world, city);
-            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, bay.At, bay.Axis, exits, null, None, away: lot.Away(world, exits)) is not null;
+            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, CarGround.BodyOf(world, home)!.Value, bay.At, bay.Axis, exits, null, None, away: lot.Away(world, CarGround.BodyOf(world, home)!.Value, exits)) is not null;
         }
     }
 
     /// <summary>O carro cabe em <paramref name="at"/>, na rua e encostado à beira dela, longe da esquina? E sobra rua para outro passar (falso: passa apertado)? Nulo se não cabe.</summary>
-    private static bool? Room(WorldState world, CellCoord at, (int X, int Y) axis, StreetNetwork net, HashSet<CellCoord> paths, HashSet<CellCoord> near)
+    private static bool? Room(WorldState world, Building home, CellCoord at, (int X, int Y) axis, StreetNetwork net, HashSet<CellCoord> paths, HashSet<CellCoord> near)
     {
         (int X, int Y) side = (axis.Y, axis.X);
-        var cells = HomeFreight.Covered(world, at, axis, side);
+        var cells = HomeFreight.Covered(world, at, axis, side, home);
         foreach (var cell in cells)
             if (!net.Contains(cell) || paths.Contains(cell) || near.Contains(cell) || world.Mines?.Keeps(cell) == true || !HomeFreight.Free(world, cell)) return null; // #308: nem sobre o poço ou o chão do monte da mina
         int along = 0;

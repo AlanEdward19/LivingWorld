@@ -564,7 +564,7 @@ public static class Wardrobe
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return;
         long nowMs = world.CurrentDate.TotalMilliseconds;
-        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain } && !DailyCar.Drives(world, npc); // #296: quem veio de carro chega seco
+        bool rain = WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain } && !(DailyCar.Drives(world, npc) && !LivingWorld.Simulation.Objects.Vehicles.IsOpen(world, npc)); // #296: quem veio de carro chega seco; #1426: de moto ou bicicleta, não
         if (state.Over is not null)
         {
             if (state.OverSinceMs < 0) state = state with { OverSinceMs = nowMs }; // o agasalho pendurado no trabalho volta ao corpo para o caminho

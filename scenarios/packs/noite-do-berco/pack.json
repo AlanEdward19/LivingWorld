@@ -2,8 +2,8 @@
   "format": 1,
   "id": "noite-do-berco",
   "version": 1,
-  "name": "A noite do berço",
-  "description": "Um mundo de outra estrela acaba, e um berço de pedra traz uma criança de lá. Quem a achar e criar decide que pessoa ela vai ser. A força acorda aos poucos, com a idade.",
+  "name": "O bebê de outro planeta",
+  "description": "Um planeta explode e uma nave traz de lá um bebê. Quem o acha cria a criança e ajuda a decidir quem ela vai ser. Os poderes aparecem aos poucos, com a idade.",
   "requires": [
     "filho-do-poente"
   ],
@@ -15,7 +15,7 @@
       "Systems": [
         {
           "Id": "poente",
-          "Name": "Poente",
+          "Name": "Sol de Kriptar",
           "PositionLy": [
             26672,
             10,
@@ -28,7 +28,7 @@
           "Bodies": [
             {
               "Id": "casa",
-              "Name": "Casa do Poente",
+              "Name": "Kriptar",
               "Kind": "Rocky",
               "SemiMajorAxisKm": 52000000.0,
               "MassKg": 4.2e+25,
@@ -186,10 +186,10 @@
   },
   "texts": {
     "en_US": [
-      ["A noite do berço", "The night of the cradle"],
-      ["Um mundo de outra estrela acaba, e um berço de pedra traz uma criança de lá. Quem a achar e criar decide que pessoa ela vai ser. A força acorda aos poucos, com a idade.", "A world of another star ends, and a stone cradle brings a child from there. Whoever finds and raises the child decides who they will become. The strength awakens little by little, with age."],
-      ["Poente", "Sunset"],
-      ["Casa do Poente", "House of Sunset"]
+      ["O bebê de outro planeta", "The baby from another planet"],
+      ["Um planeta explode e uma nave traz de lá um bebê. Quem o acha cria a criança e ajuda a decidir quem ela vai ser. Os poderes aparecem aos poucos, com a idade.", "A planet explodes and a ship brings a baby from there. Whoever finds the baby raises the child and helps decide who they will become. The powers appear little by little, with age."],
+      ["Sol de Kriptar", "Sun of Kriptar"],
+      ["Kriptar", "Kriptar"]
     ]
   }
 }
