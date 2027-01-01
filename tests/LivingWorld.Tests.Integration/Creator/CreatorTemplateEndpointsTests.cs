@@ -50,7 +50,6 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
     [InlineData("family", Family)]
     [InlineData("power", Power)]
     [InlineData("building", """{"Name":"Casa de chá","Furnishings":["table"],"Rooms":["sala"]}""")]
-    [InlineData("magic", """{"Say":{"wands":"Varetas da Nair"}}""")] // #1371
     [InlineData("plan", """{"Floors":[{"Rows":["aaa","aaa","aaa"]}],"Door":[1,2]}""")]
     public async Task A_saved_template_comes_back_byte_for_byte(string kind, string block)
     {
@@ -72,7 +71,7 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
     }
 
     [Theory]
-    [InlineData("trono", "Ok", "{}", "Kind: use family, plan, power, building, magic")]
+    [InlineData("trono", "Ok", "{}", "Kind: use family, plan, power, building")]
     [InlineData("plan", " ", """{"Floors":[]}""", "Name: o modelo precisa de um nome")]
     [InlineData("plan", "Ok", "", "Block: obrigatório")]
     [InlineData("plan", "Ok", "[1]", "Block: precisa ser um objeto JSON")]
@@ -115,18 +114,6 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
         Assert.True(fromTemplates.IsSuccess, fromTemplates.Error);
         Assert.Contains(fromTemplates.Value.World.Buildings, b => b.Shape?.Plan is not null);
         Assert.Equal(WorldSnapshot.Serialize(byHand.Value.World), WorldSnapshot.Serialize(fromTemplates.Value.World));
-    }
-
-    /// <summary>#1371: a tela do mundo mágico lê daqui o que pode mudar, e a conferência diz o campo errado.</summary>
-    [Fact]
-    public async Task The_magic_route_says_what_can_be_changed_and_the_check_names_the_wrong_field()
-    {
-        var client = _factory.CreateClient();
-        var options = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("/creator/magic");
-        Assert.Contains(options!["names"]!.AsArray(), n => (string)n!["key"]! == "tavern" && (string)n["title"]! == "Taverna" && n["examples"]!.AsArray().Count > 1);
-        Assert.Equal(9, options["traits"]!.AsArray().Count);
-        var check = await client.PostAsJsonAsync("/creator/check", new { kind = "magic", block = """{"Say":{"castelo":"X"}}""" });
-        Assert.Contains("Arcana.Say.castelo", await check.Content.ReadAsStringAsync());
     }
 
     [Fact]

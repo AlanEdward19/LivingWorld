@@ -38,16 +38,7 @@ python3 scripts/i18n.py                    # confere os catálogos e lista o que
 python3 scripts/i18n.py --new novos.json   # grava o que falta, para preencher (null = não é texto de tela)
 python3 scripts/i18n.py --add novos.json   # põe nos catálogos
 ```
-O extrator acha frases; palavra solta e minúscula (`"forte"`) ele não sabe se é texto: ponha em `words.json`. As frases dos
-acontecimentos (`sentences.json` do motor) entram pelo `scripts/i18n_events.py`, com cada forma de nome e número.
-Mesma palavra com dois sentidos (banco de sentar e o do dinheiro): um deles termina em `\u2060`, que não aparece na tela, e ganha chave própria.
-
-## A conversa com moradores
-As falas por regras são traduzidas no cliente, como qualquer texto, e `SpeechCues` diz às regras o que a fala em inglês quer dizer
-(«hello» é «oi»): entende as palavras da lista, não a frase. Com a conta Claude ligada, `Lang.header()` diz o idioma à API e o morador
-responde nele (`SpeechLanguage`); em português o pedido é igual ao de sempre. A lembrança dessa conversa fica no mundo em português, pela
-intenção da fala. Na mente de quem é possuído a resposta da IA é conferida em português, então em outro idioma responde o motor, e o cliente
-traduz. A crônica escrita pela IA só existe em português: em outro idioma aparece a do motor, traduzida.
+O extrator acha frases; palavra solta e minúscula (`"forte"`) ele não sabe se é texto: ponha em `words.json`.
 
 ## Conferir no jogo
 Com `--steps` o jogo fica em português, para medidas e fotos não mudarem. `LW_LANG=en_US` troca o idioma da execução, e

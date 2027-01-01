@@ -15,7 +15,6 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import i18n_events as events  # noqa: E402
 import i18n_texts as texts  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -85,7 +84,6 @@ def wanted():
     for path, line, text, before, _ in texts.server_texts(ROOT):
         if texts.visible_server(path, text, before):
             yield from (("engine", key, f"{os.path.relpath(path, ROOT)}:{line}") for key in texts.keys(text) if texts.looks_text(key))
-    yield from (("engine", text, f"{path} {trail}") for path, trail, text in events.event_texts(ROOT))
     for path, trail, text in texts.data_texts(ROOT):
         where = os.path.relpath(path, ROOT).replace(os.sep, "/")
         if texts.visible_data(trail, text):

@@ -97,9 +97,6 @@ internal static class StudyLessons
             if (roster.Day != day || rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is not { } lesson || hour <= lesson.Hour || hour > lesson.Hour + lesson.Hours
                 || world.FindNpc(new NpcId(roster.Teacher)) is not { IsAlive: true } teacher || PlaceOf(world, lesson.Place, teacher) is not { } place || !There(world, teacher, place)) continue;
             int learned = 0;
-            if (Building(world, lesson.Place, teacher) is { } hall)
-                foreach (long id in roster.Students.Prepend(roster.Teacher)) // o intervalo: quem está na escola com fome come na mesa dela
-                    if (world.FindNpc(new NpcId(id)) is { IsAlive: true } eater && There(world, eater, place)) Objects.PlacePantry.Help(world, eater, hall);
             foreach (long id in roster.Students)
             {
                 if (world.FindNpc(new NpcId(id)) is not { IsAlive: true } student || !There(world, student, place)) continue;

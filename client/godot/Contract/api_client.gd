@@ -290,7 +290,7 @@ func player_mind(inside: bool = true) -> Dictionary:
 
 ## Fala com ela; a resposta chega depois por `mind_said`.
 func player_mind_say(text: String) -> Dictionary:
-	return await _channel_only(preload("res://lang/lang.gd").tagged({"command": "mindSay", "text": text}))
+	return await _channel_only({"command": "mindSay", "text": text})
 
 
 func _channel_only(command: Dictionary) -> Dictionary:
@@ -729,7 +729,7 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-## #46: os modelos do criador (`kind`: family, plan, power, building, magic), guardados no servidor.
+## #46: os modelos do criador (`kind`: family, plan, power, building), guardados no servidor.
 func creator_templates(kind: String) -> Dictionary:
 	return await _fetch("/creator/templates?kind=%s" % kind, "creator-templates")
 
@@ -745,11 +745,6 @@ func delete_creator_template(id: String) -> Dictionary:
 ## Se um bloco serve (`body.error` nulo) e, de uma planta, os leitos, as vagas e os pontos de uso dela. Não guarda nada.
 func check_creator_block(kind: String, block: String, scenario: String = "") -> Dictionary:
 	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
-
-
-## #1371: o que se pode mudar no mundo mágico, com nomes de exemplo.
-func creator_magic() -> Dictionary:
-	return await _fetch("/creator/magic")
 
 
 ## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).

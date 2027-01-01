@@ -228,20 +228,6 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
     }
 
     [Fact]
-    public async Task In_another_language_the_captive_mind_answers_with_the_engine_and_no_llm_is_called()
-    {
-        int asked = 0;
-        var hub = new MindHub { ProviderName = "scripted", Provider = new Scripted(_ => { Interlocked.Increment(ref asked); return "Estou com medo."; }), Emotions = ["concerned"] };
-        var mind = new MindSnapshot(1, "Ana", LivingWorld.Domain.Population.Sex.Female, LivingWorld.Domain.Population.PossessionMind.Default, [new("anger", "Estou com raiva."), new("fear", "Estou com medo.")], "afraid");
-        var heard = new TaskCompletionSource<MindMessage>();
-        using var listening = hub.Listen("alan", m => heard.TrySetResult(m));
-        Assert.True(hub.Say("alan", mind, "Are you afraid?", () => true, rulesOnly: true));
-        var reply = await heard.Task.WaitAsync(TimeSpan.FromSeconds(20));
-        Assert.Equal(("engine", "Estou com medo."), (reply.Source, reply.Text)); // responde ao que foi perguntado
-        Assert.Equal(0, asked);
-    }
-
-    [Fact]
     public async Task Whoever_hears_the_reply_can_speak_again_at_once()
     {
         var hub = new MindHub();

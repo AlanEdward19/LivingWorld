@@ -45,11 +45,10 @@ porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 
 | Rota | O que faz |
 |---|---|
-| `GET /creator/templates[?kind=]` | os modelos: `{id, kind, name, block, savedAtUtc}`; `kind` é `family`, `plan`, `power`, `building` ou `magic` |
+| `GET /creator/templates[?kind=]` | os modelos: `{id, kind, name, block, savedAtUtc}`; `kind` é `family`, `plan`, `power` ou `building` |
 | `POST /creator/templates` | `{kind, name, block}`: guarda; **400** com o motivo, **409** se o nome já existe naquele tipo |
 | `DELETE /creator/templates/{id}` | apaga; **404** se já não existe |
 | `POST /creator/check` | `{kind, block, scenarioJson?}`: `{error, beds, workPosts, usePoints}`, sem guardar nada |
-| `GET /creator/magic` | o que se pode mudar no mundo mágico, com exemplos e limites ([power-arcana.md](power-arcana.md)) |
 
 - `block` é o **texto** do bloco, guardado e devolvido sem mudar um byte: usar o modelo dá o mesmo mundo de montar à mão.
 - Um arquivo por modelo em `<pasta dos mundos>/templates`; até 64 KB cada, 500 no total. Família e tipo de prédio passam pelos leitores do
@@ -60,6 +59,6 @@ porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 
 ## Cliente
 
-"Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**, **Mudar o mundo mágico…** (só com a magia escolhida); em "Criar famílias",
+"Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**; em "Criar famílias",
 **Desenhar a casa…**. Cada editor confere no servidor quando a mão para e só conclui o que serve. Telas em `client/godot/Scenes/creator/`,
 lidas só ao abrir. Teclado na planta: setas, Enter e Esc. Passos de captura: `creator-*` (`Scenes/dev/creator_steps.gd`).

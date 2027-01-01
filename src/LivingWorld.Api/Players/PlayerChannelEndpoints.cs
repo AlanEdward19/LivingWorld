@@ -202,7 +202,7 @@ public static class PlayerChannelEndpoints
             {
                 mind = command == "mind"
                     ? gateway.EnterMind(playerId, node?["npcId"]?.GetValue<long>())
-                    : gateway.SayToMind(playerId, node?["npcId"]?.GetValue<long>(), node?["text"]?.GetValue<string>(), own?.Invoke(), rulesOnly: LivingWorld.Domain.Llm.SpeechLanguage.Of(node?["language"]?.GetValue<string>()) is not null);
+                    : gateway.SayToMind(playerId, node?["npcId"]?.GetValue<long>(), node?["text"]?.GetValue<string>(), own?.Invoke());
             }
             catch (Exception e) when (e is InvalidOperationException or FormatException) { mind = new(StatusCodes.Status400BadRequest, null, "campo com tipo errado"); }
             var answer = new JsonObject { ["seq"] = seq, ["ok"] = mind.Ok, ["status"] = mind.Status };

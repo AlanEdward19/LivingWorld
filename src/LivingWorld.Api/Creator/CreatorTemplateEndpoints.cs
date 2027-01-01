@@ -44,9 +44,6 @@ public static class CreatorTemplateEndpoints
         app.MapPost("/creator/check", (CheckBlockRequest request) => Results.Ok(CreatorBlocks.Check(request.Kind ?? "", request.Block, request.ScenarioJson)))
             .Produces<CheckBlockResponse>();
 
-        // #1371: o que se pode mudar no mundo mágico, com exemplos de nomes
-        app.MapGet("/creator/magic", () => Results.Ok(LivingWorld.Simulation.Packs.Arcana.ArcanaOptions.Current)).Produces<LivingWorld.Simulation.Packs.Arcana.ArcanaOptions>();
-
         app.MapDelete("/creator/templates/{id:guid}", (HttpContext http, IConfiguration config, Guid id) =>
             Refusal(http, config, policy) ?? library.Delete(id) switch
             {
