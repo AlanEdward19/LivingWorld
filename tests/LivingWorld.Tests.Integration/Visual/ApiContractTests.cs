@@ -302,6 +302,18 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "llm-status") // #1458: só o jogador que abriu o servidor, no mesmo computador, recebe a conta
+            Optional(shape!, "account", new JsonObject
+            {
+                ["accepted"] = "boolean",
+                ["keySaved"] = "boolean",
+                ["vault"] = "string",
+                ["dailyCapCents"] = "number",
+                ["spentTodayMicros"] = "number",
+                ["lastTest"] = "string",
+                ["chronicles"] = "boolean",
+                ["models"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["perConversationMicros"] = "number" }),
+            });
         if (name == "saved-worlds") // #1437: só no mundo que não abre
         {
             Optional(shape![0]!, "unopenable", "string");
@@ -386,12 +398,13 @@ public class ApiContractTests
         Optional(shape, "money", "number"); // #222: a carteira (omitida no morador anônimo do pool)
         Optional(shape, "carrying", new JsonObject { ["quantity"] = "number", ["resourceId"] = "number" }); // #222: o que leva agora
         // #456: a mochila (recipiente ou mãos, capacidade, uso e conteúdos); item e design só fora das mãos, nome pelo catálogo
-        var packItem = new JsonObject { ["grams"] = "number", ["inHands"] = "boolean", ["liquid"] = "boolean", ["ml"] = "number", ["name?"] = "string", ["quantity"] = "number", ["resourceId"] = "number" };
+        var packItem = new JsonObject { ["grams"] = "number", ["inHands"] = "boolean", ["kind?"] = "string", ["liquid"] = "boolean", ["ml"] = "number", ["name?"] = "string", ["quantity"] = "number", ["resourceId"] = "number" };
         if (shape["pack"] is JsonObject pack)
         {
             if (pack["contents"] is JsonArray { Count: > 0 } items && items[0] is JsonObject first)
             {
                 Optional(first, "name", "string");
+                Optional(first, "kind", "string");
                 Assert.Equal(Normalize(packItem).ToJsonString(), Normalize(first).ToJsonString());
             }
             pack["contents"] = new JsonArray(packItem.DeepClone());

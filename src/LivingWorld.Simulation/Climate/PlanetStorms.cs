@@ -45,18 +45,18 @@ public static class PlanetStorms
                     continue;
                 }
                 if (km > 2 * fix.RadiusKm) continue;
-                wind = Math.Max(wind, WindFrom(fix, km));
-                rain += rules.TropicalRainMmPerMs * fix.WindMs * DeterministicMath.Exp(-km / 150) * Storm.StepHours / 24;
+                wind = Math.Max(wind, WindFrom(rules, fix, km));
+                rain += rules.TropicalRainMmPerMs * fix.WindMs * DeterministicMath.Exp(-km / rules.RainFalloffKm) * Storm.StepHours / 24;
             }
         return (near, rain, wind);
     }
 
-    /// <summary>O vento de uma tempestade tropical a <paramref name="km"/> do centro: cai a partir do anel do olho (~50 km) como r^-0,6 (Holland
-    /// 1980); a chuva cai mais depressa.</summary>
-    private static double WindFrom(StormFix fix, double km)
+    /// <summary>O vento de uma tempestade tropical a <paramref name="km"/> do centro: cai a partir do anel do olho como r^-expoente (Holland
+    /// 1980; #875); a chuva cai mais depressa.</summary>
+    private static double WindFrom(StormRules rules, StormFix fix, double km)
     {
-        double ring = Math.Max(1, km / 50), calm = km > fix.RadiusKm ? 2 - km / fix.RadiusKm : 1;
-        return fix.WindMs * calm * DeterministicMath.Exp(-0.6 * DeterministicMath.Log(ring));
+        double ring = Math.Max(1, km / rules.EyeRingKm), calm = km > fix.RadiusKm ? 2 - km / fix.RadiusKm : 1;
+        return fix.WindMs * calm * DeterministicMath.Exp(-rules.WindFalloff * DeterministicMath.Log(ring));
     }
 
     /// <summary>#317: o vento (m/s) das tempestades no lugar em cada uma das <paramref name="hours"/> horas a partir de
@@ -76,7 +76,7 @@ public static class PlanetStorms
                 if (storm.At(from + h) is not { } fix || Math.Abs(fix.LatDeg - site.LatitudeDeg) * kmPerDeg > reach * fix.RadiusKm) continue;
                 double km = Storm.DistanceKm(fix.LatDeg, fix.LonDeg, site.LatitudeDeg, site.LongitudeDeg, radiusKm);
                 if (km > reach * fix.RadiusKm) continue;
-                double wind = storm.Tropical ? WindFrom(fix, km) : rules.Gale!.CycloneWindAt(fix, km);
+                double wind = storm.Tropical ? WindFrom(rules, fix, km) : rules.Gale!.CycloneWindAt(fix, km);
                 winds ??= new double[hours];
                 winds[h] = Math.Max(winds[h], wind);
                 strong |= wind >= atLeastMs;

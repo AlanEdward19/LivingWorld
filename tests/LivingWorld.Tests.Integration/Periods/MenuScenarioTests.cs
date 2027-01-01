@@ -17,8 +17,31 @@ public class MenuScenarioTests
     public void A_world_of_the_menu_turns_no_system_off(string id) =>
         Assert.Empty(Off(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id) ?? DefaultPeriodSeeder.PayloadFor(id))!));
 
+    private static readonly string[] CareerIds =
+        [.. DefaultPeriodSeeder.DataPeriodIds.Where(id => (string?)JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["Presentation"]!["Menu"] == PeriodCards.Career)];
+
+    public static TheoryData<string> Careers => [.. CareerIds];
+
+    /// <summary>Os mundos de carreira têm os mesmos catálogos: o celular de um não falta no outro.</summary>
     [Fact]
-    public void The_career_worlds_are_among_them() => Assert.True(Offered.Count > DefaultPeriodSeeder.PresetIds.Count);
+    public void The_career_worlds_live_by_the_same_catalogs()
+    {
+        var all = CareerIds.Select(id => (Id: id, Has: Catalogs(id))).ToList();
+        Assert.Contains(all, c => c.Id == "ladeira-das-andorinhas");
+        Assert.True(all.Count >= 5);
+        Assert.All(all, c => Assert.Equal(all[0].Has, c.Has));
+
+        static string[] Catalogs(string id) => [.. JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["CatalogExtends"]!.AsArray().Select(n => (string)n!).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Caça ligada sem bicho de caça não é caça: quem a liga diz o que se caça.</summary>
+    [Theory]
+    [MemberData(nameof(Careers))]
+    public void A_world_with_hunting_has_game(string id)
+    {
+        var wild = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.DataPayloadFor(id)!).Value!.World.WildlifeRules;
+        Assert.True(wild is not { Hunting.Enabled: true } || wild.Species.Any(s => s.Game && s.InitialCount > 0), id);
+    }
 
     [Fact]
     public void An_unknown_place_in_the_menu_is_told()

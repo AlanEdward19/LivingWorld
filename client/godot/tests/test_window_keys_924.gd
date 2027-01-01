@@ -118,7 +118,7 @@ func _enter() -> void:
 
 
 func _leave() -> void:
-	for code in [KEY_W, KEY_D, KEY_X, KEY_SHIFT, KEY_SPACE, KEY_H, KEY_1]:
+	for code in [KEY_W, KEY_D, KEY_X, KEY_SHIFT, KEY_SPACE, KEY_H, KEY_F2]:
 		_key(code, false)
 	PlayPrefs.reset()
 	_app.queue_free()
@@ -242,8 +242,8 @@ func test_an_admin_pause_without_a_window_stops_the_body_and_the_player_can_brin
 	await _frames(100)
 	check(not _app.modal.active, "preparo: nenhuma janela aberta")
 	check(from.distance_to(hud.fine) < 0.3, "o corpo para com o mundo (andou %.2f células)" % from.distance_to(hud.fine))
-	check(said.any(func(text: String): return "pausado" in text and "Aperte 1" in text), "diz o motivo e como voltar: %s" % [said])
-	check(hud.paused and hud._pause.visible and "Aperte 1" in hud._pause.text, "e a faixa fica enquanto durar (%s)" % hud._pause.text)
+	check(said.any(func(text: String): return "pausado" in text and "Aperte F2" in text), "diz o motivo e como voltar: %s" % [said])
+	check(hud.paused and hud._pause.visible and "Aperte F2" in hud._pause.text, "e a faixa fica enquanto durar (%s)" % hud._pause.text)
 	from = hud.fine
 	for code in [KEY_W, KEY_D, KEY_W, KEY_D]: # trocar de rumo não faz o corpo andar aos poucos
 		_key(code, not Input.is_key_pressed(code))
@@ -253,9 +253,9 @@ func test_an_admin_pause_without_a_window_stops_the_body_and_the_player_can_brin
 	_key(KEY_W, true)
 	await _frames(4)
 	from = hud.fine
-	_key(KEY_1, true)
-	_key(KEY_1, false)
-	check(not _motor.paused, "1 solta o mundo")
+	_key(KEY_F2, true)
+	_key(KEY_F2, false)
+	check(not _motor.paused, "F2 solta o mundo")
 	var worst := await _frames(30)
 	check(from.distance_to(hud.fine) > 2.0, "e o W ainda apertado volta a andar (%.2f)" % from.distance_to(hud.fine))
 	check(worst < Motor.SPEED * DT * 1.5, "sem salto num quadro (pior %.3f células)" % worst)
@@ -277,11 +277,11 @@ func test_a_key_released_during_an_admin_pause_does_not_walk_the_engine_when_som
 	await _frames(20)
 	_key(KEY_W, false)
 	await _frames(20)
-	check(said.any(func(text: String): return "pausado" in text and "administra" in text and not "Aperte 1" in text), "sem o relógio, diz quem solta: %s" % [said])
-	_key(KEY_1, true)
-	_key(KEY_1, false)
+	check(said.any(func(text: String): return "pausado" in text and "administra" in text and not "Aperte F2" in text), "sem o relógio, diz quem solta: %s" % [said])
+	_key(KEY_F2, true)
+	_key(KEY_F2, false)
 	await _frames(3)
-	check(_motor.paused, "e 1 não solta o que não é de quem joga")
+	check(_motor.paused, "e F2 não solta o que não é de quem joga")
 	_motor.pause(false)
 	var worst := await _frames(30)
 	check(engine_from.distance_to(_motor.at) < 0.4, "o motor não segue no rumo antigo (andou %.2f)" % engine_from.distance_to(_motor.at))

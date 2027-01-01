@@ -43,6 +43,17 @@ public sealed class EngineScope
         return new EngineScope();
     }
 
+    /// <summary>#1196: quem só assiste lê a verdade quando ninguém conduz, nem conduziu há pouco, uma pessoa deste mundo. Vale para o mundo e não para quem
+    /// pede: um jogador não ganha a verdade dizendo que assiste, trocando de modo ou abrindo outra sessão.</summary>
+    /// <param name="lastConductedMs">O último instante do mundo em que alguém conduziu uma pessoa; nulo = ninguém ainda.</param>
+    public static EngineScope? ForSpectator(WorldState world, long? lastConductedMs, int waitDays)
+    {
+        if (lastConductedMs is { } last && world.CurrentDate.TotalMilliseconds - last < waitDays * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour) return null;
+        foreach (var npc in world.Npcs)
+            if (npc.ControllerId is not null || npc.IsAway) return null; // o personagem que espera o dono também é de quem joga
+        return new EngineScope();
+    }
+
     public static EngineScope? TryGrant(string? presented, string? configured)
     {
         if (string.IsNullOrEmpty(presented) || string.IsNullOrEmpty(configured)) return null;

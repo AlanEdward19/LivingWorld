@@ -7,7 +7,8 @@ namespace LivingWorld.Domain.Objects;
 /// <c>SkipShiftAbove</c> (falta ao turno, avisando), <c>WalkLoss</c> e <c>WorkLoss</c> (fração perdida do passo e do desempenho com a intensidade em 100).
 /// #322: <c>Drain</c> (necessidade → pontos perdidos por hora com a intensidade em 100): a diarreia esvazia a bexiga (o banheiro aperta) e tira a água do corpo (a sede, #301).
 /// #1147: <c>Yields</c> (necessidade → nível dela abaixo do qual a recusa moderada, menos que o dobro de <c>Refuse</c>, cede no passo de uma hora: entre uma onda e outra desce um pouco de comida). Sem ele, a linha crítica
-/// (<c>NeedCritical.below</c>).</summary>
+/// (<c>NeedCritical.below</c>).
+/// #837, #971: <c>Floor</c> (necessidade → nível dela abaixo do qual nenhuma intensidade recusa, em qualquer passo): o corpo com fome de verdade aceita um pouco de comida mesmo enjoado. Sem ele, o enjoo forte não tem piso.</summary>
 public sealed record SymptomDef(
     string Id, string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Refuse = null,
@@ -16,7 +17,8 @@ public sealed record SymptomDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WalkLoss = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WorkLoss = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Drain = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Yields = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Yields = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Floor = null);
 
 /// <summary>#320: o pico de um sintoma que uma causa dá.</summary>
 public sealed record SymptomPeak(string Symptom, double Peak);

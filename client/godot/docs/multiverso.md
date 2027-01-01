@@ -17,7 +17,7 @@
 
 ## Para quem administra o mundo
 
-Sem conduzir ninguém, **F8 → Linhas do tempo** (ou **Tab** › Tempo) abre a tela inteira: qualquer dia gravado, sem custo e sem risco, com pergunta e nome para a linha
+Sem conduzir ninguém, **☰ → Linhas do tempo** (ou **Tab** › Tempo) abre a tela inteira: qualquer dia gravado, sem custo e sem risco, com pergunta e nome para a linha
 nova (sem nome, ela se chama «Isgard, 1ª mudança», contando da primeira); a árvore das linhas, a comparação no último dia que as duas viveram, **Ir para esta linha** e **Apagar esta linha**. Chega olhando para o mesmo lugar.
 A aba **Colisão** mostra etapas, prazo, causa e desfecho provável (uma faixa sob a barra conta os dias), e tem **Fazer colidir** e **Fechar a fenda de vez**.
 

@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
@@ -84,5 +85,47 @@ public class MultiverseMechanicTests
         world.AddBook(new Book(new BookId(9001), report.Id, null, false, null, null));
         Assert.True(CrossingRoll.Difficulty(world, 4 * DayMs) > heavier);
         Assert.Equal(5, CrossingRoll.Difficulty(world, null)); // ir a outro universo não mexe no passado
+    }
+
+    /// <summary>#1070: um fator por vez, no mesmo mundo, em dez sementes: o peso do fato, quem o viu e o livro. Em todas, a volta dá menos certo no braço tratado.</summary>
+    [Fact]
+    public void Each_factor_of_the_inertia_lowers_the_chance_in_ten_of_ten_seeds()
+    {
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            double With(double significance, int witnesses, bool written, double? bonus = null)
+            {
+                var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: 12);
+                world.UseMultiverse(new MultiverseRules { Travel = new TravelRules { BaseDifficulty = 5, PerDecade = 0, FactWeight = 6, WrittenBonus = 1, WitnessBonus = bonus } });
+                clock.Run(world, 24);
+                long tick = world.CurrentDate.TotalHours;
+                var alive = world.Npcs.Where(n => n.IsAlive).ToList();
+                var fact = new Fact(new FactId(9001), tick, WorldEventKind.Marriage, [alive[0].Id, alive[1].Id], null, significance, "x");
+                world.AddFact(fact);
+                var saw = new HeardFact(9001, fact.Kind, KnowledgeKind.None, alive[0].Id.Value, alive[1].Id.Value, tick, 50, 0, -1, tick);
+                foreach (var npc in alive.Take(2)) npc.SetPsyche((npc.Psyche ?? new PsycheState([])) with { Heard = [saw] }); // os próprios noivos não são testemunhas
+                foreach (var npc in alive.Skip(2)) npc.SetPsyche((npc.Psyche ?? new PsycheState([])) with { Heard = [saw with { Hops = alive.IndexOf(npc) < 2 + witnesses ? 0 : 1 }] });
+                if (written)
+                {
+                    var report = new ReportState(world.NextReportIdAndAdvance(), fact.Id, world.Cities[0].Id, TransmissionMediumType.OralTradition, 0, 1, tick, tick);
+                    world.RegisterReport(report);
+                    world.AddBook(new Book(new BookId(9001), report.Id, null, false, null, null));
+                }
+                int difficulty = CrossingRoll.Difficulty(world, 0);
+                return CrossingRoll.Chance(ResolutionResult.Success, difficulty) + CrossingRoll.Chance(ResolutionResult.CriticalSuccess, difficulty);
+            }
+            double plain = With(0.4, 0, written: false);
+            Assert.True(With(0.9, 0, written: false) < plain, $"significância, semente {seed}");
+            Assert.True(With(0.4, 8, written: false) < plain, $"testemunhas, semente {seed}");
+            Assert.True(With(0.4, 0, written: true) < plain, $"livro, semente {seed}");
+            Assert.Equal(plain, With(0.4, 8, written: false, bonus: 0));
+        }
+    }
+
+    [Fact]
+    public void Weight_of_the_witnesses_is_checked_at_the_edge_and_absent_from_old_worlds()
+    {
+        Assert.Contains("Multiverse.Travel.WitnessBonus", new TravelRules { WitnessBonus = -1 }.Validate(), StringComparison.Ordinal);
+        Assert.DoesNotContain("WitnessBonus", System.Text.Json.JsonSerializer.Serialize(new TravelRules()), StringComparison.Ordinal);
     }
 }

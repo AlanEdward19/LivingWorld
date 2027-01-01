@@ -120,33 +120,6 @@ public sealed partial class SavedWorldLibrary : IDisposable
     private static WorldEvent ToEvent(LivingWorld.Infrastructure.Records.EventLogRecord e) =>
         new(e.Tick, Enum.Parse<WorldEventKind>(e.Kind), e.Payload, e.EventId ?? 0, e.CauseEventId, e.SourceSystem ?? "Unknown");
 
-    /// <summary>Os eventos do mundo aberto dos tipos pedidos, com as causas deles: os já gravados e os que ainda esperam a próxima
-    /// gravação (#125). Numa linha derivada (#690), os dela e, das linhas de cima, só o que foi vivido antes de ela se separar.</summary>
-    public IReadOnlyList<WorldEvent> EventsWithCauses(IReadOnlyCollection<WorldEventKind> kinds)
-    {
-        lock (Gate)
-        {
-            FinishDailySave(wait: true); // os eventos do dia já saíram da memória e só chegam ao banco aqui
-            int depth = LivingWorld.Domain.History.CausalRules.Default.MaxCauseChainDepth;
-            var pending = _sink.Pending();
-            var waiting = pending.Select(e => e.EventId).ToHashSet();
-            var before = pending.Where(e => e.CauseEventId is { } cause && !waiting.Contains(cause)).Select(e => e.CauseEventId!.Value).ToHashSet(); // a causa já gravada do que ainda espera
-            var names = kinds.Select(k => k.ToString()).ToList();
-            var told = pending.ToList();
-            var known = waiting;
-            (long upTo, long first) = (long.MaxValue, long.MaxValue);
-            for (var line = _entries[_current].Line; line is not null; line = line.Parent)
-            {
-                var lived = line.Repository.LoadEventsWithCauses(line.Branch, names, depth, before, upTo, first).Select(ToEvent).ToList();
-                told.InsertRange(0, lived);
-                known.UnionWith(lived.Select(e => e.EventId));
-                before = [.. before.Concat(lived.Select(e => e.CauseEventId ?? 0)).Where(id => id != 0 && !known.Contains(id))]; // a causa que ficou na linha de cima
-                if (line.DivergeTick is { } split && split <= upTo) (upTo, first) = (split, PersistentWorldRunner.FirstEventOf(line, split)); // na hora da separação, a mãe seguiu com os mesmos números
-            }
-            return told;
-        }
-    }
-
     public IReadOnlyList<SavedWorldInfo> List()
     {
         lock (Gate) return _info.Values.OrderByDescending(w => w.LastSavedAtUtc).ThenBy(w => w.WorldId).ToArray();
@@ -239,6 +212,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             var runner = Runner;
             runner.SnapshotBehind(world, _sink);
             _dailySave = (runner, CardOf(world), world);
+            Saving?.Invoke(id, world);
         }
     }
 
@@ -429,7 +403,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             if (id == _current) return 409;
             if (!_info.ContainsKey(id)) return 404;
             if (Trouble(id) is { Cause: not VersionCause }) return 409; // #1437: o mundo pode estar bom; não se apaga o que não se conseguiu ler
-            if (Moving?.Invoke() is not null || Held?.Invoke(id) is not null) return 409;
+            if (Moving?.Invoke() is not null || Held?.Invoke(id) is not null || IsBeingRead(id)) return 409;
             if (_info[id].Line is not null) return DeleteLine(id);
             // as linhas moram no arquivo da raiz: a raiz só sai com todas elas, e nunca com uma aberta
             if (_info[_current].Line?.FileId == id) return 409;
@@ -461,6 +435,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             Pooling = false,
         }.ToString());
         var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+        bool born = _directory is not null && !File.Exists(DatabasePath(id));
         try
         {
             connection.Open();
@@ -475,6 +450,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         var repository = new SqliteWorldRepository(context, resetOnTickZero: false);
         var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
         found = new(connection, context, repository, null!, cold, new BranchLine(repository, BranchId.Root, cold: cold) { Kept = known?.Kept ?? [] });
+        if (born) LetReadWhileWriting(id, found);
         found = found with { Runner = new PersistentWorldRunner(repository, BranchId.Root, 24, cold, found.Line) };
         _entries.Add(id, found);
         // a raiz precisa conhecer as filhas antes de gravar: é ela que guarda a base de quem divergiu no instante regravado

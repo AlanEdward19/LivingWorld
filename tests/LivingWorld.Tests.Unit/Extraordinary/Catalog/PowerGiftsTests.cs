@@ -324,7 +324,7 @@ public class PowerGiftsTests
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(opened));
         Assert.NotNull(opened.Presentation!.Effect("quartzo-raio"));
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: opened.Extraordinary), sink: new AllEvents());
-        Assert.Equal(new WorldClock(ScenarioRunner.DefaultSystems()).Systems.Count + 8, clock.Systems.Count);
+        Assert.Equal(new WorldClock(ScenarioRunner.DefaultSystems()).Systems.Count + 9, clock.Systems.Count);
         v.Clock.Run(v.World, 72);
         clock.Run(opened, 72);
         Assert.Equal(v.Clock.Systems.Select(s => s.Name), clock.Systems.Select(s => s.Name)); // os mesmos sistemas, na mesma ordem

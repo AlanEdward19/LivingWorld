@@ -1,8 +1,6 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
-using LivingWorld.Domain.Llm;
-using LivingWorld.Domain.Narrative;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -14,11 +12,10 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Tests.Integration.Narrative;
 
 /// <summary>Fase 12, T10 (NARR-05..12 + critérios de sucesso da fase): fechamento de determinismo
-/// e custo — llm-on/off preserva `eventIds`/cadeia de distorção (só a prosa varia), leitura nunca
+/// e custo — leitura nunca
 /// altera o hash canônico, transmissão altera, e o sistema narrativo roda fora do tick diário num
-/// cenário curto (poucos meses, nunca 10-100 anos — <see cref="NarrativeRendererTests"/> já prova
-/// NARR-12 no nível de unidade de <see cref="NarrativeRenderer"/>; aqui o fechamento é ponta a
-/// ponta, sobre o pipeline real de agregação/crença). Determinismo entre dois processos não se
+/// cenário curto (poucos meses, nunca 10-100 anos; ponta a ponta, sobre o pipeline real de
+/// agregação/crença; a LLM saiu da narrativa: #1458). Determinismo entre dois processos não se
 /// aplica aqui: nenhum código desta fase itera <c>Dictionary</c>/<c>HashSet</c> para produzir
 /// efeito no mundo (<see cref="ChronicleGenerationSystem"/> só expõe seu dicionário via
 /// <c>.Values</c> fora do hash canônico), então o risco que <c>DeterminismTwoProcessTests</c>
@@ -26,12 +23,6 @@ namespace LivingWorld.Tests.Integration.Narrative;
 /// (<c>HistoryDistortionDigest</c>) que este pipeline só consome por <c>FactId</c>/<c>ReportId</c>.</summary>
 public class NarrativeScenarioTests
 {
-    private sealed class ScriptedProvider(Func<LlmContext, CancellationToken, Task<LlmResponse>> behavior) : ILlmProvider
-    {
-        public Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default) =>
-            behavior(context, cancellationToken);
-    }
-
     private static City EnsureCity(WorldState world, CityId cityId)
     {
         if (world.FindCity(cityId) is { } existing)
@@ -55,26 +46,6 @@ public class NarrativeScenarioTests
         world.RegisterReport(report);
         CanonSlotManager.Admit(city, report, HistoryRules.Default, nowTick: 20);
         return (world, fact, city, npc);
-    }
-
-    // --- NARR-12: llm-on/off preserva eventIds/estrutura de claims ---
-
-    [Fact]
-    public async Task Chronicle_pipeline_with_llm_on_and_off_yields_identical_eventIds_only_prose_may_differ()
-    {
-        var (world, fact, city, _) = BuildScenario();
-        var topFacts = WindowedHistoryAggregator.TopFacts(world, city.Id, periodStartTick: 0, periodEndTick: 100, topK: 5);
-        var claims = topFacts.Select(f => new NarrativeClaim($"{f.Kind} (evento {f.Id.Value}): {f.Payload}", (IReadOnlyList<long>)[f.Id.Value])).ToList();
-        var draft = new NarrativeDraft(city.Id, 0, 100, claims);
-        var provider = new ScriptedProvider((_, _) =>
-            Task.FromResult(new LlmResponse($"Recorda-se o evento de {fact.Kind}.", "neutral", "none", [], [])));
-
-        var withoutLlm = await NarrativeRenderer.RenderAsync(new NarrativeId(1), NarrativeType.Chronicle, draft, llmProvider: null);
-        var withLlm = await NarrativeRenderer.RenderAsync(new NarrativeId(1), NarrativeType.Chronicle, draft, provider);
-
-        Assert.NotEmpty(withoutLlm.Claims);
-        Assert.Equal(withoutLlm.Claims.Select(c => c.EventIds), withLlm.Claims.Select(c => c.EventIds));
-        Assert.Equal(withoutLlm.Claims.Select(c => c.Text), withLlm.Claims.Select(c => c.Text));
     }
 
     // --- NARR-09..11: mesma seed e mesmo mundo reproduzem a mesma estrutura narrativa ---
@@ -111,8 +82,6 @@ public class NarrativeScenarioTests
         new ChronicleGenerationSystem().GenerateChronicle(world, city.Id, 0, 100);
         NpcBiographyQuery.Timeline(world, npc.Id);
         HistoryBeliefQuery.BeliefOf(world, city.Id, fact.Id);
-        // limiar impossível (>1.0) força reprovação: exposição pura, sem mutação de memória.
-        BeliefAssimilationService.Assimilate(world, npc.Id, fact.Id, tick: 30, confidenceThreshold: 1.1);
 
         string hashAfter = WorldSnapshot.CanonicalHash(world);
         Assert.Equal(hashBefore, hashAfter);
@@ -130,21 +99,6 @@ public class NarrativeScenarioTests
         world.RegisterReport(newHop);
 
         string hashAfter = WorldSnapshot.CanonicalHash(world);
-        Assert.NotEqual(hashBefore, hashAfter);
-    }
-
-    [Fact]
-    public void Assimilating_a_belief_above_the_confidence_threshold_changes_the_worlds_canonical_hash()
-    {
-        var (world, fact, _, npc) = BuildScenario();
-        string hashBefore = WorldSnapshot.CanonicalHash(world);
-
-        // limiar 0 sempre aceita (confiança nunca é negativa) — grava memória semântica
-        // canônica (importância 100 >= limiar default 50 de canonicidade).
-        var outcome = BeliefAssimilationService.Assimilate(world, npc.Id, fact.Id, tick: 30, confidenceThreshold: 0.0);
-
-        string hashAfter = WorldSnapshot.CanonicalHash(world);
-        Assert.True(outcome.Accepted);
         Assert.NotEqual(hashBefore, hashAfter);
     }
 

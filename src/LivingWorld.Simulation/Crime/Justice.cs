@@ -290,6 +290,9 @@ internal static class Justice
             else if (courtDay && court is not null) CourtSession.Try(world, ctx, crime, rng);
             else if (courtDay) Try(world, ctx, crime, rng);
         }
+        if (world.CultureModel?.Rules.Opinions is not null) // #1226: antes de o caso sair do livro
+            foreach (var crime in ledger.Cases)
+                if (crime.Closed || now - crime.Tick > AgeLimit(crime)) LivingWorld.Simulation.Cultures.PeopleOpinions.Blame(world, crime);
         ledger.Cases.RemoveAll(c => c.Closed || now - c.Tick > AgeLimit(c));
         if (court is not null) CourtSession.Daily(world, ctx, day, courtDay);
         ledger.Records.RemoveAll(r => r.Convictions == 0 && InfamyOf(world, r.Npc, now).All < 1);
@@ -526,6 +529,7 @@ internal static class Justice
             other.SetUnion(theirs with { AffairWith = null });
         if (npc.ControllerId is not null) // quem conduzia fica sem corpo e pode tomar outro: o banido que voltar não é mais dele
         {
+            LivingWorld.Simulation.Players.PlayerService.PutAway(world, npc); // #1452: o que ele pôs na mão volta para o que a pessoa leva
             LivingWorld.Simulation.Players.PossessionWill.Release(world, npc, ctx.CurrentTick);
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();

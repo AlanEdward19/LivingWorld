@@ -34,6 +34,7 @@ internal static class LifeRequests
         var now = world.CurrentDate;
         bool grown = Grown(world, npc), otherGrown = Grown(world, other);
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
+        Extraordinary.Study.StudyWheel.WithPerson(world, npc, other, uses); // #1371
         if (grown && otherGrown)
         {
             if (npc.Spouse == other.Id)
@@ -61,6 +62,7 @@ internal static class LifeRequests
         var uses = new List<OfferUse>();
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
+        Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
@@ -81,6 +83,7 @@ internal static class LifeRequests
             if (home?.Dwelling is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
         }
+        LodgingRequests.Offer(world, npc, home, Add); // #941: o quarto da pensão
         foreach (var (building, host) in OpenHouses.AtDoor(world, npc)) // #186: à porta de uma casa que atende
         {
             var house = building.Open!;
@@ -132,6 +135,7 @@ internal static class LifeRequests
         var other = target >= 0 ? world.FindNpc(new NpcId(target)) : null;
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
+        if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
         switch (head)
         {
             case "court":
@@ -171,6 +175,10 @@ internal static class LifeRequests
                 return LendTo(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture));
             case "occupy":
                 return Done(Occupy(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "Vocês se mudaram para a casa.");
+            case LodgingRequests.RoomVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Take(world, npc, arg)), "O quarto é de vocês. O aluguel sai da carteira de quem chefia a casa, uma vez por mês.");
+            case LodgingRequests.LeaveVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Leave(world, npc)), "Você saiu do quarto. O aluguel parou.");
             case "shelter":
                 return Done(Ordered(world, ctx, npc, "não levanta o abrigo", () => ShelterSystem.Raise(world, ctx, world.FindHousehold(npc.Household!.Value)!)), "O abrigo está de pé: vocês dormem no chão, sem o vento e a chuva.");
             case "table" or "door":

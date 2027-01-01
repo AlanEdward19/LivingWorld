@@ -9,7 +9,8 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>Um poder do corpo: o que declara, em quanto tempo volta a sair e por que não sai agora (<c>Refusal</c>, omitido se sai).
-/// <c>Aim</c>, <c>RangeM</c>, <c>RadiusM</c> e <c>NeedsTarget</c> são a mira (<see cref="PowerAim"/>); <c>MaxHeightM</c> é o teto do voo que ele dá.</summary>
+/// <c>Aim</c>, <c>RangeM</c>, <c>RadiusM</c> e <c>NeedsTarget</c> são a mira (<see cref="PowerAim"/>); <c>MaxHeightM</c> é o teto do voo que ele dá.
+/// <c>Manner</c> (#1452): <c>hold</c> age enquanto se segura e <c>charge</c> carrega por <c>WindupMs</c> e sai ao soltar; omitido, sai num toque.</summary>
 public sealed record PowerView(
     string Id, string Mode, IReadOnlyList<string> Effects, IReadOnlyList<string> Costs, bool FromForm, long ReadyInMs, bool Usable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectId,
@@ -20,7 +21,9 @@ public sealed record PowerView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RadiusM = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxHeightM = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Manner = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WindupMs = null);
 
 /// <summary>Uma forma: se já a sabe, como se aprende, se está ativa, em quanto tempo volta a valer e por que não vale agora.</summary>
 public sealed record PowerFormView(
@@ -104,7 +107,8 @@ public sealed record PowersView(
                 return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
                     words.Label(power.Id)?.Name ?? power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
-                    PowerPriceView.OfUse(world, ctx, npc, power));
+                    PowerPriceView.OfUse(world, ctx, npc, power), PowerHolds.MannerOf(power) is not PowerHolds.Tap and var manner ? manner : null,
+                    PowerHolds.MannerOf(power) == PowerHolds.Charge ? power.Cast!.WindupMs : null);
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {
