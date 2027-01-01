@@ -1,6 +1,6 @@
 # Os ofícios dos mundos de herói (#1426)
 
-Em Miudópolis (`campina-do-poente`) e Megalópolis (`noite-do-berco`) a cozinha, a lanchonete, o supermercado, a enfermagem, a segurança
+Nos dois mundos de herói (`campina-do-poente` e `noite-do-berco`), que têm as mesmas cidades, a cozinha, a lanchonete, o supermercado, a enfermagem, a segurança
 pública e a beleza existiam na lista de carreiras e no desenho da cidade, mas ninguém contratava. Agora cada uma tem prédio, gente e quem paga.
 
 ## Onde está
