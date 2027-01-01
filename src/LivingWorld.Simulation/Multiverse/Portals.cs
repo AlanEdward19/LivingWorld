@@ -189,19 +189,23 @@ public static class Portals
             double dx = cell.X - from.X, dy = cell.Y - from.Y;
             if (look is not { } way || way is { X: 0, Y: 0 }) return (0, step, Math.Max(Math.Abs(dx), Math.Abs(dy))); // em linha reta antes de em diagonal
             double cos = (dx * way.X + dy * way.Y) / Math.Sqrt((dx * dx + dy * dy) * ((double)way.X * way.X + (double)way.Y * way.Y));
-            return ((cos >= InSight ? 2 : cos >= Beside ? 1 : 0) + (cos >= Beside && place is null && Shows(way, cell) ? 2 : 0), step, cos);
+            return ((cos >= InSight ? 2 : cos >= Beside ? 1 : 0) + (cos >= Beside && place is null ? 2 * Shows(way, cell) : 0), step, cos);
         }
 
-        bool Shows(CellCoord way, CellCoord cell)
+        int Shows(CellCoord way, CellCoord cell) // 2 = inteiro, 1 = pelo menos o meio dele, 0 = tapado
         {
             double back = Math.Sqrt((double)way.X * way.X + (double)way.Y * way.Y) / 100;
-            if (back > EyeReach) return true;
+            if (back > EyeReach) return 2;
             double eyeX = from.X + 0.5 - way.X / 100d, eyeY = from.Y + 0.5 - way.Y / 100d, dx = cell.X + 0.5 - eyeX, dy = cell.Y + 0.5 - eyeY, far = Math.Sqrt(dx * dx + dy * dy);
             var own = PlayerGround.BuildingIdAt(world, CellAt(eyeX, eyeY)); // a câmera encostada numa parede já não é tapada por ela
-            for (double edge = -0.4; edge <= 0.4; edge += 0.4) // os dois lados dele e o meio
-                for (double at = 0.25; at < far; at += 0.25)
+            return !Free(0) ? 0 : Free(-0.4) && Free(0.4) ? 2 : 1;
+
+            bool Free(double edge)
+            {
+                for (double at = 0.1; at < far; at += 0.1)
                     if (PlayerGround.BuildingIdAt(world, CellAt(eyeX + (dx * at - dy * edge * at / far) / far, eyeY + (dy * at + dx * edge * at / far) / far)) is { } wall && wall != own) return false;
-            return true;
+                return true;
+            }
         }
 
         static CellCoord CellAt(double x, double y) => new((int)Math.Floor(x), (int)Math.Floor(y));

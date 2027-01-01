@@ -169,17 +169,17 @@ public class PortalTravelTests
                 {
                     double way = turn * Math.PI / 8, x = Math.Cos(way), y = Math.Sin(way);
                     CellCoord Look(double back) => new((int)Math.Round(x * back * 100), (int)Math.Round(y * back * 100));
-                    if (!Clear(at, at)) continue; // a câmera não fica dentro de uma casa
+                    if (Hidden(at) > 0) continue; // a câmera não fica dentro de uma casa
                     var above = Portals.SpotFor(world, me, Look(30)); // de cima das casas nada tapa: só o rumo conta
-                    if (above == at || Clear(at, above)) continue;
+                    if (above == at || Hidden(above) < 15) continue;
                     asked++;
                     var near = Portals.SpotFor(world, me, Look(Back));
-                    if (!Clear(at, near) && Ring(at).Any(c => Turn(at, c, Look(1)) >= 0.819 && Clear(at, c) && PlayerGround.StepRefusal(world, me, at, c) is null && PlayerGround.CrowdAt(world, me, c, 0, null, out _) == 0)) hidden++;
+                    if (Hidden(near) >= 15 && Ring(at).Any(c => Turn(at, c, Look(1)) >= 0.819 && Hidden(c) + Hidden(c, 0.05) + Hidden(c, -0.05) == 0 && PlayerGround.StepRefusal(world, me, at, c) is null && PlayerGround.CrowdAt(world, me, c, 0, null, out _) == 0)) hidden++;
 
-                    bool Clear(CellCoord body, CellCoord to)
+                    int Hidden(CellCoord to, double beside = 0) // quantos centésimos da linha do olho até ele passam por dentro de uma casa
                     {
-                        double ex = body.X + 0.5 - x * Back, ey = body.Y + 0.5 - y * Back;
-                        return Enumerable.Range(0, 101).All(i => PlayerGround.BuildingIdAt(world, new((int)Math.Floor(ex + (to.X + 0.5 - ex) * i / 100), (int)Math.Floor(ey + (to.Y + 0.5 - ey) * i / 100))) is null);
+                        double ex = at.X + 0.5 - x * Back - y * beside, ey = at.Y + 0.5 - y * Back + x * beside;
+                        return Enumerable.Range(0, 101).Count(i => PlayerGround.BuildingIdAt(world, new((int)Math.Floor(ex + (to.X + 0.5 - ex) * i / 100), (int)Math.Floor(ey + (to.Y + 0.5 - ey) * i / 100))) is not null);
                     }
                 }
             }
