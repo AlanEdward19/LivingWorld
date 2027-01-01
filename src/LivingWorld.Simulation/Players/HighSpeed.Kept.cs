@@ -11,8 +11,8 @@ public static partial class HighSpeed
 {
     private const double KeptStopM = 2; // no tempo dele é a parada de quem corre, e não pode demorar: enquanto freia, o corpo não atende
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
-    internal const double Brisk = 1.45; // perto das casas ele se vê mais ligeiro que o próprio corpo correndo: dá para sentir, e ainda para virar na porta
-    internal const double BriskMost = 0.97; // e, com isso, nunca além desta parte da corrida mais rápida de uma pessoa: acima, a meia-volta descola o corpo do motor na tela
+    internal const double Brisk = 1.3; // perto das casas ele se vê mais ligeiro que o próprio corpo correndo: dá para sentir, e ainda para virar na porta
+    internal const double BriskMost = 0.97; // e nunca além desta parte da corrida mais rápida de uma pessoa: quanto mais depressa ele se vê, mais a meia-volta brusca solta o corpo da posição do motor
     private const double TownM = 12, FarM = 60; // de uma casa, a cidade acaba ali; e o mais longe que se olha
     private const double StopsSoftly = 1000; // no ritmo de uma pessoa, a parede em que ele para não o fere
     private const double Slick = 0.4; // gelo, neve funda, lama grossa: aí nem quem sente o pé fugir se segura
