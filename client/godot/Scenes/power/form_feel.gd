@@ -31,6 +31,7 @@ const PLACE := {"head": Vector3(0, 0.88, 0), "torso": Vector3(0, 0.62, 0), "back
 
 var app
 var view ## power_hud.gd
+var _marks: MultiMesh
 var dial: Node3D
 var ghost: Node3D
 var edge: TextureRect
@@ -137,6 +138,8 @@ func _dial(actor, delta: float) -> void:
 	dial.visible = true
 	dial.global_position = wrist(actor) + Vector3(0, 0.05, 0)
 	var many := maxi(1, view.wheel_entries().size())
+	if open:
+		_mark(many)
 	if open and view.wheel_pick != _pick:
 		_pick = view.wheel_pick
 		if _pick >= 0:
@@ -167,6 +170,16 @@ static func wrist(a) -> Vector3:
 	return a._arms[0].global_transform * Vector3(0, -0.29, 0)
 
 
+## Uma casa por forma da página aberta.
+func _mark(many: int) -> void:
+	if _marks.instance_count == many:
+		return
+	_marks.instance_count = many
+	for i in many:
+		var turn := Basis(Vector3.UP, TAU * i / many)
+		_marks.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * (1.9 if i == 0 else 1.0)), turn * Vector3(0, 0, DIAL_R * 0.72)))
+
+
 func _build_dial() -> void:
 	_skin = StandardMaterial3D.new()
 	_skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -188,11 +201,7 @@ func _build_dial() -> void:
 	marks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	marks.multimesh.mesh = BoxMesh.new()
 	marks.multimesh.mesh.size = Vector3(0.008, 0.006, 0.024)
-	var many := maxi(4, view.wheel_entries().size())
-	marks.multimesh.instance_count = many
-	for i in many:
-		var turn := Basis(Vector3.UP, TAU * i / many)
-		marks.multimesh.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * (1.9 if i == 0 else 1.0)), turn * Vector3(0, 0, DIAL_R * 0.72)))
+	_marks = marks.multimesh
 	marks.material_override = _skin
 	marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.add_child(marks)

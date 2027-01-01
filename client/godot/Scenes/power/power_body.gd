@@ -254,6 +254,7 @@ func _build_parts() -> void:
 		creature.free()
 		creature = null
 	if not form.get("creature", {}).is_empty() and _actor.skin != null:
+		_uncover() # o clarão da troca passa para o corpo novo
 		creature = CreatureBody.put_on(_actor, form.creature, _swap >= 1.0 and not _actor.is_inside_tree())
 	on_skin = _actor.skin != null and _actor.skin.stands()
 	for data in (form.get("parts", []) if creature == null or not on_skin else []): # a criatura já traz as dela

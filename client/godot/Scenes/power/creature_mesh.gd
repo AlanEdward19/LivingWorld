@@ -43,7 +43,7 @@ static func read(raw: Variant, path: String, errors: Array) -> Dictionary:
 		if key in MIDDLE or key in SIDES:
 			out.joints[key] = _v(raw.joints[key])
 	for b in _list(raw.get("bones")):
-		out.bones.append({"id": String(b.id), "on": String(b.get("on", "chest")), "at": _v(b.get("at")), "move": String(b.get("move", "sway")), "of": String(b.get("of", "")),
+		out.bones.append({"id": String(b.id), "on": String(b.get("on", "chest")), "at": _v(b.get("at")), "move": String(b.get("move", "sway")), "of": (String(b.of) if b.get("of") != null else ""),
 			"swing": float(b.get("swing", 10.0)), "rate": float(b.get("rate", 0.5)), "mirror": b.get("mirror") == true})
 	for f in _list(raw.get("flesh")):
 		var from := _v(f.get("from"))

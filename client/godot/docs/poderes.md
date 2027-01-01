@@ -72,7 +72,7 @@ no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra aç
 ## O relógio das formas (`form_feel.gd`, #1370)
 
 Vale para quem joga e porta um poder com `Forms`. Com a roda aberta, um mostrador acende no pulso esquerdo e a figura da forma apontada se ergue ao lado,
-no tamanho e com as peças de `Presentation.forms`. A troca bate duas vezes. A 12 s do fim (tempo de quem joga) o pulso bate e a borda da tela avisa; a 4 s,
+no tamanho e com o corpo de `Presentation.forms` (criatura inteira: [criaturas.md](criaturas.md)). A troca bate duas vezes. A 12 s do fim (tempo de quem joga) o pulso bate e a borda da tela avisa; a 4 s,
 bate mais depressa. «Reduzir clarões» deixa a borda firme. Os sons são feitos no cliente.
 
 ## Orçamento

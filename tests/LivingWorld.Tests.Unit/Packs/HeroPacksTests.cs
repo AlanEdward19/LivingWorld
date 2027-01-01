@@ -845,7 +845,7 @@ public class HeroPacksTests
         {
             scene.Reset(3, form.Id);
             Assert.Equal(form.Id, scene.State.Runtime!.FormId);
-            Assert.True(real.Any(kind => Hurts(kind) > 1), form.Id);
+            Assert.True(real.Any(kind => Hurts(kind) >= 1.25), form.Id); // e dá para sentir
         }
 
         scene.Reset(3);

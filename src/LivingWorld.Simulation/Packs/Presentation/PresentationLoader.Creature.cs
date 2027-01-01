@@ -20,16 +20,21 @@ public static partial class PresentationLoader
         var colors = list.Select((node, i) => ColorAndGlow(node, $"{at}.colors[{i}]")).ToList();
         if (o["joints"] is not JsonObject raw || raw["hip"] is null) throw new Invalid($"{at}.joints: objeto com as juntas, ao menos hip");
         Only(raw, $"{at}.joints", [.. CreatureJoints]);
+        if (raw.FirstOrDefault(j => j.Value is null).Key is { } empty) throw new Invalid($"{at}.joints.{empty}: três números");
         var joints = raw.ToDictionary(j => j.Key, j => Vector(raw, j.Key, $"{at}.joints", -3, 3, 0));
         var known = new HashSet<string>(joints.Keys, StringComparer.Ordinal);
+        var paired = new HashSet<string>(["arm", "elbow", "hand", "leg", "knee", "foot"], StringComparer.Ordinal); // existem dos dois lados
         var bones = List(o["bones"], $"{at}.bones", MaxBones, (b, path) =>
         {
             Only(b, path, "id", "on", "at", "move", "of", "swing", "rate", "mirror");
             string on = OnBone(b, "on", path, known), move = OneOf(b, "move", path, CreatureMoves, "sway");
             string? of = move == "copy" ? OnBone(b, "of", path, known) : null;
             string id = Id(b, path);
+            bool both = Mirror(b, path);
+            if (!both && (paired.Contains(on) || of is not null && paired.Contains(of))) throw new Invalid($"{path}.mirror: precisa ser true, porque '{(paired.Contains(on) ? on : of)}' existe dos dois lados do corpo");
+            if (both) paired.Add(id);
             if (!known.Add(id)) throw new Invalid($"{path}.id: '{id}' duplicado");
-            return new CreatureBone(id, on, Vector(b, "at", path, -3, 3, 0), move, of, Number(b, "swing", path, 0, 180, 10), Number(b, "rate", path, 0, 20, 0.5), Mirror(b, path));
+            return new CreatureBone(id, on, Vector(b, "at", path, -3, 3, 0), move, of, Number(b, "swing", path, 0, 180, 10), Number(b, "rate", path, 0, 20, 0.5), both);
         });
         var flesh = List(o["flesh"], $"{at}.flesh", MaxFlesh, (f, path) =>
         {

@@ -7,6 +7,7 @@ const Presentation := preload("res://Scenes/power/presentation.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const CreatureMesh := preload("res://Scenes/power/creature_mesh.gd")
 const PACK := "res://../../scenarios/packs/doze-vidas/pack.json"
 
 const DT := 1.0 / 60.0
@@ -45,6 +46,9 @@ func _setup(forms: Array) -> void:
 	play.view = view
 	play.add_child(view)
 	view.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(PACK)).blocks.Presentation)
+	for id in forms: # a malha nasce fora do quadro: aqui os passos não esperam por ela
+		if view.catalog.forms.has(id):
+			CreatureMesh.of(view.catalog.forms[id].creature, true)
 	feel = FormFeel.attach(host, play)
 	feel.set_process(false)
 	var actor := NpcActor.new()
@@ -104,6 +108,7 @@ func test_every_form_of_the_pack_has_its_own_silhouette() -> void:
 		view.wheel_page = i / PowerHud.PAGE
 		view.wheel_pick = i % PowerHud.PAGE
 		_run(0.1)
+		eq(feel._marks.instance_count, view.wheel_entries().size(), "uma marca por casa da página")
 		var parts := []
 		for node: Node3D in feel.ghost.get_children():
 			parts.append([node.mesh.get_rid(), node.position])

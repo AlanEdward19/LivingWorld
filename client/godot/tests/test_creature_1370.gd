@@ -73,3 +73,29 @@ func test_a_creature_from_the_creator_needs_only_data() -> void:
 	eq(CreatureMesh.of(own, true).bones.map(func(b): return b.name), ["hip", "head"], "a cabeça presa ao quadril, sem peito nem pescoço")
 	CreatureMesh.read({"skin": "nada", "colors": ["33aa55"], "joints": {"hip": [0, 0.5, 0]}, "flesh": []}, "ruim", errors)
 	eq(errors.size(), 1, "e diz o que não conhece")
+
+
+## A API escreve os campos vazios como nulo; o arquivo do pacote não os traz.
+func test_the_bones_come_the_same_from_the_engine_with_nulls() -> void:
+	var file: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PACK)).blocks.Presentation
+	var sent := file.duplicate(true)
+	for form in sent.forms:
+		for bone in form.creature.get("bones", []):
+			bone["of"] = bone.get("of")
+	var here = Presentation.parse(file)
+	var there = Presentation.parse(sent)
+	eq(there.errors, [] as Array[String])
+	for id in here.forms:
+		eq(there.forms[id].creature.get("key", 0), here.forms[id].creature.key, id)
+
+
+func test_the_flash_of_the_change_is_on_the_new_body() -> void:
+	var form: Dictionary = _catalog().forms["barro-antigo"]
+	_ghost(form)
+	var one := _person()
+	one.power = PowerBody.new(one)
+	one.power._cover(0.5)
+	one.power.wear(form, true)
+	one.power._cover(0.5)
+	check(one.power.creature.material_overlay != null, "o clarão passa para a criatura")
+	one.free()
