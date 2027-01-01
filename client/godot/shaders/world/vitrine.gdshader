@@ -38,8 +38,8 @@ void fragment() {
 	vec3 room = mix(back * (shelf < 0.1 ? 0.45 : 0.9), tint * 0.6, thing * step(0.18, v) * step(v, 1.4));
 	if (inside > 0) { // a parede do saguão, com o rodapé e as pilastras
 		float pillar = step(fract(u / 2.4), 0.12);
-		back = inside == 1 ? vec3(0.34, 0.10, 0.11) : vec3(0.52, 0.47, 0.38);
-		room = back * (v < 0.3 ? 0.5 : 0.85) * (1.0 + 0.35 * pillar);
+		back = inside == 1 ? vec3(0.34, 0.10, 0.11) : vec3(0.15, 0.19, 0.22);
+		room = back * (v < 0.3 ? 0.5 : 0.85) * (1.0 + 0.9 * pillar);
 	}
 	room = mix(vec3(0.20, 0.17, 0.14), room, step(0.02, v)); // o piso
 	float nu = side ? near.z : near.x;
