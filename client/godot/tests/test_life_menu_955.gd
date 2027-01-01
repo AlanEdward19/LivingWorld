@@ -29,6 +29,17 @@ func test_life_never_takes_the_place_of_the_main_action_and_everything_is_in_the
 	eq(LifeMenu.entries(list[1]).map(func(e): return [e.kind, e.id, e.verb]), [["life", 9, "court"]])
 
 
+## #1505: na plataforma, o trem é a ação do E; o resto da vida continua no fim da roda, sem ele repetido.
+func test_on_the_platform_the_train_comes_first_and_not_inside_the_own_life() -> void:
+	var train := {"id": "rail:trem-bala:2", "name": "Trem-bala até Pedra-Chave (sai em 12 s, 3 moedas)"}
+	var offers := _offers().slice(1)
+	offers[1] = offers[1].merged({"uses": [train] + offers[1].uses}, true)
+	var list: Array = Hud.menu_entries(offers)
+	eq([list[0].text, list[0].kind, list[0].id, list[0].verb], [train.name, "life", -1, train.id])
+	eq(LifeMenu.entries(list[-1]).map(func(e): return String(e.verb)), ["house-price"])
+	eq(Hud.menu_entries([offers[1].merged({"uses": [train]}, true)]).size(), 1)
+
+
 func test_a_new_proposal_is_said_once_with_the_deadline() -> void:
 	var said := LifeMenu.notices([VIEW], "P")
 	check(String(said[4]).contains("P: responder") and String(said[4]).contains("40 dias"), str(said))

@@ -11,6 +11,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sorteio e o mesmo cell_hash: a oferta de cortar madeira só existe onde se desenha árvore
+const ROCK_CHANCE := 0.2
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
 const TRUNK_RADIUS := 0.07 ## a malha do tronco (unidades); a árvore a escala até os metros do motor (#214)
 const TRUNK_HEIGHT := 0.5
@@ -156,6 +157,9 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	for cell in terrain:
 		if rivers.has(cell):
 			continue # a água é do `water_renderer.gd` (#451)
+		var roll := cell_hash(cell)
+		if roll >= TREE_CHANCE and roll >= ROCK_CHANCE:
+			continue # nada nasce aqui: nem pergunta pelas cidades
 		var inside_city := false
 		for rect in cities:
 			if (rect as Rect2i).grow(1).has_point(cell):
@@ -163,7 +167,6 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 				break
 		if inside_city:
 			continue
-		var roll := cell_hash(cell)
 		var jitter := Vector3((cell_hash(cell, 1) - 0.5) * TREE_JITTER, 0, (cell_hash(cell, 2) - 0.5) * TREE_JITTER)
 		if roll < TREE_CHANCE:
 			if width > 0 and treeless[cell.y * width + cell.x] == 1:
@@ -181,7 +184,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 			barks.append(Bark.tone(conifer, species_place(cell_hash(cell, 7)), cell_hash(cell, 8)))
 			trunks.append(made[0])
 			crowns.append([made[1], color])
-		elif roll < 0.2:
+		elif roll < ROCK_CHANCE:
 			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), _foot_of(cell, jitter) + Vector3(0, 0.04, 0)))
 			_stones[cell] = _plan(rocks[-1], ROCK_RADIUS)
 			_stone_cells.append(cell)

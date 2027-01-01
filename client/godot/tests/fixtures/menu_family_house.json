@@ -1529,6 +1529,22 @@
         "id": "straw-bed",
         "variation": 0
       }
+    ],
+    "styles": [
+      {
+        "wood": "5d3a28",
+        "fabric": "a85a48",
+        "accent": "d9b88f",
+        "rug.fabric": "d9b88f",
+        "pallet.fabric": "9a5a48"
+      },
+      {
+        "wood": "5d3a28",
+        "fabric": "a85a48",
+        "accent": "d9b88f",
+        "rug.fabric": "d9b88f",
+        "pallet.fabric": "9a5a48"
+      }
     ]
   },
   "rooms": [
@@ -1569,7 +1585,12 @@
               "x": 3,
               "y": 3
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "6a4530"
+          },
+          "wall": "b5796a"
         },
         {
           "kind": "cozinha",
@@ -1606,7 +1627,12 @@
               "x": 3,
               "y": 1
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "5d3c2a"
+          },
+          "wall": "d3b09a"
         },
         {
           "kind": "quarto",
@@ -1643,7 +1669,12 @@
               "x": 5,
               "y": 3
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "6a4530"
+          },
+          "wall": "c48d7c"
         }
       ],
       "walls": [
@@ -1840,7 +1871,12 @@
               "x": 5,
               "y": 3
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "6a4530"
+          },
+          "wall": "c48d7c"
         }
       ],
       "walls": [],
