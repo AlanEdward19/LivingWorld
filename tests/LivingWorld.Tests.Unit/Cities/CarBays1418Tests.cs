@@ -461,6 +461,23 @@ public class CarBays1418Tests
         Assert.True(round > 0, "nenhuma ida precisou dar a volta: nada foi medido");
     }
 
+    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com parede mexida, sim.</summary>
+    [Fact]
+    public void The_first_trip_of_a_car_does_not_make_every_bay_again()
+    {
+        var world = World("campina-do-poente");
+        var homes = DailyCar.InCity(world, world.ActiveCities().First().Id).Select(c => world.FindBuilding(new(c.Home))!).Where(h => h.Edit is null).ToList();
+        Assert.NotEmpty(homes);
+        var lot = CarBays.Of(world);
+        foreach (var home in homes) home.Edit = new HomeEdit();
+        Building.TouchLayoutVersion(); // alguma obra em algum mundo: hora de conferir os prédios
+        Assert.Same(lot, CarBays.Of(world));
+
+        homes[0].Edit!.Touch();
+        Building.TouchLayoutVersion();
+        Assert.NotSame(lot, CarBays.Of(world));
+    }
+
     /// <summary>O carro largado no meio da rua também se contorna, e quando ele sai a rota volta a ser a de antes.</summary>
     [Fact]
     public void A_car_left_in_the_way_is_walked_around_while_it_is_there()
