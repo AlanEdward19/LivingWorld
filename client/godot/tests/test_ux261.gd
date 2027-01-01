@@ -75,22 +75,22 @@ func test_the_keys_zero_to_five_ask_the_engine_for_the_listed_speed() -> void:
 	var transport = made[1]
 	hud.apply_time(_time_view(1))
 	transport.on("POST /players/p-1/speed", {"status": 200, "body": _time_view(300)})
-	hud._unhandled_input(_key(KEY_5))
+	hud._unhandled_input(_key(KEY_F6))
 	for i in 6:
 		await tree.process_frame
-	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 300, "a tecla 5 pede 300×")
+	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 300, "a F6 pede 300×")
 	eq(hud.speed_now(), 300, "o HUD adota o que o motor respondeu")
 	eq(hud.frame.speed_entries()[5].on, true, "o botão 300× fica marcado")
 	var calls: int = transport.count_calls("POST /players/p-1/speed")
-	hud._unhandled_input(_key(KEY_7))
+	hud._unhandled_input(_key(KEY_F8))
 	for i in 6:
 		await tree.process_frame
-	eq(transport.count_calls("POST /players/p-1/speed"), calls, "a tecla 7 não tem botão: nada é pedido")
+	eq(transport.count_calls("POST /players/p-1/speed"), calls, "a F8 não tem botão: nada é pedido")
 	transport.on("POST /players/p-1/speed", {"status": 200, "body": _time_view(0)})
-	hud._unhandled_input(_key(KEY_0))
+	hud._unhandled_input(_key(KEY_F1))
 	for i in 6:
 		await tree.process_frame
-	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 0, "a tecla 0 pausa")
+	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 0, "a F1 pausa")
 	_free(made)
 
 

@@ -84,15 +84,15 @@ func _asked(transport, call: String) -> int:
 # --- nenhum caminho da tela leva a outro tempo ---------------------------------
 
 func test_the_key_and_the_button_open_a_diary_that_leads_nowhere() -> void:
-	old_keys()
+	preload("res://Scenes/play_prefs.gd").use(1.0, false, 1.0, {"timeline": KEY_K}) # #1452: a de antes, F6, é do tempo
 	var transport = _transport()
 	var app = await _play(transport)
 	await app.multiverse.offer()
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = KEY_F6
+	key.keycode = KEY_K
 	app._unhandled_input(key)
-	check(await wait_until(func(): return app.multiverse.diary != null), "F6 abre o diário")
+	check(await wait_until(func(): return app.multiverse.diary != null), "a tecla abre o diário")
 	check(app.multiverse.screen == null, "e não a tela de quem administra")
 	var said := Kit.all_text(app.multiverse.diary)
 	check("de onde veio" in said and "Há 3 meses e 5 dias: A festa da colheita" in said, said)

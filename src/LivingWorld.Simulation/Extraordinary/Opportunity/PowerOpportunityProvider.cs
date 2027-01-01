@@ -52,6 +52,7 @@ public static class PowerOpportunityProvider
             // ADR-0073: em recarga não se oferece; quem esconde não mostra diante dos outros; o que mira alguém sai na briga, não no ócio
             if (PowerWeakness.Silences(world, carrier, powerId) || PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId)) > 0
                 || descriptor.Effects.Any(PowerRealtimeLoader.IsWilled)
+                || !LivingWorld.Simulation.Extraordinary.Study.SpellCasting.Tempts(world, npc, powerId) // #1371: feitiço se lança por um motivo; à toa, só quem ainda é novo
                 || descriptor.Manifestations.Count > 0 && (concealed ??= PowerConduct.Hides(world, npc) && PowerWitness.AnyoneSees(world, npc))) continue;
 
             IReadOnlyList<string> effects;

@@ -183,18 +183,18 @@ func test_without_a_way_to_cross_the_screen_says_why_and_does_not_go() -> void:
 
 
 func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
-	old_keys()
+	preload("res://Scenes/play_prefs.gd").use(1.0, false, 1.0, {"timeline": KEY_SEMICOLON}) # #1452: a de antes, F6, é do tempo
 	var app = await _app(_transport([HOME, LINE]))
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = KEY_F6
+	key.keycode = KEY_SEMICOLON
 	app.clock_panel.can_control = false
 	app._unhandled_input(key)
 	check(await wait_until(func(): return not app.toasts.history.is_empty()), "quem só assiste ouve por que não")
 	check(app.multiverse.screen == null and "Só quem criou" in app.toasts.history.back(), app.toasts.history.back())
 	app.clock_panel.can_control = true
 	app._unhandled_input(key)
-	check(await wait_until(func(): return app.multiverse.active()), "F6 abre para quem administra")
+	check(await wait_until(func(): return app.multiverse.active()), "a tecla abre para quem administra")
 	app.multiverse.close()
 	check(not app.multiverse.active(), "e fecha")
 	app.queue_free()

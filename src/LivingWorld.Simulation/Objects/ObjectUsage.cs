@@ -452,6 +452,7 @@ public static class ObjectUsage
 
         if (use.Practice is { } practice)
             foreach (var p in practice) npc.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(p.Skill), p.PerHour * hours, 100); // #271: ler e estudar exercitam a habilidade (o dado diz qual e quanto)
+        Extraordinary.Study.StudyDesks.Train(world, npc, use.Id, toMs - fromMs); // #1371: a peça em que se treina magia
         if (world.Careers is not null) LivingWorld.Simulation.Careers.CareerWork.Meter(world, npc, use, hours); // #263: o uso mede a conta de água
     }
 
