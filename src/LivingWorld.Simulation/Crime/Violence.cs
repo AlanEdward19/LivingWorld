@@ -149,6 +149,8 @@ internal static class Violence
             $"{aggressor.Id.Value}|{victim.Id.Value}|{motive}|{harm}|{(lethal ? "morto" : "ferido")}|{outcome.Seers}|{outcome.CaseId}",
             Theft.SourceName);
 
+        LivingWorld.Simulation.Favors.FavorBook.Struck(world, ctx, aggressor.Id.Value, victim.Id.Value); // #1444: alguém pediu esta vingança
+
         // quem bateu desabafou: a mágoa dele cai à metade
         if (world.Crime!.GrudgeOf(aggressor.Id.Value, victim.Id.Value) is { } vented)
         {

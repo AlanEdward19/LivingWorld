@@ -40,6 +40,7 @@ public static partial class PlayerGoals
 
         FamilyGoals(goals, c, now);
         LivelihoodGoals(goals, c);
+        FavorGoals(goals, c); // #1444: o que ele prometeu fazer por alguém
         WishGoals(goals, world, npc); // #262: os desejos curtos da pessoa entram nas metas (nunca à frente de uma necessidade urgente)
 
         Extraordinary.Study.StudyGoals.Add(goals, world, npc); // #1371: a carta, a peça que falta e a aula
