@@ -8,6 +8,7 @@ const Tiles := preload("res://Scenes/map_tiles.gd")
 const Places := preload("res://Scenes/map_places.gd")
 const Marks := preload("res://Scenes/minimap_marks.gd")
 const Rows := preload("res://Scenes/minimap_rows.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const SIDE := 196.0
 const EDGE := 10.0
@@ -27,6 +28,7 @@ var body := Vector2.INF ## em células
 var view_yaw := 0.0
 var heading := 0.0 ## para onde o corpo olha
 var goal := {} ## {name, at}: o destino marcado
+var _goal_where := "" ## a cidade em que ele foi marcado: noutra, sai
 var tiles := Tiles.new()
 var places := Places.new()
 var ground := Node2D.new()
@@ -65,7 +67,6 @@ func setup(p_app, p_file := FILE) -> void:
 	tiles.painted.connect(ground.queue_redraw)
 	places.setup(app, tiles, file)
 	app.store.building_states_changed.connect(func(_ids): _look = LOOK_EVERY_S)
-	app.store.reloaded.connect(func(_kind): goal = {})
 	tree_exiting.connect(places.save)
 	var kept := ConfigFile.new()
 	if kept.load(file) == OK:
@@ -75,6 +76,12 @@ func setup(p_app, p_file := FILE) -> void:
 
 ## Uma vez por quadro, do App: onde está o corpo e para onde a câmera olha. Sem corpo na rua de uma cidade, some.
 func follow(delta: float) -> void:
+	var started := Time.get_ticks_usec()
+	_follow(delta)
+	FrameCost.add("minimap.follow", started)
+
+
+func _follow(delta: float) -> void:
 	var hud = app.player_hud
 	var actor: Node3D = app.player_actor() if hud != null and hud.is_active and app.store.kind == "City" else null
 	visible = actor != null and level < HIDDEN and not (app.modal != null and app.modal.active)
@@ -86,13 +93,15 @@ func follow(delta: float) -> void:
 		if places.learn(body, _look):
 			ground.queue_redraw()
 		_look = 0.0
-		if not goal.is_empty() and Places.meters(body, goal.at) <= ARRIVED_M:
+		tiles.tick()
+		if not goal.is_empty() and (places.where() != _goal_where or Places.meters(body, goal.at) <= ARRIVED_M):
 			goal = {}
 		if visible:
 			var now := list()
 			marks.show_marks(now, self)
 			rows.show_rows(now, PlayPrefs.label("map"))
 	if visible:
+		marks.settle()
 		tiles.step(PAINT_US)
 
 
@@ -107,13 +116,15 @@ func place(at: Vector2, yaw: float, facing: float) -> void:
 	if Tiles.block_at(body) != _ground_block:
 		_ground_block = Tiles.block_at(body)
 		ground.queue_redraw()
-	marks.queue_redraw()
+	marks.moved = true
 
 
 ## Os quadrados que cabem no quadro, virado para onde for, com um de folga: só se refaz quando o corpo passa de um para outro.
 func _draw_ground() -> void:
+	var started := Time.get_ticks_usec()
 	if app != null and app.store.kind == "City" and body.is_finite():
-		tiles.draw_on(ground, Rect2(Tiles.middle_of(_ground_block), Vector2.ZERO).grow(reach() * sqrt(2.0) + Tiles.BLOCK * 0.5), places.knows_block)
+		tiles.draw_on(ground, Rect2(Tiles.middle_of(_ground_block), Vector2.ZERO).grow(reach() * sqrt(2.0) + Tiles.BLOCK * 0.5), places.knows_block, scale_px())
+	FrameCost.add("minimap.ground", started)
 
 
 ## Do centro à borda, em células.
@@ -152,6 +163,7 @@ func set_north(on: bool) -> void:
 
 func set_goal(to: Dictionary) -> void:
 	goal = to
+	_goal_where = places.where()
 	_look = LOOK_EVERY_S
 
 

@@ -436,6 +436,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 	if mine != _starts:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
+	player_hud.world_id = String(identity.get("world_id", ""))
 	_world_named = true
 
 

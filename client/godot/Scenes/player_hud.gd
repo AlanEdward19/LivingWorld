@@ -1243,6 +1243,7 @@ func _process(delta: float) -> void:
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
 var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
+var world_id := "" ## #1447: o número do mundo aberto; cada linha do tempo tem o seu
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
 

@@ -4,6 +4,8 @@ extends PanelContainer
 
 const Places := preload("res://Scenes/map_places.gd")
 const Tiles := preload("res://Scenes/map_tiles.gd")
+const Overview := preload("res://Scenes/map_overview.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Sign := preload("res://Scenes/map_sign.gd")
 const Play := preload("res://Scenes/minimap_play.gd")
@@ -12,6 +14,7 @@ const MARGIN := 40.0
 const SIDE_W := 330.0
 const ZOOMS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0] ## pixels por célula
 const START_ZOOM := 3
+const TILES_FROM := 2.0 ## daqui para longe, a cidade é uma imagem só
 const NAMES_FROM := 2.0 ## deste tamanho em diante os nomes cabem ao lado das marcas
 const PICK_PX := 14.0
 const DRAG_PX := 4.0
@@ -34,6 +37,7 @@ var zoom := START_ZOOM
 var all: Array = [] ## todas as marcas conhecidas
 var shown: Array = [] ## as que passam pela procura e pelo filtro
 var picked := {} ## a marca escolhida
+var overview := Overview.new()
 var _title: Label
 var _press := Vector2.INF
 var _dragged := false
@@ -42,6 +46,10 @@ var _dragged := false
 func _init(p_map: Play) -> void:
 	map = p_map
 	visible = false
+	overview.unknown = Play.UNKNOWN
+	map.tiles.painted.connect(func():
+		if is_open:
+			canvas.queue_redraw())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, int(MARGIN))
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.05, 0.06, 0.09, 0.97)
@@ -125,12 +133,24 @@ func open() -> void:
 func close() -> void:
 	is_open = false
 	visible = false
+	map.tiles.forget_wanted()
+	overview.drop()
+	map.ground.queue_redraw()
 
 
 func _process(_delta: float) -> void:
-	if is_open and map.tiles.waiting():
+	if not is_open:
+		return
+	var started := Time.get_ticks_usec()
+	if ZOOMS[zoom] < TILES_FROM:
+		if overview.texture == null and not overview.working():
+			overview.store = map.app.store
+			overview.start(map.tiles.city_area(), map.places.knows_block)
+		if overview.step(PAINT_US):
+			canvas.queue_redraw()
+	elif map.tiles.waiting():
 		map.tiles.step(PAINT_US)
-		canvas.queue_redraw()
+	FrameCost.add("mapwindow.step", started)
 
 
 ## A procura olha o nome como está na tela (no idioma do jogador), sem ligar para maiúscula nem acento.
@@ -245,10 +265,18 @@ func pick_at(at: Vector2) -> void:
 func _draw_map() -> void:
 	if not is_open:
 		return
+	var started := Time.get_ticks_usec()
 	canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Play.UNKNOWN)
 	var px := ZOOMS[zoom]
 	canvas.draw_set_transform(canvas.size / 2.0 - centre * px, 0.0, Vector2.ONE * px)
-	map.tiles.draw_on(canvas, Rect2(to_cell(Vector2.ZERO), canvas.size / px), map.places.knows_block)
+	if px >= TILES_FROM:
+		var seen := Rect2(to_cell(Vector2.ZERO), canvas.size / px).intersection(Rect2(map.tiles.city_area()))
+		if seen.has_area():
+			map.tiles.draw_on(canvas, seen, map.places.knows_block, px)
+	else:
+		map.tiles.forget_wanted()
+		if overview.texture != null:
+			canvas.draw_texture_rect(overview.texture, Rect2(Vector2(overview.area.position), Vector2(overview.texture.get_size()) * overview.per_px), false)
 	canvas.draw_set_transform(Vector2.ZERO)
 	var font := get_theme_default_font()
 	var inside := Rect2(Vector2.ZERO, canvas.size).grow(Sign.R)
@@ -277,3 +305,4 @@ func _draw_map() -> void:
 	Sign.draw_arrow(canvas, to_map(map.body), PI / 2.0 - map.heading, Color.WHITE, 11.0)
 	canvas.draw_string_outline(font, Vector2(canvas.size.x / 2.0 - 5.0, 20), tr("N"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 0.9))
 	canvas.draw_string(font, Vector2(canvas.size.x / 2.0 - 5.0, 20), tr("N"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	FrameCost.add("mapwindow.draw", started)

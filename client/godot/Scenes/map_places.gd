@@ -5,6 +5,7 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const Tiles := preload("res://Scenes/map_tiles.gd")
+const NumText := preload("res://Scenes/num_text.gd")
 const AROUND_M := 250.0 ## a vizinhança da casa e do trabalho
 const SEEN_M := 25.0 ## a esta distância se lê o que é um lugar
 const SAVE_EVERY_S := 10.0
@@ -29,9 +30,22 @@ func setup(p_app, p_tiles: Tiles, p_file: String) -> void:
 	app = p_app
 	tiles = p_tiles
 	file = p_file
-	app.store.reloaded.connect(func(_kind): _who = "")
+	app.store.reloaded.connect(_on_reloaded)
 	app.store.building_states_changed.connect(func(ids: Array): ids.map(_study))
 	app.store.building_removed.connect(func(id: int): _forget(id))
+
+
+## A planta de uma casa que chega («Interior») não muda nada aqui; a cidade que chega de novo é relida, sem perder o que se aprendeu.
+func _on_reloaded(kind: String) -> void:
+	if kind != "Interior":
+		save()
+		_who = ""
+
+
+## De que mundo e de que cidade é o mapa agora. Cada linha do tempo é um mundo com o próprio número; servidor antigo não o diz, e vale o nome.
+func where() -> String:
+	var world := String(app.player_hud.world_id)
+	return "%s:%s" % [world if world != "" else String(app.player_hud.world_key), String(app.store.city.get("id", ""))]
 
 
 func _forget(id: int) -> void:
@@ -85,7 +99,7 @@ func learn(body: Vector2, passed: float) -> bool:
 	var now := [has_city_map(), _lacks()]
 	var more := now != _had
 	_had = now
-	var who := "%s:%s:%d" % [String(app.player_hud.world_key), String(app.store.city.get("id", "")), int(app.player_hud.npc_id)]
+	var who := "%s:%d" % [where(), int(app.player_hud.npc_id)]
 	if who != _who:
 		save()
 		_start(who)
@@ -212,7 +226,7 @@ func _mark(kind: String, text: String, id: int, body: Vector2) -> Dictionary:
 
 static func distance_text(far: float) -> String:
 	if far >= 1000.0:
-		return ("%.1f km" % (far / 1000.0)).replace(".", ",")
+		return NumText.measure(far / 1000.0, "km")
 	return "aqui" if far < 8.0 else "%d m" % (roundi(far / 5.0) * 5)
 
 

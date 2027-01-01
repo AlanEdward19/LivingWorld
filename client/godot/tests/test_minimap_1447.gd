@@ -11,6 +11,10 @@ const Sign := preload("res://Scenes/map_sign.gd")
 const MapWindow := preload("res://Scenes/map_window.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Overview := preload("res://Scenes/map_overview.gd")
+const PhoneButton := preload("res://Scenes/phone/phone_button.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Lang := preload("res://lang/lang.gd")
 const FILE := "user://test_mapa_1447.cfg"
 const ME := 7
 const HOME := 900
@@ -194,6 +198,7 @@ func test_the_map_turns_with_the_camera_and_the_ground_is_painted_once() -> void
 		await tree.process_frame
 	eq(map.tiles.paints, before, "girar não repinta o chão")
 	_add(app, BAKERY, Vector2i(20, 14), {"workplace_id": 2, "location_type_name": "Padaria"})
+	await tree.process_frame
 	map.follow(0.1)
 	check(map.tiles.paints - before in [1, 2], "um prédio que muda repinta só o quadrado dele")
 	map.set_north(true)
@@ -208,7 +213,7 @@ func test_roads_and_houses_are_in_the_picture() -> void:
 	app.store.roads[Vector2i(3, 2)] = {"cell": Vector2i(3, 2), "city": "city-a", "surface": 1, "users": 3}
 	app.store.rivers[Vector2i(5, 2)] = true
 	var picture: Image = app.play_map.tiles._paint(Vector2i.ZERO)
-	var at := func(cell: Vector2i) -> String: return picture.get_pixelv(cell * Tiles.PX + Vector2i.ONE).to_html(false)
+	var at := func(cell: Vector2i) -> String: return picture.get_pixelv(cell * Tiles.FINE + Vector2i.ONE).to_html(false)
 	eq([at.call(Vector2i(3, 2)), at.call(Vector2i(5, 2)), at.call(Vector2i(11, 11)), at.call(Vector2i(0, 0))],
 		[Tiles.ROAD.to_html(false), Tiles.WATER.to_html(false), Tiles.HOUSE.to_html(false), Tiles.LAND.to_html(false)])
 	app.store.rivers.erase(Vector2i(5, 2))
@@ -292,8 +297,129 @@ func test_out_of_play_or_under_a_window_there_is_no_minimap() -> void:
 	await _end(app)
 
 
+## A planta de uma casa chega já na porta e a cada compra: a cidade é a mesma.
+func test_a_house_plan_arriving_changes_nothing_on_the_map() -> void:
+	var app = await _play()
+	var map: Play = app.play_map
+	map.follow(1.0)
+	for i in 200:
+		map.follow(0.1)
+		await tree.process_frame
+		if i > 3 and not map.tiles.waiting():
+			break
+	map.set_goal({"name": "Taverna", "at": Vector2(300, 300)})
+	map.places.seen[FAR_SHOP] = true # aprendido agora, ainda não gravado
+	map.places._dirty = true
+	var live: int = map.tiles.tiles.size()
+	var before: int = map.tiles.paints
+	check(live > 0, "há chão pintado")
+	app.store.reloaded.emit("Interior")
+	eq(map.tiles.tiles.size(), live, "o chão fica")
+	map.follow(1.0)
+	await tree.process_frame
+	map.follow(1.0)
+	eq(map.tiles.paints, before, "e não se repinta")
+	eq(map.goal.get("name", ""), "Taverna", "o destino fica")
+	check(map.places.seen.has(FAR_SHOP), "o que aprendeu fica")
+	app.store.reloaded.emit("City")
+	map.follow(1.0)
+	eq(map.goal.get("name", ""), "Taverna", "um retrato novo da mesma cidade também não tira o destino")
+	check(map.places.seen.has(FAR_SHOP), "nem o que aprendeu, que é gravado antes de reler")
+	app.player_hud.world_id = "outra-linha"
+	map.follow(1.0)
+	eq(map.goal, {}, "noutro mundo, ou noutra linha do tempo, o destino sai")
+	check(not map.places.seen.has(FAR_SHOP), "e o que se viu aqui não vale lá")
+	await _end(app)
+
+
+## A maior cidade, com celular: nem de perto nem de longe passa do teto de memória, e fechar acaba com a fila.
+func test_the_biggest_city_stays_under_the_memory_limit() -> void:
+	var app = await _play()
+	var map: Play = app.play_map
+	app.phone_button.set_process(false) # sem motor, ele esqueceria o celular em 0,25 s
+	app.phone_button.phone.exists = true
+	app.store.city.bounds = Rect2i(0, 0, 4096, 4096)
+	for y in range(0, 4096, 32):
+		for x in range(0, 4096, 32):
+			app.store.roads[Vector2i(x, y)] = {"cell": Vector2i(x, y), "city": "city-a", "surface": 1, "users": 3}
+	map.follow(1.0)
+	var window: MapWindow = app.map_window
+	window.toggle()
+	window.size = Vector2(2600, 1400) # a maior área central, em 4K
+	await tree.process_frame
+	window.set_process(false)
+	for stop in 4:
+		window.go_to(Vector2(400 + stop * 600, 2000))
+		await tree.process_frame
+		await tree.process_frame
+		for i in 3000:
+			if not map.tiles.waiting():
+				break
+			map.tiles.step(1000000)
+		check(map.tiles.bytes <= Tiles.MOST_BYTES, "%d quadrados, %.1f MB" % [map.tiles.tiles.size(), map.tiles.bytes / 1048576.0])
+	var live: int = map.tiles.tiles.keys().reduce(func(sum: int, at: Vector3i) -> int: return sum + (Tiles.tile_bytes(at.z) if map.tiles.tiles[at] != null else 0), 0)
+	eq(map.tiles.bytes, live, "a conta bate com os vivos")
+	check(live > Tiles.MOST_BYTES / 2, "e o teste chega perto do teto: %.1f MB" % (live / 1048576.0))
+	var near: int = map.tiles.paints
+	window.zoom = 0
+	window.set_process(true)
+	window.canvas.queue_redraw()
+	for i in 2000:
+		await tree.process_frame
+		if window.overview.texture != null:
+			break
+	check(window.overview.texture != null, "de longe, uma imagem só")
+	check(maxi(window.overview.texture.get_width(), window.overview.texture.get_height()) <= Overview.SIDE, str(window.overview.texture.get_size()))
+	eq(map.tiles.paints, near, "sem pintar quadrado nenhum")
+	check(Tiles.MOST_BYTES + Overview.BYTES <= 32 * 1024 * 1024, "os dois juntos cabem em 32 MB")
+	window.zoom = window.START_ZOOM
+	window.go_to(Vector2(200, 3600))
+	await tree.process_frame
+	window.close()
+	eq([map.tiles.waiting(), window.overview.texture, window.overview.working()], [false, null, false], "fechado, ninguém pinta nem guarda a imagem")
+	app.store.roads.clear()
+	app.phone_button.phone.exists = false
+	await _end(app)
+
+
+func test_the_far_picture_only_shows_what_he_knows() -> void:
+	var app = await _play()
+	app.store.roads[Vector2i(3, 2)] = {"cell": Vector2i(3, 2), "city": "city-a", "surface": 1, "users": 3}
+	app.store.roads[Vector2i(100, 2)] = {"cell": Vector2i(100, 2), "city": "city-a", "surface": 1, "users": 3}
+	var far := Overview.new()
+	far.store = app.store
+	far.unknown = Play.UNKNOWN
+	far.start(Rect2i(0, 0, 128, 64), func(block: Vector2i) -> bool: return block.x == 0)
+	var spins := 0
+	while not far.step(1) and spins < 1000:
+		spins += 1
+	check(spins > 0, "pinta aos poucos")
+	var picture := far.texture.get_image()
+	eq([picture.get_pixel(3, 2).to_html(false), picture.get_pixel(100, 2).to_html(false), picture.get_pixel(11, 11).to_html(false)],
+		[Tiles.ROAD.to_html(false), Play.UNKNOWN.to_html(false), Tiles.HOUSE.to_html(false)], "a rua que ele não conhece não aparece")
+	await _end(app)
+
+
+func test_the_phone_key_does_not_open_it_under_the_map() -> void:
+	var app = await _play()
+	app.play_map.follow(1.0)
+	app.map_window.toggle()
+	var button = app.phone_button
+	button.visible = true
+	var key := InputEventKey.new()
+	key.keycode = PhoneButton.key()
+	key.pressed = true
+	button._unhandled_key_input(key)
+	await tree.process_frame
+	check(not button.phone.is_open and app.map_window.is_open, "com o mapa aberto, o T não faz nada")
+	await _end(app)
+
+
 func test_distances_and_directions_read_short() -> void:
 	eq([Places.distance_text(3.0), Places.distance_text(42.0), Places.distance_text(1540.0)], ["aqui", "40 m", "1,5 km"])
+	Lang.use(Lang.EN)
+	eq(tr(Places.distance_text(1540.0)), "1.5 km", "em inglês, com ponto")
+	Lang.off()
 	eq([Vector2(0, -9), Vector2(9, 0), Vector2(0, 9), Vector2(-9, -9)].map(func(to): return Places.way_text(Vector2.ZERO, to)), ["ao norte", "a leste", "ao sul", "a noroeste"])
 	var marks: Array = [["home", "Casa"], ["trade", "Padaria"], ["trade", "Padaria"], ["meal", "Taverna"]].map(func(entry): return {"kind": entry[0], "name": entry[1]})
 	eq(Rows.shown(marks).map(func(mark): return mark.name), ["Casa", "Padaria", "Taverna"], "a lista diz só o mais perto de cada nome")

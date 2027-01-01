@@ -81,6 +81,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
 	var mine: bool = key() != KEY_NONE and event.keycode == key() # a tecla sem código (o teclado ABNT manda 0) não é de ninguém
-	if phone.is_open and (mine or event.keycode == KEY_ESCAPE) or visible and mine:
+	if phone.is_open and (mine or event.keycode == KEY_ESCAPE) or visible and mine and not app.modal.active: # com outra janela aberta ele abriria por baixo dela
 		phone.toggle()
 		get_viewport().set_input_as_handled()
