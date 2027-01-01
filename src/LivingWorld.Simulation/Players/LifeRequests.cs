@@ -117,7 +117,7 @@ internal static class LifeRequests
         };
 
     private static bool HasOwnHouse(WorldState world, Household home) => home.Dwelling is { } d
-        && !world.Households.Any(o => o.Id.Value < home.Id.Value && !o.IsEmpty && o.Dwelling == d) && PlayerInteractions.OwnedHome(world, d);
+        && !world.Households.Any(o => o.Id != home.Id && !o.IsEmpty && o.Dwelling == d && LivingWorld.Simulation.Economy.Tenure.Deeds.Before(world, o, home)) && PlayerInteractions.OwnedHome(world, d);
 
     private static bool Grown(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder;
 
