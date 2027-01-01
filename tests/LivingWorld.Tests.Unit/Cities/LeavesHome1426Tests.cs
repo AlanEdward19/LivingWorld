@@ -1,11 +1,17 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -47,13 +53,147 @@ public sealed class LeavesHome1426Tests
         {
             clock.Tick(world);
             Assert.True(npc.IsAlive, $"{name} morreu na hora {hour}");
-            if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep) asleep++;
+            if (npc.CurrentAction == ActionType.Sleep) asleep++;
             if (npc.HungerAt(world.CurrentDate.TotalHours) <= 0) starving++;
         }
 
         string told = $"{name}: {asleep} h dormindo e {starving} h com a fome no limite, em {Days * 24} h";
-        Assert.True(asleep < Days * 24 * 0.6, told);
-        Assert.True(starving < Days * 24 * 0.5, told);
+        Assert.True(asleep <= Days * 12, told);
+        Assert.True(starving <= Days, told);
         Assert.True(npc.Household is { } id && world.FindHousehold(id) is { } home && (home.Dwelling is not null || home.LostHome || home.PendingRelocationCity is not null), "sem moradia, sem despejo e sem viagem: esquecida");
+    }
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler);
+
+    private static Household HomeOf(WorldState world, Npc npc) => world.FindHousehold(npc.Household!.Value)!;
+
+    private static Npc FreeAdult(WorldState world, Func<Npc, bool> which) => world.Npcs.First(n => n is { IsAlive: true, ControllerId: null, Spouse: null } && n.AgeYears(world.CurrentDate) is >= 20 and < 60 && which(n));
+
+
+
+    /// <summary>Um domicílio que nasceu sem moradia e sem marca nenhuma, como nos mundos salvos antes da regra.</summary>
+    private static Household Forgotten(WorldState world, Npc npc)
+    {
+        var old = HomeOf(world, npc);
+        var home = new Household(world.NextHouseholdIdAndAdvance(), old.Location, npc.Id, [npc.Id], city: npc.City);
+        world.AddHousehold(home);
+        old.RemoveMember(npc.Id);
+        npc.JoinHousehold(home.Id);
+        return home;
+    }
+
+    [Fact]
+    public void The_children_who_go_along_eat_and_drink_too()
+    {
+        var (world, clock) = Town();
+        clock.Run(world, 30);
+        var child = world.Npcs.First(c => c.IsAlive && c.AgeYears(world.CurrentDate) < 12 && c.MotherId is { } m && world.FindNpc(m) is { IsAlive: true, Spouse: not null } mother && mother.Household == c.Household);
+        var mother = world.FindNpc(child.MotherId!.Value)!;
+        var left = mother.Household!.Value;
+        // a guarda do filho maior é sorteada; a regra da idade tenra manda o pequeno com a mãe
+        world.FamilyRules = world.FamilyRules with { Unions = world.FamilyRules.Unions with { TenderYearsAge = 12 } };
+        UnionDissolution.Separate(world, Ctx(world), mother, world.FindNpc(mother.Spouse!.Value)!, UnionEndMode.Separation);
+        Assert.NotEqual(left, child.Household);
+        Assert.Equal(mother.Household, child.Household);
+
+        int starving = 0, dry = 0;
+        for (int hour = 0; hour < Days * 24; hour++)
+        {
+            clock.Tick(world);
+            Assert.True(child.IsAlive && mother.IsAlive, $"morte na hora {hour}");
+            if (child.HungerAt(world.CurrentDate.TotalHours) <= 0) starving++;
+            if (child.ThirstAt(world.CurrentDate.TotalHours) <= 0) dry++;
+        }
+
+        Assert.True(starving <= Days * 3 && dry <= Days, $"{child.Name}: {starving} h com a fome e {dry} h com a sede no limite, em {Days * 24} h");
+    }
+
+    /// <summary>O ex ainda gosta de quem saiu e seria quem mais quer recebê-lo: mesmo assim, não é para lá que ele volta de favor.</summary>
+    [Fact]
+    public void Nobody_goes_back_to_the_former_spouse_as_a_guest()
+    {
+        var (world, clock) = Town();
+        clock.Run(world, 30);
+        var leaver = world.Npcs.First(n => n.Name == "Edite" && n.Spouse is not null);
+        var former = world.FindNpc(leaver.Spouse!.Value)!;
+        UnionDissolution.Separate(world, Ctx(world), leaver, former, UnionEndMode.Separation);
+        var (guest, home) = (HomeOf(world, leaver), HomeOf(world, former));
+        foreach (var key in world.Relationships.Keys.Where(k => k.To == leaver.Id).ToList()) world.RemoveRelationship(key);
+        world.GetOrCreateRelationship(new RelationshipKey(former.Id, leaver.Id), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, 100);
+        home.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 50);
+
+        TakingIn.TryHost(world, Ctx(world), guest);
+        Assert.NotEqual(home.Dwelling, guest.Dwelling);
+
+        guest.Evict(world.CurrentDate.TotalHours);
+        leaver.SetUnion(leaver.Union! with { FormerSpouse = null }); // o mesmo caso sem a separação: aí, sim, é ele quem a recebe
+        Assert.True(TakingIn.TryHost(world, Ctx(world), guest));
+        Assert.Equal(home.Dwelling, guest.Dwelling);
+    }
+
+    /// <summary>A geada é cobrada logo depois do abrigo, no mesmo passo do dia: quem já estava sem moradia se abriga antes dela.</summary>
+    [Fact]
+    public void A_forgotten_family_has_a_roof_before_the_frost_of_the_same_day()
+    {
+        var (world, clock) = Town();
+        clock.Run(world, 30);
+        var home = Forgotten(world, FreeAdult(world, n => HomeOf(world, n).Members.Count > 1));
+        new ShelterSystem().Tick(world, Ctx(world));
+        Assert.True(home.Dwelling is not null || home.ShelterSinceTick is not null, "na rua, na noite em que a regra a achou");
+    }
+
+    [Fact]
+    public void The_child_left_alone_belongs_to_the_town_it_lives_in()
+    {
+        var (world, _) = Town();
+        var child = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) < 12);
+        HouseholdRedistribution.CreateUnitaryHousehold(world, child);
+        Assert.Equal(child.City, HomeOf(world, child).City);
+        Assert.True(HomeOf(world, child).LostHome);
+    }
+
+    [Fact]
+    public void Who_moves_to_another_town_leaves_the_house_behind()
+    {
+        var (world, clock) = Town();
+        clock.Run(world, 30);
+        var head = world.Npcs.First(n => n is { IsAlive: true, Spouse: not null } && HomeOf(world, n) is { Dwelling: not null } h && h.Head == n.Id);
+        var (home, house) = (HomeOf(world, head), HomeOf(world, head).Dwelling!.Value);
+        Assert.Contains(home, world.HouseholdsIn(house));
+        var away = world.ActiveCities().First(c => c.Id != home.City);
+        home.BeginRelocation(away.Id);
+        foreach (var id in home.Members) world.FindNpc(id)!.MoveTo(away.Location, world.CurrentDate.TotalHours);
+        new RelocationArrivalSystem().Tick(world, Ctx(world));
+        Assert.Equal(away.Id, home.City);
+        Assert.Null(home.Dwelling);
+        Assert.True(home.LostHome, "tem de procurar casa na cidade nova");
+        Assert.DoesNotContain(home, world.HouseholdsIn(house)); // vazia: o dono vende ou aluga
+    }
+
+    /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã).</summary>
+    [Theory]
+    [InlineData(34, 100, false)]
+    [InlineData(42, 15, true)]
+    public void The_rested_get_up_hungry_and_the_tired_sleep_on(int hours, int sleep, bool stays)
+    {
+        var (world, clock) = Town();
+        clock.Run(world, hours);
+        var npc = world.Npcs.First(n => n.Name == "Edite"); // sem emprego: a noite é dela
+        var home = HomeOf(world, npc);
+        foreach (var (resource, amount) in home.Stock.ToList()) home.Withdraw(resource, amount);
+        long now = world.CurrentDate.TotalHours;
+        npc.MoveTo(home.Location, now);
+        npc.SetCurrentAction(ActionType.Sleep, now);
+        npc.SetSleep(sleep, now);
+        npc.SetHunger(15, now);
+        SimulationWakeTestHelper.Wake(world, npc);
+        int asleep = 0;
+        for (int hour = 0; hour < 3; hour++)
+        {
+            clock.Tick(world);
+            if (npc.CurrentAction == ActionType.Sleep) asleep++;
+        }
+
+        Assert.True(stays ? asleep == 3 : asleep <= 1, $"{npc.Name}: {asleep} de 3 h na cama");
     }
 }

@@ -28,9 +28,11 @@ public sealed class ShelterSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (Groceries.NeedsDwelling(world)) // #1426: quem se separou, chegou de outra cidade ou saiu de onde morava sem ter para onde ir perdeu a casa como quem foi despejado
+        // #1426: quem ficou sem moradia por outro caminho (o casal que não achou onde morar, o mundo salvo antes desta regra) perdeu a casa como quem foi despejado. Já estava assim antes de
+        // hoje: o tempo de levantar o abrigo conta como passado, senão a geada desta noite vinha antes de ele poder existir
+        if (Groceries.NeedsDwelling(world))
             foreach (var household in world.Households)
-                if (household is { Dwelling: null, LostHome: false, IsEmpty: false, PendingRelocationCity: null }) household.Evict(ctx.CurrentTick);
+                if (household is { Dwelling: null, LostHome: false, IsEmpty: false, PendingRelocationCity: null }) household.Evict(Math.Max(0, ctx.CurrentTick - world.StreetRules.ShelterOf.BuildHours));
         if (!world.StreetRules.ShelterOf.Enabled) return;
         foreach (var household in world.Households)
         {

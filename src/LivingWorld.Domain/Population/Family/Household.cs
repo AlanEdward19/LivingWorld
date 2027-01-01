@@ -165,6 +165,15 @@ public sealed class Household
         HostedSinceTick = null;
     }
 
+    /// <summary>#1426: deixa a moradia porque quis (mudou de cidade): não é despejo.</summary>
+    public void LeaveDwelling()
+    {
+        Dwelling = null;
+        TouchLocationVersion();
+        RentArrearsMonths = 0;
+        HostedSinceTick = null;
+    }
+
     /// <summary>#831: sem casa, passa a viver no abrigo levantado em <paramref name="place"/>.</summary>
     public void TakeShelter(CellCoord place, long tick)
     {
