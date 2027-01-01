@@ -8,6 +8,8 @@ public sealed class PresentationPackBlock : IPackBlock
 {
     public string Id => PresentationLoader.Block;
 
+    public bool ReadsItself => true;
+
     public Result<Unit> Validate(JsonObject scenario)
     {
         var loaded = PresentationLoader.Load(scenario);

@@ -17,6 +17,9 @@ public interface IPackBlock
     /// <summary>Se o bloco lê o mapa autorado (<c>Cells</c>). Os outros recebem o cenário sem ele: é o maior pedaço de um cenário, e a conferência relê tudo a cada tentativa (#812).</summary>
     bool ReadsMap => false;
 
+    /// <summary>O bloco que só lê a si mesmo. A conferência de campos entrega a ele só o que ele lê, e não o cenário inteiro a cada tentativa (#1371).</summary>
+    bool ReadsItself => false;
+
     /// <summary>Confere o cenário já mesclado. O erro começa pelo caminho do campo (<c>Bloco.campo: motivo</c>).</summary>
     Result<Unit> Validate(JsonObject scenario);
 
