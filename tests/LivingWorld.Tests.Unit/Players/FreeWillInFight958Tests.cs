@@ -30,9 +30,11 @@ public class FreeWillInFight958Tests
     private static long Ms(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
     /// <summary>A casa do sandbox às 14 h, no passo fino: Dona Lúcia à toa, com um poder que tem três formas (com prazo de um dia, ligada como uma roupa, que gasta a reserva), e outra pessoa.</summary>
-    private static (WorldState World, WorldClock Clock, Npc Who, Npc Other) Load(bool player = true)
+    private static (WorldState World, WorldClock Clock, Npc Who, Npc Other) Load(bool player = true, bool selfCare = true, bool pastimes = true)
     {
         var root = SandboxFixtures.Parse();
+        if (!pastimes) SandboxFixtures.WithoutPastimeSessions(root)["DayPlan"]!.AsObject().Remove("pastimes"); // fica mesmo à toa
+        if (!selfCare) root["SelfCare"] = new JsonObject { ["Enabled"] = false };
         root["Seed"] = 11;
         root["StartHour"] = 14;
         SmallMaps.OldNeighborhood(root); // #468: numa planta em cada cinco a pia não cabe e ninguém bebe em casa; no bairro de hoje, na semente 11, é a da Dona Lúcia
@@ -89,6 +91,31 @@ public class FreeWillInFight958Tests
         Set(world, who, "bladder", 3);
         Assert.True(Wakes(world, who));
         Assert.True(Serves(world, who, "bladder"));
+    }
+
+    /// <summary>#1010: parado há mais de 2 h (o fim da ação "à toa" já passou), a necessidade que cruza a linha de procura leva o corpo no passo em que cruza. Sem a regra, só no olhar de hora em hora.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Idle_for_more_than_two_hours_it_goes_in_the_step_the_need_crosses_the_line(bool selfCare)
+    {
+        var (world, clock, who, _) = Load(selfCare: selfCare, pastimes: false);
+        const int Step = 10_000;
+        who.SetControlledAction(ActionType.Idle);
+        long start = Ms(world), crossed = 0;
+        double line = Math.Max(CriticalNeeds.RulesOf(world)!.Below["hygiene"], CriticalNeeds.RulesOf(world)!.Seek!["hygiene"]);
+        double perHour = CriticalNeeds.LazyOf(who, "hygiene")!.Value.DecayRatePerHour;
+        while (Ms(world) < start + 4 * WorldMillis.PerHour && !ObjectUsage.Active(who))
+        {
+            foreach (var need in new[] { "hunger", "thirst", "sleep", "bladder", "fun", "social" }) Set(world, who, need, 100);
+            if (Ms(world) == start) Set(world, who, "hygiene", line + 2.6 * perHour); // cruza 2 h 36 min depois
+            clock.Tick(world, Step);
+            if (crossed == 0 && HomeLife.Value(world, who, "hygiene", Ms(world)) < line) crossed = Ms(world);
+        }
+
+        Assert.True(crossed > start + 2 * WorldMillis.PerHour && Serves(world, who, "hygiene"), $"{(Ms(world) - start) / 60000} min, {crossed - start} {who.BodyTask?.Use} {string.Join(' ', new[] { "hunger", "thirst", "sleep", "hygiene", "bladder", "fun", "social" }.Select(n => $"{n}={HomeLife.Value(world, who, n, Ms(world)):F0}"))}");
+        if (selfCare) Assert.InRange(Ms(world) - crossed, 0, Step);
+        else Assert.True(Ms(world) - crossed > 10 * Step, $"{(Ms(world) - crossed) / 1000} s");
     }
 
     /// <summary>O golpe dado e o recebido seguram o corpo, com a necessidade crítica que não mata; um minuto sem golpe devolve o livre-arbítrio, e ele vai na hora, sem esperar a próxima olhada.</summary>

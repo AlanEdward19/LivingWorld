@@ -53,8 +53,21 @@ public sealed class UnopenableWorldTests : IDisposable
         stream.SetLength(stream.Length / 2);
     }
 
+    /// <summary>O arquivo como as versões antes do WAL (#1194) o deixavam.</summary>
+    private static void AsBefore(string file) => Assert.Equal("delete", Mode(file, "journal_mode=DELETE"));
+
+    private static string? Mode(string file, string pragma = "journal_mode")
+    {
+        using var connection = new SqliteConnection($"Data Source={file};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA {pragma};";
+        return command.ExecuteScalar() as string;
+    }
+
     private static void Damage(string file, string how)
     {
+        AsBefore(file);
         if (how == "hash") SwapHash(file);
         else Truncate(file);
     }
@@ -216,6 +229,36 @@ public sealed class UnopenableWorldTests : IDisposable
             var open = Assert.Single(await Worlds(client), w => w.IsCurrent);
             Assert.Equal((last.WorldId, last.Name, null), (open.WorldId, open.Name, open.Unopenable));
         }
+    }
+
+    /// <summary>O modo novo do arquivo só entra no mundo que abriu: nem o banco trocado muda, nem o cartão refeito ganha a data de hoje.</summary>
+    [Fact]
+    public async Task An_old_file_takes_the_new_mode_only_after_its_world_opened()
+    {
+        var worlds = await Play(71, 72, 73);
+        (Guid good, Guid swapped) = (worlds.Single(w => w.Seed == 72).WorldId, worlds.Single(w => w.Seed == 73).WorldId);
+        AsBefore(Saved(good));
+        File.Copy(Saved(good), Saved(swapped), overwrite: true); // o banco de outro mundo com o nome deste
+        var long_ago = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        foreach (var id in (Guid[])[good, swapped])
+        {
+            File.WriteAllText(Card(id), "{");
+            File.SetLastWriteTimeUtc(Card(id), long_ago);
+        }
+        File.SetLastWriteTimeUtc(Saved(good), long_ago);
+        byte[] before = File.ReadAllBytes(Saved(swapped));
+
+        await using (var factory = Start())
+        {
+            var listed = await Worlds(factory.CreateClient());
+            Assert.NotNull(listed.Single(w => w.WorldId == swapped).Unopenable);
+            var remade = listed.Single(w => w.WorldId == good);
+            Assert.Null(remade.Unopenable);
+            Assert.Equal(long_ago, remade.LastSavedAtUtc.UtcDateTime);
+        }
+
+        Assert.Equal(before, File.ReadAllBytes(Saved(swapped)));
+        Assert.Equal("wal", Mode(Saved(good)));
     }
 
     /// <summary>Prende o arquivo como um antivírus: sem partilha. No Linux isso só barra o .NET, e o banco perde a permissão de leitura.</summary>

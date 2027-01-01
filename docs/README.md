@@ -35,7 +35,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Passatempos pelo caráter (arrumar, cozinhar com capricho, plantas) e saídas de casa (caminhada, praça, olhar a loja) (#297) | [pastimes-and-outings.md](domain/pastimes-and-outings.md) |
 | Portas abertas, fechadas e trancadas como estado; o barulho pela porta e os passos (#325) | [doors-and-footsteps.md](domain/doors-and-footsteps.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
-| Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |
+| Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263); celular, aluguel e quarto de pensão (#1366, #941) | [careers-and-bills.md](domain/careers-and-bills.md) · [phone-and-renting.md](domain/phone-and-renting.md) |
 | Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) |
 | Acabamento visual do sandbox: luz, materiais procedurais, efeitos de uso pelo motor (`inUse`), rumo do carro (#306) | [sandbox-look.md](domain/sandbox-look.md) |
 | Animação de cada uso da casa (sentar, deitar, banheira, mãos no móvel), casal na cama, corpo caído e quem acode (#315) | [use-animations.md](domain/use-animations.md) |
@@ -60,14 +60,14 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Depois do turno: casa, largo, conhecido, passeio; moradores em células distintas; "na cidade · na rua" (#242) | [after-work-outings.md](domain/after-work-outings.md) |
 | Custo dos despertares de NPC: fração sem efeito com catraca, tabela "antes → depois", o que os dados decidiram (#152) | [wake-cost.md](domain/wake-cost.md) |
 | Onde cada trabalhador fica ao trabalhar: posto, campo da lavoura, canteiro por lavrador, lotação por célula (#223, #253) | [work-stands.md](domain/work-stands.md) |
-| O ritmo pessoal do mundo grande: acordar, turno do lugar, cama e companhia pelo estado, sem tabela de horas (#282); em 1× no minuto e a rua perto de casa (#594) | [large-world-rhythm.md](domain/large-world-rhythm.md), [street-through-the-hour.md](domain/street-through-the-hour.md) |
+| O ritmo pessoal do mundo grande: acordar, turno do lugar, cama e companhia pelo estado, sem tabela de horas (#282); em 1× no minuto e a rua perto de casa (#594); a refeição, a ceia, o sono da criança e o cuidado de quem depende | [self-care.md](domain/self-care.md), [large-world-rhythm.md](domain/large-world-rhythm.md), [street-through-the-hour.md](domain/street-through-the-hour.md) |
 | A viagem no passo de hora cheia: tempo real do caminho, chegada no mesmo tick, pose de quem viaja horas (#353) | [hourly-travel.md](domain/hourly-travel.md) |
 | Mapa, regiões, biomas, terreno, camadas de visualização | [world-map.md](domain/world-map.md) |
 | Estações, temperatura, tempo do dia (chuva, neve, lama, seca, luz) e o que ele muda | [climate.md](domain/climate.md) |
 | Event log, linha do tempo, dinastias, crônicas | [history.md](domain/history.md) |
 | Degradação do passado, relatos, livros, mito, cânone limitado | [historical-memory.md](domain/historical-memory.md) |
 | Montagem de contexto, prompt, DTO de saída, validação; o Claude pela conta do jogador (erros, gasto, benchmark) | [llm-contract.md](domain/llm-contract.md), [llm-claude.md](domain/llm-claude.md) |
-| Subir um servidor e ligar a conta Claude dele (`ant auth login`, crédito de API) | [server.md](server.md) |
+| Subir um servidor e ligar a sua conta Claude pelo jogo | [server.md](server.md) |
 | Cultura, conhecimento, tecnologia, política | [society.md](domain/society.md) |
 | Invenção por composição física: materiais, design, avaliador, difusão | [invention.md](domain/invention.md) |
 | Espólio de quem morre longe de casa: busca pela casa, furto, estrago | [leavings.md](domain/leavings.md) |

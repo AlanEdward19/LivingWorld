@@ -43,7 +43,9 @@ ninguém, vai para a cidade. Se a cidade-sede é absorvida por outra, a organiza
 já houver uma igual, as duas viram uma, com a gente, a antiguidade e a caixa das duas.
 
 Quem lidera tem papel formal e não volta à população agregada. O **personagem de um jogador** não entra, não funda e não paga
-cota sozinho: quem o conduz é que escolhe (`Admit`), e ele só herda a liderança se não houver outro.
+cota sozinho, e só herda a liderança se não houver outro. Quem o conduz escolhe pela roda de interações (`PlayerInteractions.Guild.cs`, #813):
+pedir entrada a um membro ao lado (decidem os que o conhecem, com a mesma regra dos moradores, e a recusa diz o motivo), sair, pagar a cota e
+perguntar como ela vai (membros, líder, caixa e nome na cidade).
 
 ## Quem consome
 

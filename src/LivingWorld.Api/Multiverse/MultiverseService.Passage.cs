@@ -52,8 +52,63 @@ public sealed partial class MultiverseService
                 end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid),
                 [.. (state.Portals ?? []).Where(p => p.Owner == npc.Id || PowerWitness.SeesGround(world, npc, p.Cell))
                     .Select(p => new PortalView(p.Number, p.Cell.X, p.Cell.Y, p.Floor, p.OpenedMs, p.ClosesMs, p.Owner == npc.Id, p.Used, p.ToMs))],
-                WayHome.Of(world, npc) is { } way ? new WayHomeView(way.Cell.X, way.Cell.Y, way.FromMs) : null, _simulation.SlowedByPassage);
+                WayHome.Of(world, npc) is { } way ? new WayHomeView(way.Cell.X, way.Cell.Y, way.FromMs) : null, _simulation.SlowedByPassage,
+                FeltBy(world, npc.Id), ReadBy(world, npc), AlteredBy(world, npc.Id), GuardedBy(world, npc));
         }
+    }
+
+    /// <summary>#1174: nulo até um agente falar com ele.</summary>
+    private static GuardianView? GuardedBy(WorldState world, Npc npc)
+    {
+        if (world.Multiverse!.Guardian is not { Open: { Met: true } open } ledger || open.Suspect != npc.Id) return null;
+        bool felt = open.Step <= GuardianStep.Follow && ledger.Who.Never.Contains(GuardianStep.Warn); // só pressentiu: não sabe quem é
+        var agent = felt ? null : open.Agents.Select(world.FindNpc).FirstOrDefault(a => a is not null && PowerWitness.Sees(world, npc, a));
+        return new GuardianView(Name(open.Step == GuardianStep.Follow ? GuardianStep.Warn : open.Step), // que o seguem, ele não sabe
+             felt ? "" : ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
+    }
+
+    /// <summary>#1174: responde ao guardião. As respostas possíveis vêm em <see cref="GuardianView.Answers"/>.</summary>
+    public Outcome<PassagesView> AnswerGuardian(string playerId, string? answer)
+    {
+        lock (_library.Gate)
+        {
+            var world = _host.Current;
+            if (world.Multiverse is null || VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc) return Outcome<PassagesView>.Refuse(409, "Só responde quem conduz alguém neste universo.");
+            if (Enum.GetValues<GuardianAnswer>().Where(a => Name(a) == answer).Select(a => (GuardianAnswer?)a).FirstOrDefault() is not { } chosen)
+                return Outcome<PassagesView>.Refuse(400, "answer: return, mend, serve, leave ou refuse");
+            if (Guardians.Answer(world, _library.ContextOf(world), npc, chosen) is not null) return Outcome<PassagesView>.Refuse(409, "Ninguém espera essa resposta agora.");
+            return Passages(playerId)!;
+        }
+    }
+
+    private static AlteredView? AlteredBy(WorldState world, NpcId id) =>
+        Alterations.SenseOf(world, id) is > 0 and var strength && Alterations.ReadingOf(world, strength) is { } reading
+            ? new AlteredView(reading.Year, reading.City is { } city ? world.FindCity(city)?.Name : null, reading.Size, reading.Place?.X, reading.Place?.Y, reading.Who is { } who ? world.FindNpc(who)?.Name : null) : null;
+
+    private static int Third(double share) => share < 1.0 / 3 ? 1 : share < 2.0 / 3 ? 2 : 3;
+
+    /// <summary>#1172: o que ele sente de estar longe de casa, e por quê, se já sabe. Nulo = nada que se note.</summary>
+    private static SignatureView? FeltBy(WorldState world, NpcId id)
+    {
+        if (world.Multiverse is not { Rules.Signature.FirstSign: { } first } state || state.SignatureOf(id) is not { Level: > 0 } mine || mine.Level < first) return null;
+        int level = Third(mine.Level);
+        bool home = Signatures.DistanceOf(world, id) <= 0;
+        string feeling = home ? "O corpo vai voltando ao normal." : level switch
+        {
+            1 => "O sono não descansa, e algo no corpo não se acerta com este lugar.",
+            2 => "O corpo falha sem aviso, e o que você trouxe se gasta mais depressa.",
+            _ => "O corpo se desfaz aos poucos. Cada dia aqui custa saúde.",
+        };
+        return new SignatureView(level, feeling, !mine.Known ? null : home ? "Você ficou tempo demais longe do seu universo." : "Você não é deste universo. Voltar para casa cura; esconder-se dele alivia.");
+    }
+
+    private static List<ReadSignatureView>? ReadBy(WorldState world, Npc npc)
+    {
+        List<ReadSignatureView>? read = null;
+        foreach (var other in world.Multiverse!.Signatures ?? [])
+            if (other.Npc != npc.Id && world.FindNpc(other.Npc) is { IsAlive: true, IsAway: false } person && Signatures.Read(world, npc, other.Npc) is > 0 and var far && PowerWitness.Sees(world, npc, person))
+                (read ??= []).Add(new ReadSignatureView(person.Id.Value, person.Name, Third(far)));
+        return read;
     }
 
     /// <summary>#1167: as linhas que o personagem de <paramref name="playerId"/> conhece: a em que está, a de onde é e as de que se lembra, com o que se

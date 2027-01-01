@@ -63,6 +63,39 @@ func test_opens_on_what_the_residents_tell_and_hides_the_truth_without_the_crede
 	window.free()
 
 
+## #1196: quem só assiste vê a chave da verdade sem credencial; quem conduz alguém, não.
+func test_whoever_only_watches_is_offered_the_truth() -> void:
+	var transport := _transport()
+	var window := _window(transport, false)
+	var state := {"watching": true}
+	window.watching = func() -> bool: return state.watching
+	await window.show_city("a", "Alfa")
+	eq(window.truth_check.visible, true)
+	await window.set_view("truth")
+	eq(window.rows.size(), 2)
+	transport.on("GET /cities/a/trajectory?view=truth", {"status": 403, "body": null})
+	await window.set_view("belief")
+	await window.set_view("truth")
+	check("quem assiste um mundo que ninguém joga" in window._empty.text, window._empty.text)
+	state.watching = false
+	await window.show_city("a", "Alfa")
+	eq(window.truth_check.visible, false)
+	window.free()
+
+
+## #1195: os números do ano antes e do seguinte, e o aviso de quando não há.
+func test_the_numbers_of_the_years_around_a_milestone_are_said() -> void:
+	var transport := _transport()
+	var famine: Dictionary = MILESTONES.milestones[1].merged({"before": {"population": 40.0, "food": 900.0, "unemployment_rate": 0.1}, "after": {"population": 31.0, "food": 120.0, "unemployment_rate": 0.25}}, true)
+	transport.on("GET /cities/a/trajectory?view=truth", {"status": 200, "body": MILESTONES.merged({"milestones": [famine, famine.merged({"after": null}, true)]}, true)})
+	var window := _window(transport)
+	await window.show_city("a", "Alfa")
+	await window.set_view("truth")
+	eq(window.rows[0].detail, "3 pessoas · Mãe Velha · habitantes: 40 antes, 31 depois · comida guardada: 900 antes, 120 depois · sem trabalho: 10% antes, 25% depois")
+	eq(window.rows[1].detail, "3 pessoas · Mãe Velha · sem números guardados do ano seguinte")
+	window.free()
+
+
 func test_the_truth_shows_milestones_numbers_and_opens_the_chain_on_click() -> void:
 	var window := _window(_transport(), true, true)
 	await window.show_city("a", "Alfa")

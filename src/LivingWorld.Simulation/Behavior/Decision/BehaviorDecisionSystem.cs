@@ -209,7 +209,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
-            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: o poder com que revidou o matou
+            if (!npc.IsAlive && (rules.SelfCare is { DeathEndsTheDecision: true } || LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc))) continue; // #1232; #1158: o poder com que revidou o matou
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
@@ -229,7 +229,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             bool justCompleted = TryCompleteAction(
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
-            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: morreu de usar o próprio poder
+            if (!npc.IsAlive && (rules.SelfCare is { DeathEndsTheDecision: true } || LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc))) continue; // #1232; #1158: morreu de usar o próprio poder
             if (unsettled) StandWhereTheBodyIs(world, npc, now, nowMs, occupancy); // #317
             if (npc.ExtraNeeds is not null)
             {
@@ -280,6 +280,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 ActionType? routineNow = null; // #353: a rotina com a antecipação da ida, contada uma vez por decisão (a escolha e o _onDuty)
                 bool urgent = HasUrgentNeedForDecision(npc, rules, now)
                     || LivingWorld.Simulation.Extraordinary.Opportunity.AfterlifeOpportunity.Presses(world, npc, now); // #217: o morto que ela quer de volta tira da rotina
+                if (urgent && SelfCare.OnlyLonelyTooYoung(world, npc, rules, now)) urgent = false; // #978
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 var diag = world.PurchaseTally;
@@ -416,10 +417,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
+                if (SelfCare.SupperBeforeBed(world, npc, candidate, catalog, stage, now)) candidate = ActionType.Eat; // #999
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
                 if (npc.ControllerId is null && (candidate is ActionType.Idle or ActionType.Socialize) && LivingWorld.Simulation.Objects.CriticalNeeds.HungryAwayFromPantry(world, npc, nowMs)) candidate = ActionType.Eat; // #1147
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
                 if (npc.ControlledAction is null && HouseHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184, #1215
+                if (candidate == ActionType.Sleep && npc.ControlledAction is null && SelfCare.AnswersCall(world, npc, now) is { } answer) candidate = answer; // #1292
+                else if (urgent) SelfCare.WakesSomeone(world, npc, now);
                 // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame
                 if (world.Dearth is { Over: not null }) LivingWorld.Simulation.Economy.Relief.DearthKitchen.Hears(world, npc);
                 bool toKitchen = world.Dearth is not null && npc.ControlledAction is null
@@ -665,7 +669,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #151: quem conduz a mudança de cidade já chegou, mas a casa só muda na hora cheia: até lá todo destino é o da mudança, onde a pessoa já está. Espera ali à toa; antes quem queria ir
             // trabalhar ou comprar ficava "em viagem" sem perna até o próximo despertar (78 min, semente 11 da Vila)
-            else if (departing && fine && leg is null && RelocationDestinationOf(world, npc) == npc.CurrentLocation)
+            // o mesmo para quem busca a criança que ficou: por um instante o destino não é mais o da mudança, e a ida à toa acabava onde começou
+            else if (departing && fine && leg is null && (RelocationDestinationOf(world, npc) == npc.CurrentLocation || rules.SelfCare is not null && TravelDestinationOf(world, npc, marketIndex) == npc.CurrentLocation))
             {
                 departing = false;
                 StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
@@ -749,6 +754,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (action == ActionType.Work && !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return ActionType.Idle;
         var ontogeny = world.OntogenyRules;
         if (!ontogeny.Enabled || ontogeny.IsEligible(npc.Development, action)) return action;
+        if (action == ActionType.Buy && SelfCare.BuysForSelf(world, npc)) return action; // #1229
         return ActionType.Idle;
     }
 
@@ -757,6 +763,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     internal static ActionEligibility EligibilityOf(WorldState world, Npc npc)
     {
         var eligibility = LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development);
+        if (!eligibility.Allows(ActionType.Buy) && SelfCare.BuysForSelf(world, npc)) eligibility = eligibility with { BlockedMask = eligibility.BlockedMask & ~(1u << (int)ActionType.Buy) }; // #1229
         return world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))
             ? eligibility
             : eligibility with { BlockedMask = eligibility.BlockedMask | (1u << (int)ActionType.Work) };

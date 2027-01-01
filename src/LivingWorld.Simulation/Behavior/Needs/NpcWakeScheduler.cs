@@ -77,7 +77,7 @@ public static class NpcWakeScheduler
         Consider(ref next, ref cause, NextNeedWake(npc.ThirstNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.SleepNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: resting || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, waterBound ? NextNeedWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: true)
-            : NextSocialWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, busy: current is ActionType.Work or ActionType.Sleep), WakeCause.NeedCrossing);
+            : NextSocialWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, busy: current is ActionType.Work or ActionType.Sleep || SelfCare.TooYoungToSeekCompany(world, npc)), WakeCause.NeedCrossing);
 
         if (npc.ExtraNeeds is not null || npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action } || world.ObjectCatalog?.Social is not null) // #255: o fim do uso e o cruzamento das necessidades do catálogo
             Consider(ref next, ref cause, WorldMillis.ToHourCeiling(LivingWorld.Simulation.Objects.HomeLife.NextWakeMs(world, npc, WorldMillis.FromHours(now))), WakeCause.NeedCrossing);
@@ -246,6 +246,7 @@ public static class NpcWakeScheduler
         Consider(ref next, ref cause, NeedWakeMs(npc.SleepNeed, nowMs, urgency, resting || waterBound), WakeCause.NeedCrossing);
         long social = CrossingMs(npc.SocialNeed, nowMs, urgency);
         Consider(ref next, ref cause, waterBound ? NeedWakeMs(npc.SocialNeed, nowMs, urgency, true)
+            : SelfCare.TooYoungToSeekCompany(world, npc) ? long.MaxValue // #978
             : social > nowMs ? social
             : npc.SocialNeed.ValueAtMs(nowMs) <= BehaviorDecisionSystem.SocialCriticalNeed ? nowMs + SocialRewakeHours * H : long.MaxValue,
             WakeCause.NeedCrossing);
@@ -255,7 +256,7 @@ public static class NpcWakeScheduler
 
         bool arrivalPending = travelArrivalMs is { } pendingArrival && pendingArrival > nowMs;
         if (npc.CurrentAction is { } action && !arrivalPending)
-            Consider(ref next, ref cause, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog),
+            Consider(ref next, ref cause, SelfCare.IdleOrderEndMs(world, npc, action, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog), nowMs), // #1010
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
         if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)

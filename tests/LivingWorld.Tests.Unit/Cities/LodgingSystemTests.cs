@@ -89,11 +89,9 @@ public class LodgingSystemTests
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
     }
 
-    /// <summary>#908, #923: quem é conduzido e não tem teto entra na hospedagem do mês, só ou com um filho pequeno e nenhum outro adulto.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_homeless_person_a_player_conducts_is_taken_in_like_any_other(bool withChild)
+    /// <summary>#923: quem é conduzido, tem um filho pequeno e não tem teto entra na hospedagem do mês. #941: quem é só ele decide (<c>LodgingRequestTests</c>).</summary>
+    [Fact]
+    public void A_homeless_parent_a_player_conducts_is_taken_in_like_any_other()
     {
         var world = WorldWithInn();
         var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
@@ -102,12 +100,9 @@ public class LodgingSystemTests
         foreach (var someone in world.Npcs) someone.LeaveHousehold(world.CurrentDate);
         LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
         var home = world.FindHousehold(npc.Household!.Value)!;
-        if (withChild)
-        {
-            var child = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
-            home.AddMember(child.Id);
-            child.JoinHousehold(home.Id);
-        }
+        var child = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
+        home.AddMember(child.Id);
+        child.JoinHousehold(home.Id);
         Assert.True(npc.Incarnate("alan").IsSuccess);
 
         Assert.Null(PlayerHome.LodgingOf(world, npc));

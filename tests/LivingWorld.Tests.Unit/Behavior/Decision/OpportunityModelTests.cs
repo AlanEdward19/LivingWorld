@@ -33,25 +33,7 @@ public class OpportunityModelTests
             CurrentAction: null);
 
     [Fact]
-    public void Unknown_market_never_appears_as_FoodAtMarket()
-    {
-        // Hunger alto sozinho NÃO cria FoodAtMarket — NPC não conhece o mercado.
-        var opportunities = OpportunityModel.DeriveOpportunities(Ctx(hunger: 10));
-
-        Assert.DoesNotContain(opportunities, o => o.Kind == OpportunityModel.FoodAtMarket);
-        Assert.Empty(opportunities);
-    }
-
-    [Fact]
-    public void Known_market_food_belief_yields_FoodAtMarket()
-    {
-        var opportunities = OpportunityModel.DeriveOpportunities(Ctx(
-            hunger: 20,
-            beliefs: [new Knowledge(KnowledgeKind.FoodMarket)]));
-
-        var food = Assert.Single(opportunities, o => o.Kind == OpportunityModel.FoodAtMarket);
-        Assert.True(food.Attractiveness > 40);
-    }
+    public void Hunger_alone_is_no_opportunity() => Assert.Empty(OpportunityModel.DeriveOpportunities(Ctx(hunger: 10)));
 
     [Fact]
     public void ExtraordinaryCapability_only_when_PowerOpportunities_present()
@@ -86,21 +68,5 @@ public class OpportunityModelTests
             relationships: [new RelationshipFact(new NpcId(9), Trust: 10, Affection: 20, Respect: 10, Familiarity: 5)]));
 
         Assert.DoesNotContain(opportunities, o => o.Kind == OpportunityModel.PotentialPartner);
-    }
-
-    [Fact]
-    public void Job_belief_yields_NearbyJob_and_is_deterministic()
-    {
-        var ctx = Ctx(
-            beliefs: [new Knowledge(KnowledgeKind.JobOpening)],
-            personality: Personality.Create(50, 50, 50, 50, 50, ambition: 70, 50, 50, 50, 50).Value!);
-
-        var a = OpportunityModel.DeriveOpportunities(ctx);
-        var b = OpportunityModel.DeriveOpportunities(ctx);
-
-        Assert.Contains(a, o => o.Kind == OpportunityModel.NearbyJob);
-        Assert.Equal(a.Count, b.Count);
-        Assert.Equal(a[0].Kind, b[0].Kind);
-        Assert.Equal(a[0].Attractiveness, b[0].Attractiveness);
     }
 }

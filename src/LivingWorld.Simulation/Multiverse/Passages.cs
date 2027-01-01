@@ -118,6 +118,21 @@ public static class Passages
             return;
         }
         if (Portals.Handle(world, ctx, parts)) return;
+        if (parts[0] == Signatures.DayEvent)
+        {
+            Signatures.Day(world, ctx, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)), long.Parse(parts[2], CultureInfo.InvariantCulture));
+            return;
+        }
+        if (parts[0] == Alterations.NoticeEvent)
+        {
+            Alterations.Notice(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
+        if (parts[0] == Guardians.ReviewEvent)
+        {
+            Guardians.Review(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), at = evt.TargetMs;
         if (Current(world, id, number) is not { } crossing) return;
