@@ -328,7 +328,7 @@ public class CarsInTheWay1418Tests
         run.Host.SetAccelerated(false);
         run.Host.SetManualDelta(250);
         int seen = 0;
-        while (home.Edit.Trip is { } back)
+        while (home.Edit!.Trip is { } back)
         {
             Assert.True(Now(world) < trip.HomeMs + 10 * Minute, "não voltou");
             if (Now(world) >= back.HomeMs - (back.Route.Count - 1) * back.CellMs && DailyCar.Spot(back, Now(world)) is { } at)
