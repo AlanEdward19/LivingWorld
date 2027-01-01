@@ -254,6 +254,7 @@ public class WorldSnapshotTests
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
+        world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
         world.SetPowerStudy(new LivingWorld.Simulation.Extraordinary.Study.StudyLedger // #1371
         {

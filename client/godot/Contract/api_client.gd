@@ -824,8 +824,12 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false) -> Dictionary:
 	var body := {"powerId": power_id}
+	if cancel:
+		body["cancel"] = true # #1452: desistiu do que segurava: acaba sem sair
+	if held is bool:
+		body["held"] = held # #1452: verdadeiro enquanto se segura, falso ao soltar
 	if risk >= 0.0:
 		body["seenDeathPercent"] = risk # #1158: o risco que o jogador leu; se já subiu, o motor recusa
 	if height >= 0.0:
@@ -844,6 +848,23 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.
+func player_hotbar(player_id: String) -> Dictionary:
+	return _checked("/players/hotbar", await transport.request("GET", "/players/%s/hotbar" % player_id.uri_encode(), null, _player_headers()), "")
+
+
+func player_set_hotbar(player_id: String, slots: Array) -> Dictionary:
+	return _checked("/players/hotbar", await _player_command({"command": "hotbar", "slots": slots}, "POST", "/players/%s/hotbar" % player_id.uri_encode(), {"slots": slots}), "")
+
+
+## `verb`: "hold" leva o recurso da mochila na mão, "stow" guarda o que está nela, "use" come ou bebe uma unidade.
+func player_hand(player_id: String, verb: String, resource_id: int = -1) -> Dictionary:
+	var body := {"verb": verb}
+	if resource_id >= 0:
+		body["resourceId"] = resource_id
+	return _checked("/players/hand", await _player_command({"command": "hand"}.merged(body), "POST", "/players/%s/hand" % player_id.uri_encode(), body), "")
 
 
 func player_power_charge(player_id: String, on: bool) -> Dictionary:
