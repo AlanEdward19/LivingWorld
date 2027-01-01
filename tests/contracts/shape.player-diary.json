@@ -19,5 +19,14 @@
   ],
   "name": "string",
   "npcId": "number",
-  "playerId": "string"
+  "playerId": "string",
+  "story": [
+    {
+      "id": "string",
+      "lines": [
+        "string"
+      ],
+      "title": "string"
+    }
+  ]
 }
