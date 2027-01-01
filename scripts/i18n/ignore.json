@@ -461,6 +461,7 @@
 "O seu corpo acabou de agir. Diga com as suas palavras este pensamento seu: %s",
 "Objects",
 "Objects[] Furnishings FurnishingSwaps HomesBySize FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter ",
+"Objects[] Furnishings FurnishingSwaps HomesBySize[] FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter ",
 "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter ",
 "Ocean.%s",
 "Oficina Ana 0123456789",

@@ -3907,6 +3907,7 @@
 "são %s moedas, e você não tem tanto": "it's {1} {1|coin|coins}, and you don't have that much",
 "são as falas de base da conversa; o pacote traz as dele dentro de Social, em dialogue (#455)": "it holds the base conversation lines; a pack brings its own inside Social, under dialogue (#455)",
 "são o nome e o modelo das peças básicas da casa, de um arquivo do jogo; a peça do pacote já traz os dela (#1451)": "it holds the name and model of the basic home pieces, from a game file; a pack's piece already brings its own (#1451)",
+"são os jogos de cores das casas que o jogo já traz; os do pacote entram em Presentation.houseStyles (#1505)": "these are the house color sets the game already has; the pack's own go in Presentation.houseStyles (#1505)",
 "são parentes próximos": "they're close relatives",
 "só a loja traz": "only the store can bring it",
 "só até a próxima colheita": "only until the next harvest",
