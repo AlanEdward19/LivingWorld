@@ -3,7 +3,7 @@
   "id": "varinha-e-vassoura",
   "version": 1,
   "name": "Varinha e vassoura",
-  "description": "Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
+  "description": "Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.",
   "blocks": {
     "Arcana": {"Enabled": true},
     "Invention": {"Enabled": true, "Chemistry": {}},
@@ -791,5 +791,41 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Varinha e vassoura", "Wand and Broom"],
+      ["Dom de Dentro", "Inner Gift"],
+      ["magia de Dentro", "inner magic"],
+      ["Acendalha", "Kindle"],
+      ["luz na ponta da varinha", "light at the tip of a wand"],
+      ["Abre-tranca", "Unlatch"],
+      ["Casca de ar", "Air Shell"],
+      ["Junta-caco", "Mendshard"],
+      ["Mão-vazia", "Empty Hand"],
+      ["Puxa-e-leva", "Pull and Push"],
+      ["Bicho de luz", "Beast of Light"],
+      ["Ferrão", "Stinger"],
+      ["Fio de marionete", "Puppet String"],
+      ["Espinho-fundo", "Deep Thorn"],
+      ["Apaga-lume", "Snuff-light"],
+      ["Mal da lua", "Moon Sickness"],
+      ["corpo de lobo", "a wolf's body"],
+      ["Lobo de lua", "Moon Wolf"],
+      ["Apego à casa", "Bound to Home"],
+      ["Some na névoa", "Vanish in Mist"],
+      ["gente sumindo", "people vanishing"],
+      ["Voo de carro", "Flying Car"],
+      ["carro alado", "winged car"],
+      ["gente voando", "people flying"],
+      ["Faísca", "Spark"],
+      ["Voo de vassoura", "Broom Flight"],
+      ["Escola de Dentro", "Inner School"],
+      ["Colégio do Vento Alto", "High Wind College"],
+      ["Varinha na mão", "Wand in hand"],
+      ["Na vassoura", "On the broom"],
+      ["No carro alado", "In the winged car"],
+      ["Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.", "People with a gift study wand spells, fly on brooms, brew potions and hide it all from the neighbours."]
+    ]
   }
 }
