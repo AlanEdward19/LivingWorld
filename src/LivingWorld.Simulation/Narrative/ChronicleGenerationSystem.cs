@@ -110,10 +110,8 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
         foreach (var failure in outcome.Rejected)
             _discarded.Add(new ClaimDiscard(draft.Location, draft.PeriodStartTick, draft.PeriodEndTick, failure.Claim, failure.Reason));
 
-        var document = NarrativeRenderer
-            .RenderAsync(new NarrativeId(_nextNarrativeId++), NarrativeType.Chronicle,
-                draft with { Claims = outcome.Approved })
-            .GetAwaiter().GetResult();
+        var document = NarrativeRenderer.Render(
+            new NarrativeId(_nextNarrativeId++), NarrativeType.Chronicle, draft with { Claims = outcome.Approved });
 
         _published[key] = document;
         return document;

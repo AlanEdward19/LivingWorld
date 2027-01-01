@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Wildlife;
@@ -267,5 +268,18 @@ public sealed class SeaVillageTests
         Assert.Equal(3, NatureCatalog.AnimalsOf(world).Single(a => a.Species == "rabbit").Look.WingspanM);
         Assert.Equal(2.5, NatureCatalog.AnimalsOf(world).Single(a => a.Species == "deer").Look.LengthM); // pelo nome, sem repetir o corpo
         Assert.NotEmpty(NatureCatalog.DefaultPlants);
+    }
+
+    /// <summary>Os três bichos da Ladeira das andorinhas (#1371) têm corpo próprio: nenhum cai no bicho de quatro patas que sai só do peso.</summary>
+    [Fact]
+    public void The_three_animals_of_the_wizard_world_have_their_own_bodies()
+    {
+        string json = File.ReadAllText(RepoFolder.Of("scenarios", "periods", "ladeira-das-andorinhas.json"));
+        var wild = WildlifeScenarioLoader.Load(json, EconomyScenarioLoader.Load(json).Value!);
+        Assert.True(wild.IsSuccess, wild.Error);
+        AnimalLook Look(string species) => NatureCatalog.LookOf(species, wild.Value!.Rules.Species.Single(s => s.Species == species), wild.Value.Rules.Looks);
+        Assert.True(Look("lebre-de-lume") is { Body: "quadruped", Hops: true, Ears: > 0.3 });
+        Assert.True(Look("potro-de-neblina") is { Body: "quadruped", HeightM: > 1, Neck: > 0.3 });
+        Assert.True(Look("serpe-do-telhado") is { Body: "bird", WingspanM: > 2, Tail: > 1 });
     }
 }

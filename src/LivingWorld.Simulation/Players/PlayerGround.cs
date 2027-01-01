@@ -139,6 +139,7 @@ public static class PlayerGround
         if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc)) is { } refusal)
             return Result<Unit>.Fail(refusal);
         if (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to)) return Result<Unit>.Fail(CarThere);
+        if (Extraordinary.Study.StudySecrets.Hidden(world, npc, to)) return Result<Unit>.Fail(Extraordinary.Study.StudySecrets.TurnedBack); // #1371
         if (PlayerCustody.LeaveRefusal(world, npc, to) is { } held) return Result<Unit>.Fail(held); // #165
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
         int crowd = CrowdAt(world, npc, to, floor, npc.Interior?.Building, out var someone);
@@ -151,7 +152,8 @@ public static class PlayerGround
     {
         int floor = FloorOf(npc);
         return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc))
-            ?? (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to) ? CarThere : null);
+            ?? (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to) ? CarThere : null)
+            ?? (Extraordinary.Study.StudySecrets.Hidden(world, npc, to) ? Extraordinary.Study.StudySecrets.TurnedBack : null); // #1371
     }
 
     private const string CarThere = "move: há um carro parado ali"; // #1361

@@ -89,5 +89,6 @@
     "windowMeters": "number",
     "windowSillMeters": "number"
   },
-  "technologyAxes": "[]"
+  "technologyAxes": "[]",
+  "veil": "null"
 }

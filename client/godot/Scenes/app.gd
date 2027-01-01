@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const VeilSync := preload("res://Scenes/veil_sync.gd")
 const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -367,6 +368,7 @@ func _load_world_info(mine: int) -> void:
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
 	world_view.use_nature(identity.get("nature", {}))
 	period_id = identity.period_id
+	VeilSync.watch(self, identity.get("veil", false)) # #1371
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
 	_on_world_named(identity, mine)
 
@@ -512,7 +514,7 @@ static func player_suffix(status: Dictionary, state: String) -> String:
 static func realtime_notice(status: Dictionary) -> String:
 	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
 	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % preload("res://Scenes/num_text.gd").decimal(scale)
-	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
+	return "Agora o tempo corre em tempo real (%s). As teclas F mudam a velocidade." % pace
 
 
 ## #260: o relógio parado: a pausa do admin ou a do jogador (velocidade 0, ele sozinho no mundo).
@@ -1431,7 +1433,7 @@ func _resume_early() -> void:
 				job.city = await _body_city(id)
 				mark_entry("cidade_do_corpo")
 				if job.city != "" and not _city_drawn(job.city):
-					stream.prefetch("City", job.city)
+					stream.prefetch("City", job.city, id if has_node("VeilSync") else -1) # #1371
 					job.asked = true
 			else:
 				_seeking_body = false
@@ -1832,6 +1834,8 @@ func player_released() -> void:
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):
 			_glide_anchor.queue_free()
 		_glide_anchor = null
+	inspector.left_body = player_hud.npc_id
+	inspector.refresh(true)
 	if stage != null:
 		stage.interior_view.release_guided() # #227: o corpo guiado da casa não fica como fantasma
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
@@ -2262,7 +2266,7 @@ var minimap_wanted := false ## #222: o minimapa só aparece quando pedido (K)
 var _timeline_was_visible := false
 
 
-const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (F1 e o guia seguem explicando)
+const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (a ajuda e o guia seguem explicando)
 
 
 ## #246: a faixa de teclas do rodapé (13 atalhos) poluía a tela para sempre; depois de alguns segundos de jogo ela esmaece e deixa de competir com a cena.

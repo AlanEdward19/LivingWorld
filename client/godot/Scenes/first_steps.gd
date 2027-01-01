@@ -1,6 +1,6 @@
 extends Control
 ## Primeiros passos dentro do mundo: na primeira vez, 6 dicas curtas, uma por vez, presas perto da parte da tela de que
-## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; a Ajuda (F1) reabre. Também
+## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; a Ajuda («?») reabre. Também
 ## guarda o painel de Ajuda com todos os atalhos.
 
 signal finished()
@@ -22,12 +22,14 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Correr · pular ou parar a ação", "{run} · {jump}"],
 	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["O que está na sua frente · tudo o que dá para fazer", "{interact} · segure {interact}"],
-	["Usar o que leva nas mãos, se serve para algo agora", "{click}"],
+	["Usar o que está na mão: o poder, a comida, o que serve para algo agora", "{click}"],
+	["Barra de atalhos: escolher · arrumar", "{slots} · {person_menu}, na mochila"],
 	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
 	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
-	["Aproximar e afastar · soltar o cursor", "roda do mouse · {cursor}"],
+	["Aproximar e afastar · soltar o cursor", "{zoom} · {cursor}"],
 	["Guarda · golpe · esquiva", "{block} · {strike} · {dodge}"],
-	["Usar o poder · escolher outro", "{power} · segure {power}", "powers"], # só quem tem
+	["Poder na mão: usar · os que agem segurando", "{click} · segure o {click}", "powers"], # só quem tem
+	["Roda dos poderes", "{power}", "powers"],
 	["Concentrar", "segure {charge}", "charge"],
 	["Voar: decolar · subir · descer até pousar", "dois toques em {jump} · segure {jump} · segure {descend}", "fly"],
 	["Pausa e opções · esta ajuda", "Esc · {help}"],
@@ -63,6 +65,8 @@ var speed_cell: Label ## #436: a linha das velocidades da ajuda: vem de `speeds`
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: a ajuda diz as teclas trocadas nas Opções
 const SPEED_ROW := 2 ## a linha "Velocidade do tempo" em PLAYER_SHORTCUTS
+const WATCH_SPEED_ROW := 10 ## a linha "Tempo" em SHORTCUTS
+var watch_speed_cell: Label
 const SHORTCUTS: Array[Array] = [
 	["Andar pelo mundo", "arraste com o botão direito · {move} ou setas"],
 	["Aproximar e afastar", "roda do mouse"],
@@ -74,7 +78,7 @@ const SHORTCUTS: Array[Array] = [
 	["Próximo acontecimento · só assistir", "{watch_next} · segure {watch_next}"],
 	["Camadas: por dentro, planta, passos, minimapa, chão", "{watch_layers}"],
 	["Mundo: pessoas, histórias, cidade e tempo", "{watch_window}"],
-	["Tempo", "0 a 9"],
+	["Tempo", ""], # #1466: montada dos degraus que o motor declara (watch_speed_cell)
 	["Fechar, e o menu · esta ajuda", "Esc · {help}"],
 ]
 
@@ -185,6 +189,7 @@ func _build_help() -> Control:
 	_title_label = Kit.title("Ajuda e atalhos", 30, box, Kit.GOLD)
 	spectator_grid = _shortcut_grid(box, SHORTCUTS)
 	player_grid = _shortcut_grid(box, PLAYER_SHORTCUTS)
+	watch_speed_cell = spectator_grid.get_child(WATCH_SPEED_ROW * 2 + 1)
 	speed_cell = player_grid.get_child(SPEED_ROW * 2 + 1)
 	actions_grid = _shortcut_grid(box, PLAYER_ACTIONS)
 	actions_grid.visible = false
@@ -243,6 +248,8 @@ func refresh_speeds() -> void:
 	var hud = app.get("player_hud") if app != null else null
 	var view: Dictionary = hud.time_view if hud != null and hud.get("time_view") is Dictionary else {}
 	speed_cell.text = PlayerFrame.speed_keys_text(view)
+	var clock = app.get("clock_panel") if app != null else null
+	watch_speed_cell.text = PlayerFrame.speed_keys_text(clock.status if clock != null else {}) + "\n0 a 9: o mesmo, até o 9º degrau"
 
 
 ## #574, #1308: cada linha com as teclas de agora, do teclado ou do controle; a de poder, só para o corpo que o tem.
