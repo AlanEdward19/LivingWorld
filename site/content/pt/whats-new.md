@@ -92,5 +92,4 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
 - Criar um mundo da Liga dos Supers leva cerca de 40 segundos.
-- A etiqueta de humor pode dizer «Tranquilo» logo depois de uma briga.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).

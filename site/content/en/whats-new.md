@@ -94,5 +94,4 @@ Guards walk their rounds and only see what happens near them. Family and friends
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - The first time you enter a world, the picture can freeze for about three seconds.
 - Creating a League of Supers world takes about 40 seconds.
-- The mood label can say "Calm" right after a fight.
 - The build is not signed yet, so your system may warn you: [how to open it](page:play#download).
