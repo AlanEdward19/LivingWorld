@@ -42,7 +42,7 @@ static func front(index: int, lofty := false) -> ShaderMaterial:
 		_fronts[key] = material
 	var material := _fronts[key] as ShaderMaterial
 	material.set_shader_parameter("story", Grid.floor_height())
-	material.set_shader_parameter("lift", Urban.ground(Urban.LOFTY) - Grid.floor_height() if lofty else 0.0)
+	material.set_shader_parameter("lift", Grid.units(Urban.LIFT_M) if lofty else 0.0)
 	return material
 
 
@@ -93,11 +93,11 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var kind := String(urban.get("kind", ""))
 	var floors := int(info.floors)
 	var index := Urban.face_of(info, form)
-	var skin := front(index, floors >= Urban.LOFTY)
+	var skin := front(index, Urban.lofty(floors, kind))
 	var wall: Color = Urban.FACES[index][0]
 	var trim := _flat(wall.darkened(0.25))
 	var story := Grid.floor_height()
-	var foot := Urban.ground(floors)
+	var foot := Urban.ground(floors, kind)
 	var middle := Vector3(corner.x + span.x / 2.0, 0.0, corner.y + span.y / 2.0)
 	var wide := Vector2(span)
 	var luck := absf(float(hash([int(info.id), 5]) % 1000) / 1000.0)
@@ -234,10 +234,10 @@ static func _crown(root: Node3D, kind: String, floors: int, luck: float, middle:
 		"marquee":
 			_round(root, top.y * 0.5, top.x * 0.98, roof + Vector3(0, -top.y * 0.22, 0), Vector3.RIGHT, _flat(Color("5b6a66"), 0.2)) # a cobertura em arco
 			return
-		"hotel":
+		"hotel" when floors > 1: # no de um andar basta o letreiro
 			var sign := roof + out * (top.y if out.x == 0.0 else top.x) * 0.5 + Vector3(out.z, 0, out.x) * top.x * 0.36
 			var long := minf(height * 0.4, 14.0)
-			var low := maxf(height - long * 1.05, Urban.sign_low(floors) + 0.5) # #214: no hotel de um andar o luminoso descia até a cabeça de quem passa
+			var low := maxf(height - long * 1.05, Urban.sign_low(floors, kind) + 0.5) # #214: acima da cabeça de quem passa
 			_box(root, Vector3(0.5, long, 0.5), Vector3(sign.x, low + long / 2.0, sign.z) + out * 0.3, _neon, "TowerNeon")
 	var house := Vector3(top.x * 0.42, foot * 1.1, top.y * 0.36)
 	if floors >= 20 and luck < 0.35: # a ponta facetada

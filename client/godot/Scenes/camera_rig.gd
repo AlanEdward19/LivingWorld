@@ -133,7 +133,7 @@ const STREET_RETURN := 0.9 ## por segundo, na rua: a volta não se nota
 const STREET_SHORTEN := 5.0 ## por segundo, na rua (`_street_arm`)
 const ARM_HOLD_S := 0.5 ## s que o braço espera depois de bater antes de voltar (evita pulsar rente à quina)
 const OTS_M := 0.45 ## mira por cima do ombro: deslocamento lateral da câmera, metros do corpo
-const BASE_FOV := 59.0 ## #214: graus na vertical com o caminho livre (90 na horizontal em 16:9); perto de parede e dentro de casa a 3ª pessoa abre `OPEN_LENS`, até os 70 de antes
+const BASE_FOV := 70.0 ## graus na vertical; só a 3ª pessoa com a rua livre fecha `OPEN_LENS`, e recua o que a lente aproxima (#214)
 const RUN_FOV_BONUS := 5.0 ## graus a mais correndo
 const BLEND_S := 0.3 ## transição 3ª↔1ª (C)
 const REVEAL_S := 0.9 ## chegada em outro lugar (cidade↔mundo): a câmera desce de uma vista recuada
@@ -281,7 +281,7 @@ func _apply() -> void:
 	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
 		var at := _world_xf().origin
 		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
-	camera.fov = BASE_FOV + (OPEN_LENS * (1.0 - _lens) if mode == THIRD else 0.0) + _run_fov + _indoor_fov + fx_fov + speed_fov
+	camera.fov = BASE_FOV + open_lens() + _run_fov + _indoor_fov + fx_fov + speed_fov
 	if speed_lean != 0.0:
 		camera.rotation.z += speed_lean
 	_last_xf = _world_xf()
@@ -1610,6 +1610,10 @@ func third_offset() -> Vector3:
 
 
 ## #214: o recuo de rua aberta, em unidades.
+func open_lens() -> float:
+	return -OPEN_LENS * _lens if mode == THIRD else 0.0
+
+
 func open_arm() -> float:
 	return Grid.units(OPEN_M) * arm_scale() * _wide if _wide > 0.0 else 0.0
 

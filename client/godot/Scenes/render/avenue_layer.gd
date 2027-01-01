@@ -13,6 +13,7 @@ const PAINT := preload("res://shaders/world/avenue.gdshader")
 const Y := 0.026
 const BROAD := 8 ## mais larga que isto nos dois rumos, a célula é um cruzamento
 const APRON := 2 ## células de chão livre depois da calçada que também são cimento, no meio da quadra
+const NEAR := 8.0 ## só o mobiliário a esta distância do olho leva o material que se abre: recortar ponto a ponto custa à placa mesmo inteiro
 const FAR := 90.0 ## o mobiliário some a esta distância
 const KIND := {"": 0, "a": 1, "c": 2, "+": 3}
 
@@ -24,6 +25,7 @@ var _spans := -1
 var _highways := 0
 var _paint: ShaderMaterial
 var _floor: MeshInstance3D
+var _eye := Vector3i.MIN ## onde o olho estava na última escolha de material (em passos de 2)
 
 
 func _init() -> void:
@@ -34,6 +36,7 @@ var _highway # o roteiro da rodovia, lido uma vez
 
 
 func _process(_delta: float) -> void:
+	_veil_near()
 	var ground = get_parent()
 	var store = ground.get("store")
 	if store == null:
@@ -338,9 +341,31 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 			(plates.red if on else boxes).append([_facing(head + Vector3(0, 0.19 - i * 0.19, 0) + face * 0.075, face, Vector3(0.13, 0.13, 0.02)), tone if on else tone.darkened(0.75)])
 
 
-## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`).
-static func _street_paint(glowing: bool) -> ShaderMaterial:
-	return Shared.once("street_lit" if glowing else "street", func() -> ShaderMaterial:
+## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`). Só os blocos perto do olho: o resto
+## fica no material de sempre, que não recorta.
+func _veil_near() -> void:
+	var camera := get_viewport().get_camera_3d() if Veil.told() > 0.0 else null
+	var eye := Vector3i((camera.global_position / 2.0).floor()) if camera != null else Vector3i.MAX
+	if eye == _eye:
+		return
+	_eye = eye
+	for child in get_children():
+		if child.has_meta("glowing"):
+			var flat := Vector2(child.position.x, child.position.z)
+			var near := camera != null and Rect2(flat, Vector2.ZERO).grow(16.0 + NEAR).has_point(Vector2(camera.global_position.x, camera.global_position.z))
+			child.material_override = _street_paint(child.get_meta("glowing"), near)
+
+
+static func _street_paint(glowing: bool, near: bool) -> Material:
+	return Shared.once("street%d%d" % [int(glowing), int(near)], func() -> Material:
+		if not near:
+			var plain := StandardMaterial3D.new()
+			plain.vertex_color_use_as_albedo = true
+			plain.vertex_color_is_srgb = true
+			plain.roughness = 0.75
+			if glowing:
+				plain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			return plain
 		var shader := Shader.new()
 		shader.code = "shader_type spatial;\n" + ("render_mode unshaded;\n" if glowing else "") + Veil.CHUNK + "void fragment() {\n" + Veil.CUT + """
 	ALBEDO = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
@@ -359,7 +384,8 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 	for piece in pieces:
 		var key := Vector2i((Vector2(piece[0].origin.x, piece[0].origin.z) / 32.0).floor())
 		(chunks.get_or_add(key, []) as Array).append(piece)
-	var material := _street_paint(glowing)
+	var material := _street_paint(glowing, false)
+	_eye = Vector3i.MIN
 	for key in chunks:
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -376,6 +402,7 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		node.name = label
 		node.multimesh = multi
 		node.material_override = material
+		node.set_meta("glowing", glowing)
 		node.position = middle
 		node.visibility_range_end = FAR if label != "Crowns" else FAR * 2.0
 		if label not in ["Crowns", "Trunks"]:

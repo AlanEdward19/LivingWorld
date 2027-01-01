@@ -1243,7 +1243,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var floors: int = 1 if tall else int(info.floors)
 	var chosen: Dictionary = form.get("windows", {}) # #1365
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
-	var wall_top: float = Urban.ground(int(info.floors)) if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
+	var wall_top: float = Urban.ground(int(info.floors), String(form.get("urban", {}).get("kind", ""))) if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.BOARDS) if finish in ["planks", "plaster"] else null
@@ -1290,7 +1290,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
 		if tall and Urban.sells(form) and not shared: # #1369: a vitrine corrida no térreo
-			var high: float = Urban.sign_low(int(info.floors)) - 0.06 - Grid.units(0.35) # do rodapé ao letreiro
+			var high: float = Urban.sign_low(int(info.floors), String(form.urban.kind)) - 0.06 - Grid.units(0.35) # do rodapé ao letreiro
 			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, high, 0) + face.abs() * 0.04,
 				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine(form))
 			glass.name = "ShopWindow"

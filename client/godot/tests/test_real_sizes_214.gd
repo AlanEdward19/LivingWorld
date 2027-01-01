@@ -101,18 +101,22 @@ func _building(name: String, floors: int, wide := 8, deep := 6) -> Node3D:
 
 
 ## As peças que avançam sobre a calçada (além do degrau e da soleira): [embaixo, quanto sai, peça], em metros.
-func _over(node: Node3D, front: float) -> Array:
+func _over(node: Node3D, front: float, least := 0.45, knee := 0.0) -> Array:
 	var out := []
 	for piece in node.find_children("*", "MeshInstance3D", true, false):
+		if knee > 0.0 and piece.get_meta("part", "") == "Lamp": # o globo fica no poste, que nasce do chão
+			continue
 		for surface in piece.mesh.get_surface_count():
 			var low := INF
 			var far := 0.0
+			var foot := INF
 			for point: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]: # ponto a ponto: a cidade pequena junta as peças da mesma cor numa malha
 				var at: Vector3 = piece.transform * point * Grid.cell_meters
-				if at.y > 0.8 and at.z > front * Grid.cell_meters + 0.45: # o que fica rente à parede (cartaz, poste da barbearia) não conta
+				foot = minf(foot, at.y)
+				if at.y > 0.8 and at.z > front * Grid.cell_meters + least: # o que fica rente à parede (cartaz, poste da barbearia) não conta
 					low = minf(low, at.y)
 					far = maxf(far, at.z - front * Grid.cell_meters)
-			if low < INF:
+			if low < INF and foot >= knee: # com `knee`, o que nasce do chão (poste, coluna, degrau) se vê e se contorna
 				out.append([low, far, "%s %s" % [piece.name, piece.get_meta("part", "")]])
 	return out
 
@@ -128,6 +132,8 @@ func test_the_shop_front_clears_the_head_of_who_walks_by() -> void:
 			var what := "%s de %d" % [name, floors]
 			var over := _over(node, 16.0)
 			check(not over.is_empty(), what + ": tem toldo ou marquise")
+			for piece in _over(node, 16.0, 0.12, 0.8): # do joelho à cabeça, o que não nasce do chão sai no máximo um palmo da parede
+				check(piece[0] >= HEAD or piece[1] <= 0.25, "%s: %s a %.2f m do chão sai %.2f m da parede" % [what, piece[2], piece[0], piece[1]])
 			for piece in over:
 				check(piece[0] >= HEAD, "%s: %s a %.2f m sobre a calçada" % [what, piece[2], piece[0]])
 				check(piece[1] <= 1.25, "%s: avança %.2f m sobre a calçada de 1,5 m" % [what, piece[1]])
@@ -135,9 +141,9 @@ func test_the_shop_front_clears_the_head_of_who_walks_by() -> void:
 			check(not glass.is_empty(), what + ": tem vitrine")
 			for pane in glass:
 				var box: AABB = Probe.box_of(pane, pane.transform)
-				_inside(box.end.y * Grid.cell_meters, 2.6, 3.6, what + ": o alto da vitrine")
+				_inside(box.end.y * Grid.cell_meters, 2.5, 3.6, what + ": o alto da vitrine")
 			if floors >= Urban.LOFTY:
-				_inside(Urban.ground(floors) * Grid.cell_meters, 3.5, 4.5, what + ": o pé-direito do térreo")
+				_inside(Urban.ground(floors, "shop") * Grid.cell_meters, 3.5, 4.5, what + ": o pé-direito do térreo")
 			var top := 0.0
 			for piece in node.find_children("Tower*", "MeshInstance3D", true, false):
 				if String(piece.name) == "Tower" or String(piece.name).begins_with("Tower2"):
@@ -171,8 +177,9 @@ func test_vehicles_have_real_sizes() -> void:
 
 ## Com a rua livre a câmera está a 5,6 m com lente de 90 graus na horizontal; encostada numa parede, no braço e na lente de antes. O corpo não muda de tamanho na tela.
 func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
-	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) * 16.0 / 9.0))
+	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(CameraRig.BASE_FOV - CameraRig.OPEN_LENS) / 2.0) * 16.0 / 9.0))
 	_inside(across, 75.0, 92.0, "graus na horizontal em 16:9")
+	eq(CameraRig.BASE_FOV, 70.0, "a lente de sempre fora da 3ª pessoa de rua")
 	var open := _camera([])
 	var near := _camera([[1, AABB(Vector3(-20, 0, Grid.units(4.9)), Vector3(40, 20, 4))]])
 	check(open[0] > near[0] + Grid.units(0.8), "livre, mais longe que com a parede atrás (%.2f e %.2f)" % [open[0], near[0]])
@@ -205,6 +212,18 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 	tree.root.add_child(layer)
 	for glowing in [false, true]:
 		layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY]], glowing)
+	for child in layer.get_children():
+		if child.has_meta("glowing"):
+			check(child.material_override is StandardMaterial3D, "longe do olho, o material de sempre: nada se recorta")
+	var eye := Camera3D.new()
+	tree.root.add_child(eye)
+	eye.make_current()
+	Avenue.Veil.tell(3.0)
+	eye.position = Vector3(300, 2, 0)
+	layer._veil_near()
+	check(layer.get_children().all(func(child) -> bool: return not child.has_meta("glowing") or child.material_override is StandardMaterial3D), "a 300 do olho também")
+	eye.position = Vector3(2, 2, 2)
+	layer._veil_near()
 	var seen := 0
 	for child in layer.get_children():
 		if child is MultiMeshInstance3D:
@@ -212,6 +231,8 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 			var paint = child.material_override
 			check(paint is ShaderMaterial and paint.shader.code.contains(Avenue.Veil.CUT), "o mobiliário da rua se abre diante do olho")
 	eq(seen, 2, "o aceso e o apagado")
+	Avenue.Veil.tell(0.0)
+	eye.free()
 	layer.free()
 
 
@@ -277,13 +298,94 @@ func _walk(boxes: Array, from: Vector3, to: Vector3, turn: float, frames: int, s
 ## O letreiro fica entre a vitrine e a janela do andar de cima, e ainda se lê; cada casa mostra atrás do vidro o que ela é.
 func test_the_sign_leaves_the_upper_windows_free_and_the_glass_shows_the_trade() -> void:
 	Grid.floor_meters = 3.0
-	for floors: int in [2, 3, 4, 7, 30]:
-		var story := Grid.floor_height() if floors < Urban.LOFTY else (Grid.floor_height() * 4.0 - Urban.ground(floors)) / 3.0
+	for floors: int in [1, 2, 3, 4, 7, 30]:
+		var story := Grid.floor_height() if floors < Urban.LOFTY else (Grid.floor_height() * 4.0 - Urban.ground(floors, "shop")) / 3.0
 		for kind: String in ["shop", "marquee", "hotel", "press"]:
 			var high: float = Urban.sign_high(floors, kind)
-			check(Urban.sign_low(floors) + high < Urban.ground(floors) + story * Urban.SILL, "%s de %d: o letreiro abaixo do peitoril" % [kind, floors])
-			check(high >= 0.44, "%s de %d: letreiro de %.2f m" % [kind, floors, high * Grid.cell_meters])
+			check(Urban.sign_low(floors, kind) + high < Urban.ground(floors, kind) + story * Urban.SILL, "%s de %d: o letreiro abaixo do peitoril" % [kind, floors])
+			check(high >= (0.25 if floors == 1 else 0.44), "%s de %d: letreiro de %.2f m" % [kind, floors, high * Grid.cell_meters])
 	var inside := func(name: String, kind: String) -> int: return Urban.vitrine({"urban": {"kind": kind, "name": name}}).get_shader_parameter("inside")
 	eq(inside.call("Padaria Aurora", "shop"), 0, "a loja, mercadoria")
 	eq(inside.call("Teatro Municipal", "marquee"), 1, "o teatro, cartazes")
 	eq(inside.call("Banco da Baía", "bank"), 2, "o banco, o saguão")
+
+
+## A 1ª pessoa não recua, então não fecha a lente: 70 graus na rua e dentro de casa; e a 3ª, ao virar 1ª, chega lá.
+func test_the_first_person_keeps_its_lens() -> void:
+	for boxes: Array in [[], [[1, AABB(Vector3(-3, 0, -3), Vector3(6, 4, 6))]]]:
+		for from_third in [false, true]:
+			var rig := CameraRig.new()
+			var body := Node3D.new()
+			rig.add_child(body)
+			rig.blockers = func() -> Array: return boxes
+			if from_third:
+				rig.set_mode(rig.THIRD)
+			else:
+				rig.set_mode(rig.FIRST)
+			rig.follow(body)
+			for i in 200:
+				rig._process(0.016)
+			rig.set_mode(rig.FIRST)
+			for i in 100:
+				rig._process(0.016)
+			check(is_equal_approx(rig.camera.fov, 70.0), "%d prédios, vindo da 3ª %s: %.1f graus" % [boxes.size(), from_third, rig.camera.fov])
+			rig.free()
+
+
+## O térreo mais alto é do comércio e do prédio público: o de apartamentos e o de fora da avenida ficam com o andar do motor.
+func test_only_trade_has_a_tall_ground_floor() -> void:
+	Grid.floor_meters = 3.0
+	for kind: String in ["", "block", "home"]:
+		for floors: int in [1, 4, 30]:
+			eq(Urban.ground(floors, kind), Grid.floor_height(), "%s de %d" % [kind, floors])
+	check(Urban.ground(4, "hotel") > Grid.floor_height(), "o hotel, sim")
+	eq(Urban.ground(3, "shop"), Grid.floor_height(), "a loja baixa, não")
+
+
+## Ninguém atravessa andando no telhado: na loja de um andar nada do letreiro passa de um palmo acima dele. E o luminoso do hotel encosta na parede.
+func test_nothing_to_walk_through_on_the_roof_of_a_low_shop() -> void:
+	var era = Look.era
+	Look.era = "modern"
+	Grid.floor_meters = 3.0
+	for name: String in ["Padaria Aurora", "Cinema Aurora", "Hotel Aurora"]:
+		for floors: int in [1, 2, 3, 4]:
+			var node := _building(name, floors)
+			var roof := floors * Grid.floor_height()
+			for piece in node.find_children("*", "MeshInstance3D", true, false):
+				var box: AABB = Probe.box_of(piece, piece.transform)
+				var part := String(piece.get_meta("part", ""))
+				if floors == 1 and part == "Trim":
+					check(box.end.y <= roof + Grid.units(0.2), "%s: %s sobe %.2f m do telhado" % [name, piece.name, (box.end.y - roof) * Grid.cell_meters])
+				if part == "TowerNeon":
+					check(box.position.y < roof - box.size.y * 0.5, "%s de %d: o luminoso fica na parede" % [name, floors])
+			node.free()
+	Look.era = era
+
+
+## O semáforo sobre a pista deixa passar o ônibus e o caminhão; o do poste, quem anda.
+func test_the_traffic_light_hangs_above_the_truck() -> void:
+	var layer := Avenue.new()
+	for x in range(-20, 24):
+		for z in range(-20, 24):
+			var on_x := z >= 0 and z < 4
+			var on_z := x >= 0 and x < 4
+			if on_x or on_z:
+				layer.kinds[Vector2i(x, z)] = "a"
+			elif z in [-1, 4] or x in [-1, 4]:
+				layer.kinds[Vector2i(x, z)] = "c"
+	layer.plan = Avenue.plan_of(layer.kinds)
+	var boxes: Array = []
+	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
+	for spot in layer._corners():
+		layer._signal(boxes, plates, spot)
+	var heads := 0
+	for piece in boxes:
+		if piece[1] != Color("1d2023"):
+			continue
+		heads += 1
+		var at: Transform3D = piece[0]
+		var low := (at.origin.y - at.basis.get_scale().y / 2.0 - Grid.lift_at(at.origin.x, at.origin.z)) * Grid.cell_meters
+		var over := Rect2(0, -20, 4, 44).has_point(Vector2(at.origin.x, at.origin.z)) or Rect2(-20, 0, 44, 4).has_point(Vector2(at.origin.x, at.origin.z))
+		_inside(low, 4.5 if over else 2.1, 5.8 if over else 3.0, "a caixa do semáforo %s" % ("sobre a pista" if over else "no poste"))
+	eq(heads, 8, "quatro chegadas, duas caixas cada")
+	layer.free()
