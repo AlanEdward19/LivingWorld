@@ -286,7 +286,7 @@ public class PowerMaker1440Tests
     [InlineData("spell.guard:14:180")]
     [InlineData("spell.light:30")]
     public void A_spell_on_a_place_or_on_oneself_happens_once_per_use(string spell) =>
-        Assert.True(LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryMechanicRegistry.Default.Resolve(spell)!.OncePerUse);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryMechanicRegistry.Default.Resolve(spell)!.OncePerUse);
 
     [Fact]
     public void A_burst_that_also_heals_around_goes_off_once()
