@@ -105,7 +105,7 @@ internal static class Justice
         var rules = world.CrimeRules.Justice;
         long now = ctx.CurrentTick;
         victimKnows = LivingWorld.Simulation.Players.DoubleLife.Crime(world, ctx, offender, victim, caught, victimKnows); // #1369: mascarado
-        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
+        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive, open: world.FineTime && (kind is CrimeKind.Assault or CrimeKind.Homicide)); // #1460: a agressão na rua se vê // #825: o golpe de poder se vê de longe
         int minAge = AccusedFrom(world, kind, motive);
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();

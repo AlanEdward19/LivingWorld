@@ -75,6 +75,13 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	state.solids = [] as Array[AABB]
 	state.done = 0.0
 	state.off = Vector3.ZERO
+	if path.how == "stagger": # #1460: só balança: o motor não manda trajeto (x e y zerados), e segui-lo levava a pessoa golpeada para a origem do mapa
+		state.off = Vector3.ZERO
+		state.waits = false
+		actor.routed = false
+		actor.stepping = false
+		_tell_fall(actor, path)
+		return
 	var ran: float = actor.dash_reach() # antes de o trajeto o tomar
 	actor.routed = true
 	actor.stepping = path.how == "step"
@@ -181,6 +188,11 @@ func _let_loose(state: Dictionary) -> void:
 func _move(id: int, state: Dictionary, dt: float, now_ms: float) -> void:
 	var a = state.actor
 	var path: Dictionary = state.path
+	if path.how == "stagger":
+		_sway(state, now_ms)
+		if now_ms >= path.up:
+			forget(id)
+		return
 	var now := Path.at(path, now_ms)
 	state.off *= exp(-SLACK * dt)
 	if state.off.length() < 0.002:

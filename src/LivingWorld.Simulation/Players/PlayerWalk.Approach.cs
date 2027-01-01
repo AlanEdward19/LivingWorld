@@ -185,6 +185,30 @@ public static partial class PlayerWalk
         return gaveUp ? FarSearch(world, npc, floor, from, to, at, blocked, maxSteps, skirt, hops, cars, beside, ref met) : path;
     }
 
+    /// <summary>#1461: tudo a que ele chega a pé de <paramref name="from"/>, até onde a busca de <c>Route</c> vai.</summary>
+    internal static HashSet<CellCoord> Spread(WorldState world, Npc npc, CellCoord from)
+    {
+        int floor = PlayerGround.FloorOf(npc);
+        bool hops = floor == 0 && Escape.Hops(world, npc);
+        var own = npc.Interior?.Building;
+        var cars = floor == 0 ? Objects.ParkedCars.Of(world, npc, many: true) : default;
+        var seen = new HashSet<CellCoord> { from };
+        var queue = new Queue<CellCoord>([from]);
+        while (queue.Count > 0 && seen.Count < MaxSearchCells)
+        {
+            var cell = queue.Dequeue();
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (new CellCoord(cell.X + dx, cell.Y + dy) is var next && !seen.Contains(next)
+                        && PlayerGround.GroundRefusal(world, floor, own, cell, next, c => PlayerGround.At(world, c, floor), hops) is null && !cars.Bar(cell, next))
+                    {
+                        seen.Add(next);
+                        queue.Enqueue(next);
+                    }
+        }
+        return seen;
+    }
+
     [ThreadStatic] private static Dictionary<CellCoord, CellCoord>? _previous;
     [ThreadStatic] private static Queue<CellCoord>? _queue;
 

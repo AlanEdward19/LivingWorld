@@ -232,13 +232,13 @@ func on_acted(verb: String) -> void:
 		play(String(SOUND_BY_VERB[verb]), _body_pos())
 
 
-## O golpe foi aceito pelo motor: impacto no alvo, poeira e um tranco curto (sem número: o dano só vem com a resposta).
+## O golpe foi aceito pelo motor: som no alvo e um tranco curto (sem número: o dano só vem com a resposta). #1460: gente não solta poeira.
 func on_struck_hit(target: int) -> void:
 	on_struck_result(target, {"outcome": "Hit"})
 
 
 ## #234: o resultado que o motor devolveu ao golpe (`outcome`, `damage`, `lethal`). O número de dano sai SOBRE O ALVO só com
-## acerto confirmado e dano real; esquiva e bloqueio têm som e efeito próprios e nenhum número.
+## acerto confirmado e dano real; esquiva e bloqueio têm som próprio e nenhum número.
 func on_struck_result(target: int, body: Dictionary) -> void:
 	_armed = ARM_S
 	var node = node_of.call(target)
@@ -247,13 +247,11 @@ func on_struck_result(target: int, body: Dictionary) -> void:
 	match String(body.get("outcome", "Hit")):
 		"Hit":
 			play("hit", at)
-			puff(at + Vector3(0, 0.6, 0), 1.0)
 			shake_cb.call(0.5 if bool(body.get("lethal", false)) else 0.3)
 			if damage > 0:
 				show_damage(at, damage, Color("ff5a4a") if bool(body.get("lethal", false)) else Color("f2c14e"))
 		"Blocked":
 			play("guard", at)
-			puff(at + Vector3(0, 0.6, 0), 0.4)
 		_: # Dodged, Missed
 			play("swish", at)
 

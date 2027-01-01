@@ -114,6 +114,7 @@ public static class ObservableProjector
         string? profession = ctx.Names.Profession(npc.Profession.Id, npc.Sex); // #534: "Lavradora", no gênero da pessoa
         bool mourning = PsycheMechanic.Mourns(affect); // AD-183: o critério do motor, não um limiar de tela
         string? combat = CombatOf(world, npc);
+        long? facing = FacingOf(world, npc); // #1460
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
         var outfit = OutfitOf(world, npc, previous?.Outfit);
         var body = BodyOf(world, npc, previous?.Body);
@@ -125,7 +126,7 @@ public static class ObservableProjector
         long? heldBy = LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, npc)?.Id.Value; // #1361
         var persona = PersonaVisual.Of(world, npc); // #1369
         string? missing = MissingOf(npc); // #1369
-        if (previous is not null && previous.Persona == persona && previous.Missing == missing && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        if (previous is not null && previous.Persona == persona && previous.Missing == missing && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.CombatWith == facing && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -133,7 +134,7 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy, persona, missing);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy, persona, missing, facing);
     }
 
     /// <summary>#1369: os membros que ele já não tem: <c>arm</c> ou <c>arms</c>, <c>leg</c> ou <c>legs</c>, separados por espaço; nulo = inteiro.</summary>
@@ -176,17 +177,29 @@ public static class ObservableProjector
 
     private static int OutfitStepOf(double value) => (int)Math.Round(value / OutfitStep, MidpointRounding.AwayFromZero) * OutfitStep; // o cliente arredonda igual (npc_actor.apply_outfit)
 
-    /// <summary>#234: a reação de briga ainda em curso (até o instante marcado pelo motor); só leitura, nula sem briga.</summary>
-    private static string? CombatOf(WorldState world, Npc npc) =>
-        npc.Combat is { Reaction: not CombatReaction.None } c && world.CurrentDate.TotalMilliseconds <= c.ReactionUntilMs
-            ? c.Reaction switch
-            {
-                CombatReaction.Retaliate => "retaliate",
-                CombatReaction.Flee => "flee",
-                CombatReaction.CallHelp => "callHelp",
-                _ => "recoil",
-            }
-            : null;
+    /// <summary>#234: a reação de briga ainda em curso (até o instante marcado pelo motor); só leitura, nula sem briga.
+    /// #1460: passada a reação do momento, o que o abalo o deixa fazendo (encolhido, de olho em quem bateu, olhando de longe).</summary>
+    private static string? CombatOf(WorldState world, Npc npc) => npc.Combat is not { } c ? null
+        : c.Reaction != CombatReaction.None && world.CurrentDate.TotalMilliseconds <= c.ReactionUntilMs ? TokenOf(c.Reaction)
+        : LivingWorld.Simulation.Players.Aftershock.Of(world, npc) is { } shaken ? TokenOf(shaken.How) : null;
+
+    private static string TokenOf(CombatReaction reaction) => reaction switch
+    {
+        CombatReaction.Retaliate => "retaliate",
+        CombatReaction.Flee => "flee",
+        CombatReaction.CallHelp => "callHelp",
+        CombatReaction.Cower => "cower",
+        CombatReaction.Argue => "argue",
+        CombatReaction.Wary => "wary",
+        CombatReaction.Watch => "watch",
+        CombatReaction.Aid => "aid",
+        CombatReaction.Mourn => "mourn", // #1461
+        _ => "recoil",
+    };
+
+    /// <summary>#1460: para quem o abalado olha: quem lhe bateu ou, de quem acode, quem apanhou; nulo fora disso.</summary>
+    private static long? FacingOf(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Players.Aftershock.Of(world, npc) is { Moves: 0 } shaken ? shaken is { How: CombatReaction.Aid, Victim: { } hurt } ? hurt : shaken.By : null;
 
     private static IReadOnlyList<CarriedVisual> CarriedOf(ObservableContext ctx, Npc npc, IReadOnlyList<CarriedVisual>? previous)
     {

@@ -9,7 +9,7 @@ namespace LivingWorld.Api.Visual.Observable;
 // mudou de um jeito que se vê.
 
 /// <summary>Sinais visíveis de um NPC no escopo que mudam devagar: nome, sexo, idade e estágio, ofício, corpo, gravidez já aparente,
-/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. #316: <c>Outfit</c> é a roupa vestida (a do ocupante do interior, com a sujeira e a conservação em degraus de 10), omitida sem o catálogo de roupa. #322/#320: <c>Body</c> é o corpo como o motor o tem agora (vomitando na rua, caído, acudindo: <c>{state, label, pose, with}</c>, o mesmo do ocupante do interior), omitido fora disso. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
+/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. #1460: depois dela, o abalo (cower, argue, wary; de quem viu, watch e aid), e <c>CombatWith</c> é a quem a pessoa abalada olha. #316: <c>Outfit</c> é a roupa vestida (a do ocupante do interior, com a sujeira e a conservação em degraus de 10), omitida sem o catálogo de roupa. #322/#320: <c>Body</c> é o corpo como o motor o tem agora (vomitando na rua, caído, acudindo: <c>{state, label, pose, with}</c>, o mesmo do ocupante do interior), omitido fora disso. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
 /// posição).</summary>
 public sealed record NpcObservable(
     string Name,
@@ -46,7 +46,9 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PersonaVisual? Persona = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Missing = null);
+    string? Missing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? CombatWith = null);
 
 /// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
 public sealed record PersonaVisual(string Name, string? Side)

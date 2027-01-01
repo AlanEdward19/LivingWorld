@@ -102,6 +102,7 @@ static func observable(raw: Variant) -> Dictionary:
 		"dominant": _s(raw, "dominantEmotion", "") if raw.get("dominantEmotion") != null else "",
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
+		"combat_with": int(raw.combatWith) if raw.get("combatWith") != null else -1, # #1460: a quem a pessoa abalada olha
 		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0),
 			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)

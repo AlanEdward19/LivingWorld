@@ -829,6 +829,9 @@ public static class CityOccupancy
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
         WorldState, Dictionary<CityId, PlacementPlan>> Plans = new();
 
+    /// <summary>#1461: o chão ganhou células livres sem mudar prédio (um túmulo que se perdeu): os marcos da varredura não valem mais.</summary>
+    internal static void ForgetPlans(WorldState world) => Plans.Remove(world);
+
     private sealed class SiblingCache
     {
         public Building[] Siblings = [];
