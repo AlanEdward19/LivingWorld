@@ -15,10 +15,10 @@ public class MenuScenarioTests
     [Theory]
     [MemberData(nameof(Offered))]
     public void A_world_of_the_menu_turns_no_system_off(string id) =>
-        Assert.Empty(Off(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id) ?? DefaultPeriodSeeder.PayloadFor(id))!).Except(ChosenOff));
+        Assert.Empty(Off(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id) ?? DefaultPeriodSeeder.PayloadFor(id))!).Except(ChosenOff.GetValueOrDefault(id, [])));
 
     /// <summary>O que um mundo pode deixar de fora por escolha de conteúdo, e não por esquecimento: a vida íntima entre os moradores (#1367).</summary>
-    private static readonly string[] ChosenOff = ["$.Unions.Intimacy.Enabled"];
+    private static readonly Dictionary<string, string[]> ChosenOff = new() { ["porto-aurora"] = ["$.Unions.Intimacy.Enabled"], ["serra-clara"] = ["$.Unions.Intimacy.Enabled"] };
 
     private static readonly string[] CareerIds =
         [.. DefaultPeriodSeeder.DataPeriodIds.Where(id => (string?)JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["Presentation"]!["Menu"] == PeriodCards.Career)];
