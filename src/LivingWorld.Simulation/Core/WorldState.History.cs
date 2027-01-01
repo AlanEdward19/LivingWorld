@@ -115,6 +115,22 @@ public sealed partial class WorldState
         if (memory.Kind is not null) _typedMemories = null; // sem tipo, não está no índice
     }
 
+    /// <summary>#848: uma lembrança canônica renovada no lugar da que já havia, com o mesmo número; as de <paramref name="gone"/> saem.</summary>
+    internal void RenewMemory(NpcMemory renewed, IReadOnlySet<long> gone)
+    {
+        int at = _canonicalMemories.FindIndex(m => m.Id == renewed.Id);
+        if (at >= 0) _canonicalMemories[at] = renewed;
+        if (gone.Count > 0) _canonicalMemories.RemoveAll(m => gone.Contains(m.Id));
+        _typedMemories = null;
+    }
+
+    /// <summary>#848: lembranças canônicas que passam do teto saem.</summary>
+    internal void ForgetMemories(IReadOnlySet<long> gone)
+    {
+        _canonicalMemories.RemoveAll(m => gone.Contains(m.Id));
+        _typedMemories = null;
+    }
+
     /// <summary>#690: uma lembrança vivida noutro universo entra neste, com número daqui. Devolve o número.</summary>
     internal long ImportMemory(NpcMemory lived, bool lasting)
     {

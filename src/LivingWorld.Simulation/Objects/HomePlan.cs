@@ -1182,8 +1182,9 @@ public static class HomePlan
 
                 if (HomeCommands.Busy(world, home, at)) continue;
                 bool broken = npc.Household is { } hid && FoodSpoilage.RepairCostOf(world, hid.Value, old) is not null; // #299: a loja não compra a peça quebrada: vai para o lixo
-                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, broken ? $"discard:{at}" : $"sell:{at}") is not { IsSuccess: true }) continue;
-                oldNote = Phrase(plan, broken ? "oldBroken" : "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
+                bool rented = LivingWorld.Simulation.Phones.LeaseRules.IsFixture(home, catalog, at) && LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, home.Id.Value); // #1366: a do locador não rende nada
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, broken || rented ? $"discard:{at}" : $"sell:{at}") is not { IsSuccess: true }) continue;
+                oldNote = rented && !broken ? "" : Phrase(plan, broken ? "oldBroken" : "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
                 did = true;
             }
 

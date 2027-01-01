@@ -156,6 +156,28 @@ public class OwnCare1187Tests
         Assert.False(host.PlayerPaused(own.World));
     }
 
+    [Fact]
+    public void Sky_without_ozone_stops_time_once_for_who_plays_alone()
+    {
+        var own = Village(1);
+        var host = new SimulationHost(new WorldHost(own.World, own.Clock));
+        long now = own.World.CurrentDate.TotalHours;
+        own.Npc.SetThirst(100, now);
+        own.Npc.SetHunger(100, now);
+        own.Npc.SetSleep(100, now);
+        own.World.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        host.SetPlayerSpeed(300);
+        host.Cycle(own.Service);
+        Assert.False(host.PlayerPaused(own.World)); // com o céu inteiro, nada para
+        own.World.SkyBook().Ozone = [new LivingWorld.Simulation.Cosmos.OzoneLoss { Id = "perto", StartMs = own.World.CurrentDate.TotalMilliseconds, Peak = 5000 }];
+        host.Cycle(own.Service);
+        Assert.Contains(("radiation", CareLevel.Danger), CareWatch.Of(own.World, own.Npc));
+        Assert.True(host.PlayerPaused(own.World) && host.HeldForCare);
+        host.ReleaseCareHold();
+        for (int i = 0; i < 20; i++) host.Cycle(own.Service);
+        Assert.False(host.PlayerPaused(own.World)); // avisado uma vez, o tempo não para de novo pelo mesmo céu
+    }
+
     [Theory]
     [InlineData("{\"Time\":{\"EarlyNeedDeficit\":0}}", "Players.Time.EarlyNeedDeficit")]
     [InlineData("{\"Time\":{\"EarlyColdNightC\":-1}}", "Players.Time.EarlyColdNightC")]

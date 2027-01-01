@@ -157,6 +157,7 @@ public sealed record ReproductionRules(
         if (MiscarriageMinDays <= 0 || MiscarriageMaxDays < MiscarriageMinDays || PostpartumInfecundMinDays < 0)
             return Result<ReproductionRules>.Fail("MiscarriageMinDays/MaxDays/PostpartumInfecundMinDays: faixa inválida");
         if (Endocrine.Validate() is { } endocrine) return Result<ReproductionRules>.Fail(endocrine);
+        if (Contraception.Validate() is { } contraception) return Result<ReproductionRules>.Fail(contraception);
         if (Transitions?.Validate() is { } transitions) return Result<ReproductionRules>.Fail(transitions);
         return Result<ReproductionRules>.Ok(this);
     }

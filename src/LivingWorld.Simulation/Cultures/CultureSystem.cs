@@ -40,6 +40,7 @@ public sealed class CultureSystem : ISimulationSystem
                 foreach (var npc in residents[city.Id])
                     if (npc.CultureValues is null && IsChild(world, npc) == children) GiveFirstValues(world, ctx, model, ledger, npc, children);
         MovePeople(world, model, ledger, cities, residents);
+        PeopleOpinions.Tick(world, ledger, cities, residents); // #1226
         ledger.Year.Clear();
         ledger.Acting = null; // os valores do ano novo
         MoveCities(world, model, cities, residents);
@@ -239,13 +240,13 @@ public sealed class CultureSystem : ISimulationSystem
     }
 
     /// <summary>Quem cria a criança: os adultos e idosos vivos da casa dela, parentes ou não (a mesma gente de quem ela aprende a falar).</summary>
-    private static double[]? CaregiverMean(WorldState world, Npc child)
-    {
-        if (child.Household is not { } home || world.FindHousehold(home) is not { } household) return null;
-        return Mean(household.Members.Where(id => id != child.Id).Select(world.FindNpc)
-            .Where(m => m is { IsAlive: true, CultureValues: not null } && !IsChild(world, m)).Select(m => m!.CultureValues!),
-            world.CultureModel!.AxisCount);
-    }
+    internal static IEnumerable<Npc> CaregiversOf(WorldState world, Npc child) =>
+        child.Household is not { } home || world.FindHousehold(home) is not { } household ? []
+            : household.Members.Where(id => id != child.Id).Select(world.FindNpc).OfType<Npc>()
+                .Where(m => m is { IsAlive: true, CultureValues: not null } && !IsChild(world, m));
+
+    private static double[]? CaregiverMean(WorldState world, Npc child) =>
+        Mean(CaregiversOf(world, child).Select(m => m.CultureValues!), world.CultureModel!.AxisCount);
 
     private static double[]? PeerMean(WorldState world, CultureRules rules, Npc npc)
     {

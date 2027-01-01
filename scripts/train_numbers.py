@@ -14,7 +14,7 @@ NUMBERS = {
     "tests/golden/rule-off-hashes.json": HASH,  # só com `--rule-off`
     "tests/baselines/civilization-diversity.json": r"Gate/(Index|ByMetric/[^/]+)",
     "tests/baselines/action-switches.json": r"\d+",
-    "tests/baselines/history-collapse.json": r"\d+",
+    "tests/baselines/history-people.json": r"\d+/[^/]+/[^/]+",
     "tests/baselines/conversation-ties.json": r"\d+/[^/]+",
     "tests/baselines/episodic-memory.json": r"\d+/[^/]+",
     "tests/baselines/scale-sensor.json": r"\d+/BytesPerAliveNpcPerYear",
