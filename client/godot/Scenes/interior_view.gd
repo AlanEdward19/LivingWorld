@@ -1471,14 +1471,15 @@ func _on_observed(id: int) -> void:
 var left_at: Dictionary = {} ## #1460: id -> onde estava, nesta casa, quem acabou de sair dela: o boneco da rua segue dali
 
 
-## Abalada por um golpe, a pessoa vai correndo de uma célula à outra. Falso para quem não está abalado e para o que não é um passo.
+## Abalada por um golpe, a pessoa vai correndo (ou andando, na volta ao posto) de uma célula à outra. Falso para quem não está abalado e para o que não é um passo.
 func _runs_to(actor, id: int, to: Vector3) -> bool:
 	var store = figure_context.get("store")
 	if store == null or actor.routed or actor.position.distance_to(to) > Grid.CELL * 3.0 or not _same_level(actor, to):
 		return false
-	var hurry := CombatPose.hurry(store.npcs.get(id, {}).get("obs", {}))
-	if hurry >= 1.0:
+	var obs: Dictionary = store.npcs.get(id, {}).get("obs", {})
+	if String(obs.get("combat", "")) == "":
 		return false
+	var hurry := CombatPose.hurry(obs) # quem volta ao posto depois do susto anda; quem foge ou acode corre
 	if not actor.is_moving() or actor._to.distance_to(to) > 0.02:
 		actor.glide_to(to, pace_seconds.call(id, actor.position, to) * hurry)
 	return true

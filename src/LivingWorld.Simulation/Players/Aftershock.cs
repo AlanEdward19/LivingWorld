@@ -30,6 +30,7 @@ public static class Aftershock
     private const double CloseM = 3;
 
     private const long BeatMs = 1000, OutOfSightMs = 20_000, CalmMs = 8_000, LookAgainMs = 300_000;
+    private const int MostStepsBack = 24;
 
     /// <summary>A pessoa decide por si o que faz com o golpe: quem o jogador conduz é ele quem decide.</summary>
     internal static bool Applies(WorldState world, Npc npc) => world.FineTime && npc.IsAlive && npc.ControllerId is null;
@@ -54,6 +55,22 @@ public static class Aftershock
         var (x, y) = PlayerCombat.Where(world, by);
         double dx = x - post.Location.X - 0.5, dy = y - post.Location.Y - 0.5;
         return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM <= SeeM;
+    }
+
+    /// <summary>Largou o posto e não saiu do prédio (correu para um canto, foi acudir): antes de trabalhar, volta andando a um posto livre. Sem isto, os que fugiram para
+    /// junto da porta trabalhavam todos ali, uns dentro dos outros. Nulo = já está num posto só dele, ou não há caminho.</summary>
+    private static ShakenState? BackToThePost(WorldState world, TickContext ctx, Npc npc, ShakenState s, long now)
+    {
+        if (!world.FineTime || npc.ControllerId is not null || s.Moves == 1 || npc.Interior is not { Floor.Value: 0 } inside || npc.Employer is not { } job
+            || world.FindWorkplace(job) is not { Building: { } roof } post || roof != inside.Building || world.FindBuilding(roof) is not { Position: not null } building) return null;
+        var here = PlayerGround.PoseOf(world, npc);
+        var stands = Cities.WorkStands.StandsOf(world, building, post);
+        var crowd = Cities.BuildingOccupancySystem.CrowdOnGround(world, []);
+        crowd[here] = crowd.GetValueOrDefault(here) - 1;
+        if (crowd[here] <= 0 && Array.IndexOf(stands, here) >= 0) return null;
+        if (Cities.WorkStands.Pick(stands, crowd, 1) is not { } stand || !PassageWitnesses.StepIndoors(world, ctx, npc, stand)) return null;
+        long next = now + 2 * PassageWitnesses.StrideMs(world); // anda, não corre
+        return s with { UntilMs = next, NextMs = next, How = CombatReaction.Wary, Moves = s.Moves > 0 && s.UntilMs == s.NextMs ? s.Moves - 1 : MostStepsBack };
     }
 
     /// <summary>Dirige, ou vai de carona, agora.</summary>
@@ -149,10 +166,19 @@ public static class Aftershock
     /// <returns>Falso quando passou: ele decide de novo, neste mesmo despertar.</returns>
     internal static bool Holds(WorldState world, TickContext ctx, Npc npc, long now)
     {
-        var s = npc.Combat!.Shaken!;
+        ShakenState? s = npc.Combat!.Shaken!;
         if (!world.FineTime || npc.ControllerId is not null || now >= s.UntilMs || !npc.IsAlive)
         {
-            if (npc.IsAlive && s.OffWorkUntilMs <= now) Put(npc, DreadsThePost(world, npc, s, now) ? s with { OffWorkUntilMs = now + LookAgainMs } : null);
+            if (!npc.IsAlive || s.OffWorkUntilMs > now) return false;
+            if (DreadsThePost(world, npc, s, now)) s = s with { OffWorkUntilMs = now + LookAgainMs };
+            else if (BackToThePost(world, ctx, npc, s, now) is { } walking)
+            {
+                Put(npc, walking);
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, walking.UntilMs);
+                return true;
+            }
+            else s = null;
+            Put(npc, s);
             return false;
         }
         if (AtTheWheel(world, npc) || npc.CarriedBy is not null) return false;

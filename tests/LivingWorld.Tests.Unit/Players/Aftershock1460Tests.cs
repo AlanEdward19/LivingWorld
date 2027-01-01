@@ -275,6 +275,43 @@ public class Aftershock1460Tests
         Assert.True(PlayerCombat.MetersBetween(w, friend, target) < far, "foi até ela");
     }
 
+    /// <summary>Os que fugiram para o mesmo canto da oficina voltam andando, cada um a um posto só dele, antes de trabalhar.</summary>
+    [Fact]
+    public void Who_ran_to_the_same_corner_of_the_shop_walks_back_to_a_post_of_their_own()
+    {
+        var (arm, body, _, _) = Scene();
+        var w = arm.World;
+        var (shop, building, stands) = w.Workplaces.Where(p => p.Building is not null && !p.Closed && !LivingWorld.Simulation.Cities.WorkStands.IsField(p))
+            .Select(p => (p, b: w.FindBuilding(p.Building!.Value)!)).Where(x => x.b.Position is not null)
+            .Select(x => (x.p, x.b, s: LivingWorld.Simulation.Cities.WorkStands.StandsOf(w, x.b, x.p).Where(c => PlayerGround.BuildingIdAt(w, c) == x.b.Id.Value).ToArray()))
+            .First(x => x.s.Length >= 4);
+        var crew = w.AliveNpcIndex.Alive.Where(n => n.Id != body.Id && n.City == body.City && n.AgeYears(w.CurrentDate) >= 18 && n.ControllerId is null).Take(3).ToList();
+        var corner = stands[^1];
+        var origin = building.Position!.Value;
+        foreach (var n in crew)
+        {
+            Place(w, n, shop.Location);
+            if (n.Employer is not null) n.Fire();
+            n.Hire(shop.Id);
+            n.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(corner.X - origin.X, corner.Y - origin.Y));
+            n.SetCombat(new CombatState { Shaken = new ShakenState(Now(w), Now(w), body.Id.Value, CombatReaction.Watch) { Victim = body.Id.Value + 1_000_000 } });
+        }
+
+        long now = Now(w);
+        for (int i = 0; i < 40; i++, now += 1000)
+            foreach (var n in crew.Where(n => n.Combat!.Shaken is not null))
+            {
+                var from = PlayerGround.PoseOf(w, n);
+                Aftershock.Holds(w, arm.Ctx, n, now);
+                var to = PlayerGround.PoseOf(w, n);
+                Assert.True(Math.Abs(from.X - to.X) <= 1 && Math.Abs(from.Y - to.Y) <= 1, "anda, não aparece lá");
+            }
+
+        Assert.All(crew, n => Assert.Null(n.Combat!.Shaken));
+        Assert.Equal(crew.Count, crew.Select(n => PlayerGround.PoseOf(w, n)).Distinct().Count());
+        Assert.All(crew, n => Assert.Contains(PlayerGround.PoseOf(w, n), stands));
+    }
+
     [Fact]
     public void Who_saw_someone_killed_does_not_work_that_day()
     {
