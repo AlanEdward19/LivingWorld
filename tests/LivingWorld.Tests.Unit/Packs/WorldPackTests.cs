@@ -463,6 +463,8 @@ public class WorldPackTests
         var root = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var folders = Directory.GetDirectories(Path.Combine(root, "packs"));
         Assert.NotEmpty(folders);
+        WorldPack Named(string id) => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "packs", id, "pack.json"))).Value!;
+        IEnumerable<WorldPack> WithNeeds(WorldPack pack) => pack.Requires.SelectMany(id => WithNeeds(Named(id))).Append(pack).DistinctBy(p => p.Id); // #1369: um pacote que se soma a outro entra depois dele
         foreach (var folder in folders)
         {
             var pack = WorldPack.Parse(File.ReadAllText(Path.Combine(folder, "pack.json")));
@@ -472,7 +474,7 @@ public class WorldPackTests
             {
                 var period = PeriodPacks.Split(File.ReadAllText(file)); // o período que já liga um pacote (#822): aqui entra só o que se testa
                 Assert.True(period.IsSuccess, $"{Path.GetFileName(file)}: {period.Error}");
-                PackFixtures.World(period.Value.Json, pack.Value);
+                PackFixtures.World(period.Value.Json, [.. WithNeeds(pack.Value)]);
             }
         }
     }

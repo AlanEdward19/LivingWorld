@@ -187,6 +187,7 @@ func _start(key: Vector2i, what: String) -> void:
 	var lit: Array = []
 	var dark: Array = []
 	var lamps: Array = []
+	var own := {}
 	var used := {}
 	for id in _members.get(key, {}):
 		var entry: Dictionary = _entries[id]
@@ -197,6 +198,7 @@ func _start(key: Vector2i, what: String) -> void:
 		if what == "all":
 			solid.append(entry.parts.get(Merge.BODY))
 			solid.append(entry.parts.get(Merge.ROOF))
+			Merge.gather_own(own, entry.parts)
 		(lit if entry.lit else dark).append(entry.parts.get(Merge.WINDOWS))
 		lamps.append(entry.parts.get(Merge.LAMPS))
 	var box: Array = [null, null]
@@ -206,6 +208,8 @@ func _start(key: Vector2i, what: String) -> void:
 	var task := WorkerThreadPool.add_task(func() -> void:
 		if what == "all":
 			box[0] = [[_joined(solid), body]]
+			for material in own:
+				box[0].append([_joined(own[material]), material])
 		box[1] = [[_joined(lit), glass[0]], [_joined(dark), glass[1]], [_joined(lamps), glass[2]]]
 		if meshes:
 			box[0] = _mesh(box[0]) if box[0] != null else null
@@ -280,7 +284,7 @@ func _show_own(entry: Dictionary) -> void:
 		return
 	if not entry.batched and not entry.piecewise:
 		Merge.attach(node, entry.parts, window_material if entry.lit else dark_window_material)
-	for group in Merge.GROUPS:
+	for group: String in Merge.GROUPS + Merge.own_groups(entry.parts):
 		var part := node.get_node_or_null(NodePath(group)) as Node3D
 		if part != null:
 			part.visible = not entry.batched and not entry.piecewise
@@ -298,6 +302,7 @@ func _rebuild(key: Vector2i, what: String) -> void:
 	var lit := _arrays()
 	var dark := _arrays()
 	var lamps := _arrays()
+	var own := {}
 	var used := {}
 	for id in _members.get(key, {}):
 		var entry: Dictionary = _entries[id]
@@ -308,9 +313,13 @@ func _rebuild(key: Vector2i, what: String) -> void:
 		if what == "all":
 			_add(solid, entry.parts.get(Merge.BODY))
 			_add(solid, entry.parts.get(Merge.ROOF))
+			Merge.gather_own(own, entry.parts)
 		_add(lit if entry.lit else dark, entry.parts.get(Merge.WINDOWS))
 		_add(lamps, entry.parts.get(Merge.LAMPS))
-	var solid_mesh := _mesh([[solid, Merge.body_material()]]) if what == "all" else null
+	var surfaces := [[solid, Merge.body_material()]]
+	for material in own:
+		surfaces.append([_joined(own[material]), material])
+	var solid_mesh := _mesh(surfaces) if what == "all" else null
 	var glass_mesh := _mesh([[lit, window_material], [dark, dark_window_material], [lamps, lamp_material]])
 	_apply(key, what, solid_mesh, glass_mesh, used)
 	FrameCost.add("batch_" + what, started)

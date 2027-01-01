@@ -24,11 +24,11 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 | Token | O que faz |
 |---|---|
-| `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão seguro |
+| `movement.ascend:<m>:<m/s>[:<energia/s>[:<ponta m/s>]]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão seguro |
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
-| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>`, `movement.trail:<id>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre; a aparência da corrida ([impact-and-speed](impact-and-speed.md)) |
+| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>`, `time.focus:<%>[:<energia/s>]` (câmera lenta por vontade, [power-elements.md](power-elements.md)), `movement.trail:<id>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre; a aparência da corrida ([impact-and-speed](impact-and-speed.md)) |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |

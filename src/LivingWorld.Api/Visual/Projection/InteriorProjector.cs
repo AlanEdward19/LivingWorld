@@ -36,7 +36,7 @@ internal static class InteriorOutfit
 /// (<c>{id, name, intensity 0-100}</c>), só os acima de 0. Os dois somem (nulos) quando não há nada.</summary>
 internal static class InteriorBody
 {
-    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Fire.FireRescue.HeldView(world, npc) ?? LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
+    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Fire.FireRescue.HeldView(world, npc) ?? LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
 
     public static IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? SymptomsOf(WorldState world, Npc npc) =>
         LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, world.CurrentDate.TotalMilliseconds);
@@ -55,7 +55,8 @@ public sealed record InteriorSnapshot(BuildingId Id, CityId City, int BuildingTy
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FloorRooms>? Rooms = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InteriorPaint? Paint = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PieceInUse>? InUse = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DoorView>? Doors = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DoorView>? Doors = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Elevator = null) // #1369: a caixa da escada é um elevador
 {
     /// <summary>#1365: as janelas que o morador abriu ou fechou; ausente = as da casa de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -145,8 +146,9 @@ public static class InteriorProjector
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
-            layout, BuildObjects(world, building), LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, PaintOf(world, building),
-            InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null, InteriorDoors.Of(world, building))
+            layout, BuildObjects(world, building), Laid(LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, world.ObjectCatalog?.Rooms), PaintOf(world, building),
+            InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null, InteriorDoors.Of(world, building),
+            world.ObjectCatalog?.Rooms?.HasElevator(layout.Floors) == true ? true : null)
         { Windows = building.Edit?.Windows is { Count: > 0 } windows ? Observable.HomeLooks.WindowsOf(windows) : null });
     }
 
@@ -158,6 +160,7 @@ public static class InteriorProjector
         if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } task && task.Building == building.Id.Value
             && LivingWorld.Simulation.Objects.ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } resolved)
             return resolved.Value!.Descriptor.Id;
+        if (LivingWorld.Simulation.Cities.WorkPosts.At(world, building, npc) is { } post) return post.Object; // #1369: a mesa, o balcão ou a máquina em que trabalha
         if (LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { } bed) return bed.Descriptor.Id; // #314: quem dorme aparece na peça em que o motor o deitou (a cama comprada, o sofá), não na primeira cama do tipo de prédio
         if (npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog?.FamilyBedsFor(building) is not null) return null; // #516: com a cama de cada um, quem está fora das peças de dormir dorme no chão, e não na cama de outro
         return world.ObjectCatalog is { } catalog && npc.CurrentAction is { } action
@@ -186,7 +189,8 @@ public static class InteriorProjector
     /// (a pose sentada, recostada); na cama, nulo (o ponto de uso de dormir deita o corpo).</summary>
     private static string? UsingUseOf(WorldState world, Building building, Npc npc) =>
         npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } ? use
-        : LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { IsBed: false } doze ? doze.Use.Id : null;
+        : LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { IsBed: false } doze ? doze.Use.Id
+        : LivingWorld.Simulation.Cities.WorkPosts.At(world, building, npc)?.Use;
 
     private static string? ThoughtOf(WorldState world, Npc npc) => LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc);
 
@@ -205,6 +209,13 @@ public static class InteriorProjector
         foreach (var mark in edit.Paints)
             if (home.Paint(mark.Paint) is { } paint) colors[paint.Id] = paint.Color;
         return new InteriorPaint(edit.Paints, colors);
+    }
+
+    /// <summary>#1369: cada cômodo com o piso que o cenário deu ao tipo dele (<c>Rooms.kinds[].floor</c>).</summary>
+    private static IReadOnlyList<FloorRooms> Laid(IReadOnlyList<FloorRooms> floors, RoomCatalog? catalog)
+    {
+        if (catalog is null || catalog.Kinds.All(k => k.Floor is null)) return floors;
+        return [.. floors.Select(f => f with { Rooms = [.. f.Rooms.Select(r => r with { Floor = catalog.Kinds.FirstOrDefault(k => k.Id == r.Kind)?.Floor })] })];
     }
 
     private static InteriorObjects? BuildObjects(WorldState world, Building building)

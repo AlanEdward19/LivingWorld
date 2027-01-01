@@ -8,6 +8,7 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const Bridges := preload("res://Scenes/render/bridges.gd") ## #1369
 const Sea := preload("res://Scenes/render/sea_renderer.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
@@ -56,10 +57,12 @@ var _drawn_signature := "" ## #249: o que o chão desenhado representa (terreno,
 
 func rebuild(p_store) -> void:
 	store = p_store
+	Bridges.learn(store) # #1369
+	var rivers: Dictionary = Bridges.water_of(store.rivers)
 	var rects_now: Array = []
 	for id in store.cities:
 		rects_now.append(store.cities[id].bounds)
-	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), store.rivers.size(), relief_version]
+	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), rivers.size(), relief_version]
 	if signature == _drawn_signature:
 		return # troca de escopo (mundo, cidade, reenvio do canal): o terreno é o mesmo, fica como está
 	_drawn_signature = signature
@@ -67,7 +70,7 @@ func rebuild(p_store) -> void:
 	if store.terrain.is_empty():
 		_drop_root()
 		return
-	var job := _job(store.terrain, store.rivers, rects_now)
+	var job := _job(store.terrain, rivers, rects_now)
 	if FrameCost.unbounded_slices or not is_inside_tree() or not FrameCost.render_off_thread(): # sem placa: nós e malhas só no fio principal
 		_attach(job.call())
 		return
@@ -315,7 +318,7 @@ func _fill_relief() -> void:
 
 ## #611: a célula tem água do rio ou do lago desenhada (o leito desce nela); a fonte é rente ao chão (#537) e não conta.
 func under_water(cell: Vector2i) -> bool:
-	return _surface.has("centers") and _surface.centers.has(cell)
+	return _surface.has("centers") and _surface.centers.has(cell) and not Grid.spans.has(cell) # #1369: na ponte se anda em cima
 
 
 func quoin_count() -> int:
@@ -346,6 +349,8 @@ func solid_near(cell: Vector2i) -> Array[Rect2]:
 ## fora das células com relevo (lá o chão é o plano 0). Além da borda do mapa, só onde o rio chega a ela. #308: no mundo com serra o chão
 ## inteiro tem altura: a da encosta, mais o que a margem do rio desce nela; nunca NAN.
 func height_at(point: Vector3) -> float:
+	if not Grid.spans.is_empty() and Grid.spans.has(Grid.to_cell(point)):
+		return Grid.lift_at(point.x, point.z)
 	var bank := _bank_at(point)
 	if not Grid.hilly():
 		return bank

@@ -307,7 +307,7 @@ func _animated(cell: Vector2i, style: Dictionary) -> Dictionary:
 
 func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	var w := float(style.width)
-	if w <= 0.01:
+	if w <= 0.01 or (style.road.has("avenue") and not heat and style.work.is_empty()): # #1369: a avenida é da `avenue_layer.gd`
 		return
 	var jitter := float(style.jitter)
 	var shade := 0.93 + Scenery.cell_hash(cell, 5) * 0.12

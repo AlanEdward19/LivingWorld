@@ -471,6 +471,7 @@
           "thirsty": "boolean"
         }
       ],
+      "emergencies?": "[]",
       "events": [
         {
           "atMs": "number",
@@ -700,6 +701,7 @@
               "kind": "string",
               "name": "string"
             },
+            "persona?": "null",
             "pregnancy?": {
               "babies": "number",
               "fraction": "number"

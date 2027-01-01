@@ -40,6 +40,9 @@ internal static class PowerEmissions
     private static Field FieldOf(WorldState world, PowerOriginRules rules) =>
         world.Emitting is { } had && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
 
+    /// <summary>Quanto mais longe da cidade fica cada fonte que o mapa não tem.</summary>
+    private const int StrayCells = 8;
+
     private static Field Build(WorldState world, PowerOriginRules rules)
     {
         var sources = new List<Source>();
@@ -47,11 +50,14 @@ internal static class PowerEmissions
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
             {
-                CellCoord? near = emission.Kind == PowerEmissionKind.Near ? PowerPlaces.Near(world, emission.X, emitter.Id, ground: false) : null;
-                settled &= emission.Kind != PowerEmissionKind.Near || near is not null;
+                // #1369: o pacote escrito para outro mapa: o endereço que este não tem vira um lugar perto da cidade, cada um mais longe que o anterior
+                bool stray = emission.Kind == PowerEmissionKind.Place && !world.Map.TryGetCell(new CellCoord(emission.X, emission.Y), out _);
+                bool sought = emission.Kind == PowerEmissionKind.Near || stray;
+                CellCoord? near = sought ? PowerPlaces.Near(world, stray ? Math.Min(StrayCells * (sources.Count + 1), PowerFormTokens.MaxNearCells) : emission.X, emitter.Id, ground: false) : null;
+                settled &= !sought || near is not null;
                 sources.Add(new Source(emitter, emission, emission.Kind switch
                 {
-                    PowerEmissionKind.Near => near is { } at ? [at] : [],
+                    _ when sought => near is { } at ? [at] : [],
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
@@ -68,6 +74,12 @@ internal static class PowerEmissions
     /// <summary>As células do mapa com o recurso: o mapa não muda, então a varredura acontece uma vez por recurso.</summary>
     private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
         .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
+
+    /// <summary>#1369: onde estão as pedras deste tipo que não se movem: x, y e o alcance, em células.</summary>
+    public static IReadOnlyList<IReadOnlyList<double>> StonesOf(WorldState world, string type) =>
+        world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules ? [] :
+        [.. FieldOf(world, rules).Sources.Where(s => s.Emitter.Type == type && s.Emission.Kind is PowerEmissionKind.Place or PowerEmissionKind.Near)
+            .SelectMany(s => s.At.Where(at => at.X >= 0 && at.Y >= 0 && at.X < world.Map.Width && at.Y < world.Map.Height).Select(at => (IReadOnlyList<double>)[at.X, at.Y, Math.Round(s.Emitter.RadiusM / world.Players.CellM, 1)]))];
 
     private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact or PowerEmissionKind.Sky;
 

@@ -15,6 +15,8 @@ const PlayMinimap := preload("res://Scenes/minimap_play.gd")
 const MapWindow := preload("res://Scenes/map_window.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
+const SecretView := preload("res://Scenes/secret_view.gd")
+const EmergencyView := preload("res://Scenes/emergency_view.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const StreetStyle := preload("res://Scenes/render/street_style.gd")
 const SeasonPalette := preload("res://Scenes/render/season_palette.gd")
@@ -775,6 +777,8 @@ static func _bottom(app, ui: Control) -> void:
 	app.toasts.offset_top = 64
 	app.toasts.offset_bottom = 240
 	ui.add_child(app.toasts)
+	SecretView.attach(app, ui) # #1369: a vida dupla de quem joga
+	EmergencyView.attach(app, ui) # #1369: os pedidos de socorro
 	if app.player_frame != null:
 		app.player_frame.toasts = app.toasts # #543: no modo jogador o HUD põe os avisos à direita do cartão, acima da faixa de teclas
 	var help := Label.new()

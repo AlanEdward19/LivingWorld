@@ -46,6 +46,7 @@ var _base: PackedFloat32Array = PackedFloat32Array() ## #448: a altura onde a co
 var _spread: PackedFloat32Array = PackedFloat32Array() ## #448: o raio da copa de cada árvore (unidades)
 var _chunks: Dictionary = {} ## #448: pedaço de CHUNK×CHUNK células -> índices das árvores nele (o recorte só olha os pedaços perto)
 var _tallest := 0.0
+var _stone_cells: Array[Vector2i] = [] ## #1369: a célula de cada pedra, na ordem da malha
 var _stones: Dictionary = {} ## #1188: célula -> a planta da pedra dela (x/z do mundo)
 const CHUNK := 8
 const CUT_TRUNK_METERS := 1.0 ## #448: a árvore recortada fica com um metro de tronco (como a parede recortada da casa): o lugar dela segue à vista
@@ -150,6 +151,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_chunks = {}
 	_bare = PackedInt32Array()
 	_stones = {}
+	_stone_cells = []
 	var rocks: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
@@ -182,6 +184,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 		elif roll < 0.2:
 			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), _foot_of(cell, jitter) + Vector3(0, 0.04, 0)))
 			_stones[cell] = _plan(rocks[-1], ROCK_RADIUS)
+			_stone_cells.append(cell)
 	_trunk_raw = trunks.duplicate()
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
@@ -382,6 +385,7 @@ func apply_clear(zones: Array) -> void:
 						and cell.y >= int(zone.get("y", 0)) and cell.y < int(zone.get("y", 0)) + int(zone.get("h", 0)):
 					want[int(_tree_index[cell])] = true
 					break
+	_clear_stones(zones)
 	for i in _hidden.keys():
 		if not want.has(i):
 			_hidden.erase(i)
@@ -395,6 +399,22 @@ func apply_clear(zones: Array) -> void:
 			_place_crown(crowns.multimesh, i)
 		if trunks != null:
 			_place_trunk(trunks.multimesh, i, false)
+
+
+## #1369: nem pedra no meio da rua, do quintal ou da estrada: a da zona limpa some (e não volta: o chão continua limpo até o terreno ser refeito).
+func _clear_stones(zones: Array) -> void:
+	var rocks := get_node_or_null("Rocks") as MultiMeshInstance3D
+	if rocks == null or _stones.is_empty() or zones.is_empty():
+		return
+	var free := {}
+	for zone in zones:
+		if zone is Dictionary:
+			for x in range(int(zone.get("x", 0)), int(zone.get("x", 0)) + int(zone.get("w", 0))):
+				for y in range(int(zone.get("y", 0)), int(zone.get("y", 0)) + int(zone.get("h", 0))):
+					free[Vector2i(x, y)] = true
+	for i in _stone_cells.size():
+		if free.has(_stone_cells[i]) and _stones.erase(_stone_cells[i]):
+			rocks.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -5, 0)))
 
 
 ## Quantas árvores da regra do cliente o motor deixou de aceitar (zona limpa) (testável).

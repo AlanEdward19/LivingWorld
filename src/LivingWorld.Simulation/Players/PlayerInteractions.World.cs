@@ -34,8 +34,11 @@ public static partial class PlayerInteractions
             var verbs = new List<string>();
             if (floor + 1 < floors) verbs.Add("up");
             if (floor > 0) verbs.Add("down");
-            if (verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
+            if (world.ObjectCatalog?.Rooms?.HasElevator(floors) != true && verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
         }
+        if (LiftBeside(world, at, floor) is var (tower, cabin)) // #1369: chama-se o elevador da porta dele, e escolhe-se o andar
+            offers.Add(Offer("elevator", tower.Id.Value, "", ["ride"], cabin,
+                Enumerable.Range(0, Cities.BuildingLayoutCache.Of(tower).Layout.Floors).Where(level => level != floor).Select(level => new InteractionResource(level, 1, 0)).ToList()));
         ObjectOffers(world, npc, at, inside, household, offers);
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
 
@@ -323,6 +326,24 @@ public static partial class PlayerInteractions
 
     /// <summary>Nem dono nem empregado da oficina (de quem é da casa não se furta).</summary>
     private static bool Outsider(Npc npc, Workplace shop) => shop.Owner != npc.Id && !shop.Employees.Contains(npc.Id);
+
+    /// <summary>#1369: o prédio com elevador em que o corpo está e a célula da cabine, se ela fica ao lado dele; nulo longe ou sem elevador.</summary>
+    private static (LivingWorld.Domain.Cities.Buildings.Building Building, CellCoord Cabin)? LiftBeside(WorldState world, CellCoord at, int floor)
+    {
+        if (world.ObjectCatalog?.Rooms is not { ElevatorFrom: not null } rooms || PlayerGround.At(world, at, floor) is not { } here || here.Building.Position is not { } origin
+            || !rooms.HasElevator(Cities.BuildingLayoutCache.Of(here.Building).Layout.Floors)) return null;
+        foreach (var cell in BuildingFootprintGenerator.Generate(here.Building))
+            if (cell.Material == BuildingMaterial.Stair && new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y) is var cabin && Chebyshev(cabin, at) <= 1) return (here.Building, cabin);
+        return null;
+    }
+
+    /// <summary>#1369: o elevador: vai direto ao andar escolhido.</summary>
+    private static Result<InteractionResult> Ride(WorldState world, Npc npc, InteractionOffer offer, int? floor)
+    {
+        if (floor is not { } to || offer.Resources.All(r => r.ResourceId != to)) return Fail("resourceId: escolha um andar deste elevador");
+        var done = Climb(world, npc, offer, to - PlayerGround.FloorOf(npc));
+        return done.IsSuccess ? Done(offer, "ride", 0, 0) : done;
+    }
 
     /// <summary>Subir ou descer pela escada: o mesmo lugar no andar de cima ou de baixo, se ninguém está ali.</summary>
     private static Result<InteractionResult> Climb(WorldState world, Npc npc, InteractionOffer offer, int step)

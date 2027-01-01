@@ -237,6 +237,8 @@ public static class DefaultPeriodSeeder
             if (allKnowing) stored["Players"] = PlayersOf(rite: HasHealer(stored));
             bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
             if (fireless) stored["Fire"] = FireOf();
+            bool calm = !stored.ContainsKey("Emergencies"); // #1369: o preset gravado antes não tinha emergências (versão nova)
+            if (calm) stored["Emergencies"] = On();
             // #208: o preset gravado sem o curandeiro ganha o ofício, a crença e o ritual (versão nova), só se os ofícios e o bloco do jogador forem os do código
             bool riteless = UneditedButForTheRite(stored);
             if (riteless)
@@ -249,7 +251,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!coldHouses && !tame && !calm && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -652,6 +654,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             ["Fire"] = FireOf(),
+            ["Emergencies"] = On(), // #1369
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             ["Hearth"] = HearthOf(),
             ["Wildlife"] = On(),

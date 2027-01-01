@@ -49,6 +49,7 @@ static func flat(cell: Vector2i, height: float = 0.0) -> Vector3:
 ## linha. Vazio = mundo plano: `hilly()` é falso e toda leitura devolve 0 sem conta nenhuma. A lista é trocada inteira, nunca mudada no lugar
 ## (o terreno a lê de outro fio).
 static var hills := PackedFloat32Array()
+static var spans: Dictionary = {} ## #1369: célula de ponte -> [eixo, de, até, subida, ...] (`bridges.gd`): o tabuleiro em arco que soma ao chão
 static var hill_nx := 0
 static var hill_ny := 0
 static var hill_top := 0.0 ## #308: o ponto mais alto do relevo (unidades); 0 no mundo plano
@@ -121,6 +122,8 @@ static func use_hills(corners: PackedByteArray, width: int, height: int) -> void
 
 ## A altura do chão no centro da célula (na malha: o meio da diagonal que a divide); 0 no mundo plano e fora do mapa.
 static func lift_of(cell: Vector2i) -> float:
+	if not spans.is_empty() and spans.has(cell):
+		return lift_at((cell.x + 0.5) * CELL, (cell.y + 0.5) * CELL)
 	if hill_nx == 0 or cell.x < 0 or cell.y < 0 or cell.x >= hill_nx - 1 or cell.y >= hill_ny - 1:
 		return 0.0
 	var i := cell.y * hill_nx + cell.x
@@ -144,6 +147,22 @@ static func apron_fall(far: float) -> float:
 ## A altura do chão no ponto (x, z), pelos mesmos dois triângulos da malha (`terrain_surface.gd`); além da borda, a encosta que desce até o
 ## horizonte (a água do rio que sai do mapa e a câmera a acompanham).
 static func lift_at(x: float, z: float) -> float:
+	if spans.is_empty():
+		return land_at(x, z)
+	return land_at(x, z) + _arch(x, z).x
+
+
+## A ponte no ponto: (altura do tabuleiro sobre o chão, quanto sobe por unidade ao longo, eixo). Sobe e desce sem quina.
+static func _arch(x: float, z: float) -> Vector3:
+	var span = spans.get(Vector2i(floori(x / CELL), floori(z / CELL)))
+	if span == null:
+		return Vector3.ZERO
+	var t := clampf(((x if span[0] == 0 else z) / CELL - span[1]) / (span[2] - span[1]), 0.0, 1.0)
+	return Vector3(span[3] * pow(sin(PI * t), 2.0), span[3] * PI * sin(TAU * t) / ((span[2] - span[1]) * CELL), span[0])
+
+
+## O chão sem a ponte: a encosta e a água por baixo dela.
+static func land_at(x: float, z: float) -> float:
 	if hill_nx == 0:
 		return 0.0
 	if x < 0.0 or z < 0.0 or x > (hill_nx - 1) * CELL or z > (hill_ny - 1) * CELL:
@@ -187,7 +206,10 @@ static func on_ground(point: Vector3, above: float = 0.0) -> Vector3:
 ## inclinação precisa para não ficar sob a malha (z do vetor). ZERO no mundo plano.
 static func tilt_at(x: float, z: float) -> Vector3:
 	if hill_nx == 0:
-		return Vector3.ZERO
+		if spans.is_empty():
+			return Vector3.ZERO
+		var arch := _arch(x, z)
+		return Vector3(arch.y, 0.0, 0.0) if arch.z == 0.0 else Vector3(0.0, 0.0, arch.y)
 	var cx := clampi(floori(x / CELL), 0, hill_nx - 2)
 	var cz := clampi(floori(z / CELL), 0, hill_ny - 2)
 	var i := cz * hill_nx + cx
@@ -204,7 +226,7 @@ static func to_cell(point: Vector3) -> Vector2i:
 
 ## #308: a base de uma peça de chão deitada na encosta do ponto: as arestas horizontais sobem com ela, a planta continua na grade.
 static func laid(basis: Basis, at: Vector3) -> Basis:
-	if hill_nx == 0:
+	if hill_nx == 0 and spans.is_empty():
 		return basis
 	var tilt := tilt_at(at.x, at.z)
 	for axis in 3:

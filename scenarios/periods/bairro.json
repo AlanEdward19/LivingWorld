@@ -157,6 +157,7 @@
  "Circulation": {},
  "DayLabour": {},
  "Reactive": {},
+ "Emergencies": {"Enabled": true},
  "Fire": {
    "Causes": [
      { "Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80 },

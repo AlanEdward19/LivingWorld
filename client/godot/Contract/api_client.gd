@@ -659,7 +659,7 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
 func world_snapshot(viewer := -1) -> Dictionary: # viewer: #1371, o corpo com que se olha (-1 = nenhum)
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator&map=rows" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:
@@ -882,6 +882,11 @@ func player_hand(player_id: String, verb: String, resource_id: int = -1) -> Dict
 
 func player_power_charge(player_id: String, on: bool) -> Dictionary:
 	return await _power_command("charge", "charge", player_id, {"on": on})
+
+
+## #1369: liga ou desliga a câmera lenta de quem tem o poder.
+func player_power_focus(player_id: String, on: bool) -> Dictionary:
+	return await _power_command("focus", "focus", player_id, {"on": on})
 
 
 func player_power_form(player_id: String, form_id: String, risk: float = -1.0) -> Dictionary:

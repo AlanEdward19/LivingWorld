@@ -121,6 +121,7 @@ public static class PowerWitness
             present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
         }
         if (world.Players.Fast is not null) present = present.Where(n => HighSpeed.Recognizes(world, n, offender)); // #1163: quem só viu um rastro não sabe quem foi
+        if (DoubleLife.Masked(world, offender)) present = present.Where(n => !DoubleLife.Fools(world, n, offender)); // #1369: viu o mascarado
         return present.OrderBy(n => n.Id.Value).ToList();
     }
 
@@ -149,6 +150,7 @@ public static class PowerWitness
     /// <summary>O poder apareceu (uso ou forma): cada pessoa que vê reage uma vez por dia ao mesmo portador.</summary>
     internal static void Shown(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
     {
+        if (power.Manifestations.Count > 0) DoubleLife.Seen(world, ctx, npc, power: power); // #1369
         Study.StudySecrets.Seen(world, ctx, npc, power.Id); // #1371
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -168,7 +170,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc) || DoubleLife.Fools(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

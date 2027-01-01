@@ -39,7 +39,7 @@ public static class HomeFreight
         Touched(world, building);
     }
 
-    private static void Touched(WorldState world, Building building)
+    internal static void Touched(WorldState world, Building building)
     {
         building.Edit!.Touch();
         world.TouchBuildings();
@@ -173,7 +173,7 @@ public static class HomeFreight
     /// <summary>Onde o carro da casa está: parado onde alguém o deixou, ou no lugar de partida, em frente à porta.</summary>
     public static CellCoord CarCell(WorldState world, Building building) =>
         building.Edit?.Trip is { } trip ? DailyCar.Spot(trip, world.CurrentDate.TotalMilliseconds) ?? trip.Route[^1] // #296: na rua, no destino ou onde deixou o mapa
-        : building.Edit?.Car is { } car ? new CellCoord(car.X, car.Y) : FrontOf(world, building)?.Park ?? building.Position ?? default;
+        : building.Edit?.Car is { } car ? CarLift.CellOf(world, car) : FrontOf(world, building)?.Park ?? building.Position ?? default;
 
     public static HomeVehicle? VehicleOf(HomeHaul haul) => haul.Fleet.Count > 0 ? haul.Vehicle(haul.Fleet[0]) : null;
 
@@ -509,6 +509,9 @@ public static class HomeFreight
     public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue, bool cars = true)
     {
         if (from == to) return [];
+        // #1369: de uma cidade à outra a busca célula a célula para no teto dela sem achar nada e se refaz a cada hora: ali vai a rota pelas ruas, guardada
+        if (blocked is null && maxSteps == int.MaxValue && world.StreetsOn && Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) > BetweenCities)
+            return LivingWorld.Simulation.Cities.Streets.StreetRoutes.GroundPathOf(world, from, to) is { Count: > 1 } far ? [.. far.Skip(1)] : null;
         var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
         _spots = null;
         cache.Clear();
@@ -523,6 +526,9 @@ public static class HomeFreight
         _spots = cache;
         return path;
     }
+
+    /// <summary>Em células: mais que o lado de qualquer mapa de uma cidade só (180), onde a rota é a do passo do jogador.</summary>
+    private const int BetweenCities = 300;
 
     [ThreadStatic] private static Dictionary<CellCoord, PlayerGround.Spot?>? _spots;
 

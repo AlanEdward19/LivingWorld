@@ -1,6 +1,7 @@
 extends PanelContainer
 ## HUD do jogador encarnado (`/players/*`): o NPC controlado, a barra de ações que o motor aceita e a saída.
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
+const PersonaRow := preload("res://Scenes/persona_row.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
@@ -13,6 +14,7 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
+const LiftMenu := preload("res://Scenes/lift_menu.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -2774,9 +2776,9 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha", "fire": "Fogo"}
+	"stairs": "Escada", "elevator": "Elevador", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "persona": "Vida dupla", "emergency": "Socorro", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha", "fire": "Fogo"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
-	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
+	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "confess": "Contar seu segredo", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "lift": "Levar nos braços", "putdown": "Pôr no chão", "letlift": "Deixar que leve você", "getdown": "Pedir para descer", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "douse": "Apagar com os outros", "pour": "Jogar o balde de água", "bucket": "Encher o balde", "rescue": "Tirar do fogo", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
@@ -3064,9 +3066,12 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "organization"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "car", "persona", "emergency", "organization"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
+			continue
+		if kind == LIFT_KIND: # #1369: um item só; os andares vão na lista ao lado
+			entries.append({"text": "Elevador ▸", "kind": kind, "id": int(offer.id), "verb": "lift_menu", "resource": -1, "floors": (offer.get("resources", []) as Array).map(func(item) -> int: return int(item.resourceId))})
 			continue
 		if kind == PASSAGE_KIND: # #1167: o objeto que atravessa: o destino se escolhe na régua
 			var held: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
@@ -3104,6 +3109,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 
 const PASSAGE_KIND := "crossing"
 const RIFT_KIND := "rift"
+const LIFT_KIND := "elevator" ## #1369: o elevador (o motor: `PlayerInteractions.Ride`), um recurso por andar
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
@@ -3262,6 +3268,13 @@ func interact(entry: Dictionary) -> void:
 			else:
 				show_menu(errands)
 			return
+		"lift_menu": # #1369
+			var stops := LiftMenu.entries(entry, floor_level, int(entry.get("from", -1)))
+			if frame != null:
+				frame.show_menu(stops)
+			else:
+				show_menu(stops)
+			return
 		"market_menu":
 			var shopping := market_entries(entry, wallet)
 			if frame != null:
@@ -3305,6 +3318,18 @@ func interact(entry: Dictionary) -> void:
 	if busy.active() and String(entry.get("verb", "")).begins_with("use:"):
 		entry = entry.duplicate()
 		entry["verb"] = "queue:" + String(entry.verb).substr(4) # o corpo está ocupado: a ação entra na fila
+	if String(entry.kind) == "persona" and String(entry.verb) in ["vigilant", "outlaw"]: # #1369: a máscara nasce com um nome
+		close_menu()
+		PersonaRow.ask_name(self, String(entry.verb), func(called: String) -> void:
+			var named := entry.duplicate()
+			named["verb"] = "%s:%s" % [entry.verb, called]
+			interact(named))
+		return
+	if String(entry.kind) == "car" and String(entry.verb) == "throw" and aim_look.is_valid(): # #1369: arremessa para onde se olha
+		var way: Vector2 = aim_look.call()
+		if way.length() > 0.001:
+			entry = entry.duplicate()
+			entry["resource"] = posmod(roundi(rad_to_deg(atan2(way.x, -way.y))), 360)
 	close_menu()
 	_busy = true
 	var started := Time.get_ticks_usec()

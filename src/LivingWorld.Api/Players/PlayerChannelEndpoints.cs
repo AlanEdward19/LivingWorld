@@ -131,6 +131,7 @@ public static class PlayerChannelEndpoints
                     PowerId: powerId.GetValue<string>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(), Z: node?["z"]?.GetValue<double>(),
                     SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>(), Aloft: node?["aloft"]?.GetValue<bool>() ?? false, Held: node?["held"]?.GetValue<bool>(), Cancel: node?["cancel"]?.GetValue<bool>() ?? false),
                 "charge" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true),
+                "focus" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true, Label: "focus"), // #1369
                 "form" => new PlayerCommandRequest(PlayerCommandKind.Form, Label: node?["formId"]?.GetValue<string>(), SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>()),
                 // #1452: a barra de atalhos e a mão do corpo
                 "hotbar" => new PlayerCommandRequest(PlayerCommandKind.Hotbar, Slots: node?["slots"]?.AsArray().Select(s => s?.GetValue<string>()).ToArray()),

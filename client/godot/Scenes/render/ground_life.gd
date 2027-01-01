@@ -11,6 +11,7 @@ const Drifting := preload("res://Scenes/render/drifting.gd")
 const Shards := preload("res://Scenes/render/shards.gd")
 const Gaze := preload("res://Scenes/render/gaze.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
+const Highway := preload("res://Scenes/render/highway_layer.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Levels := preload("res://Scenes/render/visual_levels.gd")
@@ -67,8 +68,11 @@ func _listen() -> void:
 		trees.chopped.connect(chopped)
 
 
+var _paved := {} ## #1369: asfalto, calçada e cimento da avenida
+
+
 func built(cell: Vector2i) -> bool:
-	return _wells.has(cell) or world.ground.drawn_roads.has(cell) or world.ground.lot_cells.has(cell) or world._house_cells().has(cell)
+	return _wells.has(cell) or Highway.covered.has(cell) or _paved.has(cell) or world.ground.drawn_roads.has(cell) or world.ground.lot_cells.has(cell) or world._house_cells().has(cell)
 
 
 ## O chão sob um ponto, como `Footprints.kind_of` o lê: a rua diz o dela; fora dela, o tempo do lugar.
@@ -183,7 +187,9 @@ func _look(at: Vector3, zoom: float) -> void:
 	_wells.clear()
 	for well: Dictionary in world.store.wells.values():
 		_wells[well.cell] = true
-	var key := "%d|%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision, _wells.hash()]
+	var avenues: Node = world.ground.get_node_or_null("Avenues")
+	_paved = avenues.kinds if avenues != null else {}
+	var key := "%d|%d|%d|%d|%d|%d" % [Highway.version, _paved.size(), world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision, _wells.hash()]
 	if key != _taken_key:
 		_taken_key = key
 		_taken_revision += 1

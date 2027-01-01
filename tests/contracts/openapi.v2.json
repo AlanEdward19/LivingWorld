@@ -2709,6 +2709,67 @@
         ],
         "type": "object"
       },
+      "PresentationField": {
+        "properties": {
+          "along": {
+            "type": "string"
+          },
+          "crop": {
+            "type": "string"
+          },
+          "depth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "soil": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "crop",
+          "x",
+          "y",
+          "width",
+          "depth",
+          "along",
+          "soil"
+        ],
+        "type": "object"
+      },
       "PresentationForm": {
         "properties": {
           "auraId": {
@@ -2791,6 +2852,79 @@
           "outfit",
           "parts",
           "auraId"
+        ],
+        "type": "object"
+      },
+      "PresentationHighway": {
+        "properties": {
+          "from": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "signs": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationSign"
+            },
+            "type": "array"
+          },
+          "speed": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "style": {
+            "type": "string"
+          },
+          "to": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "width": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "style",
+          "width",
+          "from",
+          "to",
+          "speed",
+          "path",
+          "signs"
         ],
         "type": "object"
       },
@@ -3009,6 +3143,98 @@
           "intensity",
           "bands",
           "steps"
+        ],
+        "type": "object"
+      },
+      "PresentationSign": {
+        "properties": {
+          "arrow": {
+            "type": "string"
+          },
+          "at": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "toward": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "toward",
+          "kind",
+          "text",
+          "arrow"
+        ],
+        "type": "object"
+      },
+      "PresentationStone": {
+        "properties": {
+          "at": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "feel": {
+            "type": "string"
+          },
+          "light": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "sizeM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "colors",
+          "sizeM",
+          "light",
+          "feel"
         ],
         "type": "object"
       },
@@ -3373,11 +3599,38 @@
             },
             "type": "array"
           },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationField"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "films": {
+            "items": {
+              "$ref": "#/components/schemas/JsonObject"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "forms": {
             "items": {
               "$ref": "#/components/schemas/PresentationForm"
             },
             "type": "array"
+          },
+          "highways": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationHighway"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "places": {
             "items": {
@@ -3400,6 +3653,15 @@
           "runs": {
             "items": {
               "$ref": "#/components/schemas/PresentationRun"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "stones": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationStone"
             },
             "type": [
               "null",
@@ -7165,6 +7427,38 @@
         ]
       }
     },
+    "/players/{playerId}/powers/focus": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerPowerChargeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/players/{playerId}/powers/form": {
       "post": {
         "parameters": [
@@ -7932,6 +8226,13 @@
                 "string"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "map",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7981,6 +8282,13 @@
                 "string"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "map",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8029,6 +8337,13 @@
                 "integer",
                 "string"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "map",
+            "schema": {
+              "type": "string"
             }
           }
         ],
