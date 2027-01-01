@@ -1,0 +1,48 @@
+{
+  "LifeStory": {
+    "Chapters": {
+      "family": "De onde você vem",
+      "loss": "O que você perdeu",
+      "secret": "O que ninguém pode saber",
+      "rival": "Quem não lhe sai da cabeça",
+      "power": "Como o poder chegou"
+    },
+    "Texts": {
+      "parents": "Você é {child} de {names}.",
+      "parentsDead": "Já não estão vivos.",
+      "parentDead": "{names} já morreu.",
+      "noParents": "Você não sabe quem foram seus pais.",
+      "spouse": "Vive com {names}.",
+      "children": "Tem {count} {children}.",
+      "loss": "{names} morreu, e isso ainda pesa.",
+      "lossMany": "Além de {names}, você já se despediu de mais {count}.",
+      "affair": "Você tem um caso com {names}. Em casa ninguém sabe.",
+      "crime": "{deed} Ninguém ligou você ao que aconteceu.",
+      "rival": "{names}: {motive}.",
+      "power": "{power}: {origin}.",
+      "powerPlain": "{power} está em você, e você não sabe de onde veio."
+    },
+    "Deeds": {
+      "Theft": "Você furtou o que não era seu.",
+      "Assault": "Você feriu uma pessoa.",
+      "DomesticAssault": "Você feriu alguém da sua casa.",
+      "Homicide": "Você tirou uma vida.",
+      "Kidnapping": "Você prendeu alguém contra a vontade.",
+      "Damage": "Você destruiu o que era de outros.",
+      "Poaching": "Você caçou onde era proibido."
+    },
+    "Motives": {
+      "vinganca": "fez mal à sua família",
+      "agressao": "já feriu você",
+      "traicao": "traiu a sua confiança",
+      "furto": "furtou você",
+      "ciume": "entrou no seu casamento",
+      "divida": "não pagou o que lhe devia",
+      "denuncia": "denunciou você",
+      "heranca": "disputou a herança com você",
+      "sequestro": "prendeu você contra a vontade",
+      "dano": "destruiu o que era seu",
+      "promessa": "prometeu ajudar e falhou"
+    }
+  }
+}

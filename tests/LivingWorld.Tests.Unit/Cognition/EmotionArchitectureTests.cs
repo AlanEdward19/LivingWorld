@@ -78,6 +78,8 @@ public class EmotionArchitectureTests
             {
                 clock.Run(world, 1);
                 foreach (var npc in world.Npcs) if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Socialize || npc.LastTalk is { } t && t.Tick >= world.CurrentDate.TotalHours - 1) touched.Add(npc.Id);
+                foreach (var favor in world.Favors?.Entries ?? []) // #1444: receber a ajuda que se pediu também é um acontecimento
+                    if (favor.EndTick >= world.CurrentDate.TotalHours - 1 && favor.Oaths.Any(o => o.State == LivingWorld.Simulation.Favors.OathState.Kept)) touched.Add(new NpcId(favor.From));
             }
             foreach (var npc in world.Npcs)
             {

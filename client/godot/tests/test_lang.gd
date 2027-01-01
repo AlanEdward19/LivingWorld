@@ -436,3 +436,35 @@ func test_every_catalog_fits_its_own_keys() -> void:
 				if not fits:
 					check(false, "%s/%s: «%s» -> «%s»" % [choice[0], file, key, said])
 	check(Lang.read("en_US", "client").size() > 2500, "o catálogo do cliente está no jogo")
+
+
+## #1444: os pedidos e "Minha história" no catálogo do jogo, com as palavras que o motor põe no meio da frase.
+func test_requests_and_life_story_are_read_in_english() -> void:
+	Lang.use(Lang.EN)
+	for pair in [
+		["Pedidos (2)", "Requests (2)"],
+		["Ana pede a sua ajuda: falta comida. Responda em Pedidos (Tab).", "Ana is asking for your help: short of food. Answer under Requests (Tab)."],
+		["Ana: dívida vencida", "Ana: overdue debt"],
+		["Pedir ajuda: companhia", "Ask for help: company"],
+		["Pedir ajuda: conserto, por 3 moedas", "Ask for help: repair, for 3 coins"],
+		["Ana espera a sua ajuda: recado", "Ana is waiting for your help: news to deliver"],
+		["Ana recebeu o seu pedido e ainda vai responder.", "Ana got your request and hasn't answered yet."],
+		["Ana prometeu ajudar (faltam 3 dias)", "Ana promised to help (3 days left)"],
+		["Ana prometeu ajudar (falta 1 dia)", "Ana promised to help (1 day left)"],
+		["Ana disse que não pode", "Ana said they can't"],
+		["Ana cumpriu e recebeu 2 moedas", "Ana kept their word and received 2 coins"],
+		["Ana cumpriu", "Ana kept their word"],
+		["Fazer uma visita (o que você prometeu)", "Pay a visit (what you promised)"],
+		["Você cumpriu o que prometeu a Ana e recebeu 1 moedas.", "You did what you promised Ana and received 1 coin."],
+		["Você é filha de Ana e Davi. Já não estão vivos.", "You are the daughter of Ana and Davi. They are no longer alive."],
+		["Você é filho de Ana.", "You are the son of Ana."],
+		["Tem um filho ou filha.", "You have a child."],
+		["Tem 3 filhos.", "You have 3 children."],
+		["Além de Ana, você já se despediu de mais uma pessoa.", "Besides Ana, you have also lost one more person."],
+		["Além de Ana, você já se despediu de mais 2 pessoas.", "Besides Ana, you have also lost 2 people."],
+		["Davi: fez mal à sua família.", "Davi: harmed your family."],
+		["Você furtou o que não era seu. Ninguém ligou você ao que aconteceu.", "You stole what wasn't yours. Nobody has linked you to what happened."],
+		["Ana ajudou Davi, como foi pedido", "Ana helped Davi, as requested"],
+	]:
+		eq(Lang.say(pair[0]), pair[1])
+	Lang.off()
