@@ -127,6 +127,7 @@ internal static class Resurrection
         if (npc.CurrentAction != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
         LyingBodies.Forget(world, npc.Id.Value); // #1188
+        Burials.Forget(world, npc.Id.Value); // #1461
         PlayerCommands.BackFromTheDead(world, npc, now);
         ForgetOldFate(world, ctx, npc.Id);
         Disappearance.ReleaseJob(world, ctx, npc);

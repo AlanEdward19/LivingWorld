@@ -146,6 +146,9 @@ func sync_occupants(occupants: Array, names: Dictionary) -> void:
 		var id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
 		if id != interior_view.guided_id:
 			hidden[id] = true
+	for id: int in interior_view.left_at:
+		if not hidden.has(id):
+			world.npcs.step_out(id, interior_view.left_at[id])
 	world.npcs.set_interior_hidden(hidden)
 
 
