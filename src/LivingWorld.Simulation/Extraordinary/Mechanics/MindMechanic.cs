@@ -280,7 +280,7 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         return traitName.Length > 0;
     }
 
-    private static int ReadTrait(Personality personality, string traitName) => traitName switch
+    internal static int ReadTrait(Personality personality, string traitName) => traitName switch
     {
         "extroversion" => personality.Extroversion,
         "agreeableness" => personality.Agreeableness,

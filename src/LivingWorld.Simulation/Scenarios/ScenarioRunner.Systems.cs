@@ -161,6 +161,7 @@ public static partial class ScenarioRunner
         new ExtraordinaryPassiveTickSystem(),
         new LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem(), // ADR-0073: energia, formas e combate de poder
         new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem(), // #217: só eventos agendados
+        new LivingWorld.Simulation.Extraordinary.Study.StudySystem(), // #1371: aulas, poções e segredo
         new DimensionPortalSystem(),
         new FaunaDominateSystem(),
         new FloraGrowthSystem(),

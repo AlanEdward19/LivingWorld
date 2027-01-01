@@ -86,12 +86,21 @@ func test_the_long_paces_of_the_engine_follow_the_skip_and_the_panel_tells_the_a
 	eq(panel.speed_picker.selected, 9, "o degrau em vigor fica marcado")
 	eq(panel.pace_label.text, "26 dias/s", "a barra diz o conseguido, não o ano por segundo pedido")
 	var tip: String = panel.speed_picker.get_item_tooltip(9)
-	check("360 dias de jogo por segundo" in tip and "agora: 26 dias/s" in tip and not "(10)" in tip, tip)
-	check("(7)" in panel.speed_picker.get_item_tooltip(6) and not "agora" in panel.speed_picker.get_item_tooltip(6), panel.speed_picker.get_item_tooltip(6))
+	check("360 dias de jogo por segundo" in tip and "agora: 26 dias/s" in tip and "(F11)" in tip, tip)
+	check("(F8)" in panel.speed_picker.get_item_tooltip(6) and not "agora" in panel.speed_picker.get_item_tooltip(6), panel.speed_picker.get_item_tooltip(6))
 	panel.choose(-6)
 	for i in 6:
 		await tree.process_frame
 	eq(int(transport.bodies["POST /simulation/observer-speed"][-1].speed), -6, "escolher pede o degrau ao motor")
+	transport.bodies.erase("POST /simulation/observer-speed")
+	for i in 5: # #1452: F8 a F12
+		panel._unhandled_key_input(_key(KEY_F8 + i))
+		for f in 4:
+			await tree.process_frame
+	eq(transport.bodies["POST /simulation/observer-speed"].map(func(b): return int(b.speed)), [-2, -3, -4, -5, -6], "cada ritmo longo tem a sua tecla F")
+	var help := TimeRuler.keys_text(panel.status)
+	check(help.begins_with("F1 pausa · F2: 1×") and "F7: pular\nF8: 1 dia/s" in help and help.ends_with("F12: Máximo"), "a ajuda diz as mesmas teclas: %s" % help)
+	check("(F1)" in TimeRuler.tooltip(0, 0, panel.status), "e a dica da pausa também")
 	panel.queue_free()
 
 

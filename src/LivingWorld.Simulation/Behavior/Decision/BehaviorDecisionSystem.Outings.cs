@@ -23,6 +23,8 @@ public sealed partial class BehaviorDecisionSystem
     internal static CellCoord? OutingDestinationOf(WorldState world, Npc npc, ActionType candidate, MarketIndex marketIndex)
     {
         if (LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.There(world, npc)) return null; // #204: de visita, fica nos lugares da visita
+        if (npc.Invitation is { Kind: CustomKind.Lesson } && candidate == ActionType.Socialize && !world.StreetRules.AfterWorkOutings && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is { } lesson)
+            return lesson == npc.CurrentLocation ? null : lesson; // #1371: a aula não depende de o mundo ter passeio
         if (!world.StreetRules.AfterWorkOutings)
             return candidate == ActionType.Socialize ? CompanyDestinationOf(world, npc) : null; // como antes: só a ida atrás de companhia
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
@@ -162,7 +164,7 @@ public sealed partial class BehaviorDecisionSystem
         var rhythm = world.ActionCatalog.Rhythm;
         bool evening = rhythm is null ? hour >= rules.OutingHomewardHour
             : LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(world, npc, rhythm, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) <= rhythm.HomewardBeforeBedHours;
-        double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) ? rhythm.DarkOutingFactor : 1;
+        double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) && !LivingWorld.Simulation.Extraordinary.Study.SpellActs.Lit(world, npc) ? rhythm.DarkOutingFactor : 1;
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
