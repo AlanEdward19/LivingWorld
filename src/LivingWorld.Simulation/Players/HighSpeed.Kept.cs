@@ -11,7 +11,8 @@ public static partial class HighSpeed
 {
     private const double KeptStopM = 2; // no tempo dele é a parada de quem corre, e não pode demorar: enquanto freia, o corpo não atende
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
-    internal const double Brisk = 1.3; // perto das casas ele se vê um pouco mais ligeiro que uma pessoa correndo: dá para sentir, e ainda para virar na porta
+    internal const double Brisk = 1.6; // perto das casas ele se vê mais ligeiro que o próprio corpo correndo: dá para sentir, e ainda para virar na porta
+    internal const double BriskMost = 1.3; // e nunca mais que isto vezes a corrida mais rápida de uma pessoa: acima, a meia-volta derrapa
     private const double TownM = 12, FarM = 60; // de uma casa, a cidade acaba ali; e o mais longe que se olha
     private const double StopsSoftly = 1000; // no ritmo de uma pessoa, a parede em que ele para não o fere
     private const double Slick = 0.4; // gelo, neve funda, lama grossa: aí nem quem sente o pé fugir se segura
@@ -46,7 +47,7 @@ public static partial class HighSpeed
     {
         var pose = npc.Fine!;
         double ordinary = Math.Min(world.Players.RunMaxMps, PlayerWalk.PersonMps(world, npc));
-        ordinary *= Brisk;
+        ordinary = Math.Min(ordinary * Brisk, world.Players.RunMaxMps * BriskMost);
         if (mps <= ordinary) return mps;
         double most = mps * ScaleAt(world, npc, mps) / 100;
         return most <= ordinary ? ordinary : Math.Clamp(RoomM(world, npc, pose, most * ReactS) / ReactS, ordinary, most);
@@ -78,7 +79,7 @@ public static partial class HighSpeed
     private static double Felt(WorldState world, Npc npc, double mps) => Minds(world, npc) && Grip(world, npc) >= Firm ? Math.Min(mps, SeemsMps(world, npc, mps)) : mps;
 
     /// <summary>Encostou numa parede no ritmo que se vê na cidade: para nela, não bate.</summary>
-    internal static bool Rests(WorldState world, Npc npc, double mps) => Minds(world, npc) && SeemsMps(world, npc, mps) <= world.Players.RunMaxMps * Brisk;
+    internal static bool Rests(WorldState world, Npc npc, double mps) => Minds(world, npc) && SeemsMps(world, npc, mps) <= world.Players.RunMaxMps * BriskMost;
 
     /// <summary>Parado, segurar o mundo devagar cansa como correr: o fôlego (ou a energia) é o da velocidade que ele segura.</summary>
     internal static void PayKept(WorldState world, TickContext ctx, Npc npc, long elapsedMs)
