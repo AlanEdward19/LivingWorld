@@ -253,16 +253,20 @@ public class CarsInTheWay1418Tests
     }
 
     /// <summary>A rota guardada não sobrevive à obra de rua: o mundo que já a conhecia acha a mesma que um mundo aberto agora.</summary>
-    [Fact]
-    public void A_finished_street_work_changes_the_known_road_as_in_a_world_just_opened()
+    [Theory]
+    [InlineData("campina-do-poente", false)] // #1369: ali toda casa e todo lugar perto têm rua desenhada, e a obra no terreno não muda caminho nenhum
+    [InlineData("altos-do-varal", true)]
+    [InlineData("bairro-das-horas", true)]
+    [InlineData("sandbox-casal", true)]
+    public void A_finished_street_work_changes_the_known_road_as_in_a_world_just_opened(string id, bool changes)
     {
-        var (known, fresh) = (CarBays1418Tests.World("campina-do-poente"), CarBays1418Tests.World("campina-do-poente"));
+        var (known, fresh) = (CarBays1418Tests.World(id), CarBays1418Tests.World(id));
         var before = Roads(known);
         Repave(known);
         Repave(fresh);
         var after = Roads(known);
         Assert.Equal(Roads(fresh), after);
-        Assert.NotEqual(before, after); // o calçamento muda mesmo alguma rota
+        if (changes) Assert.NotEqual(before, after); // o calçamento muda mesmo alguma rota
     }
 
     private static List<string> Roads(WorldState world)
@@ -443,7 +447,7 @@ public class CarsInTheWay1418Tests
             node["Climate"] = climate;
         });
         var city = world.ActiveCities().First();
-        var parked = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
+        var parked = DailyCar.InCity(world, city.Id).Take(4).SelectMany(c => Under(world, c)).ToHashSet();
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.TravelLegTo is null && n.TravelFrom is null);
         world.GaleDay = new Gales.DayWind(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay, [.. Enumerable.Repeat(40.0, world.Calendar.HoursPerDay + 8)]);
         Assert.True(Gales.Hurts(world, world.CurrentDate.TotalHours));

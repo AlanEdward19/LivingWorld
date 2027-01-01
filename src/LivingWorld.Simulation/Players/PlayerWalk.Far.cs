@@ -19,7 +19,7 @@ public static partial class PlayerWalk
 
     private static int Away(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    /// <summary>A rota entre dois pontos distantes, no máximo um oitavo mais longa que a mais curta; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado. Empate: a achada primeiro, sempre a mesma.</summary>
+    /// <summary>A rota entre dois pontos distantes, no máximo um oitavo mais longa que a mais curta; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado, pelo primeiro caminho bom. Empate: a achada primeiro, sempre a mesma.</summary>
     private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
