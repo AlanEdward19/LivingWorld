@@ -650,8 +650,8 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
-func world_snapshot() -> Dictionary:
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator", "world-subscribe")
+func world_snapshot(viewer := -1) -> Dictionary: # viewer: #1371, o corpo com que se olha (-1 = nenhum)
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:
@@ -668,13 +668,54 @@ func scope_picture(kind: String, ref_id: String = "") -> Dictionary:
 # --- mundos e períodos (menu principal) ---------------------------------------
 
 ## Cada período com o cartão do menu (AD-175): nome, época, descrição, pessoas, vilas, ofícios e tecnologia de partida.
-## #329: a conta Claude do servidor (estado, tipo de credencial, organização, orçamento). Nunca traz token: o jogo não vê credencial.
+func periods() -> Dictionary:
+	return await _fetch("/periods", "periods")
+
+
+# --- conta Claude do jogador (#1458) ------------------------------------------
+
+## O estado da conta: ligada ou não, modelo, teto e gasto. Nunca traz a chave.
 func llm_status() -> Dictionary:
 	return await _fetch("/llm/status", "llm-status")
 
 
-func periods() -> Dictionary:
-	return await _fetch("/periods", "periods")
+## Liga com a chave que o jogador colou. Ela só vai ao servidor deste computador; a de outro nunca a recebe (`not-local`).
+func llm_account_link(key: String, chosen: Dictionary) -> Dictionary:
+	if not is_local(String(transport.get("base_url")) if transport.get("base_url") != null else ""):
+		return {"ok": false, "status": 0, "body": {"error": "not-local"}}
+	return await _account("POST", "/link", chosen.merged({"key": key}))
+
+
+## `enabled`, `accepted`, `model`, `dailyCapCents` e `chronicles` (as crônicas da cidade pela IA): só o que vier muda.
+func llm_account_settings(body: Dictionary) -> Dictionary:
+	return await _account("POST", "/settings", body)
+
+
+func llm_account_test() -> Dictionary:
+	return await _account("POST", "/test", null)
+
+
+func llm_account_forget() -> Dictionary:
+	return await _account("DELETE", "", null)
+
+
+## A resposta boa é o estado novo; a recusa traz só `error`, o código do motivo.
+func _account(method: String, path: String, body: Variant) -> Dictionary:
+	var response: Dictionary = await transport.request(method, "/llm/account" + path, body)
+	if response.status != 200:
+		return {"ok": false, "status": response.status, "body": response.body}
+	return _checked("/llm/account" + path, {"status": response.status, "body": response.body}, "llm-status")
+
+
+## O endereço é deste computador ("" = transporte de teste, sem rede).
+static func is_local(url: String) -> bool:
+	if url == "":
+		return true
+	var host := url.get_slice("://", 1).get_slice("/", 0)
+	if "@" in host: # "localhost:x@outro" vai para "outro"
+		return false
+	host = host.substr(0, host.find("]") + 1) if host.begins_with("[") else host.get_slice(":", 0)
+	return host in ["localhost", "127.0.0.1", "[::1]"]
 
 
 ## #106: os pacotes de dado que o servidor tem. Servidor anterior: `ok` falso.
@@ -772,8 +813,9 @@ func power_catalog() -> Dictionary:
 
 
 ## #692: o bloco `Presentation` do cenário (efeitos e formas por dado); 404 ou sem resposta = o mundo não tem.
-func power_presentation() -> Dictionary:
-	return await _fetch("/extraordinary/presentation")
+## `viewer` (#1371): o corpo com que se olha, -1 = só assistindo; sem dizer, vem sem os lugares escondidos.
+func power_presentation(viewer: Variant = null) -> Dictionary:
+	return await _fetch("/extraordinary/presentation" + ("" if viewer == null else "?playerNpcId=%d" % int(viewer)))
 
 
 ## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
@@ -782,8 +824,12 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false) -> Dictionary:
 	var body := {"powerId": power_id}
+	if cancel:
+		body["cancel"] = true # #1452: desistiu do que segurava: acaba sem sair
+	if held is bool:
+		body["held"] = held # #1452: verdadeiro enquanto se segura, falso ao soltar
 	if risk >= 0.0:
 		body["seenDeathPercent"] = risk # #1158: o risco que o jogador leu; se já subiu, o motor recusa
 	if height >= 0.0:
@@ -802,6 +848,23 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.
+func player_hotbar(player_id: String) -> Dictionary:
+	return _checked("/players/hotbar", await transport.request("GET", "/players/%s/hotbar" % player_id.uri_encode(), null, _player_headers()), "")
+
+
+func player_set_hotbar(player_id: String, slots: Array) -> Dictionary:
+	return _checked("/players/hotbar", await _player_command({"command": "hotbar", "slots": slots}, "POST", "/players/%s/hotbar" % player_id.uri_encode(), {"slots": slots}), "")
+
+
+## `verb`: "hold" leva o recurso da mochila na mão, "stow" guarda o que está nela, "use" come ou bebe uma unidade.
+func player_hand(player_id: String, verb: String, resource_id: int = -1) -> Dictionary:
+	var body := {"verb": verb}
+	if resource_id >= 0:
+		body["resourceId"] = resource_id
+	return _checked("/players/hand", await _player_command({"command": "hand"}.merged(body), "POST", "/players/%s/hand" % player_id.uri_encode(), body), "")
 
 
 func player_power_charge(player_id: String, on: bool) -> Dictionary:

@@ -141,6 +141,9 @@ public sealed record ExtraordinaryScenarioData
     /// <summary>#825: como a gente vê e julga quem usa poder. Nulo = os números de sempre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerConductRules? Conduct { get; init; }
 
+    /// <summary>#1371: o poder que se estuda (feitiços, peça na mão, aulas, segredo, poções). Nulo = nada disso no mundo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerStudyRules? Study { get; init; }
+
     /// <summary>#1444: os níveis de domínio e como se treina. Nulo = mundo de antes: o domínio só soma pontos.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerMasteryRules? Mastery { get; init; }
 

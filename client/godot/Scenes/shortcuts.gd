@@ -72,8 +72,11 @@ static func unclaimed(app, button: InputEventJoypadButton) -> void:
 ## #1446: o clique de quem anda com o corpo é a ação do momento: o golpe em quem está na mira, com a guarda erguida ou já na briga, ou usar o que
 ## se leva nas mãos. Fora disso não faz nada: não manda andar nem interage (isso é o E). `strikes`: o gatilho do controle, que golpeia sem guarda. O que mexe no
 ## mundo e não se desfaz fica no E, que pergunta antes.
+## #1452: com um poder ou uma coisa escolhida na barra, o clique a usa; a guarda erguida vem antes, porque é a mão que bate.
 static func click(app, at: Vector2, strikes := false) -> void:
 	var hud = app.player_hud
+	if not hud.guard_up() and hud.hotbar != null and hud.hotbar.press():
+		return
 	var hit: Dictionary = app.selection.hit_at(at)
 	if String(hit.get("kind", "")) == app.Registry.PERSON and (strikes or hud.click_strikes(int(hit.id))):
 		if not strikes and app.player_frame != null and app.player_frame.lessons != null:
@@ -129,6 +132,9 @@ static func _play(app, event: InputEvent) -> void:
 	elif PlayPrefs.down(event, "person_menu"):
 		if hud.is_active and not hud.typing() and not app.modal.active:
 			hud.toggle_tab()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if hud.hotbar != null:
+			hud.hotbar.let_go() # #1452: o poder que se segura para, e o carregado sai
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not hud.is_active or app.rig.mode == app.rig.ISO:
 			app._pick(event.position, event.double_click)

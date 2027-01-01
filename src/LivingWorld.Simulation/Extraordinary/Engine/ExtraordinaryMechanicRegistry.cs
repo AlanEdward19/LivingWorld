@@ -95,5 +95,15 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new IllnessEaseMechanic(),
         new MultiverseMechanic(),
         new TrailMechanic(),
+        new SpellLightMechanic(),
+        new SpellMoveMechanic(),
+        new SpellOpenMechanic(),
+        new SpellDisarmMechanic(),
+        new SpellWardMechanic(),
+        new SpellMendMechanic(),
+        new SpellCompelMechanic(),
+        new SpellTormentMechanic(),
+        new SpellGuardMechanic(),
+        new SpellVeilMechanic(),
     ]);
 }

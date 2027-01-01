@@ -1,37 +1,19 @@
 using System.Text.Json.Nodes;
-using LivingWorld.AI;
-using LivingWorld.Api.Naming;
 using LivingWorld.Api.Periods;
 using LivingWorld.Api.Visual.Observable;
-using LivingWorld.Api.World;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Records;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Scenarios;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LivingWorld.Tests.Unit.Population.Trades;
 
-/// <summary>#96: o nome de tela do que nasceu: composto pelo servidor, proposto pela LLM só como texto, nunca lido pelo motor.</summary>
+/// <summary>#96: o nome de tela do que nasceu: composto pelas regras do servidor (#1458: nunca por uma LLM) ou escrito pelo autor, nunca lido pelo motor.</summary>
 public class TradeNamingTests
 {
-    private sealed class Provider(params string[] answers) : ILlmProvider
-    {
-        public List<LlmContext> Asked { get; } = [];
-
-        public Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default)
-        {
-            Asked.Add(context);
-            return Task.FromResult(new LlmResponse(answers[Math.Min(Asked.Count, answers.Length) - 1], "neutral", "answer", [], []));
-        }
-    }
-
     private sealed class Periods : IPeriodTemplateRepository
     {
         private static readonly PeriodTemplateRecord Medieval = new() { PeriodId = "medieval", PayloadJson = Named(), Source = "test" };
@@ -65,10 +47,6 @@ public class TradeNamingTests
         return world;
     }
 
-    private static EmergentNamingService Service(WorldState world, PresentationNameResolver names, ILlmProvider provider, TimeSpan? budget = null, WorldHost? host = null) =>
-        new(host ?? new WorldHost(world, new WorldClock([])), new SavedWorldLibrary(null, new BufferingWorldEventSink()), names, provider, "teste",
-            budget ?? TimeSpan.FromSeconds(5), NullLogger.Instance);
-
     [Fact]
     public void A_born_trade_is_named_from_what_it_joins_in_both_genders()
     {
@@ -88,82 +66,6 @@ public class TradeNamingTests
         var names = Names();
         Assert.Same(names.For("medieval"), names.For(world));
     }
-
-    [Fact]
-    public async Task The_name_the_model_proposes_changes_the_screen_and_not_the_world()
-    {
-        var world = Born();
-        var names = Names();
-        var provider = new Provider("Aqui dizemos “relhador”, faz tempo.");
-        string canonical = WorldSnapshot.CanonicalHash(world);
-        Assert.True(await Service(world, names, provider).NameOneAsync());
-
-        var trade = world.TradeBook!.Trades.Single();
-        Assert.Equal(("Relhador", "Relhadora", "Ofício de relhador"),
-            (names.For(world).Profession(trade.ProfessionId), names.For(world).Profession(trade.ProfessionId, Sex.Female), names.For(world).Skill(trade.SkillId)));
-        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
-        Assert.Contains("artesanato e agricultura", provider.Asked.Single().NpcKnowledgeSummary, StringComparison.Ordinal);
-        Assert.False(await Service(world, names, provider).NameOneAsync()); // já tem nome: não pergunta de novo
-        Assert.Single(provider.Asked);
-    }
-
-    [Fact]
-    public async Task Refused_silent_or_null_the_composed_name_stays_and_the_model_is_asked_at_most_three_times()
-    {
-        foreach (var provider in new ILlmProvider[] { new NullLlmProvider(), new FakeLlmProvider(), new Provider("lavrador", "Кузнец", "Um nome comprido demais para caber") })
-        {
-            var world = Born();
-            var names = Names();
-            var service = Service(world, names, provider);
-            for (int i = 0; i < 5; i++) Assert.False(await service.NameOneAsync());
-            Assert.Null(world.NameLabels);
-            Assert.Equal("Artesão-lavrador", names.For(world).Profession(world.TradeBook!.Trades.Single().ProfessionId));
-            if (provider is Provider own) Assert.Equal(3, own.Asked.Count);
-        }
-    }
-
-    [Fact]
-    public async Task An_answer_that_arrives_after_the_world_was_swapped_is_dropped()
-    {
-        var world = Born();
-        var host = new WorldHost(world, new WorldClock([]));
-        var provider = new Swapping(() => host.Replace(TradeEmergenceTests.Village(seed: 6).World, new WorldClock([])));
-        Assert.False(await Service(world, Names(), provider, host: host).NameOneAsync());
-        Assert.Null(world.NameLabels);
-    }
-
-    private sealed class Swapping(Action swap) : ILlmProvider
-    {
-        public Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default)
-        {
-            swap();
-            return Task.FromResult(new LlmResponse("Relhador", "neutral", "answer", [], []));
-        }
-    }
-
-    [Fact]
-    public async Task A_model_that_never_answers_does_not_hold_the_world()
-    {
-        var world = Born();
-        Assert.False(await Service(world, Names(), new Silent(), TimeSpan.FromMilliseconds(50)).NameOneAsync());
-    }
-
-    private sealed class Silent : ILlmProvider
-    {
-        public async Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default)
-        {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            throw new InvalidOperationException();
-        }
-    }
-
-    [Theory]
-    [InlineData("claude", true)]
-    [InlineData("ollama", true)]
-    [InlineData("rules", false)]
-    [InlineData("fake", false)]
-    [InlineData("null", false)]
-    public void Only_a_real_model_is_asked(string provider, bool asked) => Assert.Equal(asked, EmergentNamingService.Proposes(provider));
 
     [Fact]
     public void The_catalog_of_the_open_world_shows_where_each_trade_came_from()

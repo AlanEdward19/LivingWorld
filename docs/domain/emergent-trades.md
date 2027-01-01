@@ -64,10 +64,8 @@ as horas à beira d'água, mesmo no dia em que nada mordeu, e a caminhada do dia
 ## Nome
 O fato de uma cultura ter dado nome ao ofício (`Denominations`: cultura, coisa, token) é canônico. O texto não:
 
-1. **Composto** no servidor a partir da prática ("Artesão-lavrador", "Pescador"): sempre existe, igual para o mesmo mundo.
-2. **Proposto pela LLM** (`EmergentNamingService`, só com `LLM_PROVIDER` `claude` ou `ollama`): pergunta a quem deu o nome, fora do tick, no máximo três
-   vezes. O motor aceita com `ProposedNameRules` (3 a 32 letras, até 3 palavras, alfabeto do período, único) e guarda em `NameLabels`, fora do hash
-   canônico e sem leitor no motor. Recusado, sem resposta ou sem LLM: vale o composto.
+- **Composto** no servidor a partir da prática ("Artesão-lavrador", "Pescador"): sempre existe, igual para o mesmo mundo.
+- Ou o que o autor do mundo escreveu. Nenhuma LLM propõe nome (#1458); o que uma deu num save antigo segue em `NameLabels`, fora do hash.
 
 ## Leitura e criação
 - `GET /world/catalog`: ofícios e habilidades do mundo aberto, com origem (`period`, `authored`, `emergent`), quem fundou, quando e que culturas

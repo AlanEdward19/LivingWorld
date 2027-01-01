@@ -67,6 +67,9 @@ public static class ScenarioLoaderV2
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
+        var whole = LivingWorld.Simulation.Packs.Arcana.ArcanaGenesis.Expand(json); // #1371: o mundo mágico entra antes de o mundo existir; sem o bloco, o mesmo texto
+        if (!whole.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(whole.Error!);
+        json = whole.Value!;
         var definitionResult = PeriodDefinitionValidator.Validate(json, codeRules);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);
@@ -385,8 +388,9 @@ public static class ScenarioLoaderV2
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
+        if (LivingWorld.Simulation.Extraordinary.Study.StudyBrews.Problem(world) is { } brews) return Result<(WorldState, WorldClock)>.Fail(brews); // #1371
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
-            foreach (var (id, powers) in gifted)
+            foreach (var (id, powers) in gifted.Concat(LivingWorld.Simulation.Extraordinary.Study.StudyPeople.Born(world))) // #1371: e quem o estudo do poder marca pelo nome
             {
                 LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
                 LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
