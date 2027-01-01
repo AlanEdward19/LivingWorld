@@ -124,7 +124,7 @@ public static class PlayerChannelEndpoints
                 // AD-197k: o rumo do passo solto, em milésimos (0, 0 para)
                 // AD-197u: "run": true corre (só com fôlego e saúde); "jump" pula
                 "walk" => new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: node?["dx"]?.GetValue<int>() ?? 0, Dy: node?["dy"]?.GetValue<int>() ?? 0,
-                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0, Pace: node?["pace"]?.GetValue<int>()),
+                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0, Pace: node?["pace"]?.GetValue<int>(), Push: node?["push"]?.GetValue<bool>() ?? false),
                 "jump" => new PlayerCommandRequest(PlayerCommandKind.Jump),
                 // ADR-0073: usar um poder, carregar energia e trocar de forma ("formId" ausente volta ao corpo de sempre)
                 "power" when node?["powerId"] is { } powerId => new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: node?["npcId"]?.GetValue<long>(),
@@ -202,7 +202,7 @@ public static class PlayerChannelEndpoints
             {
                 mind = command == "mind"
                     ? gateway.EnterMind(playerId, node?["npcId"]?.GetValue<long>())
-                    : gateway.SayToMind(playerId, node?["npcId"]?.GetValue<long>(), node?["text"]?.GetValue<string>(), own?.Invoke());
+                    : gateway.SayToMind(playerId, node?["npcId"]?.GetValue<long>(), node?["text"]?.GetValue<string>(), own?.Invoke(), rulesOnly: LivingWorld.Domain.Llm.SpeechLanguage.Of(node?["language"]?.GetValue<string>()) is not null);
             }
             catch (Exception e) when (e is InvalidOperationException or FormatException) { mind = new(StatusCodes.Status400BadRequest, null, "campo com tipo errado"); }
             var answer = new JsonObject { ["seq"] = seq, ["ok"] = mind.Ok, ["status"] = mind.Status };

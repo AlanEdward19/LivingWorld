@@ -60,6 +60,7 @@ public class PlayerEndpointTests : IClassFixture<LivingWorldApiFactory>
         var client = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/players/{npc.Id.Value}/incarnate", new { playerId = "runner" })).StatusCode);
         npc.SetSleep(90, World().CurrentDate.TotalHours);
+        int standing = LivingWorld.Simulation.Players.PlayerJump.AirMs(World(), npc); // #1441: sai do corpo dele: músculo, tamanho, sono, saúde
 
         var walk = await client.PostAsJsonAsync("/players/runner/walk", new { dx = 1000, dy = 0 });
         var walkBody = await walk.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
@@ -77,7 +78,8 @@ public class PlayerEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.True(runBody.GetProperty("running").GetBoolean());
         Assert.True(runBody.GetProperty("speedMps").GetDouble() > walkBody.GetProperty("speedMps").GetDouble() * 1.5);
         Assert.Equal(HttpStatusCode.OK, jump.StatusCode);
-        Assert.InRange(jumpBody.GetProperty("airMs").GetInt32(), 400, 600);
+        Assert.InRange(standing, 400, 700); // de 20 a 60 cm
+        Assert.InRange(jumpBody.GetProperty("airMs").GetInt32() / (double)standing, 1.08, 1.16); // correndo sobe um quarto a mais: 12% mais tempo
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
     }
 }

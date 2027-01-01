@@ -200,6 +200,7 @@ public sealed class DeathNews : ISimulationSystem
         }
         ctx.LogEvent(WorldEventKind.DeathNewsHeard,
             string.Create(CultureInfo.InvariantCulture, $"{id}|{entry.Dead}|{how}|{from}|{now - entry.Tick}"), sourceSystem: SystemName);
+        LivingWorld.Simulation.Favors.FavorBook.Told(world, ctx, entry.Dead, from); // #1444: alguém pediu que levassem a notícia
         return true;
     }
 

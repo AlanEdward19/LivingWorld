@@ -304,6 +304,8 @@ func _load_city(payload: Dictionary) -> void:
 	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
 		if buildings.has(id_of(raw.get("id"))):
 			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
+			if raw.get("lot") != null: # #1448: nem o lote: sem isto a cerca que barra o corpo não aparece na tela
+				buildings[id_of(raw.id)].lot = Ground.lot(raw.lot)
 	_load_processes(living if living != null else {})
 	_load_observable(living if living is Dictionary else {})
 	if living is Dictionary and living.get("roads") is Array: # servidor antigo: ficam as ruas do retrato do mundo

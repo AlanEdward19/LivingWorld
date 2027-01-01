@@ -7,14 +7,17 @@ namespace LivingWorld.Simulation.Packs.Arcana;
 /// <summary>#1371: o que cada lugar é: prédio, planta, móveis, nome e aparência; e a sociedade com os nomes deste mundo.</summary>
 public static partial class ArcanaGenesis
 {
-    private static void Build(JsonObject root, JsonObject study, JsonObject recipe, Layout layout, Draw draw, bool own)
+    private static void Build(JsonObject root, JsonObject study, JsonObject recipe, Layout layout, Draw draw, ArcanaEdits edits)
     {
+        bool own = edits.Own;
         var places = layout.Places;
         var bank = recipe["Names"]!.AsObject();
         var names = Named(root, bank, places, draw, own);
         var society = study["Society"] as JsonObject;
         if (!own && society is not null) Rename(society, bank, places, names, draw);
         if (own && society is not null) Keep(society, places, names);
+        foreach (var place in places)
+            if (edits.Say.TryGetValue(place.Role, out var given)) names[place.Role] = given;
 
         var works = Child(root, "Workplaces", () => new JsonArray()).AsArray();
         foreach (var place in places)
@@ -26,7 +29,7 @@ public static partial class ArcanaGenesis
                 ["Orientation"] = place.Turn,
                 ["MaxVacancies"] = 0,
                 ["Treasury"] = place.Rule["treasury"]!.DeepClone(),
-                ["Stock"] = new JsonObject(),
+                ["Stock"] = Larder(root, recipe, place),
                 ["Prices"] = new JsonObject(),
             });
         if (root["LocationTypeIds"] is JsonArray { Count: > 0 } types)
@@ -44,8 +47,10 @@ public static partial class ArcanaGenesis
         }
 
         Furnish(root, recipe, places);
-        Hide(study, layout, bank, draw, own);
+        Invite(root, recipe, places);
+        Hide(study, layout, bank, draw, edits);
         if (society is not null) Rails(society, recipe, layout, bank, draw);
+        if (society is not null) edits.Apply(society, places.ToDictionary(p => p.Role, p => p.Type));
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
         Look(root, layout, society);
     }
@@ -145,13 +150,14 @@ public static partial class ArcanaGenesis
         root["objectsFormat"] ??= 1;
         var objects = Child(root, "Objects", () => new JsonArray()).AsArray();
         var known = objects.Select(o => Text(o!["id"])).ToHashSet(StringComparer.Ordinal);
-        var needs = (root["Needs"] as JsonArray ?? []).Select(n => n?["id"] is { } id ? Text(id) : "").Concat(["hunger", "thirst", "sleep", "social"]).ToHashSet(StringComparer.Ordinal);
+        var needs = NeedsOf(root);
         foreach (var item in recipe["Objects"]!.AsArray().OfType<JsonObject>())
         {
             if (!known.Add(Text(item["id"]))) continue;
             var piece = item.DeepClone().AsObject();
             foreach (var use in piece["uses"]!.AsArray())
             {
+                foreach (var spent in use!["consumes"] as JsonArray ?? []) spent!["resource"] = Resource(root, Int(spent, "resource"));
                 if (use!["effects"] is not JsonArray { Count: > 0 } effects) continue;
                 foreach (var lost in effects.Where(e => !needs.Contains(Text(e!["need"]))).ToList()) effects.Remove(lost);
                 if (effects.Count == 0) effects.Add(new JsonObject { ["need"] = "social", ["perHour"] = 4 }); // o mundo sem lazer: a peça ainda faz companhia
@@ -161,14 +167,38 @@ public static partial class ArcanaGenesis
         }
     }
 
+    /// <summary>As necessidades deste mundo: o efeito numa que ele não tem sai.</summary>
+    private static HashSet<string> NeedsOf(JsonObject root) =>
+        (root["Needs"] as JsonArray ?? []).Select(n => n?["id"] is { } id ? Text(id) : "").Concat(["hunger", "thirst", "sleep", "social"]).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>O lugar que também é passatempo (a taverna) entra na lista de que cada morador escolhe o que fazer com o tempo livre, num mundo que tem essa lista.</summary>
+    private static void Invite(JsonObject root, JsonObject recipe, IReadOnlyList<Place> places)
+    {
+        if (root["DayPlan"]?["pastimes"]?["items"] is not JsonArray items) return;
+        var needs = NeedsOf(root);
+        foreach (var place in places)
+        {
+            if (place.Rule["pastime"] is not JsonObject model || items.Any(i => Text(i!["id"]) == Text(model["id"]))) continue;
+            var item = model.DeepClone().AsObject();
+            item["outing"]!["store"] = place.Type;
+            if (item["outing"]!["effects"] is JsonArray effects) foreach (var lost in effects.Where(e => !needs.Contains(Text(e!["need"]))).ToList()) effects.Remove(lost);
+            items.Add(item);
+        }
+    }
+
     /// <summary>O que quem não tem magia não acha, no lugar em que o terreno caiu. O que o cenário já esconde fica.</summary>
-    private static void Hide(JsonObject study, Layout layout, JsonObject bank, Draw draw, bool own)
+    private static void Hide(JsonObject study, Layout layout, JsonObject bank, Draw draw, ArcanaEdits edits)
     {
         var hidden = Child(study, "Hidden", () => new JsonArray()).AsArray();
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, at) in layout.Hidden)
         {
-            if (!names.TryGetValue(key, out var name)) names[key] = name = own ? Text(bank[key]!.AsArray()[0]) : draw.Text(bank[key]);
+            if (!names.TryGetValue(key, out var name))
+            {
+                name = edits.Own ? Text(bank[key]!.AsArray()[0]) : draw.Text(bank[key]);
+                names[key] = name = edits.Say.GetValueOrDefault(key, name);
+            }
+
             hidden.Add(new JsonObject { ["Name"] = name, ["X"] = at.X, ["Y"] = at.Y, ["Width"] = at.Width, ["Height"] = at.Height });
         }
     }
@@ -224,6 +254,23 @@ public static partial class ArcanaGenesis
         return null;
     }
 
+    /// <summary>A receita fala de comida (1) e de água (2); o número de cada uma é o deste cenário.</summary>
+    private static int Resource(JsonObject root, int id) => root[id == 1 ? "FoodResourceId" : "WaterResourceId"] is { } own && Number(own) is { } known ? known : id;
+
+    /// <summary>O que o lugar já tem para servir no primeiro dia: o que cada mesa e cada barril pede.</summary>
+    private static JsonObject Larder(JsonObject root, JsonObject recipe, Place place)
+    {
+        var larder = new JsonObject();
+        foreach (var piece in (place.Rule["furniture"] as JsonArray ?? []).Concat(place.Floors > 1 ? place.Rule["upper"] as JsonArray ?? [] : []))
+            foreach (var use in recipe["Objects"]!.AsArray().First(o => Text(o!["id"]) == Text(piece))!["uses"]!.AsArray())
+                foreach (var spent in use!["consumes"] as JsonArray ?? [])
+                {
+                    string id = Resource(root, Int(spent!, "resource")).ToString(CultureInfo.InvariantCulture);
+                    larder[id] = Int(larder, id) + Int(use["place"]!, "keep") * Int(spent!, "quantity");
+                }
+        return larder;
+    }
+
     private static JsonNode Child(JsonObject parent, string field, Func<JsonNode> make)
     {
         if (parent[field] is { } there) return there;
@@ -232,7 +279,7 @@ public static partial class ArcanaGenesis
         return made;
     }
 
-    private static string Slug(string name)
+    internal static string Slug(string name)
     {
         var text = new StringBuilder();
         foreach (char c in name.Normalize(NormalizationForm.FormD))

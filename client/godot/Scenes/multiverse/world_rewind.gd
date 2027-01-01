@@ -39,6 +39,7 @@ const CLOUDS := 60.0
 const EASE_S := 0.7 ## o tempo não vira de uma vez
 const FALL_S := 0.9 ## um prédio se desfaz
 const TURN := 0.16 ## radianos por segundo que a câmera gira em volta do corpo
+const TIGHT := 0.85 ## com o braço da câmera mais curto que isto do que era, há parede atrás: ela gira para o outro lado
 const MAX_STEP := 1.0 / 20.0 ## um quadro lento não faz o mundo pular
 const REST_S := Vector2(0.6, 1.3) ## em quanto tempo ele para
 
@@ -50,6 +51,9 @@ var _age := 0.0
 var _hour := 0.0
 var _sunk: Array = [] ## [{id, node, at}]
 var _yaw := 0.0
+var _spin := 1.0 ## para que lado a câmera gira
+var _free := 0.0 ## o braço da câmera mais longo até aqui
+var _tight := false
 var _dressed := false ## já com a estação e o tempo de lá
 var _rest := {} ## a parada: {from, hours, seconds, age}
 
@@ -101,11 +105,21 @@ func _process(delta: float) -> void:
 	app.world_view.weather.set_daylight(app.day_cycle.daylight())
 	app.sky_life.run(way * force * CLOUDS * delta)
 	if app.settings == null or app.settings.shake:
-		app.rig.yaw += way * TURN * force * delta
+		_steer(app.rig.arm)
+		app.rig.yaw += way * _spin * TURN * force * delta
 		app.rig.view_yaw = app.rig.yaw
 	for entry in _sunk:
 		if is_instance_valid(entry.node):
 			entry.node.scale.y = maxf(1.0 - smoothstep(0.0, 1.0, (_age - entry.at) / FALL_S), 0.001)
+
+
+## Uma parede atrás encurta o braço, e a câmera subiria para cima da cabeça de quem viaja: antes disso ela volta por onde veio.
+func _steer(arm: float) -> void:
+	_free = maxf(_free, arm)
+	var tight := arm < _free * TIGHT
+	if tight and not _tight:
+		_spin = -_spin
+	_tight = tight
 
 
 ## A estação, a neve, as folhas e o tempo do outro lado, no mundo que ainda se vê.

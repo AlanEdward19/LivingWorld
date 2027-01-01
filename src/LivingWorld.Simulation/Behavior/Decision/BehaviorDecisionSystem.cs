@@ -555,6 +555,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // sem nada a procurar revia: quem chegava do turno e emendava banho e TV nunca pesava a diversão baixa da volta
                 if (caredBefore && npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.Of(world) is not null && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc))
                     LivingWorld.Simulation.Objects.HomePlan.Goals(world, ctx, npc, nowMs);
+                if (!cared && !lesson && !urgent && candidate is ActionType.Idle or ActionType.Socialize && world.Careers is { Outings.Count: > 0 }) cared = LivingWorld.Simulation.Objects.PastimeOuting.Enjoy(world, ctx, npc); // #1371: na taverna que escolheu, pede o que quer
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !lesson && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
                     cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) // #272: sem a quem chamar em casa, o vizinho; #357: só e com a companhia abaixo da linha do dado, a procura já é a decisão de ir

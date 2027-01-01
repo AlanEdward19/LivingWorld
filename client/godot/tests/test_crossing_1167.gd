@@ -1091,3 +1091,20 @@ func test_the_old_world_comes_down_even_if_parts_of_it_leave_first() -> void:
 		parts[i].free()
 	check(await wait_until(func(): return done[0]), "o desmonte chega ao fim")
 	check(not is_instance_valid(old), "e o mundo antigo se foi")
+
+
+## #1453: uma parede atrás da câmera a faria subir para cima da cabeça dele no meio da viagem.
+func test_the_camera_turns_back_when_a_wall_is_behind_it() -> void:
+	var rewind = preload("res://Scenes/multiverse/world_rewind.gd").new()
+	for arm in [3.0, 3.0, 2.9]:
+		rewind._steer(arm)
+	eq(rewind._spin, 1.0, "com espaço atrás, gira para o mesmo lado")
+	rewind._steer(2.0)
+	eq(rewind._spin, -1.0, "a parede a manda de volta")
+	rewind._steer(1.9)
+	rewind._steer(2.2)
+	eq(rewind._spin, -1.0, "e ela não hesita enquanto sai dali")
+	rewind._steer(3.0)
+	rewind._steer(2.0)
+	eq(rewind._spin, 1.0, "outra parede, outra vez")
+	rewind.free()

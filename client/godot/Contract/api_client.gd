@@ -290,7 +290,7 @@ func player_mind(inside: bool = true) -> Dictionary:
 
 ## Fala com ela; a resposta chega depois por `mind_said`.
 func player_mind_say(text: String) -> Dictionary:
-	return await _channel_only({"command": "mindSay", "text": text})
+	return await _channel_only(preload("res://lang/lang.gd").tagged({"command": "mindSay", "text": text}))
 
 
 func _channel_only(command: Dictionary) -> Dictionary:
@@ -382,8 +382,10 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100, push: bool = false) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
+	if push:
+		body["push"] = true # #1448: já encostado, só quer ir para lá: o corpo fica, e a pose diz o que barra
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:
@@ -729,7 +731,7 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-## #46: os modelos do criador (`kind`: family, plan, power, building), guardados no servidor.
+## #46: os modelos do criador (`kind`: family, plan, power, building, magic), guardados no servidor.
 func creator_templates(kind: String) -> Dictionary:
 	return await _fetch("/creator/templates?kind=%s" % kind, "creator-templates")
 
@@ -745,6 +747,11 @@ func delete_creator_template(id: String) -> Dictionary:
 ## Se um bloco serve (`body.error` nulo) e, de uma planta, os leitos, as vagas e os pontos de uso dela. Não guarda nada.
 func check_creator_block(kind: String, block: String, scenario: String = "") -> Dictionary:
 	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
+
+
+## #1371: o que se pode mudar no mundo mágico, com nomes de exemplo.
+func creator_magic() -> Dictionary:
+	return await _fetch("/creator/magic")
 
 
 ## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).
