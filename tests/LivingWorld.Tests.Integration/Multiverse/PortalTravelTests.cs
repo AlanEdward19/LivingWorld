@@ -11,7 +11,6 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -194,7 +193,7 @@ public class PortalTravelTests
         Assert.Equal(me.Id.Value, opened.Multiverse!.FaceOf(there.Id));
     }
 
-    private static NpcObservable Seen(WorldState world, Npc npc) => ObservableProjector.Npc(new ObservableContext(world, new PresentationNameResolver(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>())), npc, null);
+    private static NpcObservable Seen(WorldState world, Npc npc) => ObservableProjector.Npc(new ObservableContext(world), npc, null);
 
     [Fact]
     public void Left_alone_it_closes_and_what_was_paid_stays_paid()
