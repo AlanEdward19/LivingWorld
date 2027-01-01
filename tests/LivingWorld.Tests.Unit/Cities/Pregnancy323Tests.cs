@@ -217,7 +217,7 @@ public class Pregnancy323Tests
     {
         static (int Hers, int His) Chores(Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.RegionalWeather(root); edit?.Invoke(root); }); // #341: o tempo das regiões de 7,5 m, a agenda em que o limite foi medido (a roupa que vai faltar depende do frio da semana)
+            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.WithoutNewShops(SandboxFixtures.RegionalWeather(root)); edit?.Invoke(root); }); // #341: o tempo das regiões de 7,5 m, a agenda em que o limite foi medido (a roupa que vai faltar depende do frio da semana)
             Pregnant(run, 32, prenatalWeek: 40);
             var hers = new HashSet<long>();
             var his = new HashSet<long>();

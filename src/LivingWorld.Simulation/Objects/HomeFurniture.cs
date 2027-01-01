@@ -37,13 +37,33 @@ public static class HomeFurniture
             && cached.FamilyBeds == building.FamilyBeds) return cached.Pieces;
         if (!Layouts.TryGetValue(building, out var plan) || !ReferenceEquals(plan.Catalog, catalog) || !ReferenceEquals(plan.Origin, origin))
         {
-            var (all, familyStart, familyMax, _) = Planned(building, catalog, 0);
-            Layouts.AddOrUpdate(building, plan = new Layout(catalog, origin, all, familyStart, familyMax));
+            if (plan is not null && ReferenceEquals(plan.Origin, origin) && SameFurniture(building, plan, catalog)) plan = plan with { Catalog = catalog };
+            else
+            {
+                var (all, familyStart, familyMax, _) = Planned(building, catalog, 0);
+                plan = new Layout(catalog, origin, all, familyStart, familyMax);
+            }
+
+            Layouts.AddOrUpdate(building, plan);
         }
 
         var pieces = Finished(building, catalog, plan.Pieces, plan.FamilyStart, plan.FamilyMax);
         Cache.AddOrUpdate(building, new Plan(catalog, origin, version, building.FamilyBeds, pieces));
         return pieces;
+    }
+
+    /// <summary>#1534: o catálogo ganhou uma peça (um invento, um molde) e nada do que o plano desta casa leu mudou: o plano é o mesmo, e refazê-lo em todas as casas a cada invento pesava.</summary>
+    private static bool SameFurniture(Building building, Layout plan, ObjectCatalog catalog)
+    {
+        var old = plan.Catalog;
+        if (!ReferenceEquals(old.Rooms, catalog.Rooms) || !ReferenceEquals(old.Home?.Build, catalog.Home?.Build) || old.FamilyBedsFor(building) != catalog.FamilyBedsFor(building)
+            || !Same(old.FurnishingFor(building), catalog.FurnishingFor(building)) || !Same(old.UpperFurnishingFor(building), catalog.UpperFurnishingFor(building))
+            || !Same(old.RepeatedFurnishingFor(building, false), catalog.RepeatedFurnishingFor(building, false)) || !Same(old.RepeatedFurnishingFor(building, true), catalog.RepeatedFurnishingFor(building, true))) return false;
+        foreach (var piece in plan.Pieces)
+            if (!ReferenceEquals(old.Find(piece.Id), catalog.Find(piece.Id))) return false;
+        return true;
+
+        static bool Same(IReadOnlyList<string> a, IReadOnlyList<string> b) => ReferenceEquals(a, b) || a.Count == 0 && b.Count == 0;
     }
 
     private static IReadOnlyList<HomePiece> Compute(Building building, ObjectCatalog catalog, int lodgingBeds)
@@ -89,8 +109,9 @@ public static class HomeFurniture
         // #266: com cômodos no catálogo (ou pegada declarada) cada peça entra com a pegada dela; sem isso, o plano de uma célula por peça de sempre
         bool footprints = catalog.Rooms is not null || onGround.Concat(upper).Any(id => SizeOf(catalog, id) != (1, 1));
         var near = NearOf(catalog, furnishing, lodgingBeds, familyMax);
+        var roomsOf = new Dictionary<(int Floor, string Id), IReadOnlySet<CellCoord>?>();
         var ground = PlanFloor(0, onGround, near);
-        if (layout.Floors == 1) ground = HomeEssentials.Yield(catalog, onGround, ground, near, (ids, close, rooms) => PlanFloor(0, ids, close, rooms)); // #1234: sem andar de cima para onde levar, quem cede é o que não faz falta
+        if (layout.Floors == 1) ground = HomeEssentials.Yield(catalog, onGround, ground, near, (ids, close, rooms, must) => PlanFloor(0, ids, close, rooms, must)); // #1234: sem andar de cima para onde levar, quem cede é o que não faz falta
         for (int slot = 0; slot < furnishing.Count; slot++) result.Add(Piece(furnishing[slot], slot, ground[lodgingBeds + slot]));
 
         // #516: os andares de cima: os leitos que faltam, a mobília de cima e as camas da gente da casa que não couberam no quarto de baixo, nessa ordem (as camas são reservadas até o máximo do dado: antes da mobília, tomavam o lugar do banco)
@@ -145,12 +166,12 @@ public static class HomeFurniture
 
         HomePiece Piece(string id, int slot, FurnitureSpot? spot) => new(id, ObjectVariation.Index(catalog.Find(id)?.VariationSeed ?? 0, slot), spot);
 
-        IReadOnlyList<FurnitureSpot?> PlanFloor(int floor, string[] ids, IReadOnlyList<IReadOnlyList<int>?>? near, IReadOnlyList<string>? lastIn = null)
+        IReadOnlyList<FurnitureSpot?> PlanFloor(int floor, string[] ids, IReadOnlyList<IReadOnlyList<int>?>? near, IReadOnlyList<string>? lastIn = null, IReadOnlyList<bool>? must = null)
         {
-            var wanted = ids.Select(id => RoomCells(rooms.Floors[floor], catalog, id)).ToList();
+            var wanted = ids.Select(id => roomsOf.TryGetValue((floor, id), out var cells) ? cells : roomsOf[(floor, id)] = RoomCells(rooms.Floors[floor], catalog, id)).ToList();
             if (lastIn is not null) wanted[^1] = rooms.Floors[floor].Rooms.Where(r => lastIn.Contains(r.Kind)).SelectMany(r => r.Cells).ToHashSet();
             return footprints
-                ? FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted, ids.Select(id => SizeOf(catalog, id)).ToList(), near, PlacesOf(catalog, ids))
+                ? FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted, ids.Select(id => SizeOf(catalog, id)).ToList(), near, PlacesOf(catalog, ids), must)
                 : FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted);
         }
     }

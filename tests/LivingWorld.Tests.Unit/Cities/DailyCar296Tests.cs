@@ -294,7 +294,7 @@ public class DailyCar296Tests
         int rides = 0;
         foreach (ulong seed in new ulong[] { 275, 11, 280, 1 })
         {
-            var run = Couple(body: false, 7, seed);
+            var run = Couple(body: false, 7, seed, root => SandboxFixtures.WithoutNewShops(root)); // sem a loja de roupa e o bar (#1534, #1281): com eles, na semente 275, o Marcos acorda no instante em que a Helena sai, e a refeição dele passa a cair na volta
             var seen = new HashSet<(long, long)>();
             Live(run, 14, w =>
             {

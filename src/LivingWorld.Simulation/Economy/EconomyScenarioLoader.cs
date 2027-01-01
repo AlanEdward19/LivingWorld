@@ -38,6 +38,12 @@ public sealed record InitialWorkplace(
     /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
     public bool NoBuilding { get; init; }
 
+    /// <summary>#1534: o lugar que entrou num mapa já feito: erguido depois das casas, no terreno que sobrou. Antes delas, uma loja a mais mudava o lote e a planta (que sai do número do prédio) da casa de todo mundo.</summary>
+    public bool Late { get; init; }
+
+    /// <summary>O id que o lugar <see cref="Late"/> já tem antes de ser erguido: o da posição dele na lista, por onde o emprego o aponta.</summary>
+    internal WorkplaceId? Id { get; init; }
+
     /// <summary>#46: o prédio que o autor desenhou, na célula pedida (ali ou recusado); nulo = o do tipo. Com ele, <see cref="MaxVacancies"/> 0 (o campo ausente)
     /// quer dizer "os postos de trabalho da planta".</summary>
     public LivingWorld.Domain.Cities.Buildings.DrawnPlan? Plan { get; init; }
@@ -351,9 +357,13 @@ public static class EconomyScenarioLoader
         if (noBuilding && plan.Value is not null)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: um lugar com planta desenhada tem prédio");
 
+        bool late = false;
+        if (wp["Late"] is not null && !TryGetBool(wp, "Late", out late)) return Result<InitialWorkplace>.Fail("Workplaces[].Late: verdadeiro ou falso");
+        if (late && (noBuilding || plan.Value is not null)) return Result<InitialWorkplace>.Fail("Workplaces[].Late: só para um lugar com prédio e sem planta desenhada");
+
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Plan = plan.Value });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Late = late, Plan = plan.Value });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)

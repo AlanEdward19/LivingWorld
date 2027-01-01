@@ -43,7 +43,7 @@ CITIES = [
          names=dict(market="Mercado da Orla", market2="Mercadinho da Vila", office="Torre Aurora", office2="Escritórios do Cais", school="Escola do Farol", furniture="Loja Casa Clara",
                     super="Supermercado Maré Alta", snack="Lanchonete do Porto", bistro="Restaurante Vista Mar", hospital="Hospital da Baía", police="Delegacia do Centro", salon="Salão Espelho d'Água", clothes="Maré de Roupa", boutique="Ateliê do Mirante", thrift="Brechó do Mangue", shoes="Calçados Cais", sports="Esportes Brisa", bar="Bar Maré Cheia", fair="Feira da Praça"),
          districts=dict(centro="Centro", rico="Alto do Mirante", medio="Jardim das Palmas", pobre="Vila do Mangue"),
-         jobs=[(-17, -11), (-51, 23), (7, -12), (8, 4), (-18, 22), (10, -42), (-9, -27), (-18, 8), (39, -25), (-18, -44), (-1, 23), (13, 25), (-34, -26), (38, -31, 180), (-34, 38), (-18, -58), (24, -47, 180), (-30, 17, 180)],
+         jobs=[(-17, -11), (-51, 23), (7, -12), (8, 4), (-18, 22), (10, -42), (-9, -27), (-18, 8), (39, -25), (-18, -44), (-1, 23), (13, 25), (-16, 2, 180), (38, -31, 180), (-30, 17, 180), (-3, 17, 180), (24, -47, 180), (-35, -9, 90)],
          flats=[(-3, -42), (-51, -26), (39, -44), (39, 3), (-51, 6), (-34, 6), (-34, 23), (39, -12)], buildings=["Estrela do Mar", "Araucária", "Boa Vista", "Coqueiral"]),
     dict(id="serra-clara", seed=2718, size=112, lat=-19.9, name="Serra Clara", era="Cidade grande, hoje",
          description="Capital no pé da serra, com parque no meio e rua cheia o dia todo. Tem quem more no prédio novo e quem divida um cortiço na baixada. Comece onde quiser e suba como puder.",
@@ -53,7 +53,7 @@ CITIES = [
          names=dict(market="Mercado Central", market2="Mercearia da Baixada", office="Edifício Horizonte", office2="Escritórios da Serra", school="Escola Monte Verde", furniture="Móveis Bom Lar",
                     super="Supermercado Boa Colheita", snack="Lanchonete da Esquina", bistro="Restaurante Fogo Manso", hospital="Hospital da Serra", police="Delegacia da Praça", salon="Salão Bela Vista", clothes="Ponto da Serra", boutique="Ateliê Colina", thrift="Brechó da Baixada", shoes="Calçados Trilha", sports="Esportes Horizonte", bar="Bar do Trilho", fair="Feira do Parque"),
          districts=dict(centro="Centro", rico="Colina do Sol", medio="Bairro das Flores", pobre="Baixada"),
-         jobs=[(-15, -30), (-46, 26), (17, -32), (17, 9), (-47, 11), (19, -48), (-47, -33), (-14, 28), (37, -29), (-47, -50), (3, 26), (18, 28), (-30, -30), (32, -36, 180), (-15, 47), (4, -48), (-26, -36, 180), (-9, -36, 180)],
+         jobs=[(-15, -30), (-46, 26), (17, -32), (17, 9), (-47, 11), (19, -48), (-47, -33), (-14, 28), (37, -29), (-47, -50), (3, 26), (18, 28), (-7, 24, 270), (32, -36, 180), (-15, 47), (-48, -17, 90), (-26, -36, 180), (-9, -36, 180)],
          flats=[(-15, -49), (-14, -17), (33, -49), (17, -17), (-47, 2), (-28, 27), (-28, 43), (34, -17)], buildings=["Manacá", "Horto", "Ipê Amarelo", "Quaresmeira"]),
 ]
 # os locais de trabalho: (nome, tipo, vagas, caixa, estoque, preços)
@@ -189,7 +189,7 @@ def build(city):
     base["Cells"] = dict(Terrain=4, Biome=1, Altitude=0, Patches=city["patches"])
     base["Cities"] = [dict(Name=city["name"], X=mid, Y=mid, FoundedAtTick=0, Treasury=20000000, AggregatePool=dict(Count=0, WealthSum=0, HealthSum=0))]
     base["CityLayout"] |= dict(MaxStreetCells=100)
-    base["Workplaces"] = [dict(LocationTypeId=t, X=mid + dx, Y=mid + dy, Orientation=turn[0] if turn else 0, MaxVacancies=n, Treasury=cash, Stock=FURNITURE_STOCK if stock is None else stock, Prices=prices)
+    base["Workplaces"] = [dict(LocationTypeId=t, X=mid + dx, Y=mid + dy, Orientation=turn[0] if turn else 0, **({"Late": True} if t >= CLOTHES else {}), MaxVacancies=n, Treasury=cash, Stock=FURNITURE_STOCK if stock is None else stock, Prices=prices)
                           for (_, t, n, cash, stock, prices), (dx, dy, *turn) in zip(JOBS, city["jobs"])]
     base["Workplaces"].append(dict(LocationTypeId=FAIR, NoBuilding=True, X=mid, Y=mid + 3, MaxVacancies=0, Treasury=3000, Stock={"1": 300}, Prices={"1": 2}))
     base["CapacityByResourceLocation"] = {"1,5": 24000, "2,5": 24000, "1,6": 24000}

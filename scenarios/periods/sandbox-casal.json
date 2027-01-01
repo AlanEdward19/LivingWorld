@@ -682,8 +682,8 @@
       "Stock": { "3": 30 },
       "Prices": { "3": 15 }
     },
-    {"LocationTypeId": 110, "X": 18, "Y": 5, "Orientation": 180, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}},
-    {"LocationTypeId": 115, "X": 30, "Y": 5, "Orientation": 180, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
+    {"LocationTypeId": 110, "X": 18, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}},
+    {"LocationTypeId": 115, "X": 30, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
   ],
   "Rentals": [
     { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },

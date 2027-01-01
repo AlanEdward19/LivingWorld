@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Objects;
 internal static class HomeEssentials
 {
     internal static IReadOnlyList<FurnitureSpot?> Yield(ObjectCatalog catalog, string[] ids, IReadOnlyList<FurnitureSpot?> spots, IReadOnlyList<IReadOnlyList<int>?>? near,
-        Func<string[], IReadOnlyList<IReadOnlyList<int>?>?, IReadOnlyList<string>?, IReadOnlyList<FurnitureSpot?>> plan)
+        Func<string[], IReadOnlyList<IReadOnlyList<int>?>?, IReadOnlyList<string>?, IReadOnlyList<bool>, IReadOnlyList<FurnitureSpot?>> plan)
     {
         if (catalog.Home?.Build.Essentials is not { Count: > 0 } essentials) return spots;
         foreach (var essential in essentials) // o que não tem solução não impede o seguinte de tentar
@@ -32,7 +32,7 @@ internal static class HomeEssentials
     }
 
     private static IReadOnlyList<FurnitureSpot?>? Trade(IReadOnlyList<HomeEssential> essentials, string[] ids, IReadOnlyList<FurnitureSpot?> spots, IReadOnlyList<IReadOnlyList<int>?>? near, int missing,
-        Func<string[], IReadOnlyList<IReadOnlyList<int>?>?, IReadOnlyList<string>?, IReadOnlyList<FurnitureSpot?>> plan)
+        Func<string[], IReadOnlyList<IReadOnlyList<int>?>?, IReadOnlyList<string>?, IReadOnlyList<bool>, IReadOnlyList<FurnitureSpot?>> plan)
     {
         if (essentials.First(e => e.Objects.Contains(ids[missing])).Elsewhere is { } rooms)
         {
@@ -60,7 +60,8 @@ internal static class HomeEssentials
         {
             var turnOf = new int[ids.Length];
             for (int t = 0; t < order.Length; t++) turnOf[order[t]] = t;
-            var tried = plan([.. order.Select(i => ids[i])], near is null ? null : [.. order.Select(i => i < near.Count && near[i] is { } close ? close.Select(o => turnOf[o]).ToList() : null)], lastIn);
+            var tried = plan([.. order.Select(i => ids[i])], near is null ? null : [.. order.Select(i => i < near.Count && near[i] is { } close ? close.Select(o => turnOf[o]).ToList() : null)], lastIn,
+                [.. order.Select(i => i == needed || i != gives && spots[i] is not null)]); // a troca que deixa uma delas sem lugar não serve: o plano para ali
             if (tried[turnOf[needed]] is null || Enumerable.Range(0, ids.Length).Any(i => i != gives && spots[i] is not null && tried[turnOf[i]] is null)) return null;
             var better = new FurnitureSpot?[ids.Length];
             for (int i = 0; i < ids.Length; i++) better[i] = tried[turnOf[i]];
