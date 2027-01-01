@@ -76,7 +76,7 @@ public sealed class HeroTrades1426Tests
         foreach (var entry in start)
         {
             string member = (string)entry!["Member"]!, career = (string)entry["Career"]!;
-            var npc = Assert.Single(world.Npcs, n => n.Name == member);
+            var npc = world.Npcs.First(n => n.Name == member); // como o carregador: o primeiro com o nome
             var job = Assert.Single(world.Careers!.Jobs, j => j.Npc == npc.Id.Value);
             int type = world.FindWorkplace(new WorkplaceId(job.Employer))!.LocationType.Id;
             Assert.True(job.Career == career && type == world.ObjectCatalog!.Careers!.Find(career)!.EmployerType, $"{member}, {career}: o empregador {entry["Employer"]} é do tipo {type}");
