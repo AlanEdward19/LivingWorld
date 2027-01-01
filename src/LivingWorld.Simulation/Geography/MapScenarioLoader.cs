@@ -110,7 +110,7 @@ public static class MapScenarioLoader
 
         if (root["Cells"] is JsonArray cellsNode)
             return LoadAuthored(cellsNode, width, height, regionSize, seed, catalog, cost, settlements);
-        if (root["Cells"] is JsonObject drawn)
+        if (root["Cells"] is JsonObject drawn && (drawn.ContainsKey("Legend") || drawn.ContainsKey("Rows"))) // #1369: com letras; sem elas, as manchas abaixo
         {
             var cells = Drawn(drawn, width, height);
             return cells.IsSuccess ? CreateAuthored(cells.Value!, width, height, regionSize, seed, catalog, cost, settlements) : Result<WorldMap>.Fail(cells.Error!);
