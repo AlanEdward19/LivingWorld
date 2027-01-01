@@ -141,6 +141,35 @@ public class WorksLabourTests
         Assert.True(Felling.HasTool(trip));
     }
 
+    /// <summary>Quem já está na loja quando a viagem começa também paga: na hora seguinte a peça é da casa, não um corte com ferramenta que ninguém comprou.</summary>
+    [Fact]
+    public void Who_starts_the_trip_already_at_the_shop_still_pays_for_the_tool()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        StripTools(world);
+        var host = Homes(world)[0];
+        var work = Work(world, host);
+        var npc = AdultOf(world, host);
+        world.RemoveRelationshipsOf(npc.Id);
+        npc.Fire();
+        var shop = world.Workplaces.First(w => w.City == host.City && !w.Closed);
+        shop.Deposit(Tool, 1, world.EconomyRules);
+        shop.SetPrice(Tool, 5);
+        npc.CreditWallet(new Money(500));
+        long till = shop.Treasury.Amount;
+        npc.MoveTo(shop.Location, world.CurrentDate.TotalHours);
+        var tree = TreeNear(world, host.Location);
+        var trip = new HaulTrip { Npc = npc.Id.Value, Source = "natureza", Units = 2, X = tree.X, Y = tree.Y };
+        Felling.Equip(world, work, trip, npc);
+        Assert.True(trip.ToolBuy);
+        Assert.Equal((shop.Location.X, shop.Location.Y), (trip.ToolX, trip.ToolY)); // a viagem passa pela coleta
+        Assert.True(Felling.Collect(world, Ctx(world, sink), world.FindActiveCity(host.City)!, work, trip, npc));
+        Assert.Equal((1, till + 5), (host.Stock.GetValueOrDefault(Tool), shop.Treasury.Amount));
+        Assert.True(Felling.HasTool(trip));
+        Assert.Null(trip.ToolX);
+    }
+
     [Fact]
     public void The_treasury_buys_the_tool_of_a_work_of_the_city_and_who_cuts_keeps_it()
     {

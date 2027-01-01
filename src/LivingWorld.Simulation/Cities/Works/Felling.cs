@@ -237,7 +237,8 @@ internal static class Felling
         return best is not null && WorkMaterial.CanPay(world, work, price) ? best : null;
     }
 
-    /// <summary>Dá a ferramenta à viagem que vai cortar: já na mão (a da casa dele), por pegar no caminho, ou nenhuma (o pedido fica).</summary>
+    /// <summary>Dá a ferramenta à viagem que vai cortar: já na mão (a da casa dele), por pegar no caminho, ou nenhuma (o pedido fica). A que se
+    /// compra passa sempre por <see cref="Collect"/>, que a paga, mesmo de quem já está na loja.</summary>
     public static void Equip(WorldState world, BuildWork work, HaulTrip trip, Npc npc)
     {
         trip.ToolHome = trip.ToolShop = null;
@@ -251,7 +252,7 @@ internal static class Felling
             if (p.Home >= 0) trip.ToolHome = p.Home;
             if (p.Shop >= 0) trip.ToolShop = p.Shop;
             trip.ToolBuy = p.Buy;
-            if (p.Detour && npc.CurrentLocation != p.At) (trip.ToolX, trip.ToolY) = (p.At.X, p.At.Y);
+            if (p.Buy || (p.Detour && npc.CurrentLocation != p.At)) (trip.ToolX, trip.ToolY) = (p.At.X, p.At.Y);
         }
         Retime(world, work, trip, npc);
     }
