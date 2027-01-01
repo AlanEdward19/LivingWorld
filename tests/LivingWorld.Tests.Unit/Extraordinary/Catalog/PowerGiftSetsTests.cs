@@ -326,11 +326,14 @@ public class PowerGiftSetsTests
             Players.PlayerControlTests.Place(a.World, a.Hero, PlayerGround.DoorOf(house)!.Value.Doorstep);
             here = PlayerGround.PoseOf(a.World, a.Hero);
         }
+        if (power.Effects.Any(e => e.StartsWith("movement.climb", StringComparison.Ordinal))) // #1505: quem sobe pela parede precisa estar encostado nela
+            Players.PlayerControlTests.Place(a.World, a.Hero, new CellCoord(here.X, here.Y - 1));
+        bool jumps = power.Effects.Any(e => e.StartsWith("npc.teleport", StringComparison.Ordinal)); // #1505: aparece numa célula livre, não na que já ocupa
         double before = a.Energy;
         bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)
             || e.StartsWith(SpellCompelMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellTormentMechanic.Key, StringComparison.Ordinal));
         bool moves = power.Effects.Any(e => e.StartsWith("movement.", StringComparison.Ordinal));
-        var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
+        var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : jumps ? here.X + 3 : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
         if (power.Effects.Any(e => e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal))) // #1371: de mãos vazias não há o que tirar; o desarme de fato é de PowerStudyTests
         {
             Assert.Contains("não tem na mão", used.Error ?? used.Value!.Reason);

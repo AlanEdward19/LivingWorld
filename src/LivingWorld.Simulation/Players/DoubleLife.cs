@@ -125,6 +125,18 @@ public static class DoubleLife
         if (on) Look(world, ctx, npc);
     }
 
+    /// <summary>#1505: some atrás do outro nome, ou volta a ser quem é: com a forma de poder que traz o nome, se tem uma e pode vesti-la; senão, com a máscara.</summary>
+    internal static void Disguise(WorldState world, TickContext ctx, Npc npc, bool on)
+    {
+        if (world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { } carrier)
+        {
+            if (!on && carrier.Runtime?.FormId is { } worn && PowerForms.All(world, carrier).Any(f => f.Form.Id == worn && f.Form.Persona is not null) && !PowerWeakness.HoldsForm(carrier)) PowerForms.Leave(world, ctx, npc, "vontade");
+            if (on && PowerForms.All(world, carrier).Select(f => f.Form).FirstOrDefault(f => f.Persona is not null && PowerForms.Refusal(world, ctx, npc, f.Id) is null) is { } suit
+                && PowerForms.Switch(world, ctx, npc, suit.Id).IsSuccess) return;
+        }
+        Wear(world, ctx, npc, on);
+    }
+
     // --- ser visto ---
 
     /// <summary>Alguém pode estar olhando: quem vê aprende, desconfia ou só fala do mascarado.</summary>
