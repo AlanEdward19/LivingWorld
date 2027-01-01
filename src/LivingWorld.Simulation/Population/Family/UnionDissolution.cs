@@ -114,6 +114,7 @@ public static class UnionDissolution
                 .ThenBy(c => c.Id.Value).FirstOrDefault();
             if (away is not null)
             {
+                if (LivingWorld.Simulation.Objects.Groceries.NeedsDwelling(world)) household.Evict(ctx.CurrentTick, onItsOwn: true); // #1426: chega sem teto, como quem foge dentro da mesma cidade
                 household.BeginRelocation(away.Id);
                 leaver.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
                 return household;

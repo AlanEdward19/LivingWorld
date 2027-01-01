@@ -471,7 +471,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #404: e quem está na cama ou a caminho dela segue para a cama (a compra é do OnWake, com o mercado aberto): com a despensa vazia e a fome urgente, o "à toa" tirava da cama, hora após hora, quem não tinha como comprar
                 if (candidate == ActionType.Buy && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Groceries.Handles(world, npc))
                     candidate = LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc)
-                        && (npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs)) ? ActionType.Sleep : ActionType.Idle;
+                        && (npc.CurrentAction == ActionType.Sleep && !LivingWorld.Simulation.Objects.ObjectUse.Rested(world, npc, nowMs) || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs)) ? ActionType.Sleep : ActionType.Idle;
 
                 if (LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world)) candidate = LivingWorld.Simulation.Cities.Visits.CityVisits.Steer(world, ctx, npc, candidate, now); // #204: quem está numa visita a outra cidade segue nela
                 if (caring) candidate = LivingWorld.Simulation.Players.BodyCare.Limit(candidate); // #908: trabalhar, conversar e usar poder são do jogador

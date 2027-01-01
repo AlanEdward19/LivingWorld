@@ -23,6 +23,11 @@ Numa vila arrasada há sempre alguém assim: a "viagem" se refazia a cada desper
 ou entre a venda e o abrigo, dia e noite, sem comprar a comida que havia; a fraqueza dela assustava a seguinte. Agora ela segue
 com o que tinha escolhido (`BehaviorDecisionSystem`).
 
+**Quem sai de casa sem despejo (#1426)**: quem se separa, muda de cidade, ou a criança que sobra, com domicílio próprio e sem moradia. Onde se
+compra a partir de casa (`Shopping.groceries`), o lar conta como sem casa no mesmo dia e segue a tabela; compra, come e bebe a pé enquanto isso.
+Antes não era despejado nem morador: a vontade de comprar virava cama, e morria de sede em quatro dias com dinheiro no bolso. Ninguém volta de
+favor à casa do ex. E em qualquer lar quem já descansou não fica na cama por ter fome.
+
 **Quem chega de fora sem casa** entra na mesma regra quando tem domicílio próprio e sem teto, o que o PR #925 faz na primeira
 necessidade urgente. Até lá, a pessoa sem domicílio nenhum não é coberta.
 

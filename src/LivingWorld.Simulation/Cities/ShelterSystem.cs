@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -27,6 +28,9 @@ public sealed class ShelterSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
+        if (Groceries.NeedsDwelling(world)) // #1426: quem se separou, chegou de outra cidade ou saiu de onde morava sem ter para onde ir perdeu a casa como quem foi despejado
+            foreach (var household in world.Households)
+                if (household is { Dwelling: null, LostHome: false, IsEmpty: false, PendingRelocationCity: null }) household.Evict(ctx.CurrentTick);
         if (!world.StreetRules.ShelterOf.Enabled) return;
         foreach (var household in world.Households)
         {
