@@ -328,32 +328,63 @@ static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0, sub:
 	var ny := (hi.y - lo.y) * sub + 1
 	var field := PackedFloat32Array()
 	field.resize(nx * ny)
-	var inv := 1.0 / (RADIUS * RADIUS)
-	var span := RADIUS * sub
-	for cell: Vector2i in rivers:
-		var cx: float = (cell.x - lo.x + 0.5) * sub
-		var cy: float = (cell.y - lo.y + 0.5) * sub
-		for py in range(maxi(0, floori(cy - span)), mini(ny - 1, ceili(cy + span)) + 1):
-			var dy: float = (py - cy) / sub
-			for px in range(maxi(0, floori(cx - span)), mini(nx - 1, ceili(cx + span)) + 1):
-				var dx: float = (px - cx) / sub
-				var d2: float = (dx * dx + dy * dy) * inv
-				if d2 < 1.0:
-					field[py * nx + px] += (1.0 - d2) * (1.0 - d2) * scale
 	var cw := hi.x - lo.x
 	var wet := PackedByteArray() # célula com água do motor, na caixa de `lo` (consulta O(1) nos laços quentes)
 	wet.resize(cw * (hi.y - lo.y))
+	var cells := PackedInt32Array()
 	for cell: Vector2i in rivers:
-		wet[(cell.y - lo.y) * cw + (cell.x - lo.x)] = 1
+		cells.append((cell.y - lo.y) * cw + (cell.x - lo.x))
+		wet[cells[-1]] = 1
+	# #1505: a baía e o rio largo são quase só miolo: a 2 células da margem o campo é sempre o mesmo, e cada célula de lá vira um quadrado só.
+	var deep := _inner(_inner(wet, cells, cw), cells, cw)
+	var silent := _inner(_inner(deep, cells, cw), cells, cw) # tudo o que ela molha já é miolo
+	var steps := PackedInt32Array() # a bolha de uma célula: os pontos que alcança, a contar do canto dela, e quanto soma em cada um
+	var gains := PackedFloat32Array()
+	var full := PackedFloat32Array()
+	full.resize(sub * sub)
+	var reach := ceili(RADIUS * sub)
+	for py in range(-reach, sub + reach + 1):
+		for px in range(-reach, sub + reach + 1):
+			var off := Vector2(px, py) / sub - Vector2(0.5, 0.5)
+			var d2 := off.length_squared() / (RADIUS * RADIUS)
+			if d2 < 1.0:
+				steps.append(py * nx + px)
+				gains.append((1.0 - d2) * (1.0 - d2) * scale)
+				full[posmod(py, sub) * sub + posmod(px, sub)] += gains[-1]
+	var many := steps.size()
+	for k in cells.size():
+		if silent[cells[k]] == 1:
+			continue
+		var from := (cells[k] / cw) * sub * nx + (cells[k] % cw) * sub
+		for j in many:
+			field[from + steps[j]] += gains[j]
+	for k in cells.size():
+		if deep[cells[k]] == 1:
+			var from := (cells[k] / cw) * sub * nx + (cells[k] % cw) * sub
+			for py in sub + 1:
+				for px in sub + 1:
+					field[from + py * nx + px] = full[(py % sub) * sub + px % sub]
 	var near := PackedByteArray() # célula com água em volta (3x3): só ali o campo pode passar de zero (raio < 1,5)
 	near.resize(wet.size())
-	for cell: Vector2i in rivers:
-		for y in range(cell.y - lo.y - 1, cell.y - lo.y + 2):
-			for x in range(cell.x - lo.x - 1, cell.x - lo.x + 2):
-				near[y * cw + x] = 1
+	for at in cells:
+		near[at] = 1
+		if deep[at] == 0:
+			for y in range(-1, 2):
+				for x in range(-1, 2):
+					near[at + y * cw + x] = 1
 	if cut:
 		_cut_dry_cells(field, wet, near, cw, nx, sub)
-	return _contour(field, near, cw, lo, nx, sub)
+	return _contour(field, near, cw, lo, nx, sub, deep)
+
+
+## As células de `cells` cujo quadrado 3×3 está todo em `mask`.
+static func _inner(mask: PackedByteArray, cells: PackedInt32Array, cw: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(mask.size())
+	for at in cells:
+		if mask[at] + mask[at - 1] + mask[at + 1] + mask[at - cw] + mask[at + cw] + mask[at - cw - 1] + mask[at - cw + 1] + mask[at + cw - 1] + mask[at + cw + 1] == 9:
+			out[at] = 1
+	return out
 
 
 ## Célula sem água do motor não recebe água: na borda com a vizinha molhada o campo fica no limiar (a margem reta cai na divisa) e logo
@@ -365,7 +396,7 @@ static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near
 	sides.resize(wet.size())
 	for y in ch:
 		for x in cw:
-			if wet[y * cw + x] == 0:
+			if near[y * cw + x] == 1 and wet[y * cw + x] == 0:
 				sides[y * cw + x] = (1 if x > 0 and wet[y * cw + x - 1] == 1 else 0) | (2 if x < cw - 1 and wet[y * cw + x + 1] == 1 else 0) \
 					| (4 if y > 0 and wet[(y - 1) * cw + x] == 1 else 0) | (8 if y < ch - 1 and wet[(y + 1) * cw + x] == 1 else 0)
 	for cell in wet.size():
@@ -417,7 +448,7 @@ static func _dry_cap(sides: int, u: float, v: float) -> float:
 
 ## Marching squares: cada quadradinho do campo vira o polígono convexo do que está acima do limiar; o vértice de canto e o de aresta
 ## são compartilhados entre vizinhos (a malha é conexa onde a água é contínua). Sela: o centro do quadradinho decide se liga.
-static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int, sub: int = SUB) -> Dictionary:
+static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int, sub: int = SUB, deep := PackedByteArray()) -> Dictionary:
 	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx, "sub": sub}
 	var ids := PackedInt32Array() # vértice já criado: 3 por ponto do campo (canto, aresta para +x, aresta para +y); -1 = não
 	ids.resize(field.size() * 3)
@@ -425,6 +456,9 @@ static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, 
 	for cell in near.size():
 		if near[cell] == 0:
 			continue # longe da água: o campo é zero nos quadradinhos desta célula
+		if not deep.is_empty() and deep[cell] == 1:
+			_whole(out, ids, field, deep, cell, cw, nx, sub)
+			continue
 		for py in range((cell / cw) * sub, (cell / cw) * sub + sub):
 			for px in range((cell % cw) * sub, (cell % cw) * sub + sub):
 				var i0 := py * nx + px
@@ -462,6 +496,26 @@ static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, 
 	out.erase("nx")
 	out.erase("sub")
 	return out
+
+
+## #1505: a célula do miolo: dois triângulos; do lado de uma vizinha miúda, os pontos dela entram na borda (sem fresta), em leque do centro.
+static func _whole(out: Dictionary, ids: PackedInt32Array, field: PackedFloat32Array, deep: PackedByteArray, cell: int, cw: int, nx: int, sub: int) -> void:
+	var at := (cell / cw) * sub * nx + (cell % cw) * sub
+	var corners := [at, at + sub, at + sub * nx + sub, at + sub * nx]
+	var fine := [deep[cell - cw] == 0, deep[cell + 1] == 0, deep[cell + cw] == 0, deep[cell - 1] == 0]
+	if not (fine[0] or fine[1] or fine[2] or fine[3]):
+		_fan(out.indices, corners.map(func(i: int) -> int: return _corner_vertex(out, ids, i, field[i])))
+		return
+	var ring: Array = []
+	var ways := [1, nx, -1, -nx]
+	for side in 4:
+		for k in sub if fine[side] else 1:
+			ring.append(_corner_vertex(out, ids, corners[side] + ways[side] * k, field[corners[side] + ways[side] * k]))
+	var middle: int = out.vertices.size()
+	out.vertices.append(_world(out, at, Vector2(sub, sub) * 0.5))
+	out.depth.append(1.0)
+	for k in ring.size():
+		out.indices.append_array(PackedInt32Array([middle, ring[k], ring[(k + 1) % ring.size()]]))
 
 
 static func _fan(indices: PackedInt32Array, ring: Array) -> void:

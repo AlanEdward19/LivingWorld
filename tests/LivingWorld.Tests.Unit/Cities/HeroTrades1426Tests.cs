@@ -14,7 +14,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1426: nos dois mundos de herói todo ofício tem quem faça e quem pague: a cozinha, a lanchonete, o supermercado, a enfermagem, a segurança pública e a barbearia.</summary>
 public sealed class HeroTrades1426Tests
 {
-    private const int Supermarket = 27, Hospital = 40, Police = 43, Restaurant = 50, Snacks = 62, Barber = 81, Water = 2, Meal = 3;
+    private const int Supermarket = 27, Hospital = 40, Police = 43, Restaurant = 50, Snacks = 62, Barber = 81, Twins = 175 /* #1505: daqui em diante, os lugares das cidades do velocista */, Water = 2, Meal = 3;
     private static readonly string Scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
     private static readonly (string Career, int Place, int Workers)[] Trades =
         [("cozinha", Restaurant, 2), ("lanchonete", Snacks, 2), ("supermercado", Supermarket, 2), ("enfermagem", Hospital, 3), ("seguranca-publica", Police, 3), ("beleza", Barber, 1)];
@@ -72,7 +72,7 @@ public sealed class HeroTrades1426Tests
         JsonNode Shopping(string catalog) => JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "catalog", catalog + ".json")))!["Shopping"]!;
         var ours = Shopping("hero-trades");
         foreach (var list in new[] { ours["groceries"]!["stores"]!, ours["mealsOut"]!["places"]!, ours["supply"]! })
-            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks).ToList()) list.AsArray().Remove(extra);
+            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or >= Twins).ToList()) list.AsArray().Remove(extra);
         Assert.True(JsonNode.DeepEquals(Shopping("home-life"), ours));
     }
 
@@ -82,7 +82,7 @@ public sealed class HeroTrades1426Tests
     {
         JsonArray Places(string catalog) => JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "catalog", catalog + ".json")))!["Careers"]!["places"]!.AsArray();
         var ours = Places("hero-trades");
-        foreach (var extra in ours.Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or Barber).ToList()) ours.Remove(extra);
+        foreach (var extra in ours.Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or Barber or >= Twins).ToList()) ours.Remove(extra);
         Assert.True(JsonNode.DeepEquals(Places("careers"), ours));
     }
 

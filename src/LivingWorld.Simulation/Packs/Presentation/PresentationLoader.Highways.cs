@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 public static partial class PresentationLoader
 {
     public const int MaxHighways = 40, MaxSigns = 120, MaxSignLines = 4;
-    public static readonly IReadOnlyList<string> RoadStyles = ["highway", "boulevard"];
+    public static readonly IReadOnlyList<string> RoadStyles = ["highway", "boulevard", "runway", "taxiway", "track"];
     public static readonly IReadOnlyList<string> SignKinds = ["guide", "gantry", "service", "warning", "speed", "welcome", "billboard"];
 
     private static PresentationHighway Highway(JsonObject o, string at)

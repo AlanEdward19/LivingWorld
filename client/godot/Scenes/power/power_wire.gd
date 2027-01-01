@@ -23,6 +23,8 @@ const SenseView := preload("res://Scenes/power/sense_view.gd")
 const HighwayLayer := preload("res://Scenes/render/highway_layer.gd")
 const FieldLayer := preload("res://Scenes/render/field_layer.gd")
 const StoneLayer := preload("res://Scenes/render/stone_layer.gd")
+const PlotLayer := preload("res://Scenes/render/plot_layer.gd")
+const RailLayer := preload("res://Scenes/render/rail_layer.gd")
 const EmergencyLayer := preload("res://Scenes/render/emergency_layer.gd")
 const WeakView := preload("res://Scenes/power/weak_view.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
@@ -43,6 +45,8 @@ static func load_into(app, mine: int) -> void:
 	attach(app, catalog)
 	HighwayLayer.open(app, response.body if response.ok else null) # #1369: e as rodovias
 	EmergencyLayer.open(app) # #1369
+	PlotLayer.open(app, response.body if response.ok else null) # #1505: as praças e os terrenos sem prédio
+	RailLayer.open(app, response.body if response.ok else null) # #1505: o trem
 	StoneLayer.open(app, response.body if response.ok else null) # #1369: os cacos que enfraquecem
 	FieldLayer.plant(app, response.body if response.ok else null) # #1369: as plantações do mesmo bloco
 
