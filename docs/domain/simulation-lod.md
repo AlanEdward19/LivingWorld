@@ -58,6 +58,11 @@ Bloco opcional `PoolLife` do cenário; sem ele a pessoa chega sozinha, como ante
   quem viveu a fome guarda mais comida.
 - O criador de personagem mostra só os adultos; as crianças vêm com a família.
 
+## Morador de fundo (#257, ADR-0095)
+`Cities[].Background {Population, CoinsEach, CarsPerHour, Homes}` enche a rua sem pôr ninguém no tick. `BackgroundCrowd` diz quem anda e onde, por conta
+sobre o id e o dia; `BackgroundTraffic`, os carros de passagem. Falar, golpear ou abrir a ficha torna a pessoa completa (`BackgroundPromotion`), e ela
+não volta. A bolsa comum gasta no comércio, pode ser furtada, e quem passa testemunha. Fica fora do agregado: não muda tamanho, obra nem migração da cidade.
+
 ## Desmaterialização
 
 Um NPC detalhado que perdeu relevância volta a ser estatística. O que é historicamente

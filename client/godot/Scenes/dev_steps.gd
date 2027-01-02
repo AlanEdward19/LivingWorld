@@ -150,6 +150,8 @@ static func run(app: Node, steps: Array) -> void:
 					app.get_node("FrameMeter").ignore(3) # o PNG custa ~130 ms: não é quadro do jogo
 			"gente": # #1188: `gente:espera`, `gente:cena,<pasta>,<rótulo>` e `gente:perto,<pasta>,<rótulo>` (`Scenes/dev/people_steps.gd`)
 				await load("res://Scenes/dev/people_steps.gd").run(app, arg)
+			"rua": # #257: `rua:<cidade>,<metros>` e `rua:conta` (`Scenes/dev/crowd_steps.gd`)
+				await load("res://Scenes/dev/crowd_steps.gd").run(app, arg)
 			"escada": # #182: `escada:entra`, `escada:prova,<pasta>,<rótulo>[,first|third]` e `escada:olha,<pasta>,<rótulo>` (`Scenes/dev/stair_steps.gd`)
 				await load("res://Scenes/dev/stair_steps.gd").run(app, arg)
 			"jornal": # #1566: `jornal:<pasta>,<rótulo>[,idioma]` (`Scenes/dev/press_steps.gd`)
