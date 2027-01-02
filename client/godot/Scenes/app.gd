@@ -1969,6 +1969,9 @@ func _on_player_fine(at: Vector2) -> void:
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
 			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
 			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
+		if preload("res://Scenes/render/rail_layer.gd").carries(world_view, player_hud.npc_id):
+			node.cell = Vector2i(floori(at.x), floori(at.y))
+			return # #1505: no trem, quem o põe no lugar é o vagão: a posição do motor, mais espaçada, parecia um pulo e o escondia a cada meio segundo
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
