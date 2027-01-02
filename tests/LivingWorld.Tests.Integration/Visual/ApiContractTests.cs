@@ -311,7 +311,7 @@ public class ApiContractTests
             if (shape!["names"] is JsonObject) shape["names"] = "object"; // #205: os ids são dados do mundo (aqui, a habilidade de obra)
             Optional(shape!, "worldId", "string"); // #1447: servidor de antes não o diz
             Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
-            Optional(shape!, "own", new JsonObject { ["npcId"] = "number", ["name"] = "string", ["away"] = "boolean" }); // #1442: só para quem pergunta com `playerId` e tem personagem aqui
+            Optional(shape!, "own", new JsonObject { ["away"] = "boolean", ["name"] = "string", ["npcId"] = "number" }); // #1442: só para quem pergunta com `playerId` e tem personagem aqui
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
             // #1427: o servidor sempre manda a natureza; opcional porque o cliente novo abre um servidor de antes dela. Sem limite de distância, nulo
