@@ -183,7 +183,6 @@ func test_the_app_asks_the_engine_which_zones_have_no_trees() -> void:
 	await app.refresh_trees()
 	eq(scenery.stage_at(cell), "cleared", "o quintal limpo do motor aparece no cliente")
 	app.api.transport.on("GET /world/trees", {"status": 200, "body": {"trees": []}}) # servidor sem o campo: nada limpo
-	app._trees_json = ""
 	await app.refresh_trees()
 	eq(scenery.stage_at(cell), "whole", "sem zonas, volta a regra de antes")
 	app.queue_free()

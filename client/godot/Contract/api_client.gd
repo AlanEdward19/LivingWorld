@@ -22,12 +22,12 @@ func _fetch(path: String, shape_name: String = "", extra_headers: Dictionary = {
 	return _checked(path, response, shape_name)
 
 
-func _checked(route: String, response: Dictionary, shape_name: String) -> Dictionary:
+func _checked(route: String, response: Dictionary, shape_name: String, sample: int = 0) -> Dictionary:
 	var result := {"ok": response.status == 200, "status": response.status, "body": response.body, "errors": []}
 	if result.ok and validate_shapes and shape_name != "":
 		var shape = ShapeValidator.load_shape(shape_name)
 		if shape != null:
-			var errors := ShapeValidator.validate(response.body, shape)
+			var errors := ShapeValidator.validate(response.body, shape, "$", sample)
 			if not errors.is_empty():
 				result.ok = false
 				result.errors = errors
@@ -87,8 +87,16 @@ func world_calendar() -> Dictionary:
 
 ## #243: as árvores cortadas (em parte ou até o toco) e a madeira de cada uma (`{trees:[{x,y,left,capacity,stage}]}`); a que ninguém
 ## tocou segue a regra do cliente.
-func world_trees() -> Dictionary:
-	return await _fetch("/world/trees", "world-trees")
+## #1597: são milhares de zonas relidas a cada poucos segundos. `known` é a marca (`etag`) da resposta que já se tem: se nada mudou, vem
+## 304 e nenhum corpo. Quando muda, a forma é conferida por amostra (AD-189): item a item parava o quadro.
+func world_trees(known: String = "") -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/world/trees", null, {"If-None-Match": known} if known != "" else {})
+	var result := _checked("/world/trees", response, "world-trees", TREES_SAMPLE)
+	result.etag = String(response.get("etag", ""))
+	return result
+
+
+const TREES_SAMPLE := 48
 
 
 ## #912: as incursões (a aberta e as que acabaram) e os universos conhecidos. A lista não tem forma congelada só dela: quem lê confere campo a campo.
