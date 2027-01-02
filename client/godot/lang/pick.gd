@@ -51,10 +51,17 @@ static func wire(pick: OptionButton, note: Label, settings) -> void:
 	pick.clear()
 	for choice in Lang.CHOICES:
 		pick.add_item(choice[1])
-		if choice[0] == Lang.current:
-			pick.select(pick.item_count - 1)
+	mark(pick)
 	pick.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	pick.disabled = false
 	pick.tooltip_text = ""
+	pick.visibility_changed.connect(func(): mark(pick)) # a tela se monta antes da pergunta da primeira abertura
 	pick.item_selected.connect(func(i: int): _keep(Lang.CHOICES[i][0], settings))
 	note.visible = false
+
+
+## O idioma em uso marcado no seletor; quem escolhe é o jogador, isto só mostra.
+static func mark(pick: OptionButton) -> void:
+	for i in Lang.CHOICES.size():
+		if Lang.CHOICES[i][0] == Lang.current:
+			pick.select(i)

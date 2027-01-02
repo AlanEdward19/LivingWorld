@@ -1,3 +1,4 @@
+using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Infrastructure.Repositories;
@@ -132,8 +133,9 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
         var repository = scope.ServiceProvider.GetService<IPeriodTemplateRepository>();
         var template = repository?.FindLatestVersion(periodId);
         if (template is null) return PresentationNames.None;
-        var opened = scope.ServiceProvider.GetService<LivingWorld.Api.Packs.PackLibrary>()?.Open(template.PayloadJson); // #812: com os nomes dos pacotes do período
-        var validation = PeriodDefinitionValidator.Validate(opened?.IsSuccess == true ? opened.Value.Value! : template.PayloadJson);
-        return validation.IsSuccess ? PresentationNames.From(PeriodCatalog.From(validation.Value!)) : PresentationNames.None;
+        var catalog = scope.ServiceProvider.GetService<LivingWorld.Api.Packs.PackLibrary>() is { } packs && CheckedPeriods.Open(packs, template.PayloadJson) is { IsSuccess: true } opened
+            ? opened.Value!.Catalog // #812: com os nomes dos pacotes do período
+            : CheckedPeriods.Of(template.PayloadJson).Catalog;
+        return catalog is null ? PresentationNames.None : PresentationNames.From(catalog);
     }
 }

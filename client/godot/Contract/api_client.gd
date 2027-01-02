@@ -600,6 +600,11 @@ func admin_pause(actor: String, reason: String, max_ticks: int) -> Dictionary:
 	return await _admin("POST", "/admin/world/pause", actor, {"reason": reason, "maxMs": WorldTime.ms(max_ticks)}, "admin-pause")
 
 
+## ADR-0050: entrou no mundo só para olhar; quem entra num corpo já entrou.
+func enter_world() -> Dictionary:
+	return await transport.request("POST", "/simulation/enter", {})
+
+
 func admin_resume(actor: String) -> Dictionary:
 	return await _admin("POST", "/admin/world/resume", actor, null, "admin-pause")
 
