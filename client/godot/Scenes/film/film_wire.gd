@@ -3,6 +3,7 @@ extends RefCounted
 ## antigo ou com o mundo já visto, nada nasce. «Menos clarão» e «sem tremor» das opções valem aqui também.
 
 const Book := preload("res://Scenes/film/film_book.gd")
+const FilmQuiet := preload("res://Scenes/film/film_quiet.gd")
 const FilmStage := preload("res://Scenes/film/film_stage.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
@@ -23,7 +24,14 @@ static func open(app, again := false) -> void:
 	var world := String(info.body.get("worldId", "")) if info.ok else ""
 	var catalog = Presentation.parse(response.body)
 	films = await _mine(app, films)
-	for film in films if again else FilmStage.due(films, world):
+	var due: Array = films if again else FilmStage.due(films, world)
+	if due.is_empty() or not is_instance_valid(app) or not app.is_inside_tree():
+		return
+	var quiet := FilmQuiet.new(app) # um só para a fila: entre dois filmes o mundo não anda nem aparece
+	app.add_child(quiet)
+	if app.popup_hold != null and app.player_hud != null:
+		await app.player_hud._ensure_session() # a espera vai pelo canal do jogador; quem só olha ainda não o tem
+	for film in due:
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
 		var stage := FilmStage.new()
@@ -33,6 +41,11 @@ static func open(app, again := false) -> void:
 		stage.play(film)
 		await stage.ended
 		FilmStage.mark(world, film.id)
+	if not is_instance_valid(quiet):
+		return
+	quiet.free()
+	if app.clock_panel != null:
+		await app.clock_panel.refresh() # o relógio da tela não extrapola o tempo do filme
 
 
 ## #1505: num mundo de vários heróis, só os filmes de quem se joga: os que pedem um poder ou um nome esperam por essa pessoa.
