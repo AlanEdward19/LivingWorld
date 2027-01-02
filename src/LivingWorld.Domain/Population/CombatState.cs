@@ -55,6 +55,9 @@ public sealed record CombatState
     /// <summary>Instante em que a guarda pode ser levantada de novo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardReadyAtMs { get; init; }
 
+    /// <summary>#1446: quem joga segura a guarda: ela se renova sem recarga enquanto o botão fica apertado (<see cref="GuardUntilMs"/> é só o prazo do próximo sinal dele).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool GuardHeld { get; init; }
+
     /// <summary>A reação de quem foi atingido e até quando ela dura (o cliente anima recuo, fuga, revide, pedido de ajuda).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public CombatReaction Reaction { get; init; }
 

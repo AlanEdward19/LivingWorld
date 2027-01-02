@@ -2208,7 +2208,7 @@ func _on_player_defended(kind: String) -> void:
 func _on_player_guard_changed(kind: String) -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null:
-		node.set_guard(kind == "Block")
+		node.set_guard(kind in ["Block", "Stance"])
 
 
 ## #234: golpe recebido pelo corpo (`lastIncoming`): quem bateu golpeia (revide animado), o corpo sente (ferida, esquiva ou bloqueio).

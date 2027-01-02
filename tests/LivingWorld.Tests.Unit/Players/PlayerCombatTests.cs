@@ -139,6 +139,45 @@ public class PlayerCombatTests
     }
 
     [Fact]
+    public void A_held_block_has_no_gap_for_ten_seconds_and_falls_when_let_go()
+    {
+        var (arm, body, target, service) = Scene(7);
+        var w = arm.World;
+        CombatOutcome Blow() => PlayerCombat.Defend(w, arm.Ctx, target, body, w.CurrentDate.TotalMilliseconds).Outcome; // só a defesa: dez segundos de golpe matariam
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: true).IsSuccess);
+        long from = body.Combat!.GuardFromMs;
+        for (int tick = 1; tick <= 200; tick++)
+        {
+            Fast(arm, service, 1);
+            if (tick % 40 == 0) Assert.Null(service.Guard(w, "alan", CombatGuard.Block, hold: true).Error);
+            if (tick % 5 == 0) Assert.Equal(CombatOutcome.Blocked, Blow());
+        }
+        Assert.Equal(from, body.Combat!.GuardFromMs); // é a mesma guarda, não outra
+
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: false).IsSuccess);
+        Assert.Equal(CombatOutcome.Hit, Blow());
+        Assert.False(service.Guard(w, "alan", CombatGuard.Block, hold: true).IsSuccess);
+        Assert.InRange(PlayerCombat.View(w, body)!.GuardReadyInMs, 1, w.Players.GuardCooldownMs / 3);
+        Fast(arm, service, w.Players.GuardCooldownMs / 3 / Fine);
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: true).IsSuccess);
+        Assert.Equal(CombatOutcome.Blocked, Blow());
+
+        Fast(arm, service, PlayerCombat.HeldGuardMs / Fine + 1); // ninguém mais disse que o botão segue apertado
+        Assert.Equal(CombatOutcome.Hit, Blow());
+    }
+
+    [Fact]
+    public void An_exhausted_body_cannot_keep_the_held_guard()
+    {
+        var (arm, body, _, service) = Scene(7);
+        body.SetSleep(0, arm.World.CurrentDate.TotalHours);
+        var tired = service.Guard(arm.World, "alan", CombatGuard.Block, hold: true);
+        Assert.False(tired.IsSuccess);
+        Assert.Contains("para segurar a guarda", tired.Error);
+        Assert.Null(body.Combat);
+    }
+
+    [Fact]
     public void A_block_lets_only_a_fraction_of_the_blow_through_and_a_blow_outside_the_window_lands_whole()
     {
         var blocked = Scene(9);
@@ -330,6 +369,11 @@ public class PlayerCombatTests
         service.Guard(w, "alan", CombatGuard.Dodge);
         service.Strike(w, "alan", target.Id);
         for (int i = 0; i < 40; i++) arm.Clock.Tick(w, Fine);
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: true).IsSuccess); // #1446
+        for (int i = 0; i < 20; i++) arm.Clock.Tick(w, Fine);
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: true).IsSuccess);
+        for (int i = 0; i < 20; i++) arm.Clock.Tick(w, Fine);
+        Assert.True(service.Guard(w, "alan", CombatGuard.Block, hold: false).IsSuccess);
         long end = w.CurrentDate.TotalMilliseconds;
         Assert.Contains(service.Log.Records, r => r.Kind == PlayerCommandKind.Block);
         Assert.Contains(service.Log.Records, r => r.Kind == PlayerCommandKind.Dodge);

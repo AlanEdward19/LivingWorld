@@ -2779,6 +2779,17 @@
         ],
         "type": "object"
       },
+      "PlayerBlockRequest": {
+        "properties": {
+          "held": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "PlayerCandidatesRequest": {
         "properties": {
           "cityId": {
@@ -8293,6 +8304,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PlayerBlockRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
