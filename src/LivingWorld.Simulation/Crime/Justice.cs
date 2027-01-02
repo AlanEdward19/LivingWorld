@@ -409,6 +409,31 @@ internal static class Justice
         return Math.Min(1, rules.LateReportChance * courage * (company ? rules.LateWitnessFactor : 1) * (1 - world.CrimeRules.Justice.FearSilence * Math.Clamp(fear, 0, 1)));
     }
 
+    /// <summary>#1566: a vítima procura a justiça por vontade própria (a chantagem): o caso abre com ela, que sabe quem foi, e segue o caminho de sempre.</summary>
+    internal static bool Denounce(WorldState world, TickContext ctx, CrimeKind kind, Npc offender, Npc victim, long value, WorldRng rng)
+    {
+        if (!world.CrimeOn || world.CrimeRules!.Justice is not { Enabled: true } rules || rules.Authority == JusticeAuthority.None) return false;
+        var crime = new CrimeCase
+        {
+            Id = world.Crime!.NextCaseId++,
+            Kind = kind,
+            Offender = offender.Id.Value,
+            Victim = victim.Id.Value,
+            Tick = ctx.CurrentTick,
+            City = victim.City.Value,
+            Value = value,
+            Good = "moeda",
+            Motive = KindName(kind),
+            Accused = offender.Id.Value,
+            Witnesses = 1,
+            Knowers = [new CaseKnower { Npc = victim.Id.Value, Accused = offender.Id.Value, Value = value }],
+        };
+        world.Crime.Cases.Add(crime);
+        AddInfamy(world, offender.Id.Value, rules.InfamyPerCrime, false, ctx.CurrentTick);
+        Report(world, ctx, crime, victim, offender, rng, late: false);
+        return true;
+    }
+
     private static void Report(WorldState world, TickContext ctx, CrimeCase crime, Npc who, Npc accused, WorldRng rng, bool late)
     {
         var rules = world.CrimeRules!.Justice;
@@ -500,7 +525,8 @@ internal static class Justice
             if (roll < sexual.ExecutionShare + sexual.BanishShare || crime.Good == "crianca") return ("banimento", 0);
         }
 
-        long owed = IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
+        long owed = crime is { Kind: CrimeKind.Extortion, Value: 0 } ? rules.AssaultFine // #1566: cobrou e não levou: a multa fixa da tentativa
+            : IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
             : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine : rules.AssaultFine;
         long paid = Math.Min(owed, convict.Wallet.Amount);
         if (paid > 0 && convict.TryDebitWallet(new Money(paid)).IsSuccess)
@@ -585,11 +611,12 @@ internal static class Justice
         CrimeKind.Damage => "dano",
         CrimeKind.Escape => "fuga",
         CrimeKind.Arson => "incendio",
+        CrimeKind.Extortion => "chantagem",
         _ => "homicidio",
     };
 
     /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor. #167: a caça do senhor também.</summary>
-    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage or CrimeKind.Poaching;
+    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage or CrimeKind.Poaching or CrimeKind.Extortion;
 
     /// <summary>#167: o guarda da cidade pegou quem caçava a caça do senhor: o caso já nasce denunciado, em flagrante, e vai à corte do dia
     /// dela. Sem autoridade ou sem guarda vivo na cidade, ninguém pega. Verdadeiro se o caso abriu.</summary>

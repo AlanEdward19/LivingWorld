@@ -36,6 +36,7 @@ internal static class Gossip
         if (first is null) return;
         var place = first.CurrentLocation;
         var version = VersionOf(fact, place);
+        if (fact.Kind == WorldEventKind.NewsPublished) version = Press.PressReaders.Marked(world, fact, version); // #1566
         foreach (var id in fact.Participants)
             if (world.FindNpc(id) is { IsAlive: true } lived) Learn(world, lived, version, rules);
 
@@ -46,7 +47,7 @@ internal static class Gossip
         foreach (var other in here.Count == 1 ? here : here.OrderBy(n => n.Id.Value).ToList())
         {
             if (seen == rules.MaxWitnesses) return;
-            if (fact.Participants.Contains(other.Id)) continue;
+            if (fact.Participants.Contains(other.Id) || version.Folk && !Press.PressSystem.Folk(world, other)) continue;
             double chance = other.CurrentAction == ActionType.Sleep ? justice.SleepingSeeChance : justice.WitnessSeeChance;
             if (other.Harms is not null) chance = chance * other.Left(BodyHarm.Sight) / 100; // #1158: vê menos
             if (world.Rng.DrawFor("gossip-saw", unchecked(fact.Id.Value * 1_000_003L + other.Id.Value)) >= chance) continue;
@@ -133,7 +134,7 @@ internal static class Gossip
         for (int i = 0; i < known.Count; i++)
         {
             var fact = known[i];
-            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || Knows(hearer, fact.Fact)
+            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || fact.Folk && !Press.PressSystem.Folk(world, hearer) || Knows(hearer, fact.Fact)
                 || fact.What == WorldEventKind.PowerWeakened && fact.Who == teller.Id.Value) continue; // #1155: ninguém conta a própria fraqueza
             double score = InterestOf(world, teller, hearer, fact, tick, rules);
             if (score > bestScore) { bestScore = score; best = i; }

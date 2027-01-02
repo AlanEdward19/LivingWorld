@@ -410,6 +410,7 @@ public static class CareerWork
         && ((npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer))
                 && !(employer.Building is { } place && LivingWorld.Simulation.Cities.Works.UnsafeBuildings.Closed(world, place.Value)) // #754: no prédio interditado ninguém trabalha
             || LivingWorld.Simulation.Fire.FireStation.OnCall(world, npc) // #748: o bombeiro no foco está de serviço, também quando o turno dele começa lá
+            || job.ArriveMs > 0 && LivingWorld.Simulation.Press.PressTrips.OnCall(npc) // #1566: o repórter na rua está trabalhando
             || job.ArriveMs > 0 && HomeRepair.OnCall(world, npc)); // #427: o ofício no chamado (a caminho, na casa, consertando) está trabalhando
 
     /// <summary>#285: a passada horária do cargo no local. O corpo nunca sai do mapa: a rotina (<see cref="CareerRoutine"/>) o leva a pé ao posto no horário do cargo. O turno começa quando o corpo é
