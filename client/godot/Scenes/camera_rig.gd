@@ -1680,11 +1680,12 @@ func third_offset() -> Vector3:
 	return Basis(Vector3.UP, view_yaw + _swing) * (Vector3(_ots, lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(shoulder, 0, arm))
 
 
-## #214: o recuo de rua aberta, em unidades.
+## #214: quanto a lente fecha (graus) enquanto a 3ª pessoa está recuada: o corpo ocupa o mesmo na tela.
 func open_lens() -> float:
 	return -OPEN_LENS * _lens if mode == THIRD else 0.0
 
 
+## #214: o recuo de rua aberta, em unidades.
 func open_arm() -> float:
 	return Grid.units(OPEN_M) * arm_scale() * _wide if _wide > 0.0 else 0.0
 
