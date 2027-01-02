@@ -16,7 +16,7 @@ var _layers: Array = []
 
 
 func after() -> void:
-	FarCities.night(0.0)
+	Tower.night(0.0)
 	Cost.unbounded_slices = true
 	for layer: Variant in _layers: # o executor já pode ter tirado a sobra
 		if is_instance_valid(layer):
@@ -55,6 +55,12 @@ static func _bounds(far: Node3D, id: String) -> AABB:
 		var box: AABB = node.transform * node.mesh.get_aabb()
 		out = box if out.size == Vector3.ZERO else out.merge(box)
 	return out
+
+
+## O tempo da troca, sem depender da pressa dos quadros.
+static func _pass(far: Node3D) -> void:
+	for _i in 5:
+		far._process(0.1)
 
 
 static func _state(far: Node3D, city: String, id: int) -> Color:
@@ -110,13 +116,15 @@ func test_the_full_model_takes_the_place_and_gives_it_back() -> void:
 	far.take({"night": false, "cities": [_city("a", "1", [_house(1, 0, 0), _house(2, 12, 0)])]})
 	far.building_shown(1)
 	check(_state(far, "a", 1).r > 0.0, "não some de uma vez")
-	check(await wait_until(func() -> bool: return _state(far, "a", 1).r == 0.0), "desfaz-se")
+	_pass(far)
+	eq(_state(far, "a", 1).r, 0.0, "desfaz-se")
 	check(_state(far, "a", 2).r == 1.0, "o vizinho fica")
 	check(not far.is_processing(), "parada, não roda por quadro")
 	var chunk: Dictionary = far.cities["a"].chunks.values()[0]
 	check(chunk.node.visible and chunk.node.material_override == far.cities["a"].skin, "o quadrado volta ao material barato")
 	far.building_shown(2)
-	check(await wait_until(func() -> bool: return not chunk.node.visible), "sem ninguém de pé, o quadrado não é desenhado")
+	_pass(far)
+	check(not chunk.node.visible, "sem ninguém de pé, o quadrado não é desenhado")
 	far.building_hidden(1)
 	check(_state(far, "a", 1).r == 1.0 and chunk.node.visible, "de volta no mesmo quadro")
 
@@ -143,10 +151,11 @@ func test_the_street_glows_only_at_night_and_only_from_afar() -> void:
 	var far := _layer()
 	far.take({"night": false, "cities": [_city("a", "1", [_house(1, 0, 0)])]})
 	check(not far.cities["a"].glow.visible, "de dia, apagada")
-	FarCities.night(1.0)
+	Tower.night(1.0)
 	check(far.cities["a"].glow.visible, "de noite, acesa")
 	far.building_shown(1)
-	check(await wait_until(func() -> bool: return not far.cities["a"].glow.visible), "de perto, são os postes da rua")
+	_pass(far)
+	check(not far.cities["a"].glow.visible, "de perto, são os postes da rua")
 
 
 func test_a_city_that_is_gone_leaves_and_another_world_starts_empty() -> void:

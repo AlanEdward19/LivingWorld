@@ -54,8 +54,13 @@ static func forget(from: int) -> void:
 			_fronts.erase(index)
 
 
+static var night_glow := 0.0
+static var at_night: Array[Callable] = [] ## #1600: quem mais acende com a noite e a torre não carrega (a tela de título lê este arquivo, e não pode ler o desenho da cidade)
+
+
 ## A luz das janelas segue a noite, como a das casas (`day_cycle.gd`).
 static func night(glow: float) -> void:
+	night_glow = glow
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
 	Urban.night(glow)
@@ -63,7 +68,8 @@ static func night(glow: float) -> void:
 	Urban.Gazette.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)
-	preload("res://Scenes/render/far_cities.gd").night(glow) # #1600
+	for follower in at_night:
+		follower.call(glow)
 	if _globe != null:
 		_globe.set_shader_parameter("glow", glow)
 	for light in [_lamp, _neon, _green]:

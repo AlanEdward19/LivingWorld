@@ -8,6 +8,7 @@ const Cost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Urban := preload("res://Scenes/render/urban_front.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
+const Tower := preload("res://Scenes/render/tower_front.gd")
 const SOLID := preload("res://shaders/world/far_city.gdshader")
 const FADING := preload("res://shaders/world/far_city_fading.gdshader")
 const GLOW := preload("res://shaders/world/far_glow.gdshader")
@@ -19,33 +20,30 @@ const FADE_S := 0.3 ## o prédio simples se desfaz por cima do completo
 
 signal changed ## uma cidade entrou, mudou ou saiu do desenho
 
-static var _night := 0.0
-static var _open: Array[Node] = [] ## as camadas na árvore (a luz da noite vai a todas)
-
 var is_full: Callable = func(_id: int) -> bool: return false ## o modelo completo do prédio já está na tela? (o `world_view` liga ao desenhista dos prédios)
 var cities: Dictionary = {} ## id -> {version, root, skin, fading, states, texture, index, seen, chunks, glow, standing, lit}
 var _home: Dictionary = {} ## prédio -> cidade
 var _going: Dictionary = {} ## prédio -> quanto ainda aparece, enquanto dá lugar ao completo
 var _queue: Array = [] ## cidades que o motor mandou, à espera da vez
 var _job: Dictionary = {}
+var _night := 0.0
 
 
-## A luz da noite (`day_cycle.gd`), a mesma das janelas das casas.
-static func night(glow: float) -> void:
+## A luz da noite (`tower_front.night`), a mesma das janelas das casas.
+func _at_night(glow: float) -> void:
 	if is_equal_approx(glow, _night):
 		return
 	_night = glow
-	for layer in _open:
-		layer._shine()
-
-
-func _enter_tree() -> void:
-	_open.append(self)
 	_shine()
 
 
+func _enter_tree() -> void:
+	Tower.at_night.append(_at_night)
+	_at_night(Tower.night_glow)
+
+
 func _exit_tree() -> void:
-	_open.erase(self)
+	Tower.at_night.erase(_at_night)
 	_drop_job()
 
 
