@@ -345,13 +345,13 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, home.Location) is { } table && table != here
             && (!byBelief || LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, nowMs) >= 1)) return table;
         CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
-        if (world.FindCity(npc.City) is not { } city || city.Location == here || KnowledgeMechanic.Shuns(world, npc, city.Location, world.CurrentDate.TotalHours) // #145
-            || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
+        if (LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) is not { } square || square == here || KnowledgeMechanic.Shuns(world, npc, square, world.CurrentDate.TotalHours) // #145
+            || Math.Max(Math.Abs(square.X - home.Location.X), Math.Abs(square.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
             || (!byBelief
-                ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
-                : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, nowMs) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
+                ? !SomeoneWithin(world, npc, square, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
+                : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, square, nowMs) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
             return homeward;
-        return city.Location;
+        return square;
     }
 
     /// <summary>AD-186: quem quer conversar e está sozinho, para a leitura do cérebro: o conhecido que iria procurar (−1 = o largo), ou

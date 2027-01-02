@@ -105,6 +105,8 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new SpellTormentMechanic(),
         new SpellGuardMechanic(),
         new SpellVeilMechanic(),
+        new SpellEchoMechanic(),
+        new SpellWaykeyMechanic(),
         new TimeFocusMechanic(),
     ]);
 }

@@ -847,6 +847,11 @@ func power_presentation(viewer: Variant = null) -> Dictionary:
 	return await _fetch("/extraordinary/presentation" + ("" if viewer == null else "?playerNpcId=%d" % int(viewer)))
 
 
+## #1371: as fotos que se mexem e quem aparece nelas; vazio para o corpo que não as acha.
+func power_pictures(viewer: int) -> Dictionary:
+	return await _fetch("/extraordinary/pictures?playerNpcId=%d" % viewer)
+
+
 ## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
 ## `height` (m, só no voo): a altura a que o corpo vai; menor que zero = não dita.
 func player_powers(player_id: String) -> Dictionary:

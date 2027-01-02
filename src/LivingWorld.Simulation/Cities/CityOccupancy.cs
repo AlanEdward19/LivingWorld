@@ -570,7 +570,7 @@ public static class CityOccupancy
     /// <summary>AD-192 (08d 166, 182): o chão de quem grava a posição de um prédio novo, com o que ele não pode cobrir: o caminho
     /// pisado (trilha ou mais, passagem de todos) e o chão de outra cidade (o limite dela; a rua do traçado que cai ali fica cortada).
     /// O mesmo chão de sempre sem as chaves ou sem nada a barrar.</summary>
-    internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground, long seedingPopulation = 0)
+    internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground, long seedingPopulation = 0, bool dwelling = false)
     {
         _ = network;
         ground = Wells.WellGround.With(world, ground); // #194: ninguém constrói sobre um poço
@@ -598,8 +598,23 @@ public static class CityOccupancy
         var mines = world.Mines; // #308: o poço e o monte de rejeito
         Func<CellCoord, bool>? across = world.StreetsOn && rules.Crossing is not null // #184: ninguém ergue casa aonde não se chega a pé
             ? cell => !Streets.StreetRoutes.Reachable(world, city.Location, cell) : null;
+        if (dwelling && HiddenOf(world) is { } secret) // #1371
+        {
+            var before = across;
+            across = cell => Secret(secret, cell) || before?.Invoke(cell) == true;
+        }
         return trodden is null && boxes is null && reach is null && mines is null && across is null
             ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines, across));
+    }
+
+    /// <summary>#1371: o chão que o estudo do poder esconde: a cidade não ergue casa sua em cima do que ela nem sabe que existe.</summary>
+    internal static IReadOnlyList<LivingWorld.Domain.Extraordinary.StudyHidden>? HiddenOf(WorldState world) => world.Extraordinary is { Enabled: true, Study.Hidden: { Count: > 0 } hidden } ? hidden : null;
+
+    internal static bool Secret(IReadOnlyList<LivingWorld.Domain.Extraordinary.StudyHidden> hidden, CellCoord cell)
+    {
+        for (int i = 0; i < hidden.Count; i++)
+            if (hidden[i].Has(cell)) return true;
+        return false;
     }
 
     private static bool NearBounds(CityBounds bounds, CellCoord cell, int ring) =>
@@ -658,7 +673,7 @@ public static class CityOccupancy
         {
             // AD-192: quem grava a posição não cobre caminho pisado nem chão de outra cidade; nos degraus sem rua essa busca não marca o
             // passe (os marcos valem só para o chão que só cresce, o das posições derivadas); nos de rua tem marcos próprios (#525)
-            var barred = Barred(world, city, network, ground, seedingPopulation);
+            var barred = Barred(world, city, network, ground, seedingPopulation, buildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
             if (!ReferenceEquals(barred, ground)) { ground = barred; plan = null; }
         }
         List<CellCoord>? shape = null;
@@ -691,7 +706,7 @@ public static class CityOccupancy
             var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height,
                     clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null) // #659: o vão entre fileiras só no degrau com folga
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
-            guard = GroundGuard.WithMines(guard, world);
+            guard = GroundGuard.WithMines(guard, world, buildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(
                 ground.Occupied, bounds, shape, policy, plan?.ScanStartFor(shapeHash, id.Value) ?? 0, out int scanIndex, guard);
