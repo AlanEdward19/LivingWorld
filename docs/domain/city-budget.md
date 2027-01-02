@@ -38,7 +38,7 @@ anos, a bolsa caía sem parar até a metade antes de alguém pagar. Em `campina-
 cidades gêmeas têm serviço público maior, e o imposto de 6% não o cobria.
 
 O quadro do serviço público também é dado: `MaxVacancies` é o teto, e quem procura emprego o enche. O hospital que atende sessenta moradores
-abria com três pessoas, chegava a vinte no primeiro ano e custava mais que tudo o que a cidade recebia. Hoje são dez; a delegacia de Pedra-Chave, sete.
+abria com três pessoas, chegava a vinte no primeiro ano e custava mais que tudo o que a cidade recebia. Hoje são dez; a delegacia de Pedra-Chave, sete; a polícia de Centrolândia, oito em vez de dezesseis (quatro guardas de ronda já na abertura).
 
 ## A empresa rica
 A corporação tem seis milhões e vende pouco para fora: paga dez ou seis salários, o imposto e a maior parte do próprio prejuízo. É esteio, e não
