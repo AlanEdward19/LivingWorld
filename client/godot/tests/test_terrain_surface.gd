@@ -52,6 +52,7 @@ func test_same_terrain_has_no_seam_and_a_type_change_is_a_gradient() -> void:
 	check(between >= 1, "a troca de tipo tem pelo menos um canto intermediário (degradê de 1 a 2 células), veio %d" % between)
 	eq(renderer.terrain_root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name == "Ground").size(), 1,
 		"o chão inteiro é uma malha só (um draw call)")
+	eq(renderer.ground_mesh.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "#214: o plano não vai ao mapa da sombra")
 	renderer.queue_free()
 
 
