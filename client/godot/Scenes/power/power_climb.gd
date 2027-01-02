@@ -39,7 +39,11 @@ const BACK_SPEED := 2.4
 const EASE := 9.0 ## 1/s: a diferença entre o ponto desenhado e o do motor some assim
 const EASE_MIN := 0.6 ## u/s
 const EASE_MAX := 2.4
+const HAND_OUT := 0.1 ## do meio da mão ao que ela não pode tocar
+const HEAD_R := 0.14 ## do meio da cabeça à testa
+const HEAD_UP := 0.5 ## do quadril ao meio da cabeça
 const ASIDE := 0.2 ## de lado para a parede o braço precisa disto a mais
+const POST_ASIDE := 0.05 ## #214: e com um poste ali, mais isto: o cotovelo dobrado passa por fora dele
 const STEEP := 0.5 ## daqui para cima o passo no telhado encurta
 const UPHILL := 0.45 ## o quanto o pé sobe para a água à frente dele
 const SHUFFLE := 0.12 ## u: o corpo ainda vai ao lugar do motor: passos curtos, agachado
@@ -164,7 +168,7 @@ func _wall(actor, here: Vector3, air: Dictionary, dt: float) -> void:
 	if treading():
 		_back_off(faces, dt)
 		return
-	_aside = ASIDE * _size * smoothstep(0.25, 1.1, absf(angle_difference(actor.rotation.y if mode != WALL else yaw, faces)))
+	_aside = (ASIDE + (POST_ASIDE if _before_head() > 0.0 else 0.0)) * _size * smoothstep(0.25, 1.1, absf(angle_difference(actor.rotation.y if mode != WALL else yaw, faces)))
 	var want := _perch(clampf(Grid.units(air.height) / maxf(skin.top, 0.01), 0.0, 1.0) * _long())
 	if mode != WALL:
 		yaw = actor.rotation.y
@@ -173,11 +177,19 @@ func _wall(actor, here: Vector3, air: Dictionary, dt: float) -> void:
 		_off = at - _spot(_s) if at != Vector3.INF else Vector3.ZERO
 	elif before.dot(_out) < 0.9: # virou a quina: do ponto em que estava
 		_off = at - _spot(_s)
+	var was := at if mode != WALL or before.dot(_out) >= 0.9 else Vector3.INF
 	mode = WALL
 	_damp(want, dt)
 	_off = _eased(_off, dt)
 	yaw = rotate_toward(yaw, faces, TURN * dt)
-	at = _spot(_s) + _off
+	var spot := _spot(_s)
+	at = spot + _off
+	if was != Vector3.INF and _before_head() > 0.0: # #214: ao virar para a parede a folga do braço (`_aside`) some antes do resto, e o corpo passava do lugar dele para dentro do poste
+		var out := Vector3(_out.x, 0, _out.y)
+		var short := minf((was - at).dot(out), (spot - at).dot(out))
+		if short > 0.0:
+			_off += out * short
+			at = spot + _off
 	at.y = maxf(at.y, here.y) # a encosta pode subir até a parede: os pés não entram nela
 
 
@@ -286,6 +298,14 @@ func _past(y: float) -> float:
 ## Quanto a peça da fachada sai da parede.
 func _far(box: AABB) -> float:
 	return (Vector2(box.get_center().x, box.get_center().z) - _foot).dot(_out) + (absf(_out.x) * box.size.x + absf(_out.y) * box.size.z) * 0.5
+
+
+## O que há na fachada entre a cabeça e a parede (u, da parede à ponta da peça; 0 = nada).
+func _before_head() -> float:
+	var out := 0.0
+	for part in [0.65, 0.8, 0.95, 1.1]:
+		out = maxf(out, _front(_foot, at.y + part * _size))
+	return out
 
 
 const ROUND_TIP := 0.09 ## #1067: a mão e o pé têm tamanho: apoiados rente à beira da peça, a ponta entrava nela
@@ -549,9 +569,16 @@ func goal(t: float) -> Dictionary:
 		out.feet.append(foot)
 		var flat: bool = at.y + foot.y * _size > _lip.top
 		out.soles.append((Basis() if flat else Basis(Vector3.BACK, -side * 0.45) * Basis(Vector3.RIGHT, -1.35)).get_rotation_quaternion())
+	var post := _before_head()
+	if post > 0.0 and _aside > 0.0: # #214: enquanto vira, o braço varre a frente do corpo: fica por fora do poste até estar de frente
+		var turning := minf(_aside / (ASIDE * _size) * 5.0, 1.0)
+		for hand in 2:
+			out.hands[hand].z = minf(out.hands[hand].z, lerpf(out.hands[hand].z, (_depth() - post) / _size - HAND_OUT, turning))
 	if far > ARM and (_s <= _legs().x + 0.02 and _low() == 0.0 or at.y + 0.75 * _size > _lip.top): # a parede ficou longe (o corpo passa por fora de um toldo): o tronco se debruça até a mão chegar
 		var back := Pose.SHOULDER_Y - _hip_y
 		var lean := asin(clampf((far - ARM) / back, 0.0, 0.7))
+		if post > 0.0: # #214: com o globo do lampião na frente da cabeça, debruçar a poria dentro dele (conta o lugar de repouso: a pose demora mais que o corpo a chegar)
+			lean = minf(lean, asin(clampf(((minf(_depth(), _past(at.y)) - post) / _size - HEAD_R) / HEAD_UP, 0.0, 0.7)))
 		out.body.x = maxf(out.body.x, lean)
 		for i in 2:
 			out.hands[i].y -= back * (1.0 - cos(lean))

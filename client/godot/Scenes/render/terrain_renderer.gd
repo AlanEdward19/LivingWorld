@@ -209,6 +209,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 			reach = HillMesh.APRON[-1]
 		else:
 			ground.mesh = Surface.mesh_of(data)
+			ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # #214: o plano não tem em que fazer sombra, e a malha inteira do mapa ia às quatro fatias da sombra do sol
 		ground.material_override = made_material
 		root.add_child(ground)
 		var made_water = Water.new()
