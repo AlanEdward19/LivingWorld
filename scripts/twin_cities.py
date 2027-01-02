@@ -797,7 +797,8 @@ def open_real_shops(d, first_city):
     for city, front, x, y, kind, jobs, cash, stock, staff in REAL_SHOPS:
         house = next(b for b in d["Buildings"] if (b["CityIndex"], b["BuildingTypeId"], b["X"], b["Y"]) == (city + first_city, front, x, y))
         d["Buildings"].remove(house)
-        add({"LocationTypeId": kind, "X": x, "Y": y, "Orientation": house["Orientation"], "Late": True, "MaxVacancies": jobs, "Treasury": cash, "Stock": stock, "Prices": {}}, staff)
+        back = 0 if house["Orientation"] == 180 else d["Rooms"]["shapes"][str(front)]["depth"] - 6  # a loja é mais rasa que a fachada: encosta na mesma calçada
+        add({"LocationTypeId": kind, "X": x, "Y": y + back, "Orientation": house["Orientation"], "Late": True, "MaxVacancies": jobs, "Treasury": cash, "Stock": stock, "Prices": {}}, staff)
     for city, staff in GARAGES:
         home = d["Cities"][city + first_city]
         add({"LocationTypeId": 316, "NoBuilding": True, "OffMap": True, "X": home["X"], "Y": home["Y"], "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}, staff)

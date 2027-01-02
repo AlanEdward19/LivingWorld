@@ -1389,7 +1389,7 @@
     {"LocationTypeId": 314, "X": 693, "Y": 339, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 200000, "Stock": {"47": 40}, "Prices": {}},
     {"LocationTypeId": 315, "X": 606, "Y": 367, "Orientation": 0, "Late": true, "MaxVacancies": 3, "Treasury": 200000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
     {"LocationTypeId": 310, "X": 871, "Y": 339, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 90000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 312, "X": 880, "Y": 298, "Orientation": 0, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 312, "X": 880, "Y": 301, "Orientation": 0, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 70}, "Prices": {}},
     {"LocationTypeId": 315, "X": 879, "Y": 339, "Orientation": 180, "Late": true, "MaxVacancies": 3, "Treasury": 200000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
     {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 605, "Y": 328, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 882, "Y": 282, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}},
