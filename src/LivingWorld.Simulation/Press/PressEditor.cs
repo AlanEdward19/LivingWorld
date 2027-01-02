@@ -1,0 +1,124 @@
+using System.Globalization;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Press;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Press;
+
+/// <summary>#1566: quem fecha a edição: dá nota a cada pista, escolhe o que cabe e o que vai na capa, e liga a matéria ao que o jornal já contou da mesma pessoa.</summary>
+internal static class PressEditor
+{
+    /// <summary>Quanto a estreia de alguém com poderes pode somar, no melhor relato e sendo a primeira da cidade.</summary>
+    private const double Novelty = 46;
+
+    private const int Least = 8;
+
+    internal static void Close(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressDesk desk, List<Npc> staff)
+    {
+        int people = outlet.Voice ? world.FindNpc(new NpcId(desk.Voice)) is { IsAlive: true } ? 1 : 0 : staff.Count;
+        if (people == 0) return; // sem gente, sem jornal
+        long now = ctx.CurrentMs;
+        var rng = ctx.OneShot($"press-edition-{outlet.Id}-{desk.No}-{PressIntake.Day(world, now)}");
+        var wanted = new List<(PressLead Lead, PressKnown Known, double Score)>();
+        foreach (var lead in world.Press!.Leads)
+        {
+            if (lead.Known.Find(k => k.Outlet == outlet.Id) is not { Stage: PressKnown.Sent or PressKnown.Reported } known) continue;
+            if (lead.Actor >= 0 && known.Level == PressLevel.None && !lead.Official) continue; // ninguém quis falar
+            double score = Score(world, rules, outlet, desk, lead, known, now) + 3 * rng.NextDouble(); // o empate é da sorte
+            if (Waits(world, rules, desk, lead, known, score, now) || score < Least) continue;
+            wanted.Add((lead, known, score));
+        }
+        int slots = Math.Min(outlet.Slots, Math.Max(1, (int)(outlet.PerStaff * people)));
+        var picked = wanted.OrderByDescending(w => w.Score).ThenBy(w => w.Lead.Id).Take(slots).ToList();
+        if (picked.Count == 0) return;
+        if (outlet.Voice && outlet.VoicePay > 0 && world.FindCity(new CityId(desk.City)) is { } town && town.TryDebitTreasury(new Money(outlet.VoicePay)).IsSuccess)
+            world.FindNpc(new NpcId(desk.Voice))!.CreditWallet(new Money(outlet.VoicePay));
+
+        var edition = new PressEdition { No = ++desk.No, Ms = now };
+        foreach (var (lead, known, score) in picked) edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
+        desk.Editions.Add(edition);
+        if (desk.Editions.Count > rules.Keep) desk.Editions.RemoveRange(0, desk.Editions.Count - rules.Keep);
+        PressReaders.Spread(world, ctx, rules, outlet, desk, edition);
+    }
+
+    /// <summary>A nota: a gravidade, os mortos, a fama, a novidade de um poder nunca visto (que depende da qualidade do relato e de quantos já estrearam ali), a distância, o gosto do jornal e o cansaço do assunto.</summary>
+    internal static double Score(WorldState world, PressRules rules, PressOutlet outlet, PressDesk desk, PressLead lead, PressKnown known, long now)
+    {
+        var topic = PressWords.Default.Topics[lead.Topic];
+        var story = desk.StoryOf(lead.Actor);
+        int seers = Math.Max(1, lead.Seers.Count(s => s.Npc >= 0) + Math.Min(20, lead.Crowd));
+        double clear = known.Level switch { PressLevel.Blur => 0.5, PressLevel.Suit => 0.8, PressLevel.Face => 0.9, PressLevel.Name => 1, _ => 0.4 }, quality = clear * Math.Min(1, 0.4 + 0.12 * seers);
+        double toll = Math.Min(70, 14 * lead.Dead), score = PressWords.Default.WeightOf(rules, outlet, lead.Topic) + toll;
+        if (lead.Actor >= 0 && lead.Power && !topic.Folk) score *= 0.6 + 0.4 * quality;
+        bool first = lead.Power && story is null;
+        if (first) score += Novelty * quality / (1 + 0.25 * desk.Debuts);
+        if (story is not null)
+        {
+            score += 0.3 * story.Fame;
+            if (known.Level > story.LastLevel && known.Level > PressLevel.Blur) score += 18; // agora se sabe mais
+        }
+        if (lead.Dead > 0 && desk.StoryOf(lead.Victim) is { } mourned) score += 0.9 * mourned.Fame; // a morte de alguém famoso
+        score *= topic.Tone switch { PressTopic.Grave => 1.25 - 0.5 * outlet.Sensation, PressTopic.Odd => 0.75 + 0.5 * outlet.Sensation, _ => 1 };
+        int same = 0;
+        for (int i = Math.Max(0, desk.Editions.Count - 5); i < desk.Editions.Count; i++)
+            foreach (var old in desk.Editions[i].Articles) if (old.Topic == lead.Topic && old.Actor == lead.Actor) same += 2; else if (old.Topic == lead.Topic) same++;
+        score *= 1 / (1 + 0.12 * same);
+        if (lead.City != desk.City) score *= 0.45;
+        return score - 7 * Math.Max(0, PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) - 1);
+    }
+
+    /// <summary>O que não tem pressa espera o repórter ir ao lugar.</summary>
+    private static bool Waits(WorldState world, PressRules rules, PressDesk desk, PressLead lead, PressKnown known, double score, long now) =>
+        !known.There && score < rules.Urgent && lead.City == desk.City && lead.Seers.Exists(s => s.Npc >= 0) && PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) <= 1;
+
+    private static PressArticle Write(WorldState world, PressDesk desk, PressLead lead, PressKnown known, int score, long now)
+    {
+        var press = world.Press!;
+        var actor = lead.Actor >= 0 ? world.FindNpc(new NpcId(lead.Actor)) : null;
+        var victim = lead.Victim >= 0 ? world.FindNpc(new NpcId(lead.Victim)) : null;
+        var reporter = world.FindNpc(new NpcId(known.Reporter));
+        var story = desk.StoryOf(lead.Actor);
+        bool child = actor is not null && PressIntake.Child(world, actor);
+        bool reveals = lead.Topic == "identity";
+        var level = lead.Masked && !reveals && known.Level > PressLevel.Suit ? PressLevel.Suit : known.Level;
+        if (child && level > PressLevel.Face) level = PressLevel.Face; // menor não tem o nome publicado
+        var article = new PressArticle
+        {
+            Id = press.NextId++, Topic = lead.Topic, Ms = lead.Ms, City = lead.City, X = lead.X, Y = lead.Y, Level = level, Actor = lead.Actor, Victim = lead.Victim,
+            Who = actor is not null && level == PressLevel.Name ? actor.Name : null,
+            Persona = actor is not null && (reveals || level == PressLevel.Suit) ? DoubleLife.NameOf(world, actor) : null,
+            Whom = victim is not null && !lead.Child && Named(lead.Topic) ? victim.Name : null,
+            Woman = actor?.Sex == Sex.Female, Age = actor?.AgeYears(world.CurrentDate) ?? 0, Child = lead.Child, First = lead.Power && story is null && actor is not null, Dead = lead.Dead, Count = lead.Count,
+            Thing = lead.Thing, Seers = lead.Seers.Count(s => s.Npc >= 0) + lead.Crowd, Score = score, Reporter = reporter?.Id.Value ?? -1, Byline = reporter?.Name,
+            There = known.There, Wild = known.Wild, Doubt = known.Doubt, Hushed = known.Hushed, Claimed = known.Claimed && !reveals,
+        };
+        known.Stage = PressKnown.Printed;
+        if (actor is null || !(lead.Power || lead.Masked || reveals || lead.Topic.StartsWith("rescue", StringComparison.Ordinal) || story is not null)) return article;
+        if (story is null)
+        {
+            if (lead.Power) desk.Debuts++;
+            desk.Stories.Add(story = new PressStory { Actor = lead.Actor });
+            if (desk.Stories.Count > PressLedger.MaxStories) desk.Stories.Remove(desk.Stories.OrderBy(s => s.Fame).ThenBy(s => s.Ms).First(s => s != story));
+        }
+        else (article.Before, article.BeforeMs, article.BeforeLevel, article.BeforeTopic) = (story.Article, story.Ms, story.LastLevel, story.Topic);
+        (story.Article, story.Ms, story.Topic, story.Reporter) = (article.Id, now, lead.Topic, known.Reporter);
+        story.LastLevel = PressTalk.Max(story.LastLevel, level);
+        story.Level = story.LastLevel;
+        story.Count++;
+        return article;
+    }
+
+    /// <summary>Só estes assuntos dizem o nome de quem sofreu; quem esteve no alto de um prédio, nunca.</summary>
+    private static bool Named(string topic) => topic is "murder" or "kidnap" or "kidnap-end" or "wedding" or "obituary";
+
+    internal static string Payload(PressDesk desk, PressArticle a) => string.Create(CultureInfo.InvariantCulture,
+        $"{a.Id}|{desk.Outlet}|{a.Topic}|{(a.Who is null ? -1 : a.Actor)}|{(a.Whom is null ? -1 : a.Victim)}|{a.X}|{a.Y}|{(int)a.Level}|{a.Reporter}|{a.City}");
+
+    internal static bool Crime(string topic) => topic is "holdup" or "murder" or "assault" or "theft" or "kidnap" or "verdict";
+
+    internal static bool Rescue(string topic) => topic.StartsWith("rescue", StringComparison.Ordinal);
+}

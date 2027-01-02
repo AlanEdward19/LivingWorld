@@ -184,6 +184,7 @@ public static partial class PlayerInteractions
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
         DoubleLife.Offers(world, npc, at, inside, household, offers); // #1369
+        Press.PressViews.Offers(world, npc, at, offers); // #1566
         Emergencies.EmergencyOffers.Offers(world, npc, offers); // #1369
         CarLift.Offers(world, npc, at, inside, offers); // #1369
         PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
@@ -257,6 +258,11 @@ public static partial class PlayerInteractions
         {
             var helped = Emergencies.EmergencyOffers.Apply(world, ctx, npc, id, verb);
             return helped.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", helped.Value)) : Fail(helped.Error!);
+        }
+        if (kind == Press.PressViews.Kind) // #1566: ler, cobrir uma pauta, responder a uma chantagem
+        {
+            var told = Press.PressViews.Apply(world, ctx, npc, id, verb);
+            return told.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", told.Value)) : Fail(told.Error!);
         }
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == Phones.PhoneWork.Kind) return PhoneInteract(world, ctx, npc, id, verb); // #1366

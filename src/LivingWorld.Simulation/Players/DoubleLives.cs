@@ -7,6 +7,9 @@ public sealed record SecretKnower(long Npc, int Percent, long Day)
 {
     /// <summary>Não guarda o segredo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tells { get; init; }
+
+    /// <summary>#1566: de quem soube, quando alguém lhe contou ou vendeu.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? From { get; init; }
 }
 
 /// <summary>#1369: uma vida dupla: de quem é, como chamam o mascarado e de que lado ele diz estar.</summary>

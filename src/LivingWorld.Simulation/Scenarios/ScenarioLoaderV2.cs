@@ -168,6 +168,7 @@ public static class ScenarioLoaderV2
         world.UseFire(rules.Fire); // #210
         world.UseEmergencies(rules.Emergencies); // #1369
         world.UseRailways(rules.Railways); // #1505
+        world.UsePress(rules.Press); // #1566
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);

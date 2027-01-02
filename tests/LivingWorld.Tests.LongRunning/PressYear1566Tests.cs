@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Press;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using Xunit.Abstractions;
+
+namespace LivingWorld.Tests.LongRunning;
+
+/// <summary>#1566: o jornal vivendo sozinho: quantas matérias por mês, de que assunto e como saem. A noite roda um mês; o ano inteiro se pede com
+/// <c>LW_PRESS_MONTHS=12</c>, outro mundo com <c>LW_PRESS_WORLD</c>, outra semente com <c>LW_PRESS_SEED</c>, e <c>LW_PRESS_OFF=1</c> mede sem o bloco.</summary>
+[Trait("Category", "Heavy")]
+public class PressYear1566Tests(ITestOutputHelper output)
+{
+    private static string Env(string name, string otherwise) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } said ? said : otherwise;
+
+    [Fact]
+    public void The_newspaper_comes_out_by_itself()
+    {
+        string period = Env("LW_PRESS_WORLD", "campina-do-poente");
+        int months = int.Parse(Env("LW_PRESS_MONTHS", "1")), seed = int.Parse(Env("LW_PRESS_SEED", "694"));
+        bool off = Env("LW_PRESS_OFF", "") == "1";
+        string root = Scenarios();
+        var scenario = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "periods", $"{period}.json")))!.AsObject();
+        var packs = (scenario["Packs"] as JsonArray ?? []).Select(p => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "packs", p!.GetValue<string>(), "pack.json"))).Value!).ToList();
+        scenario.Remove("Packs");
+        scenario["Seed"] = seed;
+        if (off) scenario.Remove("Press");
+        string json = scenario.ToJsonString();
+        if (packs.Count > 0)
+        {
+            var merged = WorldPackMerger.Apply(json, packs);
+            Assert.True(merged.IsSuccess, merged.Error);
+            json = merged.Value!.Json;
+        }
+        var loaded = ScenarioLoaderV2.LoadWorld(json);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, first) = loaded.Value;
+        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
+        var lines = new List<string>();
+        var seen = new HashSet<long>();
+        var watch = Stopwatch.StartNew();
+        long npcTicks = 0;
+        for (int month = 1; month <= months; month++)
+        {
+            var topics = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var covers = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var texts = new List<string>();
+            int editions = 0;
+            for (int hour = 0; hour < world.Calendar.HoursPerMonth; hour++)
+            {
+                clock.Tick(world);
+                npcTicks += world.AliveNpcIndex.Alive.Count;
+                if (world.Press is null || hour % 24 != 23) continue;
+                foreach (var desk in world.Press.Desks)
+                    foreach (var edition in desk.Editions)
+                    {
+                        bool fresh = false;
+                        for (int i = 0; i < edition.Articles.Count; i++)
+                        {
+                            var a = edition.Articles[i];
+                            if (!seen.Add(a.Id)) continue;
+                            fresh = true;
+                            topics[a.Topic] = topics.GetValueOrDefault(a.Topic) + 1;
+                            if (i == 0) covers[a.Topic] = covers.GetValueOrDefault(a.Topic) + 1;
+                            var outlet = world.PressRules!.Outlets.First(o => o.Id == desk.Outlet);
+                            var (title, body) = PressWriter.Of(world, outlet, a);
+                            if (a.Actor >= 0 || texts.Count < 6) texts.Add($"  [{outlet.Name} nº {edition.No}{(i == 0 ? ", capa" : "")}] {title.Pt} | {body.Pt} || {title.En} | {body.En}");
+                        }
+                        if (fresh) editions++;
+                    }
+            }
+            lines.Add($"{period} semente {seed} mês {month}: {editions} edições, {topics.Values.Sum()} matérias [{string.Join(", ", topics.Select(t => $"{t.Key} {t.Value}"))}]; capas [{string.Join(", ", covers.Select(t => $"{t.Key} {t.Value}"))}]; decisões {world.Press?.Deals.Count}");
+            lines.AddRange(texts.Take(14));
+        }
+        lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
+        foreach (string line in lines) output.WriteLine(line);
+        if (Env("LW_PRESS_OUT", "") is { Length: > 0 } path) File.AppendAllLines(path, lines);
+        if (!off) Assert.NotEmpty(seen);
+    }
+
+    private static string Scenarios()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "scenarios");
+    }
+}

@@ -916,4 +916,13 @@ public enum WorldEventKind
 
     /// <summary>#1433: o veículo da casa voltou do conserto — payload: <c>casaId|x|y|moedas|estrago que sobrou (milésimos)</c>.</summary>
     VehicleMended,
+
+    /// <summary>#1566: um jornal publicou — payload: <c>matériaId|jornal|assunto|quem (-1 = não se diz)|com quem (-1 = não se diz)|x|y|o que se sabe de quem fez (0 a 4)|repórterId (-1 = ninguém)|cidadeId</c>.</summary>
+    NewsPublished,
+
+    /// <summary>#1566: alguém cobrou para calar um segredo — payload: <c>quem cobra|de quem|quantia|resposta (pagou, recusou, denunciou, confrontou)</c>.</summary>
+    SecretBlackmailed,
+
+    /// <summary>#1566: um segredo foi vendido — payload: <c>quem vendeu|quem comprou|de quem é|quantia</c>.</summary>
+    SecretSold,
 }

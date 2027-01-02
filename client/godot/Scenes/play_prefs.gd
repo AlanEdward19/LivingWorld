@@ -23,7 +23,7 @@ const ACTIONS: Array[Array] = [
 	["power", "Roda de poderes", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
 	["slow_time", "Câmera lenta (sem tecla: um toque na de concentrar)", KEY_NONE, PLAY], # #1369
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
-	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
+	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY], ["press", "Jornal", KEY_NONE, PLAY], # #1566
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
 	["buy", "Construir e mobiliar (em casa)", KEY_B, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
 	["shoulder", "Trocar o ombro", KEY_NONE, PLAY], ["switch_body", "Conduzir outra pessoa da casa", KEY_NONE, PLAY],

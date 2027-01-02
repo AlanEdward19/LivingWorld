@@ -196,6 +196,14 @@ public static class DoubleLife
         world.SetDoubleLife(good ? life with { Good = life.Good + 1 } : life with { Bad = life.Bad + 1 });
     }
 
+    /// <summary>#1566: o jornal contou o que o mascarado fez: a fama da máscara anda sem ele estar com ela.</summary>
+    internal static void Renown(WorldState world, Npc npc, bool good)
+    {
+        if (NameOf(world, npc) is null) return;
+        var life = LifeOf(world, npc);
+        world.SetDoubleLife(good ? life with { Good = life.Good + 1 } : life with { Bad = life.Bad + 1 });
+    }
+
     /// <summary>Um crime de quem está mascarado: pego em flagrante, a máscara cai para quem está ali; senão, quem viu só viu o mascarado. Devolve se a vítima ainda pode dizer quem foi.</summary>
     internal static bool Crime(WorldState world, TickContext ctx, Npc offender, Npc? victim, bool caught, bool victimKnows)
     {
@@ -208,6 +216,30 @@ public static class DoubleLife
 
     // --- desconfiar, saber, contar ---
 
+    /// <summary>#1566: juntou mais uma pista sobre quem ele é. Devolve se agora sabe.</summary>
+    internal static bool Clue(WorldState world, TickContext ctx, Npc npc, Npc other, int more, long? from)
+    {
+        if (Knows(world, npc, other)) return true;
+        int percent = (Of(world, npc, other.Id.Value)?.Percent ?? 0) + more;
+        if (percent < 100) Keep(world, npc, new SecretKnower(other.Id.Value, percent, ctx.CurrentTick / world.Calendar.HoursPerDay));
+        else Learn(world, ctx, npc, other, $"juntou as pistas sobre {NameOf(world, npc)}", keep: true, from);
+        return percent >= 100;
+    }
+
+    /// <summary>#1566: o nome saiu publicado: quem leu sabe, e não há mais o que contar.</summary>
+    internal static void Publish(WorldState world, TickContext ctx, Npc npc, IReadOnlyCollection<long> readers)
+    {
+        var life = LifeOf(world, npc);
+        long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
+        var all = new SortedDictionary<long, SecretKnower>();
+        foreach (var known in life.Knowers ?? []) all[known.Npc] = known with { Tells = false };
+        foreach (long id in readers) if (id != npc.Id.Value && !(all.TryGetValue(id, out var had) && had.Percent >= 100)) all[id] = new SecretKnower(id, 100, day);
+        world.SetDoubleLife(life with { Knowers = [.. all.Values] });
+    }
+
+    /// <summary>De quem esta pessoa soube, e quem mais sabe.</summary>
+    internal static IReadOnlyList<SecretKnower> Knowers(WorldState world, Npc npc) => world.DoubleLifeOf(npc.Id.Value)?.Knowers ?? [];
+
     private static void Suspect(WorldState world, TickContext ctx, Npc npc, Npc other, int more, long day)
     {
         var had = Of(world, npc, other.Id.Value);
@@ -216,14 +248,16 @@ public static class DoubleLife
         else if (more > 0) Keep(world, npc, new SecretKnower(other.Id.Value, percent, day) { Tells = had?.Tells == true });
     }
 
-    private static bool Loyal(WorldState world, Npc npc, Npc other) =>
+    internal static bool Loyal(WorldState world, Npc npc, Npc other) =>
         AtHome(other, npc) || world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var tie) && (tie.Affection >= Fond || tie.Trust >= Trusts);
 
     /// <summary>Agora sabe. Guarda se gosta dele ou confia; senão começa a contar, e o que o mascarado fez de mau passa a pesar no nome da pessoa.</summary>
-    internal static void Learn(WorldState world, TickContext ctx, Npc npc, Npc other, string how)
+    /// <param name="keep">Se guarda, quando quem pergunta já decidiu (o repórter, quem comprou); nulo = pelo que sente.</param>
+    /// <param name="from">#1566: de quem soube, para um dia se descobrir de onde vazou.</param>
+    internal static void Learn(WorldState world, TickContext ctx, Npc npc, Npc other, string how, bool? keep = null, long? from = null)
     {
-        bool keeps = Loyal(world, npc, other);
-        Keep(world, npc, new SecretKnower(other.Id.Value, 100, ctx.CurrentTick / world.Calendar.HoursPerDay) { Tells = !keeps });
+        bool keeps = keep ?? Loyal(world, npc, other);
+        Keep(world, npc, new SecretKnower(other.Id.Value, 100, ctx.CurrentTick / world.Calendar.HoursPerDay) { Tells = !keeps, From = from });
         Remember(other, npc, $"{other.Name} {how}: agora sabe o segredo");
         Remember(npc, other, $"{other.Name} descobriu o segredo de {npc.Name}");
         if (keeps) return;
