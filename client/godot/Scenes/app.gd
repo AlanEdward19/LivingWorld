@@ -1970,6 +1970,7 @@ func _on_player_fine(at: Vector2) -> void:
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
 		node.driven = true
 		if node.seated:
+			player_hud.stance.drop() # #1446: no banco do carro (ou no colo) ninguém fica de punhos erguidos
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
 			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
 			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
