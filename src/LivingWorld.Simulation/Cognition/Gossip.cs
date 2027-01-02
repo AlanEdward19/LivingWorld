@@ -226,10 +226,11 @@ internal static class Gossip
     internal static void Learn(WorldState world, Npc npc, in HeardFact fact, GossipRules rules)
     {
         var psyche = npc.Psyche ?? PsycheState.Empty;
-        var kept = new List<HeardFact>(rules.Capacity + 1);
+        var kept = _kept ??= new List<HeardFact>(rules.Capacity + 1); // #1428: a lista é a mesma de um relato ao outro; só a cópia exata fica com a pessoa
+        kept.Clear();
         if (psyche.Heard is { } had)
-            foreach (var old in had)
-                if (old.Fact != fact.Fact && Weight(old, fact.Tick) > rules.ForgetBelow) kept.Add(old);
+            for (int i = 0; i < had.Count; i++)
+                if (had[i].Fact != fact.Fact && Weight(had[i], fact.Tick) > rules.ForgetBelow) kept.Add(had[i]);
         kept.Add(fact);
         if (kept.Count > rules.Capacity)
         {
@@ -241,6 +242,8 @@ internal static class Gossip
 
         double Weight(in HeardFact f, long at) => f.Magnitude / 100.0 * FreshnessOf(world, f, at, rules);
     }
+
+    [ThreadStatic] private static List<HeardFact>? _kept;
 
     // ---------------- o que pesa na decisão ----------------
 
