@@ -31,9 +31,6 @@ public class PowerStealth1504Tests
         Assert.False(ground is { IsSuccess: true, Value.Applied: true }); // do chão a capa não leva ninguém
 
         var beside = OnARoof(a);
-        var far = new CellCoord(beside.X > a.World.Map.Width / 2 ? 1 : a.World.Map.Width - 2, beside.Y);
-        Assert.Contains("longe demais", PowerCommands.Use(a.World, a.Ctx, a.Hero, "capa", null, far, null) is var no && no.IsSuccess ? no.Value!.Reason ?? "" : no.Error!);
-
         var opened = Use(a, "capa", before);
         Assert.True(opened.Applied, opened.Reason);
         double roof = PowerMobility.HeightM(a.World, a.Hero), last = double.MaxValue;
@@ -48,6 +45,24 @@ public class PowerStealth1504Tests
         a.Fast(4000);
         Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
         Assert.Equal(before, a.Hero.CurrentLocation);
+    }
+
+    /// <summary>Mirar além do que a altura dá não é recusa: o corpo vai na mesma direção, até onde ela leva.</summary>
+    [Fact]
+    public void Aiming_too_far_glides_as_far_as_the_height_gives()
+    {
+        var a = Of(3, Power("capa", "\"movement.glide:1:10\""), "capa"); // um por um: a rua em frente já fica além do que a altura dá
+        var far = new CellCoord(0, OnARoof(a).Y); // para o lado da rua, até o fim do mapa
+        var (x, y) = PlayerCombat.Where(a.World, a.Hero);
+        double reach = PowerMobility.HeightM(a.World, a.Hero);
+        Assert.True(Math.Abs(far.X + 0.5 - x) * a.World.Players.CellM > reach);
+        var done = Use(a, "capa", far);
+        Assert.True(done.Applied, done.Reason);
+        a.Fast(20_000);
+        Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
+        var (toX, toY) = PlayerCombat.Where(a.World, a.Hero);
+        Assert.InRange(Math.Sqrt((toX - x) * (toX - x) + (toY - y) * (toY - y)) * a.World.Players.CellM, a.World.Players.CellM, reach);
+        Assert.True((toX - x) * (far.X + 0.5 - x) + (toY - y) * (far.Y + 0.5 - y) > 0);
     }
 
     /// <summary>Sobe pela parede, com outro poder, até ficar de pé no telhado; devolve a célula do chão de onde subiu.</summary>

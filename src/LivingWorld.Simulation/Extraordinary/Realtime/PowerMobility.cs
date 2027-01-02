@@ -120,13 +120,30 @@ public static partial class PowerMobility
     {
         double height = HeightM(world, npc);
         if (height < GlideFromM && Grounded(world, npc) is null) return Result<PowerLaunch>.Fail("movement: planar pede altura; suba num telhado");
-        if (AimRefusal(world, npc, target, glide.Ratio * height) is { } refused) return Result<PowerLaunch>.Fail(refused);
+        double reach = glide.Ratio * height;
+        if (target is { } far) target = Within(world, npc, far, reach); // mirou além: vai na mesma direção, até onde a altura leva
+        if (AimRefusal(world, npc, target, reach) is { } refused) return Result<PowerLaunch>.Fail(refused);
         // quem está longe da beirada raspa no próprio telhado: as pernas dão o impulso que falta, e não mais que isso
         var tried = Result<PowerLaunch>.Fail("");
         for (double push = 0; push <= GlidePushM && !tried.IsSuccess; push += GlidePushM / 4)
             tried = Arc(world, npc, powerId, PowerAir.Leap, target!.Value, 0, meters => Math.Max(meters, height) / glide.Mps, null,
                 (endM, meters) => height - endM >= GlideFromM && meters <= glide.Ratio * (height - endM) ? GlideApexM(height - endM, push) : null); // num telhado, só o que se desceu conta
         return tried;
+    }
+
+    /// <summary>O próprio alvo, ou a última célula na direção dele que fica a até <paramref name="rangeM"/>.</summary>
+    private static CellCoord Within(WorldState world, Npc npc, CellCoord target, double rangeM)
+    {
+        var (x, y) = PlayerCombat.Where(world, npc);
+        double dx = target.X + 0.5 - x, dy = target.Y + 0.5 - y, range = rangeM / world.Players.CellM, all = Math.Sqrt(dx * dx + dy * dy);
+        var cell = target;
+        for (double go = range; all > range && go > 0; go -= 0.5)
+        {
+            cell = new CellCoord((int)Math.Floor(x + dx / all * go), (int)Math.Floor(y + dy / all * go));
+            double cx = cell.X + 0.5 - x, cy = cell.Y + 0.5 - y;
+            if (Math.Sqrt(cx * cx + cy * cy) <= range) break;
+        }
+        return cell;
     }
 
     internal static Result<PowerLaunch> PlanTether(WorldState world, Npc npc, string powerId, PowerTether tether, CellCoord? target)

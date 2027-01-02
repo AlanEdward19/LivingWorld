@@ -99,7 +99,7 @@ def heroes():
     fio = effect("gancho-voa", "tether", ["9aa4b0", "3a4048", "e8eef4"], 800, "saw", 520, width=0.05, sweep=1.2, light=0.3, intensity=1)
     capa = effect("capa-abre", "trail", dark, 900, hz=140, width=0.8, light=0.2, intensity=0.9)
     sombra = effect("sombra-fecha", "ground", ["12141c", "05060a", "3a4458"], 900, hz=70, light=0, intensity=1)  # névoa escura nos pés: o círculo de luz do «transform» denunciava
-    fumo = effect("fumaca-abre", "burst", ["8a8f98", "4a4e56", "c8ccd2"], 10000, hz=160, scale=2, light=0, intensity=0.3)  # dez segundos: o tempo em que ela esconde
+    fumo = effect("fumaca-abre", "burst", ["8a8f98", "4a4e56", "c8ccd2"], 3000, hz=160, scale=2, light=0, intensity=0.3)  # três segundos: mais que isso o clarão e o chão queimado do estouro esticam junto
     asa = effect("lamina-gira", "projectile", ["c8d2e0", "3a4458", "ffffff"], 500, "saw", 700, width=0.16, light=0.6)
     cinto, source = t("cinto de ferramentas", "tool belt"), "cinto de ferramentas"
     t(NIGHT, "caped shape on the rooftop")

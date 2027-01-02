@@ -1460,7 +1460,7 @@
      "intensity": 0.3,
      "noise": 0.5,
      "light": 0,
-     "durationMs": 10000,
+     "durationMs": 3000,
      "sound": {
       "wave": "noise",
       "baseHz": 160,
