@@ -111,7 +111,7 @@ internal static class PressIntake
                 Put(world, ctx, new PressLead { Topic = "secret-broken", Actor = shower.Id.Value, Official = true }, Nearest(world, shower.CurrentLocation), shower.CurrentLocation, named: true);
                 break;
             case WorldEventKind.PowerTrialHeld when Person(world, p, 0) is { } tried:
-                Put(world, ctx, new PressLead { Topic = "trial", Actor = tried.Id.Value, Count = Long(p, 3), Official = true }, Nearest(world, tried.CurrentLocation), tried.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = Long(p, 3) > 0 ? "trial" : "trial-free", Actor = tried.Id.Value, Count = Long(p, 3), Official = true }, Nearest(world, tried.CurrentLocation), tried.CurrentLocation, named: true);
                 break;
             case WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon when world.Cities is [var home, ..]:
                 bool cup = kind == WorldEventKind.PowerCupWon, second = !cup && Long(p, 4) > Long(p, 2);

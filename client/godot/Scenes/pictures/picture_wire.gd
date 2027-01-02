@@ -25,6 +25,7 @@ static func start(p_app: Node, parent: Node) -> void:
 
 func _enter_tree() -> void:
 	Moving.forget()
+	Moving.refresh = func() -> void: await _ask(_body)
 	Moving.studio = Studio.new()
 	add_child(Moving.studio)
 	if app.player_hud != null and app.player_hud.has_signal("acted") and not app.player_hud.acted.is_connected(_on_acted):
@@ -33,6 +34,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	Moving.forget()
+	Moving.refresh = Callable()
 	_street(null)
 	if is_instance_valid(app):
 		Sheet.close(app)

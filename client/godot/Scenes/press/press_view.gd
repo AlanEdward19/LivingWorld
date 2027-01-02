@@ -93,10 +93,23 @@ func open() -> bool:
 	number = -1
 	if not await _read():
 		return false
+	if _lacks_photo() and Moving.refresh.is_valid():
+		busy = true
+		await Moving.refresh.call() # a edição acabou de sair, e quem aparece nela ainda não veio
+		busy = false
 	is_open = true
 	visible = true
 	_draw_page()
 	return true
+
+
+func _lacks_photo() -> bool:
+	for of: Dictionary in data.outlets:
+		for edition: Dictionary in of.editions:
+			for article: Dictionary in edition.articles:
+				if article.get("photo") != null and not Moving.people.has(int(article.photo)):
+					return true
+	return false
 
 
 func close() -> void:

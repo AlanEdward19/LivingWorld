@@ -25,7 +25,7 @@ internal static class PressEditor
         long now = ctx.CurrentMs;
         var rng = ctx.OneShot($"press-edition-{outlet.Id}-{desk.No}-{PressIntake.Day(world, now)}");
         var wanted = new List<(PressLead Lead, PressKnown Known, double Score)>();
-        var waves = new List<string>();
+        var waves = new List<(string Key, PressLead Last)>();
         foreach (var lead in world.Press!.Leads)
         {
             if (lead.Known.Find(k => k.Outlet == outlet.Id) is not { Stage: PressKnown.Sent or PressKnown.Reported } known) continue;
@@ -34,15 +34,16 @@ internal static class PressEditor
             if (lead.Actor >= 0 && known.Level == PressLevel.None && !lead.Official) continue; // ninguém quis falar
             if (PressWaves.Joins(world, desk, lead, known, now) is { } wave) // mais um igual não é notícia; muitos juntos são
             {
-                if (!waves.Contains(wave)) waves.Add(wave);
+                waves.RemoveAll(w => w.Key == wave);
+                waves.Add((wave, lead));
                 continue;
             }
             double score = Score(world, rules, outlet, desk, lead, known, now) + 3 * rng.NextDouble(); // o empate é da sorte
             if (Waits(world, rules, desk, lead, known, score, now) || score < Least) continue;
             wanted.Add((lead, known, score));
         }
-        foreach (string wave in waves)
-            if (PressWaves.Ready(world, ctx, desk, wave, outlet.Voice ? desk.Voice : staff[0].Id.Value) is { } whole) wanted.Add((whole.Lead, whole.Known, Score(world, rules, outlet, desk, whole.Lead, whole.Known, now)));
+        foreach (var (wave, last) in waves)
+            if (PressWaves.Ready(world, ctx, desk, wave, last, outlet.Voice ? desk.Voice : staff[0].Id.Value) is { } whole) wanted.Add((whole.Lead, whole.Known, Score(world, rules, outlet, desk, whole.Lead, whole.Known, now)));
         int slots = Math.Min(outlet.Slots, Math.Max(1, (int)(outlet.PerStaff * people)));
         var picked = Page(wanted, slots);
         if (picked.Count == 0) return;
@@ -97,7 +98,8 @@ internal static class PressEditor
         score *= topic.Tone switch { PressTopic.Grave => 1.25 - 0.5 * outlet.Sensation, PressTopic.Odd => 0.75 + 0.5 * outlet.Sensation, _ => 1 };
         int same = 0;
         for (int i = Math.Max(0, desk.Editions.Count - 5); i < desk.Editions.Count; i++)
-            foreach (var old in desk.Editions[i].Articles) if (old.Topic == lead.Topic && old.Actor == lead.Actor) same += 2; else if (old.Topic == lead.Topic) same++;
+            if (desk.Editions[i].Ms >= PressWaves.Since(world, now)) // o que saiu há mais de um mês já não cansa
+                foreach (var old in desk.Editions[i].Articles) if (old.Topic == lead.Topic && old.Actor == lead.Actor) same += 2; else if (old.Topic == lead.Topic) same++;
         score *= 1 / (1 + 0.35 * same);
         if (lead.City != desk.City) score *= 0.45;
         return score - 7 * Math.Max(0, PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) - 1);

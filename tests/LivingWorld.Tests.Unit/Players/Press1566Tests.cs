@@ -691,27 +691,85 @@ public class Press1566Tests
         for (int i = 1; i < 4; i++) Assert.NotEqual(ways[i - 1], ways[i]);
     }
 
+    /// <summary>Um caso, noutra hora que o anterior, e os assuntos da edição que saiu (nenhum, se não saiu).</summary>
+    private static string[] Out(PowerArena a, string topic, Npc? actor = null, int dead = 0, Npc? victim = null, bool tipped = false)
+    {
+        var desk = a.World.Press!.Desks[0];
+        int before = desk.No;
+        a.World.Press.Leads.Clear();
+        var lead = Lead(a, topic, actor, actor is null ? PressLevel.None : PressLevel.Suit, actor is null ? 0 : 3, dead);
+        lead.Victim = victim?.Id.Value ?? -1;
+        lead.Known[0].Tipped = tipped;
+        Close(a, desk);
+        return desk.No == before ? [] : [.. desk.Editions[^1].Articles.Select(x => x.Topic)];
+    }
+
     [Fact]
-    public void The_fourth_holdup_of_the_month_waits_and_the_next_ones_come_out_as_a_single_story()
+    public void After_three_holdups_in_a_month_the_next_ones_come_out_as_a_single_story()
     {
         var a = Arena();
         var desk = Desk(a);
-        string[] Out(string topic, int dead = 0)
-        {
-            int before = desk.Editions.Count;
-            Lead(a, topic, null, PressLevel.None, 0, dead);
-            Close(a, desk);
-            return desk.Editions.Count == before ? [] : [.. desk.Editions[^1].Articles.Select(x => x.Topic)];
-        }
-        for (int i = 0; i < 3; i++) Assert.Equal(["holdup"], Out("holdup"));
-        Assert.Empty(Out("holdup"));
-        Assert.Empty(Out("robbery"));
-        Assert.Equal([PressWaves.Holdups], Out("holdup"));
+        for (int i = 0; i < 3; i++) Assert.Equal(["holdup"], Out(a, "holdup"));
+        Assert.Empty(Out(a, "holdup"));
+        Assert.Empty(Out(a, "robbery"));
+        Assert.Equal([PressWaves.Holdups], Out(a, "holdup"));
         Assert.Equal(3, desk.Editions[^1].Articles[0].Count);
         var text = PressWriter.Of(a.World, Gazette, desk.Editions[^1].Articles[0]);
-        Assert.Contains("3", text.Title.Pt + text.Body.Pt + text.Title.En + text.Body.En);
-        Assert.Empty(Out("holdup")); // a conta recomeça
-        Assert.Equal(["holdup"], Out("holdup", dead: 1)); // com morte, é notícia sozinha
+        foreach (string said in new[] { text.Title.Pt + text.Body.Pt, text.Title.En + text.Body.En }) Assert.Contains("3", said);
+        Assert.Empty(Out(a, "holdup")); // a conta recomeça
+        Assert.Equal(["holdup"], Out(a, "holdup", dead: 1)); // com morte, é notícia sozinha
+        Mask(a);
+        Assert.Equal(["holdup"], Out(a, "holdup", a.Hero)); // um mascarado que assalta, também
+    }
+
+    [Fact]
+    public void What_happens_to_a_player_or_what_he_tells_is_never_lost_in_the_wave()
+    {
+        var a = Arena(player: true);
+        Desk(a);
+        Assert.NotNull(a.Hero.ControllerId);
+        for (int i = 0; i < 3; i++) Assert.Equal(["holdup"], Out(a, "holdup"));
+        Assert.Empty(Out(a, "holdup"));
+        Assert.Equal(["holdup"], Out(a, "holdup", victim: a.Hero));
+        Assert.Equal(["holdup"], Out(a, "holdup", tipped: true));
+        Mask(a);
+        for (int i = 0; i < 5; i++) Assert.Equal(["rescue-holdup"], Out(a, "rescue-holdup", a.Hero));
+    }
+
+    [Fact]
+    public void The_same_masked_hero_stopping_holdups_becomes_one_story_with_his_name()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        Mask(a);
+        for (int i = 0; i < 3; i++) Assert.Equal(["rescue-holdup"], Out(a, "rescue-holdup", a.Hero));
+        Assert.Empty(Out(a, "rescue-holdup", a.Hero));
+        Assert.Empty(Out(a, "rescue-holdup", a.Hero));
+        Assert.Equal([PressWaves.Rescues], Out(a, "rescue-holdup", a.Hero));
+        var whole = desk.Editions[^1].Articles[0];
+        Assert.Equal((3L, a.Hero.Id.Value, PressLevel.Suit), (whole.Count, whole.Actor, whole.Level));
+        var text = PressWriter.Of(a.World, Gazette, whole);
+        Assert.Contains("Raio", text.Title.Pt + text.Body.Pt);
+        Assert.DoesNotContain(a.Hero.Name, text.Title.Pt + text.Body.Pt + text.Title.En + text.Body.En);
+    }
+
+    [Fact]
+    public void The_count_of_the_wave_survives_a_save_and_a_quiet_month()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        for (int i = 0; i < 3; i++) Out(a, "holdup");
+        Assert.Empty(Out(a, "holdup"));
+        Assert.Empty(Out(a, "holdup"));
+        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(again));
+        Assert.Equal(a.World.Press!.Agenda, again.Press!.Agenda);
+        Assert.Contains(again.Press.Agenda, c => c.Key.StartsWith("wave|", StringComparison.Ordinal) && c.Value == 2);
+
+        foreach (var edition in desk.Editions) edition.Ms -= 31L * 24 * 3_600_000;
+        for (int i = 0; i < 3; i++) Assert.Equal(["holdup"], Out(a, "holdup")); // voltou a ser raro: um por um
+        Assert.Equal([PressWaves.Holdups], Out(a, "holdup")); // e os dois de antes entram na conta
+        Assert.Equal(3, desk.Editions[^1].Articles[0].Count);
     }
 
     // ---------------- o que o repórter faz ----------------

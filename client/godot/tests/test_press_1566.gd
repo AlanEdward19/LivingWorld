@@ -145,7 +145,18 @@ func test_the_hidden_folks_paper_shows_who_it_writes_about_and_others_have_no_ph
 	await view.open()
 	check(view.find_child("photo_17", true, false) is ColorRect, "a capa tem a foto de quem a matéria fala")
 	check(view.find_child("photo_18", true, false) == null and _text_of(view).contains("Sem feridos."), "sem retrato, só o texto")
+	view.close()
+	var asked := [0]
+	Moving.refresh = func() -> void:
+		asked[0] += 1
+		Moving.people[18] = {"id": 18, "look": {}, "obs": {}, "garb": {}}
+	await view.open()
+	check(asked[0] == 1 and view.find_child("photo_18", true, false) is ColorRect, "a foto que faltava é pedida ao abrir o jornal")
+	view.close()
+	await view.open()
+	check(asked[0] == 1, "com todas à mão, não se pergunta de novo")
 	view.free()
+	Moving.refresh = Callable()
 	Moving.forget()
 
 

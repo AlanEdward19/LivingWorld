@@ -97,7 +97,7 @@ internal static class PressReaders
     internal static void Know(WorldState world, Npc npc, PressArticle a, long tick, bool folk = false)
     {
         if (a.Fact < 0 || !Gossip.On(world, out var rules)) return;
-        bool danger = a.Topic is "holdup" or "robbery" or "murder" or "kidnap";
+        bool danger = a.Topic is "holdup" or "robbery" or PressWaves.Holdups or "murder" or "kidnap";
         Gossip.Learn(world, npc, new HeardFact(a.Fact, WorldEventKind.NewsPublished, danger ? KnowledgeKind.Danger : KnowledgeKind.None, a.Who is null ? Knowledge.Nobody : a.Actor,
             a.Whom is null ? Knowledge.Nobody : a.Victim, WorldMillis.ToHourFloor(a.Ms), Math.Clamp(a.Score, 0, 100), Hops: 1, From: Knowledge.Nobody, tick, danger ? new CellCoord(a.X, a.Y) : null)
         { Folk = folk, Reveals = a is { Topic: "identity", Who: not null } }, rules);

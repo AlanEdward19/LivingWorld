@@ -54,6 +54,7 @@ public class PressYear1566Tests(ITestOutputHelper output)
         }
 
         var seen = new HashSet<long>();
+        var (fell, held) = (new HashSet<long>(), new HashSet<long>()); // cada queda de avião é uma pista só, qualquer que seja o número de matérias
         var watch = Stopwatch.StartNew();
         long npcTicks = 0, bytes = GC.GetTotalAllocatedBytes();
         for (int month = 1; month <= months; month++)
@@ -67,6 +68,7 @@ public class PressYear1566Tests(ITestOutputHelper output)
                 clock.Tick(world);
                 npcTicks += world.AliveNpcIndex.Alive.Count;
                 if (world.Press is null || hour % 24 != 23) continue;
+                foreach (var lead in world.Press.Leads) if (lead.Topic == "plane-crash") fell.Add(lead.Id); else if (lead.Topic == "rescue-plane") held.Add(lead.Id);
                 foreach (var desk in world.Press.Desks)
                     foreach (var edition in desk.Editions)
                     {
@@ -98,6 +100,7 @@ public class PressYear1566Tests(ITestOutputHelper output)
             Save();
         }
         lines.Add($"  ao todo: {year.Count} assuntos [{string.Join(", ", year.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value}"))}]; edições por jornal [{string.Join(", ", papers.Select(t => $"{t.Key} {t.Value}"))}]; identidades reveladas {named.Count} [{string.Join(", ", named)}]");
+        lines.Add($"  aviões: {fell.Count} caíram, {held.Count} foram segurados no ar");
         lines.Add($"  fatos do mundo: {string.Join(", ", tally.Kinds.OrderByDescending(k => k.Value).Take(60).Select(k => $"{k.Key} {k.Value}"))}");
         lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us e {(GC.GetTotalAllocatedBytes() - bytes) / (double)npcTicks:0} bytes por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
         foreach (string line in lines) output.WriteLine(line);
