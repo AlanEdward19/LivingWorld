@@ -2265,7 +2265,7 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
-		_walk_refused = false
+		_walk_refused = bool(response.body.get("stuck", false)) # #1426: preso no gelo, o passo só o força: o corpo não sai do lugar
 		apply_pose(response.body, true)
 		var barred: String = String(response.body.barred) if response.body.get("barred") != null else ""
 		_note_barred(barred if barred != "" or pushed == Vector2.ZERO else "Há algo na frente: contorne")

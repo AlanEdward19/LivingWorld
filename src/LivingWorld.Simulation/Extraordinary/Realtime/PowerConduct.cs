@@ -19,7 +19,6 @@ public static class PowerConduct
 {
     private const int GuardCells = 40;
     private const int DesperateHealth = 40;
-    private const int MercyHealth = 30;
 
     /// <summary>As oportunidades de poder deste corpo mudam sem que a decisão perceba (recarga, forma, quem está olhando)?</summary>
     internal static bool Shifts(WorldState world, Npc npc) =>
@@ -148,10 +147,10 @@ public static class PowerConduct
         return chosen;
     }
 
-    /// <summary>O poder para este alvo: quem tem dó prende em vez de ferir; senão o de mais dano que alcança, sem explosão com gente perto.</summary>
+    /// <summary>O poder para este alvo: quem tem dó, ou já o poupa (<see cref="Mercy"/>), prende em vez de ferir; senão o de mais dano que alcança, sem explosão com gente perto.</summary>
     private static string? Choose(WorldState world, TickContext ctx, Npc npc, Npc target, Npc? loved, out double most, out bool binds)
     {
-        bool gentle = npc.Personality.Agreeableness >= 60 || target.Health <= MercyHealth;
+        bool spares = Mercy.Spares(world, npc, target), gentle = spares || npc.Personality.Agreeableness >= 60;
         string? best = null;
         most = 0;
         binds = false;
@@ -175,7 +174,7 @@ public static class PowerConduct
                 if (worth < 0) break;
             }
             worth *= worthIt; // #1158: entre dois que servem, o que cobra menos do corpo
-            if (worth > most && (worth >= Hold * worthIt || target.Health > MercyHealth)) (most, best, binds) = (worth, power.Id, grabs);
+            if (worth > most && (worth >= Hold * worthIt || !spares)) (most, best, binds) = (worth, power.Id, grabs);
 
             // #1155: contra a fraqueza que ele acredita que o alvo tem, o mesmo dano vale o dobro (o que uma vulnerabilidade de costume dá)
             int Edge(string type) => PowerWeakness.Exploits(world, npc, target, power, type) ? 2 : 1;

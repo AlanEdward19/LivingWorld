@@ -55,11 +55,12 @@ public static class PowerCombat
     internal static void Alert(WorldState world, Npc npc, Npc attacker, long impactMs)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        if (!npc.IsAlive || IsHeld(world, npc) || npc.Combat is { } had && (had.GuardReadyAtMs > now || had.Guard != CombatGuard.None && had.GuardUntilMs >= impactMs)
+        bool held = IsHeld(world, npc);
+        if (!npc.IsAlive || held && !CanBlockHeld(world, npc) || npc.Combat is { } had && (had.GuardReadyAtMs > now || had.Guard != CombatGuard.None && had.GuardUntilMs >= impactMs)
             || !Senses(world, npc, attacker)) return;
         npc.SetCombat((npc.Combat ?? new CombatState()) with
         {
-            Guard = CombatGuard.Dodge,
+            Guard = held ? CombatGuard.Block : CombatGuard.Dodge, // #1426: preso, não sai do lugar: apara
             GuardFromMs = now,
             GuardUntilMs = impactMs + SenseMarginMs,
             GuardReadyAtMs = impactMs + world.Players.GuardCooldownMs,
@@ -160,6 +161,7 @@ public static class PowerCombat
         double dealt = outcome == CombatOutcome.Dodged ? 0
             : damage * guard * Passes(world, victim, type) * (measured ? 1 : ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type, powerId));
         int harm = measured ? (int)Math.Round(dealt) : CombatMechanic.ApplyBodyToDamage(world, victim, (int)Math.Round(dealt));
+        harm = Mercy.Checked(world, attacker, victim, harm); // #1426
         if (harm <= 0)
         {
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
@@ -213,6 +215,9 @@ public static class PowerCombat
     public static bool IsHeld(WorldState world, Npc npc) =>
         npc.Combat is { HeldUntilMs: > 0 } c && c.HeldUntilMs > world.CurrentDate.TotalMilliseconds
         && world.FindNpc(new LivingWorld.Domain.Shared.NpcId(c.HeldBy)) is { IsAlive: true };
+
+    /// <summary>#1426: preso por outro (gelo, mão ou corda) e ainda de pé: não esquiva nem anda, mas levanta os braços.</summary>
+    internal static bool CanBlockHeld(WorldState world, Npc npc) => IsHeld(world, npc) && npc.Combat is { Thrown: null } c && c.HeldBy != npc.Id.Value;
 
     internal static string? GrabRefusal(WorldState world, Npc npc, Npc target, PowerGrab grab)
     {

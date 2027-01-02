@@ -289,6 +289,9 @@ public static partial class SocialLoader
             if (h["icon"] is not null || h["face"] is not null || h["color"] is not null)
             {
                 if (!Text(h["icon"], out var icon) || !Text(h["face"], out var face) || !Text(h["color"], out var color)) return Result<MoodDef>.Fail("Social.mood.struck: icon, face e color vêm juntos");
+                if (icon.Length is 0 or > 24) return Result<MoodDef>.Fail("Social.mood.struck.icon: de 1 a 24 caracteres");
+                if (!MoodLoader.Faces.Contains(face)) return Result<MoodDef>.Fail($"Social.mood.struck.face: use {string.Join("|", MoodLoader.Faces)}");
+                if (color.Length != 6 || !color.All(char.IsAsciiHexDigit)) return Result<MoodDef>.Fail("Social.mood.struck.color: seis dígitos de 0 a f");
                 look = new MoodLook(icon, face, color);
             }
         }

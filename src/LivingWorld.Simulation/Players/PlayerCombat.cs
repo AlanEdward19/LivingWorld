@@ -391,6 +391,7 @@ public static class PlayerCombat
         npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0, Defends = 0 });
         if (!npc.IsAlive || !world.Players.CombatOn || world.FindNpc(new NpcId(c.RetaliateTarget)) is not { IsAlive: true } target) return;
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target, c.Defends) || !npc.IsAlive) return; // ADR-0073: revida ou acode com o que porta
+        if (Mercy.Spares(world, npc, target)) return; // #1426: já ganhou: para
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);

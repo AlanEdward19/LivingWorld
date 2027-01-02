@@ -12,7 +12,7 @@ public static class MoodLoader
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
     private static readonly string[] TriggerKinds = ["use", "action", "social", "life", "state", "reward", "wear"]; // #424: wear = a peça gasta ou quebrada no fim do uso (o dado do Wear diz qual)
     private static readonly string[] FulfillKinds = ["use", "action", "social", "state"];
-    private static readonly string[] Faces = ["grief", "fear", "anger", "joy", "shame", "loneliness"];
+    internal static readonly string[] Faces = ["grief", "fear", "anger", "joy", "shame", "loneliness"];
 
     /// <summary>Junta o bloco do catálogo-base ao do cenário: emoção, momento, aspiração e desejo de mesmo id ficam como o cenário os tem; o resto entra no fim.</summary>
     public static void Merge(JsonObject root, JsonObject catalog)

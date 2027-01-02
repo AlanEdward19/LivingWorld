@@ -17,11 +17,11 @@ public sealed record ElementRules
     public double HoldSecondsPerDamage { get; init; } = 0.35;
     public double IceSecondsPerDamage { get; init; } = 25;
 
-    /// <summary>#1426: o corpo que alguém joga se debate: o gelo o segura só por esta parte do tempo, não engrossa enquanto ele está preso, e não o pega de novo antes destes segundos depois de se soltar.</summary>
-    public double StruggleShare { get; init; } = 0.35;
-    public double FreeSeconds { get; init; } = 3;
+    /// <summary>#1426: forçar o gelo: cada segundo de esforço de um adulto comum tira mais estes segundos da prisão; a força de quem está preso multiplica. Cansa estas vezes o que cansa correr.</summary>
+    public double StrugglePerSecond { get; init; } = 1;
+    public double StruggleEffort { get; init; } = 40;
 
-    /// <summary>#1426: o que se diz de quem levou um disparo de cada tipo, e a cor dele na tela. O tipo sem dado fica com «Levou um disparo».</summary>
+    /// <summary>#1426: o que se diz de quem levou um disparo de cada tipo, e a cor dele na tela. O tipo sem dado fica com «Foi atingido».</summary>
     public IReadOnlyDictionary<string, ElementLook> Looks { get; init; } = new Dictionary<string, ElementLook>
     {
         ["frio"] = new("Levou gelo", "9fe3ff"), ["gelo"] = new("Levou gelo", "9fe3ff"), ["fogo"] = new("Levou fogo", "ff8a3c"), ["calor"] = new("Levou calor", "ff6a3c"),

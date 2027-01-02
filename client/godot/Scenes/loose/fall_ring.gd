@@ -9,7 +9,7 @@ const THICK := 5.0
 const SIDE := 62.0 ## px à direita do corpo: não cobre a cara de quem caiu
 const LEAST_MS := 400.0 ## um tropeço mais curto que isto não pede anel
 const WORDS := {"derrapagem": "Derrapou", "batida": "Bateu", "corda": "Tropeçou", "parede": "Caiu", "telhado": "Caiu", "agua": "Afundou", "freada": "Bateu", "golpe": "Levou um golpe",
-	"disparo": "Levou um disparo", "estouro": "Explosão", "corpo": "Trombou", "veiculo": "Atropelado", "vento": "Vendaval", "desabamento": "Desabamento", "solto": "Caiu"}
+	"gelo": "Preso no gelo: force andando", "disparo": "Foi atingido", "estouro": "Explosão", "corpo": "Trombou", "veiculo": "Atropelado", "vento": "Vendaval", "desabamento": "Desabamento", "solto": "Caiu"}
 
 var actor = null
 var path := {}
@@ -42,7 +42,7 @@ func clear() -> void:
 
 ## O que o anel diz neste instante: {left: segundos de quem joga, share: 0..1, said, paused}; vazio = de pé. `rate`: segundos de mundo por segundo de tela.
 static func reading(thrown: Dictionary, now: float, rate: float, stopped: bool) -> Dictionary:
-	if thrown.is_empty() or not thrown.how in ["fall", "throw"] or now >= thrown.up or thrown.up - thrown.start < LEAST_MS:
+	if thrown.is_empty() or not thrown.how in ["fall", "throw", "hold"] or now >= thrown.up or thrown.up - thrown.start < LEAST_MS:
 		return {}
 	var left := (float(thrown.up) - now) / 1000.0 / maxf(rate, 0.001)
 	return {"left": left, "share": clampf((now - thrown.start) / (thrown.up - thrown.start), 0.0, 1.0), "paused": stopped, "said": word_of(thrown)}

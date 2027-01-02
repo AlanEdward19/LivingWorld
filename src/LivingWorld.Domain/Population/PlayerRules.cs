@@ -295,6 +295,13 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore] public ElementRules ElementsNow => Elements ?? StandardElements;
     private static readonly ElementRules StandardElements = new();
 
+    /// <summary>#1426: quando quem está ganhando poupa; nulo (fora do JSON) = o padrão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MercyRules? Mercy { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public MercyRules MercyNow => Mercy ?? StandardMercy;
+    private static readonly MercyRules StandardMercy = new();
+
     [System.Text.Json.Serialization.JsonIgnore] public bool CombatOn => Enabled && (CombatTiming ?? true);
     [System.Text.Json.Serialization.JsonIgnore] public double StrikeReachM => StrikeReachMeters ?? 2.2;
     [System.Text.Json.Serialization.JsonIgnore] public int StrikeCooldownMs => StrikeCooldownMsValue ?? 900;

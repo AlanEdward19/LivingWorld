@@ -81,6 +81,14 @@ public sealed record CombatState
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldBy { get; init; }
 
+    /// <summary>#1426: o que o prende é gelo, desde <see cref="IcedAtMs"/>: só vale enquanto é igual a <see cref="HeldUntilMs"/> (outra mão que o segure já não é gelo).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long IcedUntilMs { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long IcedAtMs { get; init; }
+
+    /// <summary>#1426: a última vez que quem joga forçou o gelo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long StruggleAtMs { get; init; }
+
     /// <summary>ADR-0073: a quem responde com poder (revide ou defesa de outra pessoa) e até quando isso é defesa, não agressão.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AnswersTo { get; init; }
 

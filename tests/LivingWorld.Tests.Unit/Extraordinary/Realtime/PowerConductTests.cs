@@ -167,6 +167,25 @@ public class PowerConductTests
         Assert.Equal(counts ? CombatReaction.Retaliate : CombatReaction.Flee, Decides(a));
     }
 
+    /// <summary>#1426: o ataque que vem de um objeto (um canhão no braço, sem estar na mão) conta para quem o porta; largado no chão, não.</summary>
+    [Fact]
+    public void An_attack_that_comes_from_an_object_counts_only_while_one_carries_it()
+    {
+        string cannon = "\"Origins\": { \"Artifacts\": [{ \"Id\": \"canhao\", \"Parts\": [{ \"Shape\": \"Cylinder\", \"LengthMm\": 300, \"WidthMm\": 90, \"HeightMm\": 90, \"WallMm\": 5, \"Material\": 1 }], \"Powers\": [\"jato\"], \"LifeHours\": 5000, \"Value\": 500 }] }";
+        var a = Of(3, Power("jato", "\"combat.beam:frio:40:20\"") + ", " + Ray, "raio", apart: 1, block: cannon);
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "raio");
+        var piece = Assert.Single(a.World.PowerOrigins!.Artifacts);
+        var bearer = a.World.FindNpc(new LivingWorld.Domain.Shared.NpcId(piece.BearerId))!;
+        var foe = a.Hero.Id == bearer.Id ? a.Other : a.Hero;
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        Place(a.World, foe, at);
+        Place(a.World, bearer, new CellCoord(at.X + 1, at.Y));
+        Assert.False(a.World.Invention!.Holds(bearer.Id.Value, piece.ItemId));
+        Assert.True(PowerConduct.Backing(a.World, a.Ctx, bearer, foe) > 1.5);
+        Assert.True(PowerArtifacts.CastOut(a.World, a.Ctx, piece, new CellCoord(at.X + 30, at.Y)));
+        Assert.Equal(1, PowerConduct.Backing(a.World, a.Ctx, bearer, foe));
+    }
+
     [Fact]
     public void What_recharges_or_what_one_hides_from_onlookers_does_not_count()
     {

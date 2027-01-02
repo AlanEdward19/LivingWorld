@@ -240,7 +240,8 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        bool held = guard == CombatGuard.Block && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.CanBlockHeld(world, npc); // #1426: preso e de pé, ainda apara
+        if ((AwayRefusal(world, npc, held ? null : ActionType.Travel) ?? (held ? PlayerBody.Refusal(world, npc, ActionType.Travel) : null)) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Guard(world, npc.Id, playerId, guard);
         if (result.IsSuccess) Record(world, playerId, guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block, npc.Id.Value);
@@ -298,7 +299,15 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         long lastMs = npc.Fine?.CmdMs ?? 0;
         push = push && !PlayerGround.OverFence(world, npc, asked.X, asked.Y); // #1441: no ar por cima da cerca, quem empurrava já passa, sem esperar a tela abrir caminho
         if (push) (dx, dy) = (0, 0); // #1448: quer ir para lá, e o desenho já o segura: o corpo fica; a tecla de correr continua apertada (#1456)
-        if (AwayRefusal(world, npc, asked.X != 0 || asked.Y != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        bool iced = (asked.X != 0 || asked.Y != 0) && LivingWorld.Simulation.Extraordinary.Realtime.PowerElements.IsIced(world, npc); // #1426: andar preso no gelo é forçá-lo
+        if (AwayRefusal(world, npc, !iced && (asked.X != 0 || asked.Y != 0) ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (iced)
+        {
+            EndSkipOnCommand(world, playerId);
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerElements.Struggle(world, npc);
+            Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: asked.X, Dy: asked.Y, Run: run ? true : null, Seq: seq > 0 ? seq : null, Pace: run ? pace : null, Push: push ? true : null));
+            return Result<Unit>.Ok(Unit.Value);
+        }
         if (PlayerCustody.WalkRefusal(world, npc, dx, dy) is { } held) return Result<Unit>.Fail(held); // #165: na beira da cela, com o motivo e o prazo
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo

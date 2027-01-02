@@ -305,6 +305,7 @@
 "%d visitantes chegaram a passeio": "%d visitors arrived",
 "%d visitantes foram embora": "%d visitors left",
 "%d visitas a quem está preso": "%d visits to prisoners",
+"Preso no gelo: continue andando para se soltar": "Frozen in place: keep walking to break free",
 "%s %s %s (peso %s)": "%s %s %s (weight %s)",
 "%s %s %s fora do alcance ou indisponível agora": "%s %s %s out of reach or unavailable right now",
 "%s %s ainda %s": "%s %s still %s",

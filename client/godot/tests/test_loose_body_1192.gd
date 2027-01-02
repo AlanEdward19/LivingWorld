@@ -150,6 +150,21 @@ func test_who_staggers_without_a_path_does_not_leave_for_the_corner_of_the_map()
 	scene.free_all()
 
 
+## #1426: o gelo também vem sem trajeto: o corpo fica onde está, de pé, até o motor o soltar.
+func test_who_is_held_by_the_ice_stays_where_he_is() -> void:
+	var scene := _scene()
+	var actor := scene.add(1, Vector2(4.5, 4.5))
+	var at: Vector3 = actor.position
+	scene.people.observe(1, actor, Path.parse({"how": "hold", "cause": "gelo", "startMs": scene.clock, "landMs": scene.clock + 400.0, "upMs": scene.clock + 400.0, "legs": []}), scene.clock)
+	var far := 0.0
+	for i in 60:
+		scene.frame()
+		far = maxf(far, actor.position.distance_to(at))
+	check(far < 0.01 and actor.loose == null and not actor.routed, "ficou onde estava, de pé")
+	check(not scene.people.busy(), "e acabou")
+	scene.free_all()
+
+
 func test_eight_loose_bodies_fit_in_the_frame_and_the_ninth_waits() -> void:
 	var scene := _scene()
 	for i in 10:

@@ -79,9 +79,11 @@ internal static class Violence
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
         strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes;
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
+        bool vowed = LivingWorld.Simulation.Players.Mercy.Vowed(world, aggressor); // #1426: quem prometeu não matar segura o braço
+        if (vowed) harm = LivingWorld.Simulation.Players.Mercy.Checked(world, aggressor, victim, harm);
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
-        bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        bool lethal = rng.NextDouble() < rules.LethalChance * strength && !vowed || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense, victimKnows);
         if (world.Players.Impact is not null) // #1191: o golpe também empurra
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
