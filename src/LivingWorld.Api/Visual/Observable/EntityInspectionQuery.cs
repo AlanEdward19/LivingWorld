@@ -409,7 +409,7 @@ public static class EntityInspectionQuery
                 links.Add(new EntityLink("building", "building", buildings[i].Id.Value.ToString(), BuildingName(states[i], workplace, buildings[i].Id.Value)));
             }
             var indicators = new CityIndicators(
-                CityPopulationQuery.Population(world, id), CityPopulationQuery.Wealth(world, id), CityPopulationQuery.Health(world, id),
+                CityPopulationQuery.Residents(world, id), CityPopulationQuery.Wealth(world, id), CityPopulationQuery.Health(world, id),
                 CityPopulationQuery.Inequality(world, id), CityPopulationQuery.Economy(world, id), CityPopulationQuery.Housing(world, id));
             string key = id.ToString();
             return new EntityInspection("city", key, city.Name,

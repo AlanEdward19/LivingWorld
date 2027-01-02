@@ -16,6 +16,7 @@ const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem
 const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 const LAST_WAIT_S := 3.0 ## #1418: ... e quando o motor já o tem na vaga: espera pouco e recupera logo, com quem dirige ainda ao volante
 const LAST_CATCH := 0.8
+const PASSING_WAIT_S := 6.0 ## #257: o de passagem tem outro logo atrás: espera pouco por quem atravessa
 const CRASH := {"wave": "noise", "baseHz": 190.0, "noise": 0.9} ## #1433: a lataria que bate: o golpe, o ruído e os cacos
 const CRASH_NEAR_M := 14.0
 const CRASH_FAR_M := 160.0
@@ -115,7 +116,7 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			continue
 		var node: MeshInstance3D = _drawn[id]
 		var late: float = _late.get(id, 0.0)
-		if passed > 0.0 and passed * 3600.0 < 1.0 and _seated.has(id) and late * 3600.0 < (LAST_WAIT_S if _ending.has(id) else WAIT_S) and _someone_ahead(node, car.trip.driver): # acelerado demais para se ver, segue o relógio
+		if passed > 0.0 and passed * 3600.0 < 1.0 and (_seated.has(id) or car.get("passing", false)) and late * 3600.0 < (PASSING_WAIT_S if car.get("passing", false) else LAST_WAIT_S if _ending.has(id) else WAIT_S) and (_someone_ahead(node, car.trip.driver) or car.get("passing", false) and _car_ahead(node)): # acelerado demais para se ver, segue o relógio
 			late += passed
 		elif late > 0.0:
 			late = maxf(late - passed * (LAST_CATCH if _ending.has(id) else CATCH), 0.0)
@@ -207,6 +208,20 @@ func _someone_ahead(node: MeshInstance3D, driver: int) -> bool:
 		if forward > 0.0 and forward < look and absf(to.x * ahead.z - to.z * ahead.x) < half and absf(to.y) < Grid.units(2.0):
 			if not indoors.is_valid() or not indoors.call(figure.position):
 				return true
+	return false
+
+
+## #257: um carro parado ou mais lento na mesma mão, logo adiante: o de trás não entra por dentro dele.
+func _car_ahead(node: MeshInstance3D) -> bool:
+	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+	for id in _trips:
+		var other: MeshInstance3D = _drawn.get(id)
+		if other == null or other == node or not other.visible or absf(angle_difference(other.rotation.y, node.rotation.y)) > 0.6:
+			continue
+		var to := other.position - node.position
+		var forward := to.x * ahead.x + to.z * ahead.z
+		if forward > 0.0 and forward < _half(node).x + _half(other).x + Grid.units(LOOK_M) and absf(to.x * ahead.z - to.z * ahead.x) < _half(node).y + _half(other).y:
+			return true
 	return false
 
 

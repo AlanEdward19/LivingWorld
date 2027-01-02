@@ -35,6 +35,10 @@ public sealed record CarVisual(long Id, CellCoord Location, int HeadX, int HeadY
     /// <summary>#1369: quem o tem erguido nas mãos: enquanto dura, o cliente o desenha com essa pessoa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? HeldBy { get; init; }
+
+    /// <summary>#257: de passagem: sem casa nem dono aqui; antes de sair e depois de chegar, não está na rua.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Passing { get; init; }
 }
 
 /// <summary>#1426: a forma de um modelo de veículo, como está no dado (docs/domain/vehicle-shapes.md). O cliente a monta uma vez por modelo.</summary>

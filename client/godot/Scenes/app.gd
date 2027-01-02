@@ -1050,6 +1050,8 @@ func city_center() -> Vector3:
 
 func select_npc(id: int) -> void:
 	selected_npc = id
+	if bool(store.npcs.get(id, {}).get("background", false)) and api != null: # #257: quem se conhece vira pessoa inteira no motor
+		await api.materialize_npc(id)
 	await inspector.inspect(Registry.ref(Registry.PERSON, id))
 	if brain_panel.is_open:
 		open_brain(id)

@@ -14,6 +14,7 @@ static func parse(raw: Dictionary) -> Dictionary:
 	var car := {"id": int(raw.get("id", -1)), "cell": _cell(raw.get("location")), "head": Vector2i(int(raw.get("headX", 0)), int(raw.get("headY", 0))),
 		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {},
 			"model": raw.get("model") if raw.get("model") is String else "", "wear": int(raw.get("wear", 0)), "dent": int(raw.get("dent", 0))}, "trip": {},
+		"passing": bool(raw.get("passing", false)), # #257: de passagem: só existe enquanto anda
 		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1} # #1369: quem o tem erguido nas mãos
 	var trip: Variant = raw.get("trip")
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
@@ -80,7 +81,7 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 	if trip.axle <= 0.0:
 		front = _on(trip.points, minf(along + 0.01, last))
 		rear = _on(trip.points, maxf(along - 0.01, 0.0))
-	return {"at": (front + rear) * 0.5, "head": ((front - rear) if going else (rear - front)).normalized(), "moving": out >= 0.0 if going else back > 0.0, "away": false}
+	return {"at": (front + rear) * 0.5, "head": ((front - rear) if going else (rear - front)).normalized(), "moving": out >= 0.0 if going else back > 0.0, "away": bool(car.get("passing", false)) and out < 0.0}
 
 
 ## O ponto da linha a `s` passos do começo; antes e depois dela, em frente no rumo da ponta.

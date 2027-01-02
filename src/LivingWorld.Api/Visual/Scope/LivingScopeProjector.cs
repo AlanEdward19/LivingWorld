@@ -77,6 +77,12 @@ public static class LivingScopeProjector
             }
         }
 
+        if (focusedCity is { } crowded && world.FindCity(crowded) is { Background: not null } busy) // #257: a rua cheia
+        {
+            npcs.AddRange(BackgroundProjector.Walkers(observable, busy));
+            npcs.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        }
+
         var cities = new List<CityVisual>();
         if (isWorld)
         {
@@ -85,7 +91,7 @@ public static class LivingScopeProjector
             {
                 var bounds = cityBounds![city.Id];
                 cities.Add(new CityVisual(
-                    city.Id, city.Name, city.Location, frame.PopulationOf(city.Id),
+                    city.Id, city.Name, city.Location, frame.PopulationOf(city.Id) + (city.Background?.Alive ?? 0), // #257
                     new CellBounds(bounds.Origin.X, bounds.Origin.Y, bounds.Width, bounds.Height),
                     city.FoundedFromCityId)
                 { Density = densities.GetValueOrDefault(city.Id) });
@@ -135,7 +141,7 @@ public static class LivingScopeProjector
                 AppearanceToken: construct.AppearanceToken));
 
         IReadOnlyList<IndicatorUpdate> indicators = focusedCity is { } indicatorCity
-            ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity))
+            ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity) with { Population = CityPopulationQuery.Residents(world, indicatorCity) })
             : [];
 
         // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
@@ -163,7 +169,7 @@ public static class LivingScopeProjector
             Avenues = focusedCity is not null ? AvenueRows.In(world, seenCities) : isWorld ? AvenueRows.In(world, world.ActiveCities()) : null,
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
-            Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
+            Cars = focusedCity is { } carCity ? [.. CarProjector.InCity(world, carCity), .. BackgroundProjector.Cars(world, world.FindCity(carCity))] : [],
             VehicleModels = focusedCity is not null ? CarProjector.Models(world) : [],
             Emergencies = focusedCity is { } alarmed ? EmergencyProjector.InCity(world, alarmed) : [], // #1369
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],

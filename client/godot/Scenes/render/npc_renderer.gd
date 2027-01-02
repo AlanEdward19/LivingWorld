@@ -7,6 +7,7 @@ extends Node3D
 ## Rota (AD-181): quem viaja anda célula a célula pela `npc.route`, chegando no `routeArrivalTick` pelo relógio do mundo
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
+const CrowdCap := preload("res://Scenes/render/crowd_cap.gd")
 const LostLimb := preload("res://Scenes/lost_limb.gd")
 const MageGarb := preload("res://Scenes/people/mage_garb.gd")
 const PersonaMask := preload("res://Scenes/persona_mask.gd")
@@ -1048,6 +1049,7 @@ func rebuild() -> void:
 	for node in nodes.values():
 		_dispose(node)
 	nodes.clear()
+	crowd.drawn.clear()
 	cell_members.clear()
 	_hovered = -1
 	if lying != null:
@@ -1103,6 +1105,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 
 ## Quem ainda não nasceu (snapshot grande): nasce por fatias de ~`SPAWN_SLICE_MS` por quadro, do mais perto da câmera para o mais longe.
 const SPAWN_SLICE_MS := 6.0
+var crowd := CrowdCap.new() ## #257: quantos moradores de fundo se desenham
 var _spawn_queue: Array = []
 
 
@@ -1192,6 +1195,9 @@ static func _seen_signature(info: Dictionary) -> int:
 
 
 func spawn(info: Dictionary) -> void:
+	if not crowd.admits(int(info.id), info): # #257
+		return
+	crowd.took(int(info.id), info)
 	var actor := NpcActor.new()
 	add_child(actor)
 	actor.setup(info.id, info.cell, info.action, labels, info.get("look", {}))
@@ -1823,6 +1829,7 @@ func over_heights(cells: Array, over: Array) -> Dictionary:
 
 
 func on_removed(id: int) -> void:
+	crowd.drawn.erase(id)
 	_dashed.erase(id)
 	var actor = nodes.get(id)
 	if actor != null and actor.driven:
@@ -1950,6 +1957,11 @@ var _eye := Vector3.INF
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
 	_newborn.clear()
+	if store != null:
+		var turn := crowd.choose(store.npcs, clock.tick, view_center, delta)
+		for id in turn[1]:
+			on_removed(id)
+		_spawn_queue.append_array(turn[0].filter(func(id): return not nodes.has(id) and not _spawn_queue.has(id)))
 	spawn_step()
 	_newborn.clear() # estes são desenhados já neste quadro
 	_reap()

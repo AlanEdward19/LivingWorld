@@ -60,7 +60,7 @@ public static class GlobalProjector
                 long knownCarrierCount = world.ExtraordinaryCarriers.LongCount(carrier =>
                     CityOwnsCarrier(world, c, carrier.CarrierId));
                 return new GlobalCityMarker(
-                    c.Id, c.Name, c.Location, population, cellBounds, isDerived, knownCarrierCount);
+                    c.Id, c.Name, c.Location, population + (c.Background?.Alive ?? 0), cellBounds, isDerived, knownCarrierCount);
             })
             .ToList();
 

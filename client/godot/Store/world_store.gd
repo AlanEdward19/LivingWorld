@@ -411,6 +411,8 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc["power"] = Parse.power(visual.power)
 	else:
 		npc.erase("power")
+	if bool(visual.get("background", false)): # #257: morador de fundo, só em quem é
+		npc["background"] = true
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
 	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
 	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade

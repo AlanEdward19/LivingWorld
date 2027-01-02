@@ -26,6 +26,10 @@ public sealed record NpcVisual(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NpcObservable? Observable { get; init; }
 
+    /// <summary>#257: morador de fundo: o motor só faz a conta de onde ele está. Falar com ele (ou abrir a ficha) o torna pessoa inteira.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Background { get; init; }
+
     /// <summary>ADR-0073: o uso de poder visível (forma, energia, carga e disparos em curso); omitido em quem não porta poder.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PowerVisual? Power { get; init; }
