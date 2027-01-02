@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Culture;
@@ -226,13 +227,16 @@ public class PowerMaker1440Tests
         Assert.Equal([first, second], verdict.Parts.Select(p => p.Card));
         Assert.DoesNotContain("não sai", verdict.Summary);
 
-        var a = PowerArena.Of(3, block.ToJsonString(), "Teste");
+        bool dark = first == "sumir" || second == "sumir", high = first == "planar" || second == "planar"; // #1504: pedem a noite e um telhado
+        var a = PowerArena.Of(3, block.ToJsonString(), "Teste", climate: dark ? ClimateRules.Default with { Weather = WeatherRules.Default } : null);
         if (one.Mode == "Passive") return; // dado a alguém, já vale
+        if (dark) a.World.UseWeather(new() { Day = 0, DaylightMinutes = 0 });
         bool place = LivingWorld.Simulation.Extraordinary.Realtime.PowerAim.Of(a.World.Extraordinary.Descriptors.Single(d => d.Id == "Teste"), Reach).Kind == "cell";
-        if (place) Place(a.World, a.Hero, PowerMobilityTests.Crossing(a).Before);
+        if (place) Place(a.World, a.Hero, PowerMobilityTests.Crossing(a, unlit: dark).Before);
+        if (high) LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerStealth1504Tests.OnARoof(a);
         var here = a.Hero.CurrentLocation;
         a.Hero.SetHealth(50);
-        var used = a.Service.UsePower(a.World, "alan", "Teste", place ? null : a.Other.Id.Value, place ? here.X - 3 : null, place ? here.Y : null, 3);
+        var used = a.Service.UsePower(a.World, "alan", "Teste", place ? null : a.Other.Id.Value, place ? here.X - (high ? 2 : 3) : null, place ? here.Y : null, high ? null : 3); // do alto, a explosão de 10 m pede mirar mais perto
         Assert.True(used.IsSuccess && used.Value!.Applied, $"{first} + {second}: {used.Error ?? used.Value!.Reason}");
     }
 

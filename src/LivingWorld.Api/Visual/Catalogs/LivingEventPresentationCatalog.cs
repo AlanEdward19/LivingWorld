@@ -164,6 +164,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WageUnpaid] = "Um pagamento de salário ficou pendente",
             [WorldEventKind.HomeWaresBought] = "Uma casa comprou panela, faca ou ferramenta de quintal da oficina",
             [WorldEventKind.CommonsShared] = "A cidade repartiu entre as casas a sobra do cofre",
+            [WorldEventKind.CityTaxChanged] = "A prefeitura mexeu nas contas",
             [WorldEventKind.ProfitDrawn] = "O lucro de uma oficina saiu do caixa para o dono ou para a cidade",
             [WorldEventKind.VentureFounded] = "Alguém abriu o próprio negócio com o dinheiro que juntou",
             [WorldEventKind.LoanGranted] = "Alguém tomou dinheiro emprestado",

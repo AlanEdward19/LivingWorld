@@ -887,7 +887,7 @@ public static class CareerWork
     }
 
     /// <summary>#694: a folha de uma semana do empregador, pelo salário, as horas e os dias do nível de cada um.</summary>
-    private static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
+    internal static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
     {
         long sum = 0;
         foreach (var job in ledger.Jobs)
@@ -928,6 +928,10 @@ public static class CareerWork
 
     /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
     private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
+
+    /// <summary>#1504: quatro semanas dos turnos de quem tem cargo aqui: a parte do caixa que já tem dono.</summary>
+    internal static long MonthOfWages(WorldState world, Workplace shop) =>
+        world.Careers is { } ledger && CatalogOf(world) is { } catalog ? 4 * WeeklyWages(ledger, catalog, shop.Id.Value) : 0;
 
     /// <summary>#694: o que a loja não gasta com o fornecedor: o salário de duas semanas do posto que paga o próprio salário, o mesmo caixa que a deixa contratá-lo. Sem isto a loja punha a última moeda em
     /// estoque, ficava sem quem fizesse as encomendas e não saía do zero.</summary>
@@ -1080,7 +1084,8 @@ public static class CareerWork
 
     public static bool WorkingAge(WorldState world, Npc npc) => CatalogOf(world) is { } catalog && WorkingAge(world, catalog, npc);
 
-    public sealed record Vacancy(CareerDef Career, Workplace Employer, int Free, CareerLevel Entry, double Chance);
+    /// <param name="Short">#1426: a parte do quadro que falta (0 a 1) na carreira que abre com mais de uma pessoa no local.</param>
+    public sealed record Vacancy(CareerDef Career, Workplace Employer, int Free, CareerLevel Entry, double Chance, double Short = 0);
 
     /// <summary>As vagas reais do mundo para a pessoa: empregadores vivos (com caixa para pagar o turno) do tipo que a carreira pede e com lugar livre no livro.</summary>
     public static IReadOnlyList<Vacancy> Vacancies(WorldState world, Npc npc)
@@ -1097,10 +1102,13 @@ public static class CareerWork
                 int used = ledger is null ? 0 : ledger.Jobs.Count(j => j.Employer == workplace.Id.Value);
                 if (used >= workplace.MaxVacancies || workplace.Treasury.Amount < entry.WagePerHour * entry.Hours * 3) continue;
                 if (catalog.Rules.CashReserveDays > 0 && workplace.Treasury.Amount < (EarnsItsWage(def) ? 2 * WeeklyWage(entry) : CashReserve(catalog, WeeklyWage(entry) + (ledger is null ? 0 : WeeklyWages(ledger, catalog, workplace.Id.Value))))) continue; // #694: o caixa segura a folha com mais um
-                if (def.OnSite && ledger is not null && ledger.Jobs.Exists(j => j.Employer == workplace.Id.Value && j.Career == def.Id)) continue; // #285: o posto no local é de uma pessoa (o comerciante do mercado): ocupado, não é vaga
+                int posts = def.OnSite ? ledger?.PostsAt(workplace.Id.Value, def.Id) ?? 1 : int.MaxValue; // #285: o posto no local é de uma pessoa (o comerciante do mercado); #1426: ou da equipe com que ele abriu
+                int taken = def.OnSite && ledger is not null ? ledger.Jobs.Count(j => j.Employer == workplace.Id.Value && j.Career == def.Id) : 0;
+                bool roster = def.OnSite && ledger?.Posts is not null;
+                if (taken >= posts) continue; // ocupado, não é vaga
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
-                list.Add(new Vacancy(def, workplace, workplace.MaxVacancies - used, entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1)));
+                list.Add(new Vacancy(def, workplace, roster ? Math.Min(workplace.MaxVacancies - used, posts - taken) : workplace.MaxVacancies - used, entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1), roster ? 1 - taken / (double)posts : 0));
             }
         }
 
@@ -1127,20 +1135,33 @@ public static class CareerWork
         world.Careers?.SearchOf(npc.Id.Value) is { } s && nowMs - s.AtMs <= catalog.Rules.SearchValidHours * (long)WorldMillis.PerHour;
 
     /// <summary>#279 (P1-a): a vaga que a pessoa escolhe entre as abertas, pelo que importa a ela: o ganho esperado por dia (salário × horas do turno × a chance que a habilidade dá) dividido por 1 + <c>pickCommuteWeight</c> × horas de ida
-    /// (a distância até o empregador). Empate: o empregador de menor id. Nulo sem vaga.</summary>
+    /// (a distância até o empregador). Empate: a turma a que falta mais gente do quadro (#1426: a noite dos bombeiros paga o mesmo que o dia); depois, o empregador de menor id. Nulo sem vaga.</summary>
     public static Vacancy? BestVacancy(WorldState world, Npc npc, IReadOnlyList<Vacancy> list)
     {
         if (CatalogOf(world) is not { } catalog) return null;
         Vacancy? best = null;
         double bestScore = double.MinValue;
+        // #1504 (custo): a rota até cada vaga é a parte cara. A mais promissora em linha reta é contada primeiro, e quem nem em linha reta a alcança não precisa de rota.
+        double Score(Vacancy v, long ms) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (ms / (double)WorldMillis.PerHour));
+        var at = list.Count > 1 && npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } d && world.FindBuilding(d) is { } home ? PlayerGround.DoorOf(home)?.Doorstep : null;
+        double Most(Vacancy v) => Score(v, CommuteFloorMs(world, v, at));
+        double floor = list.Count > 1 && list.MaxBy(Most) is { } first ? Score(first, CommuteMsOf(world, npc, first.Career, first.Employer.Id.Value)) : double.MinValue;
         foreach (var v in list)
         {
-            double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
-            double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
-            if (score > bestScore) (best, bestScore) = (v, score);
+            if (Most(v) < floor) continue;
+            double score = Score(v, CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value));
+            if (score > bestScore || score == bestScore && v.Short > best!.Short) (best, bestScore) = (v, score);
         }
 
         return best;
+    }
+
+    /// <summary>O menos que <see cref="CommuteMsOf"/> pode dar: a linha reta entre as soleiras ou, se menor, o tempo do cargo, que vale quando não há rota.</summary>
+    private static long CommuteFloorMs(WorldState world, Vacancy v, CellCoord? from)
+    {
+        if (from is not { } at || v.Employer.Building is not { } id || world.FindBuilding(id) is not { } work || PlayerGround.DoorOf(work) is not { } door) return 0;
+        int cells = Math.Max(Math.Abs(door.Doorstep.X - at.X), Math.Abs(door.Doorstep.Y - at.Y));
+        return Math.Min(v.Career.CommuteMin * 60_000L, (long)(Math.Max(0, cells - 1) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
     }
 
     /// <summary>#281: o lugar do tipo <paramref name="locationType"/> atende em <paramref name="atMs"/>? Cada tipo tem o seu horário e os seus dias (<c>Careers.places</c>); sem horário no dado, está sempre aberto. O horário que atravessa a meia-noite
@@ -1451,13 +1472,14 @@ public static class CareerWork
         }
         else if (world.FindCity(household.City) is { } city)
         {
-            city.CreditTreasury(new Money(total));
-            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: total, spending: 0);
+            long forCity = total - SpareMoney.PayOut(world, bill, household, total, nowMs); // #1426
+            city.CreditTreasury(new Money(forCity));
+            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: forCity, spending: 0);
         }
 
         state.EvictWarned = false;
         state.Paid += total;
-        state.Open = state.Fee = 0;
+        state.Open = state.Fee = state.SavingsTax = 0;
         state.Warned = false;
         bool restored = state.Cut;
         state.Cut = false;
@@ -1477,6 +1499,7 @@ public static class CareerWork
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
         ServiceIncome.PayPublicServices(world, ctx, catalog, day); // #694
+        CityBudget.Tick(world, ctx, catalog, day); // #1426
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
         HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
@@ -1490,19 +1513,23 @@ public static class CareerWork
             bool human = members.Any(n => n.ControllerId is not null);
             if (state.Open == 0 && day >= state.NextIssueDay)
             {
-                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
+                long savings = CityBudget.HouseTax(world, catalog, bill, household, members); // #1426
+                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero)
+                    + savings + (human ? 0 : SpareMoney.Due(world, bill, household, members)); // #1426: quem é jogado gasta a própria folga
                 state.Usage = 0;
                 state.NextIssueDay += bill.EveryDays;
                 if (amount > 0)
                 {
                     state.Open = amount;
+                    state.SavingsTax = savings;
                     state.Fee = 0;
                     state.Warned = false;
                     state.DueMs = (day + bill.DueDays) * DayMs(world) + catalog.Rules.BillHour * (long)WorldMillis.PerHour;
-                    Notify(world, ledger, catalog, nowMs, voice, "bill-issued", $"Conta de {bill.Name}: {amount}, vence {Clock(world, state.DueMs)}.", amount, "pay");
+                    Notify(world, ledger, catalog, nowMs, voice, "bill-issued", $"Conta de {bill.Name}: {amount}, vence {Clock(world, state.DueMs)}." + (savings > 0 ? $" {savings} são imposto sobre a poupança da casa." : ""), amount, "pay");
                 }
             }
 
+            if (bill.Surplus is not null && state.Open > 0 && (human || !SpareMoney.AnyOpen(world, bill, household))) state.Open = 0; // #1426: fechou tudo antes do passeio, ou um jogador entrou na casa: ela fica com o dinheiro
             if (state.Open == 0) continue;
             if (!human && nowMs >= state.DueMs - DayMs(world) && !LivingWorld.Simulation.Objects.Groceries.FoodBeforeBill(world, voice, state, nowMs) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
             if (!state.Warned && nowMs >= state.DueMs - DayMs(world) && nowMs < state.DueMs)
@@ -1512,6 +1539,7 @@ public static class CareerWork
             }
 
             if (nowMs < state.DueMs) continue;
+            if (bill.Surplus is not null) { state.Open = 0; continue; } // #1426: o passeio que não coube no mês não vira dívida
             if (state.Fee == 0 && bill.LateFeeRate > 0)
             {
                 state.Fee = (long)Math.Ceiling(state.Open * bill.LateFeeRate);
@@ -1675,16 +1703,27 @@ public static class CareerWork
         return reserve;
     }
 
-    private static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)
+    internal static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)
     {
         if (catalog.Pension is not { } p || day < p.FirstDay || (day - p.FirstDay) % p.EveryDays != 0) return;
         foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value))
         {
             if (npc.AgeYears(world.CurrentDate) < p.MinAgeYears || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.FindCity(household.City) is not { } city) continue;
             long pay = Math.Min(p.Amount, city.Treasury.Amount);
-            if (pay <= 0 || !city.TryDebitTreasury(new Money(pay)).IsSuccess) continue;
+            if (pay <= 0 || !city.TryDebitTreasury(new Money(pay)).IsSuccess) pay = 0;
+            else world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: pay);
+            // #1426: onde a prefeitura se ajusta, o que o povoado sem bolsa não paga vem da cidade vizinha que pode, até um milésimo da bolsa dela por pessoa
+            long missing = p.Amount - pay;
+            if (missing > 0 && catalog.CityBudget is not null
+                && LivingWorld.Simulation.Population.Family.MutualAidSystem.NeighbourGiver(world, household, missing, c => c.Treasury.Amount / 1000) is { } giver
+                && Math.Min(missing, giver.Treasury.Amount / 1000) is > 0 and var help && giver.TryDebitTreasury(new Money(help)).IsSuccess)
+            {
+                world.RecordTreasury(giver.Id, ctx.CurrentTick, revenue: 0, spending: help);
+                pay += help;
+            }
+
+            if (pay <= 0) continue;
             npc.CreditWallet(new Money(pay));
-            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: pay);
             Notify(world, world.CareersLedger(), catalog, nowMs, npc, "pension", $"{p.Name}: {pay} entraram na carteira.", pay, null);
             LivingWorld.Simulation.Objects.Shortfall.OnIncome(world, npc, nowMs); // #360: a aposentadoria paga o fiado e o que pediu emprestado no aperto
             world.CareersChanged();

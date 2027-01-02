@@ -20,7 +20,7 @@ const LABEL := {
 	"combat.beam:": "Dispara um raio", "combat.burst:": "Causa uma explosão", "combat.danger-sense:": "Pressente o perigo", "combat.grab:": "Agarra alguém",
 	"combat.projectile:": "Lança um projétil", "combat.resist:": "Resiste a dano", "combat.weak:": "Sofre mais com um dano", "control.body-swap:": "Troca de corpo", "energy.restore:": "Devolve energia", "energy.spend:": "Gasta energia",
 	"gravity.self:": "Muda o próprio peso", "gravity.target:": "Muda o peso de alguém", "mind.commune:": "Conversa em pensamento", "mind.read:": "Lê a mente", "mind.read-memory:": "Lê uma lembrança",
-	"movement.ascend:": "Sobe pelo ar", "movement.leap:": "Salta longe", "movement.sprint:": "Corre muito", "movement.trail:": "Deixa rastro ao correr", "time.scale:": "Vê o mundo devagar", "time.focus:": "Segura o mundo em câmera lenta", "movement.tether:": "Balança entre os prédios", "npc.clone:": "Faz cópias de si",
+	"movement.ascend:": "Sobe pelo ar", "movement.leap:": "Salta longe", "movement.sprint:": "Corre muito", "movement.trail:": "Deixa rastro ao correr", "time.scale:": "Vê o mundo devagar", "time.focus:": "Segura o mundo em câmera lenta", "movement.tether:": "Balança entre os prédios", "movement.glide:": "Plana do alto", "stealth.shadow:": "Some na sombra", "stealth.smoke:": "Solta fumaça", "npc.clone:": "Faz cópias de si",
 	"npc.reincarnate:": "Volta em outra vida", "npc.split-on-death:": "Divide-se ao morrer", "soul.persist-as-ghost:": "Fica como fantasma"}
 
 

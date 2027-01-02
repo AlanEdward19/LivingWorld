@@ -400,6 +400,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        if (LivingWorld.Simulation.Organizations.Rackets.Open(world) is { } organized) return Result<(WorldState, WorldClock)>.Fail(organized); // #1504
         LivingWorld.Simulation.Ecology.EcologyScenarioSeeder.SeedDeclared(world); // #167
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);

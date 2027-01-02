@@ -66,3 +66,14 @@ O que cada um vê: `StudyVeil` (regra) e `Api/Visual/Scope/ScopeVeil.cs` (corte 
 - A transformação da lua usa a forma do dado; não há corpo de lobo modelado.
 - A animação da passagem pela lareira é a chegada comum. Quem não quer escrever o bloco marca o pacote no criador e recebe um
   mundo sorteado ([power-arcana.md](power-arcana.md)); mudar nomes e regras ainda é no arquivo do pacote.
+
+## Sumir sem ter poder (#1504)
+
+Vale para qualquer pessoa, com a técnica vinda do corpo ou de um objeto.
+
+| Token | O que faz |
+|---|---|
+| `stealth.shadow:<s>` | no escuro, ninguém mais a vê nem a reconhece; na luz não sai, e quem ataca aparece |
+| `stealth.smoke:<raio m>:<s>` | some quem estiver na nuvem, amigo ou não, até ela se abrir |
+
+Quem some não tem testemunha do que faz enquanto está sumido. O criador tem as três peças: «Planar», «Sumir na sombra» e «Soltar fumaça».

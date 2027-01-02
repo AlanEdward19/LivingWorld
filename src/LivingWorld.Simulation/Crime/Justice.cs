@@ -389,7 +389,7 @@ internal static class Justice
         }
         if (kin || affection >= rules.SilenceAffection) { Silence(); return; } // silêncio de quem é chegado
         double petty = IsProperty(crime.Kind) && crime.Value < rules.PettyTheftValue ? rules.PettyReportFactor : 1.0;
-        petty *= ReportFactor(world.CrimeRules, crime.Kind);
+        petty *= ReportFactor(world.CrimeRules, crime.Kind) * Organizations.Rackets.Heard(world, crime); // #1504: a guarda comprada não anota
         if (rng.NextDouble() >= rules.ReportChance * petty * (1 - rules.FearSilence * fear))
         {
             if (IsPersonal(crime.Kind)) Silence(); // AD-154: quem decide calar sobre o que sofreu cala de vez (#165: ou espera)
@@ -407,6 +407,12 @@ internal static class Justice
         bool company = crime.Knowers.Count > crime.SilentKnowers
             || world.Crime!.Cases.Exists(c => c.Id != crime.Id && c.Accused == crime.Accused && c.Tick >= crime.Tick && (c.Witnesses > 0 || c.ReportedBy >= 0));
         return Math.Min(1, rules.LateReportChance * courage * (company ? rules.LateWitnessFactor : 1) * (1 - world.CrimeRules.Justice.FearSilence * Math.Clamp(fear, 0, 1)));
+    }
+
+    /// <summary>#1504: a vítima foi à guarda por conta própria, e a guarda anotou.</summary>
+    internal static void Complain(WorldState world, TickContext ctx, CrimeCase crime, Npc who, Npc accused, WorldRng rng)
+    {
+        if (crime is { Closed: false, ReportedBy: < 0 }) Report(world, ctx, crime, who, accused, rng, late: false);
     }
 
     /// <summary>#1566: a vítima procura a justiça por vontade própria (a chantagem): o caso abre com ela, que sabe quem foi, e segue o caminho de sempre.</summary>

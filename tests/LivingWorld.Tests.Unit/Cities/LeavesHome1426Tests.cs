@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -9,6 +10,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Phones;
 using LivingWorld.Simulation.Population.Family;
@@ -24,11 +26,18 @@ public sealed class LeavesHome1426Tests
 {
     private const int Days = 6;
 
-    private static (WorldState World, WorldClock Clock) Town()
+    private static (WorldState World, WorldClock Clock) Town(ulong? seed = null)
     {
         string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var (json, ids) = PeriodPacks.Split(File.ReadAllText(Path.Combine(scenarios, "periods", "campina-do-poente.json"))).Value;
         json = WorldPackMerger.Apply(json, ids.Select(id => WorldPack.Parse(File.ReadAllText(Path.Combine(scenarios, "packs", id, "pack.json"))).Value!).ToList()).Value!.Json;
+        if (seed is { } other)
+        {
+            var scenario = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            scenario["Seed"] = other;
+            json = scenario.ToJsonString();
+        }
+
         return ScenarioLoaderV2.LoadWorld(json).Value;
     }
 
@@ -85,30 +94,57 @@ public sealed class LeavesHome1426Tests
         return home;
     }
 
+    /// <summary>Vinte mães saem de casa com os filhos pequenos no mesmo dia, em três sementes; são 28 crianças em cada. Ninguém morre e nenhuma criança fica sem água.
+    /// Antes valia um teto de 18 h com fome para uma criança só: a mesma criança passa de 0 a 19 h conforme a semente, na main e na #1562, e o teto media o acaso. O teto de agora é a média por criança:
+    /// nestas sementes as duas deram 3,1 h. E nenhuma criança passa de quatro horas por dia: a pior da main teve 21 h nos seis dias, e a da #1562, 19 h.</summary>
     [Fact]
     public void The_children_who_go_along_eat_and_drink_too()
     {
-        var (world, clock) = Town();
-        clock.Run(world, 30);
-        var child = world.Npcs.First(c => c.IsAlive && c.AgeYears(world.CurrentDate) < 12 && c.MotherId is { } m && world.FindNpc(m) is { IsAlive: true, Spouse: not null } mother && mother.Household == c.Household);
-        var mother = world.FindNpc(child.MotherId!.Value)!;
-        var left = mother.Household!.Value;
-        // a guarda do filho maior é sorteada; a regra da idade tenra manda o pequeno com a mãe
-        world.FamilyRules = world.FamilyRules with { Unions = world.FamilyRules.Unions with { TenderYearsAge = 12 } };
-        UnionDissolution.Separate(world, Ctx(world), mother, world.FindNpc(mother.Spouse!.Value)!, UnionEndMode.Separation);
-        Assert.NotEqual(left, child.Household);
-        Assert.Equal(mother.Household, child.Household);
-
-        int starving = 0, dry = 0;
-        for (int hour = 0; hour < Days * 24; hour++)
+        int starving = 0, children = 0;
+        foreach (ulong? seed in new ulong?[] { null, 301, 302 })
         {
-            clock.Tick(world);
-            Assert.True(child.IsAlive && mother.IsAlive, $"morte na hora {hour}");
-            if (child.HungerAt(world.CurrentDate.TotalHours) <= 0) starving++;
-            if (child.ThirstAt(world.CurrentDate.TotalHours) <= 0) dry++;
+            var (world, clock) = Town(seed);
+            clock.Run(world, 30);
+            // a guarda do filho maior é sorteada; a regra da idade tenra manda o pequeno com a mãe
+            world.FamilyRules = world.FamilyRules with { Unions = world.FamilyRules.Unions with { TenderYearsAge = 12 } };
+            var going = new List<(Npc Child, Npc Mother)>();
+            foreach (var child in world.Npcs)
+            {
+                if (child.IsAlive && child.AgeYears(world.CurrentDate) < 12 && child.MotherId is { } m && world.FindNpc(m) is { IsAlive: true, Spouse: not null } mother && mother.Household == child.Household) going.Add((child, mother));
+            }
+
+            foreach (var mother in going.Select(g => g.Mother).Distinct().ToList())
+            {
+                var left = mother.Household!.Value;
+                UnionDissolution.Separate(world, Ctx(world), mother, world.FindNpc(mother.Spouse!.Value)!, UnionEndMode.Separation);
+                Assert.NotEqual(left, mother.Household);
+            }
+
+            Assert.All(going, g => Assert.Equal(g.Mother.Household, g.Child.Household));
+            int dry = 0;
+            var hungry = new Dictionary<NpcId, int>();
+            for (int hour = 0; hour < Days * 24; hour++)
+            {
+                clock.Tick(world);
+                long now = world.CurrentDate.TotalHours;
+                foreach (var (child, mother) in going)
+                {
+                    Assert.True(child.IsAlive && mother.IsAlive, $"{child.Name} ou {mother.Name} morreu na hora {hour}, semente {seed}");
+                    if (child.ThirstAt(now) <= 0) dry++;
+                    if (child.HungerAt(now) > 0) continue;
+                    starving++;
+                    hungry[child.Id] = hungry.GetValueOrDefault(child.Id) + 1;
+                }
+            }
+
+            children += going.Count;
+            Assert.Equal(0, dry);
+            var worst = hungry.MaxBy(h => h.Value);
+            Assert.True(worst.Value <= Days * 4, $"{world.FindNpc(worst.Key)?.Name}: {worst.Value} h com a fome no limite, semente {seed}");
         }
 
-        Assert.True(starving <= Days * 3 && dry <= Days, $"{child.Name}: {starving} h com a fome e {dry} h com a sede no limite, em {Days * 24} h");
+        Assert.True(children >= 60, $"só {children} crianças foram junto");
+        Assert.True(starving <= children * 4.0, $"{starving} h com a fome no limite para {children} crianças, em {Days * 24} h cada");
     }
 
     /// <summary>O ex ainda gosta de quem saiu e seria quem mais quer recebê-lo: mesmo assim, não é para lá que ele volta de favor.</summary>
@@ -317,13 +353,16 @@ public sealed class LeavesHome1426Tests
         Assert.Equal(sheltered, home.ShelterSinceTick is not null);
     }
 
-    /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã).</summary>
+    /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã). Só a fome chama: o corpo vai para a cama sem sede
+    /// e com o resto em dia, porque a ida ao banheiro no meio da noite, que cai em hora diferente em cada mundo, não é o que se mede aqui; por isso vale em mais de uma semente.</summary>
     [Theory]
-    [InlineData(34, 100, false)]
-    [InlineData(42, 15, true)]
-    public void The_rested_get_up_hungry_and_the_tired_sleep_on(int hours, int sleep, bool stays)
+    [InlineData(null, 34, 100, false)]
+    [InlineData(null, 42, 15, true)]
+    [InlineData(301UL, 42, 15, true)]
+    [InlineData(7UL, 42, 15, true)]
+    public void The_rested_get_up_hungry_and_the_tired_sleep_on(ulong? seed, int hours, int sleep, bool stays)
     {
-        var (world, clock) = Town();
+        var (world, clock) = Town(seed);
         clock.Run(world, hours);
         var npc = world.Npcs.First(n => n.Name == "Edite"); // sem emprego: a noite é dela
         var home = HomeOf(world, npc);
@@ -332,7 +371,11 @@ public sealed class LeavesHome1426Tests
         npc.MoveTo(home.Location, now);
         npc.SetCurrentAction(ActionType.Sleep, now);
         npc.SetSleep(sleep, now);
+        Wardrobe.LieDown(world, npc, world.CurrentDate.TotalMilliseconds); // de pijama, como quem se deita no jogo
+        npc.SetWardrobe(npc.Wardrobe! with { Items = [.. npc.Wardrobe.Items.Select(g => g.Place == GarmentPlace.Worn ? g with { WornMs = 0 } : g)] }); // e limpo: com o sujo no corpo, ela levanta quatro minutos quando o limpo seca no varal, e a hora disso muda de mundo para mundo
         npc.SetHunger(15, now);
+        npc.SetThirst(100, now);
+        foreach (var (id, need) in npc.ExtraNeeds!.ToList()) npc.SetExtraNeed(id, new LazyNeed(100, world.CurrentDate.TotalMilliseconds, need.DecayRatePerHour));
         SimulationWakeTestHelper.Wake(world, npc);
         int asleep = 0;
         for (int hour = 0; hour < 3; hour++)

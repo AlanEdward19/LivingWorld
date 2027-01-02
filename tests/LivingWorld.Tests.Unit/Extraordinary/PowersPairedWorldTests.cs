@@ -322,6 +322,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 if (used || error?.Contains("não perdeu ninguém", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem não perdeu ninguém: {(used ? "foi usado" : error)}");
                 continue;
             }
+            // #1504: planar pede altura e sumir pede sombra, e aqui se usa no chão, a qualquer hora; o uso de fato é de PowerStealth1504Tests
+            if (!used && (Catalog[i].Prefix, error) is (GlideMechanic.Key, { } low) && low.Contains("pede altura", StringComparison.Ordinal)) continue;
+            if (!used && Catalog[i].Prefix.StartsWith("stealth.shadow", StringComparison.Ordinal) && error!.Contains("luz demais", StringComparison.Ordinal)) continue;
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
             if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");
@@ -355,7 +358,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
                 onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
             // #1371: a vontade dobrada pode resistir: não perde nada, e se sente traída; a luz guardiã tira o medo de quem o tem
-            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", target.InnerNeeds is null ? "Combat,Personality,Psyche,TraitDrift" : "Combat,InnerNeeds,Personality,Psyche,TraitDrift"); // como acima: sem necessidades de dentro, nada a reler
+            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", target.InnerNeeds is null ? "Combat,Personality,Psyche,TraitDrift" : "Combat,InnerNeeds,Personality,Psyche,TraitDrift");
             if (Catalog[i].Prefix == SpellGuardMechanic.Key && scared) onTarget = "Psyche";
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");

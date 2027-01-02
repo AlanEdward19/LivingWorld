@@ -94,6 +94,6 @@ Toda vila chega ao ano 100 com uma guilda viva, que trocou de líder 6,5 vezes e
 braços. O desemprego um pouco maior vem junto com mais adultos no ofício (+1,9 ± 0,8); a causa não foi isolada.
 
 ## Ver também
-- [society.md](society.md) — o contexto coletivo
+- [crime-families.md](crime-families.md) — a família do crime · [society.md](society.md) — o contexto coletivo
 - [economy.md](economy.md) — a moeda que entra e sai da caixa
 - [behavior.md](behavior.md) — de onde vem a confiança entre as pessoas

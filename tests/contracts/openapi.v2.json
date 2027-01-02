@@ -3743,6 +3743,79 @@
         ],
         "type": "object"
       },
+      "PresentationDistrict": {
+        "properties": {
+          "depth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "gargoyles": {
+            "default": false,
+            "type": "boolean"
+          },
+          "glass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "grime": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "walls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "depth",
+          "walls"
+        ],
+        "type": "object"
+      },
       "PresentationEffect": {
         "properties": {
           "camera": {
@@ -5038,6 +5111,15 @@
       },
       "WorldPresentation": {
         "properties": {
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationDistrict"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "effects": {
             "items": {
               "$ref": "#/components/schemas/PresentationEffect"

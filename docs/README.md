@@ -25,7 +25,7 @@ Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelo
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md); validade, saciedade, dieta e a lista pelo gosto (#505): [food-nutrition.md](domain/food-nutrition.md) | [food-spoilage.md](domain/food-spoilage.md) |
 | Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
 | Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
-| A freguesia de fora do mapa: a oficina do marceneiro faz as encomendas de outros bairros e o eletricista atende chamados de fora, pagos pela economia de fora (#498, #491); de onde vem o caixa do escritório e da escola (#694) | [outside-trade.md](domain/outside-trade.md), [service-income.md](domain/service-income.md); os seis ofícios dos mundos de herói (#1426): [hero-trades.md](domain/hero-trades.md) |
+| A freguesia de fora do mapa: a oficina do marceneiro faz as encomendas de outros bairros e o eletricista atende chamados de fora, pagos pela economia de fora (#498, #491); de onde vem o caixa do escritório e da escola (#694) | [outside-trade.md](domain/outside-trade.md), [service-income.md](domain/service-income.md); os seis ofícios dos mundos de herói (#1426): [hero-trades.md](domain/hero-trades.md); o posto reposto e a prefeitura que ajusta o imposto pela reserva: [city-budget.md](domain/city-budget.md) |
 | Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | O aperto de dinheiro: o básico barato, o fiado na venda e o pedido de ajuda a quem tem laço, pagos na renda (#360) | [money-shortfall.md](domain/money-shortfall.md) |
 | O orçamento até a próxima renda: a comida até lá na reserva dos desejos e da roupa, a mistura de fresco e básico no balcão, a poupança da renda fixa (#350) | [income-budget.md](domain/income-budget.md) |
@@ -48,11 +48,11 @@ Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelo
 | Hormônios, puberdade, ciclo, sexo fora da união, doença genética, contracepção | [hormones-and-reproduction.md](domain/hormones-and-reproduction.md) |
 | Freio preventivo: casar e 1º filho por meios, ajuda da família, esmola racionada, emigração | [population-pressure.md](domain/population-pressure.md) |
 | Terra finita, braços que a terra paga, ceifa da vila toda | [land-and-harvest.md](domain/land-and-harvest.md) |
-| Furto, briga, homicídio, boato, denúncia, julgamento, punição, herança | [crime-and-justice.md](domain/crime-and-justice.md) |
+| Furto, briga, homicídio, boato, denúncia, julgamento, punição, herança | [crime-and-justice.md](domain/crime-and-justice.md) · famílias do crime, [crime-families.md](domain/crime-families.md) |
 | Memória operacional/episódica/semântica/social, compactação, crenças | [memory.md](domain/memory.md) |
 | Recursos, produção, empregos, salários, preços, comércio | [economy.md](domain/economy.md) |
 | Cidades, edifícios, crescimento, migração, fundação de assentamentos | [cities.md](domain/cities.md) |
-| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) · análise: cidade moderna gerada, [generated-modern-city.md](domain/generated-modern-city.md) |
+| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) · análise: cidade moderna gerada, [generated-modern-city.md](domain/generated-modern-city.md) · a cara de cada bairro, [city-districts.md](domain/city-districts.md) |
 | Toda construção é obra: casa, oficina, jornal que disputa a mão (AD-184) | [build-works.md](domain/build-works.md) |
 | Material de verdade no canteiro e o dia perdido pelo tempo (AD-194) | [work-material.md](domain/work-material.md) |
 | Bairro denso: sujeira da casa, higiene na doença, como cada um vê o bairro, onde morar (AD-192) | [dense-quarter.md](domain/dense-quarter.md) |

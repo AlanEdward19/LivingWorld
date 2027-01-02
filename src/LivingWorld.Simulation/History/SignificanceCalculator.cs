@@ -202,6 +202,7 @@ public static class SignificanceCalculator
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
             [WorldEventKind.HomeWaresBought] = 0.05, // #168: compra de casa
             [WorldEventKind.CommonsShared] = 0.15,
+            [WorldEventKind.CityTaxChanged] = 0.3, // #1426
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)
             [WorldEventKind.LoanRepaid] = 0.15,

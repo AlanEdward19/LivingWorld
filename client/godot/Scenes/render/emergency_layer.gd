@@ -4,6 +4,7 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Airplane := preload("res://Scenes/render/airplane.gd")
+const Airship := preload("res://Scenes/render/airship.gd")
 const TONES := {"holdup": Color("ff6b5a"), "robbery": Color("ff6b5a"), "ledge": Color("ffd27a"), "fall": Color("ff6b5a")}
 const NEAR_M := 9.0 ## mais perto que isto o sinal já não ajuda
 
@@ -48,7 +49,7 @@ static func pose(scene: Dictionary, now: float) -> Dictionary:
 func _plane(id: int, scene: Dictionary, now: float) -> void:
 	var node: Airplane = _made.get(id)
 	if node == null:
-		node = Airplane.new()
+		node = Airship.new() if scene.craft == "airship" else Airplane.new()
 		_made[id] = node
 		add_child(node)
 	var falling: bool = scene.kind == "plane"

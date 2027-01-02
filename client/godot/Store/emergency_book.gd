@@ -7,7 +7,8 @@ static func parse(raw: Dictionary) -> Dictionary:
 	return {"id": int(raw.get("id", -1)), "kind": String(raw.get("kind", "")), "npc": int(raw.npcId) if raw.get("npcId") != null else -1,
 		"at": Vector2(float(raw.get("x", 0)) + 0.5, float(raw.get("y", 0)) + 0.5), "from": Vector2(float(raw.get("fromX", 0)) + 0.5, float(raw.get("fromY", 0)) + 0.5),
 		"height": float(raw.get("heightM", 0.0)), "start": float(raw.get("startMs", 0.0)), "end": float(raw.get("endMs", 0.0)),
-		"building": int(raw.buildingId) if raw.get("buildingId") != null else -1, "held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1}
+		"building": int(raw.buildingId) if raw.get("buildingId") != null else -1, "held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1,
+		"craft": String(raw.get("craft", "")) if raw.get("craft") != null else ""}
 
 
 static func load_snapshot(store, state: Dictionary) -> void:

@@ -125,6 +125,21 @@ public sealed class SpellVeilMechanic() : SpellMechanic(Key, "spell.veil:<segund
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Veil(ctx.World, ctx.Carrier, (long)(n[0] * 1000)));
 }
 
+/// <summary>#1504: <c>stealth.shadow:&lt;segundos&gt;</c>: some na sombra: no escuro, ninguém vê quem usa, até atacar, sair para a luz ou passar o tempo.</summary>
+public sealed class ShadowMechanic() : SpellMechanic(Key, "stealth.shadow:<segundos>", 1, "carrier")
+{
+    public const string Key = "stealth.shadow";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
+        SpellDark.InShadow(ctx.World, ctx.Carrier) ? Do(() => SpellDark.Hide(ctx.World, ctx.Carrier, (long)(n[0] * 1000))) : No("x, y: aqui há luz demais para sumir; procure a sombra");
+}
+
+/// <summary>#1504: <c>stealth.smoke:&lt;raio m&gt;:&lt;segundos&gt;</c>: a fumaça cobre todos nesse raio: quem está dentro não é visto.</summary>
+public sealed class SmokeMechanic() : SpellMechanic(Key, "stealth.smoke:<raio m>:<segundos>", 2, "carrier")
+{
+    public const string Key = "stealth.smoke";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Smoke(ctx.World, ctx.Carrier, n[0], (long)(n[1] * 1000)));
+}
+
 /// <summary><c>spell.waykey:&lt;passos&gt;</c>: faz de um objeto qualquer uma chave andante para casa: leva quem usa e, até esse número de passos, os de casa e os amigos.</summary>
 public sealed class SpellWaykeyMechanic() : SpellMechanic(Key, "spell.waykey:<passos>", 1, "carrier")
 {
