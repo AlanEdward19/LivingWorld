@@ -39,6 +39,61 @@ public sealed class FarWays1369Tests
         Assert.Equal(way, Way(world, npc, from, to));
     }
 
+    /// <summary>#1505: de uma margem à outra vai-se pela ponte, e não por dentro do rio ao lado dela; quem já está na água sai, e o lugar que só se alcança molhado continua alcançável.</summary>
+    [Fact]
+    public void Across_the_river_one_takes_the_bridge()
+    {
+        var (world, npc) = OnFoot();
+        bool Wet(CellCoord c) => world.Map.TryGetCell(c, out var ground) && ground.HasWater && world.Ground!.PavingAt(c.Y * world.Map.Width + c.X) == GroundSurface.None;
+        int crossed = 0;
+        for (int y = 30; y < world.Map.Height - 30; y++)
+            for (int x = 30; x < world.Map.Width - 60; x++)
+            {
+                var a = new CellCoord(x, y);
+                if (Wet(a) || !Wet(new(x + 1, y))) continue;
+                int over = x + 1;
+                while (over - x < 40 && Wet(new(over, y))) over++;
+                var b = new CellCoord(over, y);
+                // a ponte: oito células rio acima, a mesma travessia é toda seca, e a margem até ela também
+                if (over - x is < 6 or >= 40 || PlayerGround.At(world, a) is not null || PlayerGround.At(world, b) is not null
+                    || !Enumerable.Range(x - 2, over - x + 5).All(k => !Wet(new(k, y - 8)) && PlayerGround.At(world, new(k, y - 8)) is null)
+                    || !Enumerable.Range(y - 8, 9).All(k => !Wet(new(x, k)) && !Wet(new(over, k)) && PlayerGround.At(world, new(x, k)) is null && PlayerGround.At(world, new(over, k)) is null)) continue;
+                crossed++;
+                Assert.DoesNotContain(Way(world, npc, a, b)!, Wet);
+                var mid = new CellCoord((x + over) / 2, y);
+                Assert.NotNull(Way(world, npc, mid, b));
+                Assert.Equal(mid, Way(world, npc, a, mid)![^1]);
+                x = over;
+            }
+        Assert.True(crossed > 0);
+    }
+
+    /// <summary>#1505: sem ponte por perto vai-se pela água, e procurar não sai caro: há um teto de chão olhado por passo do trajeto inteiro.</summary>
+    [Fact]
+    public void Across_the_water_with_no_bridge_the_search_has_a_ceiling()
+    {
+        var (world, npc) = OnFoot();
+        bool Water(CellCoord c) => world.Map.TryGetCell(c, out var ground) && ground.HasWater;
+        int walks = 0, most = 0;
+        for (int y = 20; y < world.Map.Height - 20 && walks < 4; y += 15)
+            for (int x = 100; x < world.Map.Width - 50 && walks < 4; x++)
+            {
+                var from = new CellCoord(x, y);
+                if (Water(from) || !Water(new(x + 1, y))) continue;
+                int over = x + 1;
+                while (over < world.Map.Width - 1 && Water(new(over, y))) over++;
+                var to = new CellCoord(over, y);
+                if (over - x is < 4 or > 40 || PlayerGround.At(world, to) is not null || Way(world, npc, from, to) is not { } way || !way.Exists(Water)) continue;
+                walks++;
+                int looks = 0;
+                foreach (var step in way.Prepend(from).SkipLast(1)) // como quem anda: a cada célula, a rota de novo
+                    Assert.NotNull(PlayerWalk.Route(world, npc, 0, step, to, c => { looks++; return PlayerGround.At(world, c); }));
+                most = Math.Max(most, looks / way.Count);
+            }
+        Assert.True(walks > 0);
+        Assert.True(most < 4_000, $"{most} olhadas por passo");
+    }
+
     [Fact]
     public void To_a_place_with_no_way_in_the_long_search_says_no()
     {

@@ -159,6 +159,10 @@
     "Rookie lightning feet"
    ],
    [
+    "Pés de raio de veterano",
+    "Veteran lightning feet"
+   ],
+   [
     "Quando acordou, o mundo andava devagar.",
     "When he woke up, the world moved slowly."
    ],
@@ -177,6 +181,10 @@
    [
     "Traje do Lampejo Avesso",
     "Reverse Flicker suit"
+   ],
+   [
+    "Traje do Primeiro Lampejo",
+    "First Flicker suit"
    ],
    [
     "Treze anos depois, um laboratório ligou a maior máquina do mundo.",
@@ -287,8 +295,16 @@
     "the Gagster"
    ],
    [
+    "o Primeiro Lampejo",
+    "the First Flicker"
+   ],
+   [
     "o Senhor Ventania",
     "Mister Gale"
+   ],
+   [
+    "o vapor do laboratório, há cinquenta anos",
+    "the lab fumes, fifty years ago"
    ],
    [
     "risco de raio na rua",
@@ -650,6 +666,57 @@
        "Id": "traje-do-lampejinho",
        "EffectId": "lampejinho-veste",
        "Persona": "o Lampejinho",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "pe-de-raio-veterano",
+     "Name": "Pés de raio de veterano",
+     "Source": "o vapor do laboratório, há cinquenta anos",
+     "Effects": [
+      "movement.sprint:190",
+      "time.scale:12:70",
+      "time.scale:24:46",
+      "time.focus:10:4",
+      "movement.trail:risca-antiga",
+      "attribute.reaction-speed:3",
+      "combat.resist:impact:50"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "IntrinsicVulnerabilities": [
+      "frio-que-trava:2"
+     ],
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Energy": {
+      "Max": 100,
+      "Regen": [
+       "base:900",
+       "rest:900",
+       "food:900"
+      ],
+      "MasteryScale": 1.3
+     },
+     "Breath": {
+      "Max": 100,
+      "SpendPerSecond": 48,
+      "StillPerSecond": 6,
+      "WalkPerSecond": 3
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-primeiro-lampejo",
+       "EffectId": "primeiro-lampejo-veste",
+       "Persona": "o Primeiro Lampejo",
        "Effects": [
         "combat.resist:all:20"
        ],
@@ -1491,6 +1558,32 @@
      "colors": [
       "fff08a",
       "ff5a3a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 480,
+      "sweep": 1.6,
+      "noise": 0.3,
+      "gain": 0.55
+     },
+     "camera": {
+      "shake": 0.1,
+      "fov": 4,
+      "hitStopMs": 10
+     }
+    },
+    {
+     "id": "primeiro-lampejo-veste",
+     "kind": "transform",
+     "colors": [
+      "c9d2dc",
+      "3a66b8",
       "ffffff"
      ],
      "scale": 1,
@@ -3379,6 +3472,174 @@
      ]
     },
     {
+     "id": "traje-do-primeiro-lampejo",
+     "name": "Traje do Primeiro Lampejo",
+     "scale": 1,
+     "outfit": {
+      "color": "27477f"
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.3,
+        0.3,
+        0.16
+       ],
+       "at": [
+        0,
+        0.02,
+        0.012
+       ],
+       "color": "a8322a"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.13,
+        0.02
+       ],
+       "at": [
+        0.014,
+        0.1,
+        0.11
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 0.9
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.13,
+        0.02
+       ],
+       "at": [
+        -0.014,
+        0.02,
+        0.11
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 0.9
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.25,
+        0.13,
+        0.26
+       ],
+       "at": [
+        0,
+        0.13,
+        -0.005
+       ],
+       "color": "c3ccd4"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "head",
+       "size": [
+        0.33,
+        0.015,
+        0.33
+       ],
+       "at": [
+        0,
+        0.105,
+        0
+       ],
+       "color": "c3ccd4"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.04,
+        0.15,
+        0.07
+       ],
+       "at": [
+        0.15,
+        0.15,
+        -0.02
+       ],
+       "color": "e9eef2",
+       "rot": [
+        0,
+        0,
+        -38
+       ]
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.04,
+        0.15,
+        0.07
+       ],
+       "at": [
+        -0.15,
+        0.15,
+        -0.02
+       ],
+       "color": "e9eef2",
+       "rot": [
+        0,
+        0,
+        38
+       ]
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.04,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "3a2a1c"
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.2
+       ],
+       "at": [
+        0,
+        0.05,
+        0
+       ],
+       "color": "a8322a",
+       "mirror": true
+      }
+     ]
+    },
+    {
      "id": "raio-inteiro",
      "name": "Corpo de raio",
      "scale": 1,
@@ -3611,6 +3872,21 @@
      "lastsS": 0.6,
      "light": 3,
      "bands": 5
+    },
+    {
+     "id": "risca-antiga",
+     "form": "arc",
+     "colors": [
+      "9fc4ff",
+      "ffffff",
+      "e0a83a"
+     ],
+     "width": 0.06,
+     "jag": 0.85,
+     "discharge": 0.95,
+     "lastsS": 0.6,
+     "light": 3,
+     "bands": 4
     }
    ],
    "films": [

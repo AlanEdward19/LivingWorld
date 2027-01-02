@@ -147,6 +147,8 @@ public static partial class PlayerInteractions
                 if (goods.Any(g => g.Quantity > 0)) verbs.Add("buy");
                 if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && stall.Prices.GetValueOrDefault(new ResourceType(hands.ResourceId)) > 0) verbs.Add("sell");
                 if (CanSteal(world, npc) && Outsider(npc, stall) && goods.Any(g => g.Quantity > 0)) verbs.Add("steal");
+                if (Objects.MealsOut.ServesNow(world, npc, stall) is var (_, meal)) // #1505: comer ali, e não só levar para casa; vem primeiro: é o que se espera de um balcão que serve
+                    offers.Add(Offer(EateryKind, stall.Id.Value, Objects.Groceries.SignOf(world, stall), ["eat"], counter) with { Uses = [new OfferUse("eat", $"Comer aqui ({meal} moedas)", 0, null, false)] });
                 if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, counter, goods));
             }
 
@@ -311,6 +313,8 @@ public static partial class PlayerInteractions
             (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
             ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            (EateryKind, _) => Objects.MealsOut.EatHere(world, npc, world.FindWorkplace(new WorkplaceId(id))!, world.CurrentDate.TotalMilliseconds) is { } paid
+                ? Done(offer, verb, 1, paid) : Fail("interact: não há refeição à venda agora"),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
@@ -519,6 +523,9 @@ public static partial class PlayerInteractions
     internal static bool OwnedHome(WorldState world, BuildingId dwelling) =>
         world.FindBuilding(dwelling) is { } building
         && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null);
+
+    /// <summary>#1505: o balcão onde se come na hora.</summary>
+    internal const string EateryKind = "eatery";
 
     private static InteractionOffer Offer(string kind, long id, string label, IReadOnlyList<string> verbs, CellCoord at,
         IReadOnlyList<InteractionResource>? resources = null, double? reachCells = null) =>

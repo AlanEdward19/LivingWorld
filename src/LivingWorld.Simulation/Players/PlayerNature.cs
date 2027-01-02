@@ -34,6 +34,24 @@ internal static class PlayerNature
         public List<(CityId City, long People)> People = [];
         public List<CityBounds> Cities = [];
         public List<ClearZone> Clear = [];
+        private Dictionary<int, List<ClearZone>>? _rows; // as mesmas clareiras por linha: numa cidade grande são milhares, e cada árvore olhava todas
+        private List<ClearZone>? _of;
+
+        public bool IsClear(CellCoord cell)
+        {
+            if (_rows is not { } rows || !ReferenceEquals(_of, Clear))
+            {
+                rows = [];
+                foreach (var zone in Clear)
+                    for (int y = zone.Y; y < zone.Y + zone.Height; y++) (rows.TryGetValue(y, out var row) ? row : rows[y] = []).Add(zone);
+                (_of, _rows) = (Clear, rows);
+            }
+            if (rows.TryGetValue(cell.Y, out var near))
+                foreach (var zone in near)
+                    if (zone.Contains(cell)) return true;
+            return false;
+        }
+
         public List<ClearZone> Boxes = []; // #639: a caixa da planta de cada prédio (sem margem)
         public Dictionary<(int, int), List<int>> BoxChunks = []; // #639: pedaço de BoxChunk células -> caixas que a copa mais larga alcança ali
         public List<ClearZone>? Crowded; // #639: as árvores que a regra natural poria e cuja copa entra num prédio (1×1), para o cliente
@@ -72,8 +90,7 @@ internal static class PlayerNature
             if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return null;
         if (PlayerGround.At(world, coord) is not null) return null;
         var known = Known(world);
-        foreach (var zone in known.Clear)
-            if (zone.Contains(coord)) return null; // #258: quintal limpo, rua e calçada: o cenário os declara
+        if (known.IsClear(coord)) return null; // #258: quintal limpo, rua e calçada: o cenário os declara
         long x = coord.X * (long)FinePose.PerCell + FinePose.PerCell / 2 + (long)Math.Round((CellHash(coord, 1) - 0.5) * 0.6 * FinePose.PerCell);
         long y = coord.Y * (long)FinePose.PerCell + FinePose.PerCell / 2 + (long)Math.Round((CellHash(coord, 2) - 0.5) * 0.6 * FinePose.PerCell);
         return CrownHitsBuilding(known, coord, x, y) ? null : new Tree(coord, x, y);
@@ -257,9 +274,10 @@ internal static class PlayerNature
         }
         if (turned || !sameBuildings || !samePaving || !sameMines)
         {
-            cache.Clear = ComputeClear(world);
-            LivingWorld.Simulation.Cities.HillGround.AddClearings(world, cache.Clear);
-            LivingWorld.Simulation.Railways.RailTrips.AddClearings(world, cache.Clear);
+            var clear = ComputeClear(world);
+            LivingWorld.Simulation.Cities.HillGround.AddClearings(world, clear);
+            LivingWorld.Simulation.Railways.RailTrips.AddClearings(world, clear);
+            cache.Clear = clear;
             (cache.PavedStamp, cache.Ground, cache.Shafts) = (paved, world.Ground, shafts);
         }
         if (!sameBuildings)
@@ -389,8 +407,6 @@ internal static class PlayerNature
         foreach (var b in known.Cities)
             if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return false;
         if (PlayerGround.At(world, coord) is not null) return false;
-        foreach (var zone in known.Clear)
-            if (zone.Contains(coord)) return false;
-        return true;
+        return !known.IsClear(coord);
     }
 }
