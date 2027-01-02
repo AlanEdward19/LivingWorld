@@ -63,7 +63,16 @@ public static class DoubleLife
     private static bool AtHome(Npc other, Npc npc) => other.Household is { } home && npc.Household == home;
 
     /// <summary>Sabe quem ele é: viu, soube, ou mora com ele.</summary>
-    public static bool Knows(WorldState world, Npc npc, Npc other) => AtHome(other, npc) || Of(world, npc, other.Id.Value) is { Percent: >= 100 };
+    public static bool Knows(WorldState world, Npc npc, Npc other) => AtHome(other, npc) || world.DoubleLifeOf(npc.Id.Value) is { } life && (life.Public is not null && Read(life, other) || Of(world, npc, other.Id.Value) is { Percent: >= 100 });
+
+    /// <summary>#1566: mora onde o jornal o disse, ou leu ou ouviu a notícia de fora.</summary>
+    private static bool Read(HiddenLife life, Npc other)
+    {
+        if (life.Public!.Contains(other.City.Value)) return true;
+        if (other.Psyche?.Heard is { } heard)
+            for (int i = 0; i < heard.Count; i++) if (heard[i].Reveals && heard[i].Who == life.Npc) return true;
+        return false;
+    }
 
     private static SecretKnower? Of(WorldState world, Npc npc, long id)
     {
@@ -84,11 +93,11 @@ public static class DoubleLife
     public static string? NameProblem(string? name) => name is null ? null : name.Trim().Length is < 2 or > MaxName || name.Any(c => char.IsControl(c) || c == '|') ? $"o nome tem de 2 a {MaxName} letras" : null;
 
     /// <summary>Passa a ter outra vida. Sem nome escolhido, o povo lhe dá um, com o nome da cidade.</summary>
-    internal static void Begin(WorldState world, Npc npc, string side, string? name)
+    internal static void Begin(WorldState world, Npc npc, string side, string? name, bool spares = false)
     {
         string[] some = side == HiddenLife.Outlaw ? OutlawNames : VigilantNames;
         string called = string.IsNullOrWhiteSpace(name) ? $"{some[npc.Id.Value % some.Length]} de {world.Cities.FirstOrDefault(c => c.Id == npc.City)?.Name ?? "longe"}" : name.Trim();
-        world.SetDoubleLife(LifeOf(world, npc) with { Name = called, Side = side == HiddenLife.Outlaw ? HiddenLife.Outlaw : HiddenLife.Vigilant });
+        world.SetDoubleLife(LifeOf(world, npc) with { Name = called, Side = side == HiddenLife.Outlaw ? HiddenLife.Outlaw : HiddenLife.Vigilant, Spares = spares });
     }
 
     internal static void Offers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)
@@ -149,8 +158,10 @@ public static class DoubleLife
         foreach (var other in PowerWitness.Watching(world, npc))
         {
             if (other.Id == npc.Id || Knows(world, npc, other) || !HighSpeed.Follows(world, other, npc)) continue;
+            if (changing && npc.ControllerId is null && world.Press is not null && !CaughtChanging(world, ctx, npc, other)) continue;
             if (!masked)
             {
+                if (!changing && world.Press is not null && !Acquainted(world, npc, other)) continue; // #1566: um estranho guarda um rosto, não um nome
                 Learn(world, ctx, npc, other, changing ? $"viu {npc.Name} virar {name}" : $"viu {npc.Name} fazer o que ninguém faz");
                 continue;
             }
@@ -159,6 +170,21 @@ public static class DoubleLife
             Suspect(world, ctx, npc, other, Resemblance(world, npc, other), day);
         }
         if (Showing(world, npc) && (world.DoubleLifeOf(npc.Id.Value)?.LookMs ?? 0) <= ctx.CurrentMs) Look(world, ctx, npc);
+    }
+
+    /// <summary>#1566: quem tem jornal atrás de si procura um canto para trocar de roupa. Quem é cuidadoso quase nunca é flagrado; o afobado, mais. O corpo que o jogador conduz escolhe o próprio canto.</summary>
+    private static bool CaughtChanging(WorldState world, TickContext ctx, Npc npc, Npc other) =>
+        ctx.OneShot($"caught-changing-{npc.Id.Value}-{other.Id.Value}-{ctx.CurrentMs}").NextDouble() < 0.002 + 0.01 * (1 - npc.Personality.Conscientiousness / 100.0);
+
+    /// <summary>#1566: conhece esta pessoa de verdade, e não só de vista: mora com ela, ou já se formou algo entre os dois.</summary>
+    internal static bool Acquainted(WorldState world, Npc npc, Npc other) =>
+        AtHome(other, npc) || world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var tie) && (Math.Abs(tie.Affection) >= 10 || Math.Abs(tie.Trust) >= 10);
+
+    /// <summary>#1566: soube por si (viu, juntou, ou ouviu dele mesmo), e não pela boca de outro.</summary>
+    internal static bool SawIt(WorldState world, Npc npc, long id)
+    {
+        foreach (var known in Knowers(world, npc)) if (known.Npc == id) return known.Percent >= 100 && (known.From is null || known.From == npc.Id.Value);
+        return world.FindNpc(new NpcId(id)) is { } other && AtHome(other, npc);
     }
 
     private static bool Exerts(WorldState world, Npc npc) => PowerMobility.Aloft(world, npc) || CarLift.HomeOfHeld(world, npc) is not null;
@@ -196,6 +222,14 @@ public static class DoubleLife
         world.SetDoubleLife(good ? life with { Good = life.Good + 1 } : life with { Bad = life.Bad + 1 });
     }
 
+    /// <summary>#1566: o jornal contou o que o mascarado fez: a fama da máscara anda sem ele estar com ela.</summary>
+    internal static void Renown(WorldState world, Npc npc, bool good)
+    {
+        if (NameOf(world, npc) is null) return;
+        var life = LifeOf(world, npc);
+        world.SetDoubleLife(good ? life with { Good = life.Good + 1 } : life with { Bad = life.Bad + 1 });
+    }
+
     /// <summary>Um crime de quem está mascarado: pego em flagrante, a máscara cai para quem está ali; senão, quem viu só viu o mascarado. Devolve se a vítima ainda pode dizer quem foi.</summary>
     internal static bool Crime(WorldState world, TickContext ctx, Npc offender, Npc? victim, bool caught, bool victimKnows)
     {
@@ -208,22 +242,44 @@ public static class DoubleLife
 
     // --- desconfiar, saber, contar ---
 
-    private static void Suspect(WorldState world, TickContext ctx, Npc npc, Npc other, int more, long day)
+    /// <summary>#1566: juntou mais uma pista sobre quem ele é. Devolve se agora sabe.</summary>
+    internal static bool Clue(WorldState world, TickContext ctx, Npc npc, Npc other, int more, long? from)
+    {
+        if (Knows(world, npc, other)) return true;
+        int percent = (Of(world, npc, other.Id.Value)?.Percent ?? 0) + more;
+        if (percent < 100) Keep(world, npc, new SecretKnower(other.Id.Value, percent, ctx.CurrentTick / world.Calendar.HoursPerDay));
+        else Learn(world, ctx, npc, other, $"juntou as pistas sobre {NameOf(world, npc)}", keep: true, from);
+        return percent >= 100;
+    }
+
+    /// <summary>#1566: o nome saiu publicado: ali deixa de ser segredo. É uma marca por cidade, e não a lista de quem leu.</summary>
+    internal static void Publish(WorldState world, Npc npc, Guid city)
+    {
+        var life = LifeOf(world, npc);
+        world.SetDoubleLife(life with { Public = [.. (life.Public ?? []).Where(c => c != city).Append(city).Order()], Knowers = life.Knowers is { } knowers ? [.. knowers.Select(k => k with { Tells = false })] : null });
+    }
+
+    /// <summary>De quem esta pessoa soube, e quem mais sabe.</summary>
+    internal static IReadOnlyList<SecretKnower> Knowers(WorldState world, Npc npc) => world.DoubleLifeOf(npc.Id.Value)?.Knowers ?? [];
+
+    private static void Suspect(WorldState world, TickContext ctx, Npc npc, Npc other, int more, long day, long? from = null)
     {
         var had = Of(world, npc, other.Id.Value);
         int percent = (had?.Percent ?? 0) + more;
-        if (percent >= 100) Learn(world, ctx, npc, other, $"juntou os fatos sobre {npc.Name}");
+        if (percent >= 100) Learn(world, ctx, npc, other, $"juntou os fatos sobre {npc.Name}", from: from);
         else if (more > 0) Keep(world, npc, new SecretKnower(other.Id.Value, percent, day) { Tells = had?.Tells == true });
     }
 
-    private static bool Loyal(WorldState world, Npc npc, Npc other) =>
+    internal static bool Loyal(WorldState world, Npc npc, Npc other) =>
         AtHome(other, npc) || world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var tie) && (tie.Affection >= Fond || tie.Trust >= Trusts);
 
     /// <summary>Agora sabe. Guarda se gosta dele ou confia; senão começa a contar, e o que o mascarado fez de mau passa a pesar no nome da pessoa.</summary>
-    internal static void Learn(WorldState world, TickContext ctx, Npc npc, Npc other, string how)
+    /// <param name="keep">Se guarda, quando quem pergunta já decidiu (o repórter, quem comprou); nulo = pelo que sente.</param>
+    /// <param name="from">#1566: de quem soube, para um dia se descobrir de onde vazou.</param>
+    internal static void Learn(WorldState world, TickContext ctx, Npc npc, Npc other, string how, bool? keep = null, long? from = null)
     {
-        bool keeps = Loyal(world, npc, other);
-        Keep(world, npc, new SecretKnower(other.Id.Value, 100, ctx.CurrentTick / world.Calendar.HoursPerDay) { Tells = !keeps });
+        bool keeps = keep ?? Loyal(world, npc, other);
+        Keep(world, npc, new SecretKnower(other.Id.Value, 100, ctx.CurrentTick / world.Calendar.HoursPerDay) { Tells = !keeps, From = from });
         Remember(other, npc, $"{other.Name} {how}: agora sabe o segredo");
         Remember(npc, other, $"{other.Name} descobriu o segredo de {npc.Name}");
         if (keeps) return;
@@ -297,7 +353,7 @@ public static class DoubleLife
             if (tie.Affection > most) (closest, most) = (other, tie.Affection);
         }
         if (closest is null) return; // não tem mais a quem contar
-        Suspect(world, ctx, npc, closest, Hearsay, ctx.CurrentTick / world.Calendar.HoursPerDay);
+        Suspect(world, ctx, npc, closest, Hearsay, ctx.CurrentTick / world.Calendar.HoursPerDay, world.Press is null ? null : teller.Id.Value);
         Next(world, ctx, npc, teller);
     }
 

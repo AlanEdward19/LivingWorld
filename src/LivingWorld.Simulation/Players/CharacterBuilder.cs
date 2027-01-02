@@ -323,7 +323,7 @@ public static class CharacterBuilder
 
         // #63 (AD-366): criada pelo jogador, é o personagem próprio dele: ao sair do jogo sai do mundo e volta no mesmo lugar
         if (world.Players.Enabled) npc.MarkPlayerCharacter(playerId);
-        if (spec.Persona is { } other) DoubleLife.Begin(world, npc, other.Side, other.Name); // #1369
+        if (spec.Persona is { } other) DoubleLife.Begin(world, npc, other.Side, other.Name, other.Spares); // #1369
         foreach (var power in spec.Powers ?? []) // #1368: chega já sabendo usá-los; o que herdou dos pais já é dele
             if (PowerGifts.Arrive(world, ctx, npc.Id, power) is { IsSuccess: false, Error: var why })
                 throw new InvalidOperationException($"criador de personagem: o poder '{power.Id}' falhou depois de validado ({why})");

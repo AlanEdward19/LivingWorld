@@ -133,6 +133,8 @@ public static class EventPeople
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
+        WorldEventKind.NewsPublished => [3, 4], // #1566: só quem a matéria diz
+        WorldEventKind.SecretBlackmailed or WorldEventKind.SecretSold => FirstTwo,
         WorldEventKind.VehicleCrashed => FirstTwo, // #1433: quem bateu e quem levou o prejuízo
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu

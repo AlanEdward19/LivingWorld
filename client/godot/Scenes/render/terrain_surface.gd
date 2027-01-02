@@ -409,6 +409,69 @@ static func _dampen(colors: PackedColorArray, rivers: Dictionary, lo: Vector2i, 
 		colors[i] = Color(lerpf(c.r, bed.r, wet), lerpf(c.g, bed.g, wet), lerpf(c.b, bed.b, wet), c.a * (1.0 - wet))
 
 
+const TILE := 8 ## #214: o lado do quadrado que vira leque; a mancha das nuvens é lida por vértice e tem dezenas de unidades: a 4 do centro a conta não muda a olho
+
+
+## #214: os índices de `data`, com cada quadrado de TILE × TILE células lisas, secas e de uma cor só num leque em volta do meio: 32 triângulos em vez de 128.
+## Todo canto da beira do quadrado continua vértice, então não há fenda com o vizinho; água, margem, quina e troca de cor ficam célula a célula. Os vértices
+## são os mesmos (`move_vertices` segue valendo). O mapa com célula faltando fica inteiro. Pura.
+static func fans(data: Dictionary) -> PackedInt32Array:
+	var indices: PackedInt32Array = data.indices
+	var nx: int = data.nx
+	var ny: int = data.ny
+	var count := nx * ny
+	var centers: Dictionary = data.centers
+	if indices.size() != ((nx - 1) * (ny - 1) + centers.size()) * 6:
+		return indices.duplicate()
+	var across := ceili((nx - 1) / float(TILE))
+	var plain := PackedByteArray() # quadrado -> vira leque
+	plain.resize(across * ceili((ny - 1) / float(TILE)))
+	var out := PackedInt32Array()
+	for y in range(0, ny - TILE, TILE):
+		for x in range(0, nx - TILE, TILE):
+			if not _even(data, y * nx + x):
+				continue
+			plain[y / TILE * across + x / TILE] = 1
+			var at := y * nx + x
+			var middle := at + (nx + 1) * (TILE / 2)
+			for k in TILE: # as quatro beiras, no sentido da face que olha para cima
+				out.append_array(PackedInt32Array([middle, at + k, at + k + 1,
+					middle, at + TILE + k * nx, at + TILE + (k + 1) * nx,
+					middle, at + TILE * nx + k + 1, at + TILE * nx + k,
+					middle, at + (k + 1) * nx, at + k * nx]))
+	if out.is_empty():
+		return indices.duplicate()
+	var n := 0
+	var kept := 0 # o começo do trecho que fica
+	while n < indices.size():
+		if indices[n + 2] >= count: # a célula com água: quatro triângulos até o centro dela
+			n += 12
+			continue
+		var first := indices[n] # o canto de cima da célula
+		if plain[first / nx / TILE * across + first % nx / TILE] == 1:
+			if n > kept:
+				out.append_array(indices.slice(kept, n))
+			kept = n + 6
+		n += 6
+	if n > kept:
+		out.append_array(indices.slice(kept, n))
+	return out
+
+
+## O quadrado que começa no canto `at` é liso, seco e de uma cor só.
+static func _even(data: Dictionary, at: int) -> bool:
+	var heights: PackedFloat32Array = data.heights
+	var colors: PackedColorArray = data.colors
+	var color := colors[at]
+	if color.a < 0.9999:
+		return false
+	for y in TILE + 1:
+		for i in range(at + y * int(data.nx), at + y * int(data.nx) + TILE + 1):
+			if heights[i] != 0.0 or not colors[i].is_equal_approx(color):
+				return false
+	return true
+
+
 ## A malha do chão a partir de `build` (normais pela inclinação da margem).
 static func mesh_of(data: Dictionary) -> ArrayMesh:
 	var nx: int = data.nx
@@ -435,7 +498,7 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 		normals[i] = Vector3(heights[at] + heights[at + nx] - heights[at + 1] - heights[at + nx + 1], 2.0 * Grid.CELL,
 			heights[at] + heights[at + 1] - heights[at + nx] - heights[at + nx + 1]).normalized()
 	var tints: PackedColorArray = data.colors.duplicate()
-	var indices: PackedInt32Array = data.indices.duplicate()
+	var indices := fans(data)
 	_skirt(data, vertices, normals, tints, indices)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

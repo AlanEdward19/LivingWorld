@@ -41,6 +41,25 @@ public static class WorldRulesScenarioLoader
         }
     }
 
+    /// <summary>#1566: o bloco opcional <c>Press</c> (ausente, sem jornal ou <c>Enabled: false</c> = desligado).</summary>
+    public static Result<LivingWorld.Domain.Press.PressRules?> LoadPress(string json)
+    {
+        var block = Block(json, "Press", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Press.PressRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Press.PressRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Press.PressRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Press.PressRules?>.Fail("Press: bloco inválido")
+                : rules.Problem() is { } wrong ? Result<LivingWorld.Domain.Press.PressRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Press.PressRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Press.PressRules?>.Fail($"Press: {e.Message}");
+        }
+    }
+
     /// <summary>#1369: o bloco opcional <c>Emergencies</c> (ausente ou <c>Enabled: false</c> = desligado).</summary>
     public static Result<LivingWorld.Domain.Emergencies.EmergencyRules?> LoadEmergencies(string json)
     {

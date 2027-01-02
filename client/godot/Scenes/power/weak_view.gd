@@ -70,7 +70,15 @@ func _watch() -> void:
 	var weak: Dictionary = app.store.npcs.get(mine, {}).get("power", {}).get("weak", {}) if app.store != null else {}
 	_goal = clampf(float(weak.get("strength", 0)) / 100.0, 0.0, 1.0)
 	if _goal > 0.0:
-		kind = Stones.kinds.get(String(weak.get("type", "")), {})
+		kind = kind_of(weak)
+
+
+## De que cor é a fraqueza: a da pedra ou, para o que não é pedra, a do elemento (#1426: o gelo é azul, não verde).
+static func kind_of(weak: Dictionary) -> Dictionary:
+	var stone: Dictionary = Stones.kinds.get(String(weak.get("type", "")), {})
+	if not stone.is_empty() or weak.get("color") == null:
+		return stone
+	return {"light": Color.from_string(String(weak.color), Color("7dff5c"))}
 
 
 ## Quanto o corpo parado cede (0 = nada): só com a pedra que tira a força ou assombra. Vale para qualquer um, pelo diretor dos poderes.

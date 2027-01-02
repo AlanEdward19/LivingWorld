@@ -16,6 +16,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
@@ -178,6 +179,8 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	out.append(func(): _swatch(holder, NpcActor._rim_material(Color("c08a6a")), 2)) # a roupa e a pele (contorno de luz)
 	out.append(func(): _swatch(holder, Props.material(Color.WHITE, true), 3)) # olhos e brilhos (sem luz)
 	out.append(func(): _swatch(holder, FarMerge.material(), 4)) # a multidão de longe (cor no vértice e contorno)
+	for glowing in [false, true]: # #214: o poste e a placa de perto, que se abrem diante da câmera
+		out.append(func(): _swatch(holder, Avenue._street_paint(glowing, true), 4))
 	for surface in ["planks", "tiles", "plaster", "wood"]: # a casa por dentro: piso, azulejo, reboco e madeira (textura no espaço do mundo)
 		out.append(func(): _swatch(holder, InteriorView.surface_material(Color("c9b896"), surface), 5))
 	for kind in ["wood", "fabric", "glass"]: # os móveis: veio, trama e vidro

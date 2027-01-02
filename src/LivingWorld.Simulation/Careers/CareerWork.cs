@@ -410,6 +410,7 @@ public static class CareerWork
         && ((npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer))
                 && !(employer.Building is { } place && LivingWorld.Simulation.Cities.Works.UnsafeBuildings.Closed(world, place.Value)) // #754: no prédio interditado ninguém trabalha
             || LivingWorld.Simulation.Fire.FireStation.OnCall(world, npc) // #748: o bombeiro no foco está de serviço, também quando o turno dele começa lá
+            || job.ArriveMs > 0 && LivingWorld.Simulation.Press.PressTrips.OnCall(npc) // #1566: o repórter na rua está trabalhando
             || job.ArriveMs > 0 && HomeRepair.OnCall(world, npc)); // #427: o ofício no chamado (a caminho, na casa, consertando) está trabalhando
 
     /// <summary>#285: a passada horária do cargo no local. O corpo nunca sai do mapa: a rotina (<see cref="CareerRoutine"/>) o leva a pé ao posto no horário do cargo. O turno começa quando o corpo é
@@ -892,6 +893,31 @@ public static class CareerWork
         foreach (var job in ledger.Jobs)
             if (job.Employer == employer && Resolve(catalog, job) is { } r) sum += WeeklyWage(r.Level);
         return sum;
+    }
+
+    /// <summary>#1426: a folha de um dia deste lugar, pelos cargos do livro; zero sem cargos.</summary>
+    internal static double DayPayOf(WorldState world, Workplace shop) =>
+        world.Careers is { } ledger && CatalogOf(world) is { } catalog ? WeeklyWages(ledger, catalog, shop.Id.Value) / (double)Math.Max(1, catalog.Rules.WeekDays) : 0;
+
+    /// <summary>#1426: o que esta pessoa ganha por dia nos cargos dela; zero sem cargo.</summary>
+    internal static double OwnDayPay(WorldState world, Npc npc)
+    {
+        if (world.Careers is not { } ledger || CatalogOf(world) is not { } catalog) return 0;
+        double week = 0;
+        foreach (var job in ledger.Jobs)
+            if (job.Npc == npc.Id.Value && Resolve(catalog, job) is { } r) week += WeeklyWage(r.Level);
+        return week / Math.Max(1, catalog.Rules.WeekDays);
+    }
+
+    /// <summary>#1426: o que um emprego comum paga por dia nesta cidade, na média dos cargos do livro; zero sem cargos.</summary>
+    internal static double CommonDayPay(WorldState world, CityId? city)
+    {
+        if (world.Careers is not { } ledger || CatalogOf(world) is not { } catalog) return 0;
+        double sum = 0;
+        int jobs = 0;
+        foreach (var job in ledger.Jobs)
+            if (world.FindWorkplace(new WorkplaceId(job.Employer))?.City == city && Resolve(catalog, job) is { } r) (sum, jobs) = (sum + WeeklyWage(r.Level), jobs + 1);
+        return jobs == 0 ? 0 : sum / jobs / Math.Max(1, catalog.Rules.WeekDays);
     }
 
     /// <summary>#694: o posto com encomenda de fora traz a moeda do próprio salário (o preço da peça cobre as horas): abre com o caixa de duas semanas dele, não com a folga da folha inteira, e só sai quando o caixa não paga a semana seguinte. Sem isto a loja sem caixa não chamava

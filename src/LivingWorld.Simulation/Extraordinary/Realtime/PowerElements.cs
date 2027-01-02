@@ -1,12 +1,15 @@
 using System.Globalization;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
@@ -25,7 +28,7 @@ public sealed record ElementMark(long Id, string Kind, long X, long Y, int Radiu
 
 /// <summary>#1369: o que o frio e o calor de um disparo fazem com o mundo, seja de quem for o poder (<see cref="ElementRules"/>): o frio apaga fogo, mata lavoura, gela o chão e prende quem
 /// pega; o feixe de calor marca o chão e pode arrancar um braço ou uma perna. O que pega fogo é do incêndio (<see cref="Fire.Fires"/>).</summary>
-internal static class PowerElements
+public static class PowerElements
 {
     /// <summary>Marcas ao mesmo tempo: a mais velha some para a nova entrar.</summary>
     private const int MostMarks = 60;
@@ -74,10 +77,89 @@ internal static class PowerElements
         var rules = world.Players.ElementsNow;
         if (Has(rules.Cold, shot.Type) && rules.HoldSecondsPerDamage > 0)
         {
-            long now = world.CurrentDate.TotalMilliseconds, left = Math.Max(0, (struck.Combat?.HeldUntilMs ?? 0) - now); // segurado, o gelo engrossa
-            PowerCombat.Seize(world, ctx, by, struck, Math.Min(MostHeldMs, left + (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000)));
+            Freeze(world, ctx, by, struck, (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000));
         }
-        else if (shot.Kind == PowerShotKind.Beam && struck.Health <= rules.CutBelowHealth && Has(rules.Cuts, shot.Type)) Sever(world, ctx, by, struck, rules, harm, powerId);
+        else Heat(world, struck, shot, harm);
+        if (shot.Kind == PowerShotKind.Beam && !Has(rules.Cold, shot.Type) && struck.Health <= rules.CutBelowHealth && Has(rules.Cuts, shot.Type)) Sever(world, ctx, by, struck, rules, harm, powerId);
+    }
+
+    /// <summary>#1426: o gelo engrossa até o limite. Quem ninguém joga já começa a forçar: o tempo sai descontado do que a força dele e o próprio calor tiram, pelo mesmo preço de quem joga.</summary>
+    private static void Freeze(WorldState world, TickContext ctx, Npc by, Npc struck, long addsMs)
+    {
+        bool ice = struck.Combat is { IcedUntilMs: > 0 } cold && cold.IcedUntilMs == cold.HeldUntilMs;
+        if (!ice && PowerCombat.IsHeld(world, struck) && struck.Combat!.HeldBy != struck.Id.Value) return; // a corda ou a mão que já o segura não vira gelo, nem solta antes por causa dele
+        long now = world.CurrentDate.TotalMilliseconds, left = Math.Max(0, (struck.Combat?.HeldUntilMs ?? 0) - now), since = IsIced(world, struck) ? struck.Combat!.IcedAtMs : now;
+        if (struck.ControllerId is null)
+        {
+            long melts = OwnHeat(world, ctx, struck, by, addsMs), effort = (long)Math.Round((addsMs - melts) / (1 + Struggles(world, struck)));
+            if (effort < addsMs - melts) Tire(world, struck, effort);
+            addsMs = effort;
+        }
+        if (!struck.IsAlive) return; // o preço do próprio poder o levou
+        PowerCombat.Seize(world, ctx, by, struck, Math.Min(MostHeldMs, left + addsMs));
+        struck.SetCombat(struck.Combat! with { IcedUntilMs = struck.Combat.HeldUntilMs, IcedAtMs = since });
+    }
+
+    /// <summary>#1426: está preso no gelo agora (e não na mão de alguém, nem caído)?</summary>
+    public static bool IsIced(WorldState world, Npc npc) =>
+        npc.Combat is { IcedUntilMs: > 0, Thrown: null } c && c.IcedUntilMs == c.HeldUntilMs && PowerCombat.IsHeld(world, npc);
+
+    /// <summary>Quantos segundos de gelo cada segundo de esforço tira: pela força do corpo contra a de um adulto comum; sem saúde, descanso ou fôlego, nenhum.</summary>
+    private static double Struggles(WorldState world, Npc npc) =>
+        !PlayerWalk.CanExert(world, npc, pace: 0) || PowerBreath.Share(world, npc) is <= 0 ? 0
+            : world.Players.ElementsNow.StrugglePerSecond * Math.Clamp((npc.MuscleMass + 5) * AttributeMechanic.StrengthMultiplier(world, npc) / AdultForce, 0.25, 10);
+
+    /// <summary>A força (massa muscular mais 5, como em <see cref="PowerCombat.Grip"/>) de um adulto comum.</summary>
+    private const double AdultForce = 28;
+
+    /// <summary>#1426: quem joga tenta andar preso: o esforço desde o último pedido gasta fôlego e encurta a prisão.</summary>
+    internal static void Struggle(WorldState world, Npc npc)
+    {
+        long now = world.CurrentDate.TotalMilliseconds, since = now - npc.Combat!.StruggleAtMs;
+        npc.SetCombat(npc.Combat with { StruggleAtMs = now });
+        if (since <= 0 || since > world.Players.WalkIdleStop || Struggles(world, npc) is not (> 0 and var each)) return; // parou de forçar: recomeça agora
+        Tire(world, npc, since);
+        Melt(world, npc, (long)Math.Round(since * each));
+    }
+
+    private static void Tire(WorldState world, Npc npc, long ms)
+    {
+        var players = world.Players;
+        npc.Step(npc.StepReadyAtMs, players.StepSleep * players.RunSleepFactor * players.ElementsNow.StruggleEffort * ms / WorldMillis.PerHour, world.CurrentDate.TotalMilliseconds);
+        PowerBreath.Strain(world, npc, ms);
+    }
+
+    private static void Melt(WorldState world, Npc npc, long ms)
+    {
+        long until = Math.Max(world.CurrentDate.TotalMilliseconds, npc.Combat!.HeldUntilMs - ms);
+        npc.SetCombat(npc.Combat with { HeldUntilMs = until, IcedUntilMs = until });
+        if (world.FineTime && npc.ControllerId is null) world.ReplaceNpcWakeAtMs(npc.Id.Value, until);
+    }
+
+    /// <summary>#1426: o calor derrete o gelo que prende este corpo, tanto quanto o mesmo dano de frio prenderia: o que sai dele mesmo e o que o atinge.</summary>
+    internal static void Heat(WorldState world, Npc npc, PowerShot shot, double damage)
+    {
+        var rules = world.Players.ElementsNow;
+        if (Has(rules.Hot, shot.Type) && IsIced(world, npc)) Melt(world, npc, (long)Math.Round(damage * rules.HoldSecondsPerDamage * 1000));
+    }
+
+    /// <summary>O que o próprio calor de quem ninguém joga tira deste gelo: usa o primeiro disparo quente que estiver pronto, e paga por ele. Quem esconde o que porta não o usa à vista de outros (<see cref="PowerConduct.Shy"/>), e quem usa é visto.</summary>
+    private static long OwnHeat(WorldState world, TickContext ctx, Npc npc, Npc by, long addsMs)
+    {
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || PowerConduct.Shy(world, npc, by)) return 0;
+        var rules = world.Players.ElementsNow;
+        foreach (var power in PowerEffects.Powers(world, carrier))
+            foreach (string effect in power.Effects)
+            {
+                if (!PowerShots.TryRead(effect, out var shot) || !Has(rules.Hot, shot.Type)) continue;
+                if (PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null || PowerToll.Accepts(world, ctx, npc, power, power.Costs, null) <= 0
+                    || !ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, power.Costs).IsSuccess) break;
+                if (power.Cast is { } cast && world.CarrierOf(npc.Id) is { } paid)
+                    world.UpsertExtraordinaryCarrier(paid with { Runtime = PowerCasts.WithTimer(paid.Runtime ?? new PowerRuntime(), PowerCasts.TimerKey(power.Id), world.CurrentDate.TotalMilliseconds + cast.CooldownMs, world.CurrentDate.TotalMilliseconds) });
+                PowerWitness.Shown(world, ctx, npc, power);
+                return Math.Min(addsMs, (long)Math.Round(shot.Damage * rules.HoldSecondsPerDamage * 1000));
+            }
+        return 0;
     }
 
     /// <summary>Um braço ou uma perna a menos, para sempre: anda e trabalha com o que sobrou. Só em adulto, e a ferida do calor já fecha.</summary>
