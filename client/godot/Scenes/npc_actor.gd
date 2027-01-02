@@ -3103,6 +3103,7 @@ func _animate(dt: float) -> void:
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
 			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25 if jump_over else 0.18, t))
+			_rig.stretch = 0.0 if jump_over else 1.0
 			if not jump_over:
 				_rig.dip(LAND_DIP * 0.6 * (1.0 - smoothstep(0.0, 0.18, t))) # o impulso
 			_rig.feet_ahead = 0.0 if not jump_over else smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca

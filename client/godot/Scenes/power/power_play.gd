@@ -299,6 +299,8 @@ func _take_off(id: String) -> void:
 	while hud.get("_interrupting") == true and is_inside_tree():
 		await get_tree().process_frame # a ação que o primeiro toque parou ainda responde
 	await _turn()
+	if hud.get("run") != null:
+		hud.run.restart()
 	var up: bool = await use(id, minf(HOVER_M, float(view.find(id).max_height_m))) == ""
 	var until := Time.get_ticks_msec() + LAUNCH_MS
 	while up and is_inside_tree() and not _flies(live.call()) and Time.get_ticks_msec() < until:

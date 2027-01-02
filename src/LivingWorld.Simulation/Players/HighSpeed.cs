@@ -38,8 +38,9 @@ public static partial class HighSpeed
         foreach (var npc in world.Npcs)
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
-            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
-            if (own < SkyPercent && Soars(world, npc)) own = SkyPercent;
+            bool kept = Keeps(world, npc);
+            double own = kept ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
+            if (!kept && own < SkyPercent && Soars(world, npc)) own = SkyPercent;
             return PowerCommands.FocusOf(world, npc) is { } focus ? Math.Min(own, focus.Percent) : own;
         }
         return 100;

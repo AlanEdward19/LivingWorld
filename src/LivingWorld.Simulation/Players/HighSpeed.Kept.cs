@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -21,10 +22,10 @@ public static partial class HighSpeed
     /// <summary>Segura a supervelocidade agora, e o corpo a dá?</summary>
     public static bool Keeps(WorldState world, Npc npc) => npc.Fine?.Hold is not null && Holds(world, npc);
 
-    /// <summary>O corpo dá a supervelocidade a quem a pede agora? Caído, dirigindo, no ar ou usando um objeto, não.</summary>
+    /// <summary>O corpo dá a supervelocidade a quem a pede agora? Caído, dirigindo, num salto, na parede ou usando um objeto, não; voando, sim.</summary>
     private static bool Holds(WorldState world, Npc npc) =>
         world.Players.Fast is { RampS: > 0 } && world.FineTime && npc.IsAlive && npc.Combat?.Thrown is not { How: not (ThrownHow.Step or ThrownHow.Stagger) } && !Objects.ObjectUsage.Active(npc) && !Drives(world, npc)
-        && PowerMobility.AirOf(world, npc) is null && TimeScaleMechanic.Exists(world) && ScaleAt(world, npc, double.MaxValue) < 100 && PowerMobility.SprintOf(world, npc) is { } sprint && sprint.Mps > world.Players.RunMaxMps && PlayerWalk.CanExert(world, npc);
+        && PowerMobility.AirOf(world, npc) is null or { Kind: PowerAir.Flight } && TimeScaleMechanic.Exists(world) && ScaleAt(world, npc, double.MaxValue) < 100 && PowerMobility.SprintOf(world, npc) is { } sprint && sprint.Mps > world.Players.RunMaxMps && PlayerWalk.CanExert(world, npc);
 
     /// <summary>Quanto tempo de mundo sem notícia de quem joga solta a supervelocidade: uns 2 s da tela dele, que com o mundo devagar são poucos milésimos.</summary>
     internal static long KeptIdleMs(WorldState world, Npc npc) =>
@@ -89,7 +90,7 @@ public static partial class HighSpeed
 
     /// <summary>Quantos metros o corpo desliza se soltar agora em chão livre: a tela freia pelo mesmo tanto, sem esperar a notícia. Nulo para quem não a segura correndo.</summary>
     public static double? StopMeters(WorldState world, Npc npc) =>
-        Keeps(world, npc) && MpsOf(world, npc) is var mps && Fast(world, mps) ? mps * mps / (2 * 9.81 * BrakeOf(world, npc, mps)) : null;
+        Keeps(world, npc) && PowerMobility.AirOf(world, npc) is null && MpsOf(world, npc) is var mps && Fast(world, mps) ? mps * mps / (2 * 9.81 * BrakeOf(world, npc, mps)) : null;
 
     /// <summary>Segura a velocidade dentro do que o corpo aguenta: tem tempo de sentir o pé fugir, e na neve rasa ou na lama freia escorregando em vez de cair.</summary>
     private static bool Minds(WorldState world, Npc npc) => Keeps(world, npc) && !Beyond(world, npc.Fine!.Hold);

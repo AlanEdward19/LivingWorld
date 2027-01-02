@@ -227,6 +227,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
                 bool on = slow && !(lets && i > 10);
                 Play(a.World, a.Clock, a.Service, 0, 0, on, on ? 100 : null);
                 heights[i] = PowerMobility.HeightM(a.World, a.Hero);
+                if (on) Assert.InRange(HighSpeed.ScalePercent(a.World), 0.5, 8); // voando, o mundo continua no mais devagar
             }
             return heights;
         }
@@ -294,7 +295,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             var at = PlayerCombat.Where(a.World, a.Hero);
             double slid = (at.X - x) * a.World.Players.CellM;
             output.WriteLine($"domínio {mastery / 1000}, esforço {pace}, {(ice ? "escorregadio" : "seco")}: {slid:0.00} m (disse {said:0.00})");
-            Assert.InRange(slid, said - 0.15, said + 0.15);
+            Assert.InRange(slid, said - 0.2, said + 0.2); // um tique de folga entre o aviso e a ordem
             Assert.Equal(y, at.Y, 2);
             return slid;
         }

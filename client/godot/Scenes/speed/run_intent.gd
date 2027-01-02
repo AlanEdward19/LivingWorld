@@ -52,6 +52,12 @@ func heard(has: bool, now: int) -> void:
 		on = _down
 
 
+## Decolou: o esforço recomeça como ao acender.
+func restart() -> void:
+	pace = START
+	_forced = 100.0
+
+
 ## Acabou o fôlego ou a energia, ou o corpo é outro: o poder se apaga.
 func quit() -> void:
 	full = false

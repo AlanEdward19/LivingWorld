@@ -95,6 +95,7 @@ var _air := 0.0
 var _tuck := 0.0
 const HOP_FEET: Array[float] = [0.3, 0.2] ## em alturas do quadril
 var feet_ahead := 0.0 ## ... e por cima da cerca os dois pés vão à frente do corpo: debaixo dele a canela deitava e a bota amassava
+var stretch := 0.0 ## #1361: ... e, sem cerca, estica para o chão (1): a corrida anda de joelho dobrado, e no ar ele parecia sentado
 var gather := 0.0 ## #1441: no salto a perna de trás vem para baixo do corpo (1), em vez de seguir a passada: era ela que descia em cima da cerca
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
@@ -662,7 +663,9 @@ func finalize(a, lying: bool) -> void:
 		var swing: float = fp.y * g * (1.0 - gather) # no ar a passada não soma ao encolher: as duas juntas dobravam o joelho até a malha rasgar
 		var y := Pose.ANKLE_H + ground + floor_lift + swing + _foot_dy[i] + _air * 0.9 + _tuck
 		if _open > 0.0:
-			y += _kick(fp.x * g)
+			y += _kick(fp.x * g) * (1.0 - gather)
+		if stretch > 0.0 and gather > 0.0:
+			y = maxf(Pose.ANKLE_H + ground, lerpf(y, minf(y, hip_y - (_thigh + _shin) * 0.94 + _tuck), stretch * gather))
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
 		var foot_pitch := -0.35 * swing / _lift if _lift > 0.0 else 0.0
 		foot_pitch += _sit_toe * sit_w
