@@ -7,7 +7,8 @@ que já desenhou. O pedido de viagem prepara um único retrato do escopo à
 frente. A troca continua sendo decidida pela posição real. Um pedido
 vencido ou mal-sucedido cai na assinatura normal, com o mesmo observador.
 A consulta pode reutilizar até duas cidades recentes, limitadas a 512 mil
-caracteres por resposta e 15 segundos de idade original.
+caracteres por resposta e 15 segundos de idade original. A recuperação
+de uma lacuna sem replay útil sempre pede um retrato novo.
 
 Ao trocar diretamente de cidade, as plantas e os postes anteriores deixam o
 índice imediatamente. A retirada visual ocorre nas fatias de saída.
@@ -40,9 +41,21 @@ No teste de cena estática, três pares no Windows e RTX 3050 deram 192,6 →
 cidade de 400. As chamadas de desenho medianas foram iguais. Essa medida
 foi feita antes de mover o cálculo de pontes para o preparo do retrato.
 
-Na primeira execução da campanha, houve quadros de mais de 150 ms no
-movimento e de mais de 1 s de desenho numa entrada. Os picos incluíram
-terreno, criação de prédios, renderização e entrega de respostas HTTP.
-A meta de 33 ms e a memória após um percurso real de dez minutos seguem
-em avaliação. O roteiro de visita troca a câmera entre escopos. A duração
-dele não representa uma viagem completa de um personagem entre cidades.
+Na campanha, em três pares, a cena após o percurso teve mediana de
+76,7 → 77,1 FPS e p1 de 69,4 → 67,6 FPS. O p99 da entrada passou de
+104,7 → 95,5 ms e o das visitas diretas de 127,7 → 124,0 ms. Na saída,
+o p99 subiu de 66,5 → 74,1 ms e o pior quadro caiu de 263,7 → 200,2 ms.
+A volta ficou em 82,5 → 84,2 ms. A meta de 33 ms segue aberta.
+
+O comando de movimento percorreu distâncias diferentes em pares da
+campanha. O p99 do roteiro de movimento, inclusive 46,1 → 56,2 ms em
+velocidade máxima, não isola o custo da mudança. Faltaram amostras
+pareadas com voo confirmado. A visita troca a câmera entre escopos.
+O tempo desse roteiro não representa uma viagem física completa.
+A memória após um percurso de dez minutos segue em avaliação.
+
+No mundo livre, em três pares, a mediana foi de 234,2 → 236,4 FPS.
+Andar, correr, sair e voltar tiveram zero quadros acima de 33 ms.
+A entrada chegou a 34,1 ms e a visita direta a 35,8 ms na mediana dos
+piores quadros, acima dos 26,4 e 29,2 ms da base. O p99 da entrada foi
+de 13,2 → 15,0 ms. O heap ao fim da entrada ficou em 484,0 → 483,9 MiB.

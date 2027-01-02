@@ -70,6 +70,20 @@ func test_gap_triggers_replay_and_the_early_delta_waits_its_turn() -> void:
 	eq(int(stream.cursor.sequence), 3)
 
 
+func test_city_recovery_fetches_a_fresh_snapshot_when_the_replay_cannot_fill_a_gap() -> void:
+	var transport := FakeTransport.new()
+	var stream = _stream(transport)[0]
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(0, null, "City"), "text": "small"})
+	transport.on("GET /visual/replay", {"status": 200, "body": []})
+	await stream.subscribe("City", "a")
+	check(stream._recent_cities.has(stream._scope_query()), "há um retrato recente que não serve para recuperar a lacuna")
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(2, null, "City"), "text": "small"})
+	transport.channels[0].push(Fx.delta(2, 3))
+	await tree.process_frame
+	eq(transport.count_calls("GET /visual/subscribe"), 2)
+	eq(int(stream.cursor.sequence), 3, "o novo retrato permite aplicar o delta que revelou a lacuna")
+
+
 func test_channel_drop_reconnects_and_replays() -> void:
 	var setup := _online()
 	var transport = setup[0]

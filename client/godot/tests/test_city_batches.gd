@@ -189,6 +189,7 @@ func test_switching_directly_between_cities_retires_the_old_buildings_in_slices(
 	renderer.rebuild(second)
 	eq(renderer.nodes.size(), 1, "só o prédio da cidade atual é consultável")
 	check(renderer.nodes[1] != old, "um id repetido não reaproveita o prédio da cidade anterior")
+	check(renderer._lots.plan_of(5).is_empty(), "a planta anterior já saiu do índice de vizinhos")
 	eq(renderer.hiding_count(), 5, "a retirada não gasta o quadro da chegada")
 	check(old.visible, "ainda não gastou a fatia de esconder")
 	renderer._hide_step()

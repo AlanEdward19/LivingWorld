@@ -169,7 +169,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
 		if _store.buildings.has(id) and _needs_drawing(_store, id):
-			upsert(_store.buildings[id], _store.building_states.get(id, {}))
+			upsert(_store.buildings[id], _store.building_states.get(id, {}), false)
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
 	if _pending.is_empty():
@@ -326,14 +326,14 @@ func lit_count(id: int) -> int:
 	return (node.get_meta("windows", []) as Array).filter(func(w): return is_instance_valid(w) and w.material_override == window_material).size()
 
 
-func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
+func upsert(info: Dictionary, state: Dictionary = {}, count_in_frame := true) -> Node3D:
 	var was_faded := faded.has(int(info.id)) # AD-197s: redesenhar (a pessoa nova mudou o estado do prédio) não pode apagar a translucidez
 	_restage(_lots.put(int(info.id), info))
 	_restand(info, state)
 	_erase(int(info.id))
 	if was_faded:
 		faded[int(info.id)] = true
-	var node := _draw(info, state)
+	var node := _draw(info, state, count_in_frame)
 	if xray or was_faded or opened.has(int(info.id)):
 		_fade(int(info.id), FADE if was_faded else 0.0)
 		veiled.emit(int(info.id))
@@ -341,7 +341,7 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	return node
 
 
-func _draw(info: Dictionary, state: Dictionary) -> Node3D:
+func _draw(info: Dictionary, state: Dictionary, count_in_frame := true) -> Node3D:
 	var work: Dictionary = work_of.call(int(info.id))
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
@@ -364,10 +364,10 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 			drawn.footprint.append({"cell": cell, "material": MATERIAL_DOOR if cell == Vector2i.ZERO else MATERIAL_WALL_WOOD})
 	var started := Time.get_ticks_usec()
 	var node := make_building(drawn, state)
-	Cost.add("building_make", started)
+	Cost.add("building_make", started, count_in_frame)
 	started = Time.get_ticks_usec()
 	var parts := _merge(node, drawn, state)
-	Cost.add("building_merge", started)
+	Cost.add("building_merge", started, count_in_frame)
 	add_child(node)
 	Damage.dress(node, info, WALL_COLORS)
 	nodes[int(info.id)] = node

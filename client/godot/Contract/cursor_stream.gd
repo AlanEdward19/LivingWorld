@@ -240,7 +240,7 @@ func subscribe(kind: String, id: String = "") -> void:
 	ref_id = id
 	cursor = {}
 	_generation += 1
-	await _connect(_generation)
+	await _connect(_generation, true)
 
 
 func close() -> void:
@@ -280,9 +280,11 @@ func _set_state(new_state: String, retry_in: float = 0.0) -> void:
 
 ## Obtém o snapshot (com espera crescente se o servidor estiver fora) e abre o canal, se não há um aberto (#679: na recuperação de uma
 ## lacuna o canal segue o mesmo; abrir outro deixava o velho vivo, com 32 MB de buffer e repetindo cada delta).
-func _connect(generation: int) -> void:
+func _connect(generation: int, allow_prefetch: bool = false) -> void:
 	var attempt := 0
-	var early: Dictionary = await _take_prefetched(generation) # #563
+	var early: Dictionary = {}
+	if allow_prefetch:
+		early = await _take_prefetched(generation) # #563
 	while generation == _generation:
 		var response: Dictionary = early if not early.is_empty() else await transport.request("GET", "/visual/subscribe?" + _scope_query())
 		var received_at := int(response.get("prefetched_at", Time.get_ticks_msec()))

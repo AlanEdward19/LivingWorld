@@ -270,10 +270,15 @@ if isinstance(scenario, str): scenario = json.loads(scenario)
 if sys.argv[1] == "cidade-media" and os.environ.get("LW_CITY_PROFILE") == "free":
     scenario["Width"] = max(scenario["Width"], 180)
     scenario["Height"] = max(scenario["Height"], 180)
-    scenario["Settlements"] += [
+    stops = [
         {"Name": "Povoado Norte", "X": 130, "Y": 30},
         {"Name": "Povoado Sul", "X": 130, "Y": 130},
     ]
+    scenario.setdefault("Settlements", []).extend(stops)
+    scenario.setdefault("Cities", []).extend(
+        dict(stop, FoundedAtTick=0, AggregatePool={"Count": 0, "WealthSum": 0, "HealthSum": 0})
+        for stop in stops
+    )
 print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.argv[1], "periodId": sys.argv[1]}))' "$1" |
     curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$2/worlds/create" >/dev/null ||
     { echo "não consegui criar o mundo $1 na API própria ($2)" >&2; exit 3; }
