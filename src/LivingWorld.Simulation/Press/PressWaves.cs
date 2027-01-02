@@ -16,6 +16,7 @@ internal static class PressWaves
     /// <summary>A onda em que esta pista entra (e sai da fila das matérias soltas); nula quando ela ainda é notícia por si.</summary>
     internal static string? Joins(WorldState world, PressDesk desk, PressLead lead, PressKnown known, long now)
     {
+        // o morador que só aceitou falar (Spoke) não conta: é o caso comum, e a onda nunca se formaria
         if (known.Tipped || Played(world, lead.Victim) || Played(world, lead.Actor)) return null;
         bool rescue = lead.Topic == "rescue-holdup";
         if (lead.Dead > 0 || !rescue && (lead.Topic is not ("holdup" or "robbery") || lead.Masked)) return null;
