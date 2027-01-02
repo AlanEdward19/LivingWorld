@@ -1,6 +1,6 @@
 extends RefCounted
-## #1504: o que só aparece de noite num marco, tirado do nome do prédio: o facho que gira no farol e a luz fraca em poucas janelas do galpão abandonado (o
-## esconderijo). É material que acende, sem luz de verdade: não pesa na placa de vídeo. A hora vem de `tower_front.night`.
+## #1504: o que só aparece de noite: o globo aceso dos postes de praça e, tirados do nome do prédio, o facho que gira no farol e a luz fraca em poucas janelas
+## do galpão abandonado (o esconderijo). É material que acende, sem luz de verdade: não pesa na placa de vídeo. A hora vem de `tower_front.night`.
 
 const Grid := preload("res://Scenes/grid.gd")
 
@@ -9,6 +9,9 @@ const HIDEOUT := "galpão abandonado"
 const BEAM_M := 55.0 ## comprimento de cada facho
 const BEAM_WIDE_M := 7.0 ## largura na ponta
 const TURN_S := 9.0 ## segundos de uma volta
+const GLOBE_M := 3.8 ## altura do globo do poste de praça (`plot_layer`, em metros)
+const POOL_M := 5.0 ## diâmetro da mancha de luz no chão
+const UseFx := preload("res://Scenes/render/use_fx.gd")
 const PANE_M := Vector2(0.9, 0.8) ## a fresta de luz numa janela
 ## [posição ao longo da fachada (-0,5 a 0,5), andar (0 = térreo), fachada (0 = da porta, 1 e -1 = as dos lados), força]
 const PANES := [[-0.27, 1, 0, 1.0], [0.31, 1, 0, 0.6], [0.12, 1, 1, 0.8]]
@@ -17,6 +20,9 @@ static var _night := 0.0
 static var _beam: StandardMaterial3D
 static var _lamp: StandardMaterial3D
 static var _panes := {} ## força -> material
+static var _globe: StandardMaterial3D
+static var _pool: StandardMaterial3D
+static var _lamp_parts: Array = []
 
 
 ## O facho: gira enquanto está à vista.
@@ -34,11 +40,43 @@ static func night(glow: float) -> void:
 
 
 static func _paint() -> void:
+	if _globe != null:
+		_globe.emission_energy_multiplier = 2.6 * _night
+		_pool.albedo_color = Color(Color("ff9f45"), 0.4 * _night)
 	if _beam != null:
-		_beam.albedo_color = Color(1.0, 0.93, 0.72, 0.2 * _night)
+		_beam.albedo_color = Color(1.0, 0.93, 0.72, 0.12 * _night)
 		_lamp.albedo_color = Color("8a8878").lerp(Color("fff3c8"), _night)
 	for strength: float in _panes:
 		(_panes[strength] as StandardMaterial3D).albedo_color = Color(Color("e0a04a"), 0.75 * strength * _night)
+
+
+## O que o poste de praça ganha: o globo que acende, por cima do de dia, e a mancha no chão (pintura somada, como a de `lamp_glow.gd`). [[malha, material]],
+## em metros, do pé do poste; `plot_layer` repete em lote.
+static func street_lamp() -> Array:
+	if _lamp_parts.is_empty():
+		_globe = StandardMaterial3D.new()
+		_globe.albedo_color = Color("f3ead0")
+		_globe.emission_enabled = true
+		_globe.emission = Color("ffc860")
+		_pool = _unshaded(true)
+		_pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_pool.albedo_texture = UseFx._soft_dot()
+		_pool.disable_fog = true
+		var shade := CylinderMesh.new()
+		shade.bottom_radius = 0.18
+		shade.top_radius = 0.26
+		shade.height = 0.4
+		shade.radial_segments = 8
+		shade.rings = 1
+		var tool := SurfaceTool.new()
+		tool.append_from(shade, 0, Transform3D(Basis.IDENTITY, Vector3(0, GLOBE_M, 0)))
+		var floor_patch := PlaneMesh.new()
+		floor_patch.size = Vector2(POOL_M, POOL_M)
+		var ground := SurfaceTool.new()
+		ground.append_from(floor_patch, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.09, 0)))
+		_lamp_parts = [[tool.commit(), _globe], [ground.commit(), _pool]]
+		_paint()
+	return _lamp_parts
 
 
 static func dress(node: Node3D, info: Dictionary, name: String) -> void:
@@ -67,6 +105,14 @@ static func _lighthouse(node: Node3D, info: Dictionary) -> void:
 		_beam = _unshaded(true)
 		_beam.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_lamp = _unshaded(false)
+		var fade := Gradient.new()
+		fade.set_color(0, Color.WHITE)
+		fade.set_color(1, Color(1, 1, 1, 0))
+		var reach := GradientTexture2D.new()
+		reach.gradient = fade
+		reach.width = 4
+		reach.fill_to = Vector2(0, 0.5) # a lateral do cone usa a metade de cima da textura: da lanterna à ponta o facho some
+		_beam.albedo_texture = reach
 		_paint()
 	var bulb := MeshInstance3D.new()
 	var ball := SphereMesh.new()
@@ -116,7 +162,7 @@ static func _hideout(node: Node3D, info: Dictionary) -> void:
 		quad.size = Vector2(Grid.units(PANE_M.x), Grid.units(PANE_M.y))
 		quad.material = _pane(float(pane[3]))
 		glow.mesh = quad
-		glow.position = middle + face * (reach + 0.09) + along * broad * float(pane[0]) + Vector3(0, ground + Grid.floor_height() * floor_at + Grid.units(1.5), 0)
+		glow.position = middle + face * (reach + 0.12) + along * broad * float(pane[0]) + Vector3(0, ground + Grid.floor_height() * floor_at + Grid.units(1.5), 0)
 		glow.rotation.y = atan2(face.x, face.z)
 		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glow.name = "HideoutGlow%d" % i

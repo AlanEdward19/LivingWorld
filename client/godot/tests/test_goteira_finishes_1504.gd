@@ -140,3 +140,14 @@ func test_a_leap_without_a_cape_effect_has_no_cape() -> void:
 	_run(0.5)
 	check(actor.find_child("GlideCape", true, false) == null)
 	_end()
+
+
+func test_the_square_lamps_light_up_at_night() -> void:
+	NightMarks.night(1.3)
+	var parts: Array = preload("res://Scenes/render/plot_layer.gd")._prop("lamp")
+	var glows: Array = parts.filter(func(part: Array) -> bool: return part[1] is StandardMaterial3D and part[1].emission_enabled)
+	check(not glows.is_empty(), "o poste da praça tem globo que acende")
+	if not glows.is_empty():
+		check(glows[0][1].emission_energy_multiplier > 1.0, "aceso de noite")
+		NightMarks.night(0.0)
+		eq(glows[0][1].emission_energy_multiplier, 0.0, "apagado de dia")

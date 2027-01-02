@@ -46,11 +46,18 @@ static func _cable(director, state: Dictionary, air: Dictionary, now_ms: float) 
 		line = _make_cable(state.cable_to)
 		director.layer.add_child(line)
 		state.cable = line
+	_stretch(line, state)
+	_stretch.call_deferred(line, state) # o corpo e o esqueleto ainda andam neste quadro: sem refazer depois, o cabo fica um quadro atrás da mão
+
+
+static func _stretch(line: Node3D, state: Dictionary) -> void:
+	if not is_instance_valid(line) or state.get("cable_to") == null or not is_instance_valid(state.actor):
+		return
 	var from := hand(state)
 	var to: Vector3 = state.cable_to
 	var way := to - from
 	var long := way.length()
-	line.visible = long > 0.05
+	line.visible = long > 0.05 and state.has("cable_air")
 	if not line.visible:
 		return
 	var up := way / long
