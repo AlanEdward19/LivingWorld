@@ -28,3 +28,4 @@ Quem corre a dezenas de metros por segundo não consegue dirigir o corpo no temp
 - Sem o token, nada muda: nem o plano do relógio, nem o mundo.
 - Voltar atrás é apagar uma linha em `SimulationHost.Plan`; o mundo salvo não guarda a escala.
 - Se o multijogador (#511) quiser tempo por pessoa, este ADR é substituído, e o token continua a valer como o pedido do poder.
+- Adendo (2027-01-02, #1361): com a supervelocidade de quem joga acesa, a escala é fixa no mais devagar que a velocidade máxima deste corpo permite, correndo, parado, pulando ou voando; o esforço muda só a velocidade dele.

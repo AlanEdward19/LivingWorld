@@ -73,7 +73,7 @@ func test_the_cloth_pulls_swings_back_and_rests_in_about_a_second() -> void:
 
 func test_in_a_world_almost_still_the_cloth_waits_and_answers_when_time_comes_back() -> void:
 	var scene := _street()
-	for i in 1200:
+	for i in 2400: # #1361: o mundo já fica devagar no primeiro quadro: até ela são mais quadros de quem corre
 		scene.run(Vector2.RIGHT, 28.0, 0.02)
 		if _one(scene, 2) != null:
 			break

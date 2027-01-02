@@ -56,6 +56,11 @@
       }
     ]
   },
+  "own?": {
+    "away": "boolean",
+    "name": "string",
+    "npcId": "number"
+  },
   "packs?": [
     {
       "id": "string",

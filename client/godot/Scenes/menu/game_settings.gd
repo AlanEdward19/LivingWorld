@@ -58,6 +58,7 @@ var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou pul
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
 var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
 var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mundo: id do NPC}); o Continuar o devolve sem escolher de novo
+var world_bodies := {} ## #1442: {worldId: {npc, chosen}}: o corpo da última sessão pelo número do mundo (o nome muda); `chosen`: possuía outra pessoa tendo personagem próprio
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
@@ -75,7 +76,7 @@ var tap_dodge := false ## #1308: dois toques numa direção também esquivam
 var bindings_before := {} ## #1308: as trocas como estavam antes do esquema novo: nunca se perdem
 var retired_told := {} ## #1308: tecla aposentada -> quantas vezes já se disse onde aquilo está
 const RETIRED_TIMES := 3
-const KEYS_VERSION := 3 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc
+const KEYS_VERSION := 4 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc; #1504: 4 = a roda é do zoom
 var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
 var run_toggles := false ## #1361: alternar a corrida em vez de segurar
 var _keys_from := KEYS_VERSION ## o esquema com que este arquivo foi gravado
@@ -116,6 +117,8 @@ static func load_from(p_path: String = ""):
 	settings.guide_seen = PackedStringArray(file.get_value("progress", "guide_seen", PackedStringArray()))
 	var bodies = file.get_value("progress", "last_body", {})
 	settings.last_body = bodies if bodies is Dictionary else {}
+	var by_world = file.get_value("progress", "world_bodies", {})
+	settings.world_bodies = by_world if by_world is Dictionary else {}
 	var size = file.get_value("view", "resolution", DEFAULT_RESOLUTION)
 	settings.resolution = size if size is Vector2i and size.x >= 640 and size.y >= 360 else DEFAULT_RESOLUTION
 	settings.shadows = clampi(int(file.get_value("view", "shadows", SHADOW_HIGH)), 0, SHADOW_HIGH)
@@ -166,6 +169,7 @@ func save() -> void:
 	file.set_value("progress", "played_worlds", played_worlds)
 	file.set_value("progress", "guide_seen", guide_seen)
 	file.set_value("progress", "last_body", last_body)
+	file.set_value("progress", "world_bodies", world_bodies)
 	file.set_value("view", "resolution", resolution)
 	file.set_value("view", "shadows", shadows)
 	file.set_value("view", "space", space)
@@ -191,19 +195,38 @@ func body_of(world_key: String) -> int:
 	return int(last_body.get(world_key, -1)) if world_key != "" else -1
 
 
+## #1442: {npc, chosen} da última sessão no mundo deste número; {} = nenhum.
+func world_body(world_id: String) -> Dictionary:
+	var kept = world_bodies.get(world_id) if world_id != "" else null
+	return kept if kept is Dictionary and int(kept.get("npc", -1)) >= 0 else {}
+
+
+func remember_world_body(world_id: String, npc_id: int, chosen: bool) -> void:
+	var now := {"npc": npc_id, "chosen": chosen}
+	if world_id == "" or npc_id < 0 or world_body(world_id) == now:
+		return
+	world_bodies[world_id] = now
+	save()
+
+
 ## #1361, #1308: o que dizer a quem jogava com as teclas de antes, uma vez só; "" = nada. O esquema de onde ele vem diz o quanto mudou.
 func tell_keys() -> String:
 	if not keys_changed:
 		return ""
 	keys_changed = false
-	for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
-		lessons.erase(lesson)
-	var said := PackedStringArray([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
-		PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
-		PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
-		PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	var said := PackedStringArray()
+	if _keys_from < 3:
+		for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
+			lessons.erase(lesson)
+		said.append_array([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
+			PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
+			PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar; dois toques no ar: cair."),
+			PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	lessons.erase("zoom")
+	lessons.erase("slots")
+	said.append(PlayPrefs.fill("A roda do mouse agora aproxima e afasta; {slot_1} a {slot_9} escolhem na barra; {run} + roda regula o esforço da corrida por poder."))
 	if _keys_from < 2:
-		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s: supervelocidade (de novo, desliga)." % [
 			PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")])
 	for id in bindings:
 		if not bindings_before.has(id): # a tecla de fábrica era a que o jogador já tinha posto em outra coisa

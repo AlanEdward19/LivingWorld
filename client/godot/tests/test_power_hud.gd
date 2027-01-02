@@ -35,6 +35,9 @@ class FakeApi extends RefCounted:
 	func player_power_steer(_p: String, id: String, height: float = -1.0) -> Dictionary:
 		sent.append(["stay", id] if height < 0.0 else ["height", id, height])
 		return answer
+	func player_power_let_go(_p: String, id: String) -> Dictionary:
+		sent.append(["solta", id])
+		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
 		return answer
@@ -379,11 +382,13 @@ func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
 	check(not play.input(_key(KEY_SPACE)), "no chão o pulo é do jogo")
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 12.34}}
 	check(play.input(_key(KEY_SPACE)), "no ar é do voo")
+	await tree.create_timer(0.25).timeout
 	play.input(_key(KEY_SPACE, false))
 	play.input(_key(KEY_CTRL))
 	play.input(_key(KEY_CTRL, false))
 	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["stay", "p-orbe"], ["height", "p-orbe", 0.0], ["stay", "p-orbe"]], "sobe até o teto do poder, para, desce até o chão, para; parar não leva a altura daqui, que chega atrasada")
 	play.input(_key(KEY_SPACE))
+	await tree.create_timer(0.25).timeout
 	hud.popup = true
 	play._process(0.016)
 	eq(hud.api.sent[-1], ["stay", "p-orbe"], "abrir um painel para a subida")
@@ -544,8 +549,8 @@ func test_the_climb_of_the_take_off_always_ends_with_the_key() -> void:
 		hud.free()
 
 
-## #1308: os dois toques separados demais, ou sem poder de voo, são dois pulos; no ar, dois toques nunca encerram o voo.
-func test_slow_taps_and_bodies_that_do_not_fly_only_jump_and_two_taps_in_the_air_never_land() -> void:
+## #1308: os dois toques separados demais, ou sem poder de voo, são dois pulos; no ar, um toque não sobe, segurar sobe e dois toques desligam o voo (#1361).
+func test_slow_taps_and_bodies_that_do_not_fly_only_jump_and_two_taps_in_the_air_let_go() -> void:
 	var air := [{}]
 	var made: Array = await _flyer(air)
 	var hud = made[0]
@@ -554,10 +559,23 @@ func test_slow_taps_and_bodies_that_do_not_fly_only_jump_and_two_taps_in_the_air
 	play._jump_at -= PlayPrefs.tap_ms + 1
 	check(not play.input(_key(KEY_SPACE)), "devagar: outro pulo")
 	air[0] = {"kind": "flight", "height": 5.0}
+	hud.api.sent.clear()
+	play.input(_key(KEY_SPACE))
+	play.input(_key(KEY_SPACE, false))
+	await tree.create_timer(0.25).timeout
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] in ["height", "solta"]), [], "um toque não dá tranco nem derruba")
+	play._air_tap -= PlayPrefs.tap_ms + 1
+	play.input(_key(KEY_SPACE))
+	await tree.create_timer(0.25).timeout
+	eq(_heights(hud), [30.0], "segurado, sobe")
+	play.input(_key(KEY_SPACE, false))
+	play._air_tap -= PlayPrefs.tap_ms + 1
 	for _i in 2:
 		play.input(_key(KEY_SPACE))
 		play.input(_key(KEY_SPACE, false))
-	check(not _heights(hud).has(0.0), "no ar, dois toques não derrubam: %s" % [_heights(hud)])
+	for _i in 4:
+		await tree.process_frame
+	check(hud.api.sent.has(["solta", "p-orbe"]) and _heights(hud) == [30.0], "dois toques: o voo desliga no segundo: %s" % [hud.api.sent])
 	air[0] = {}
 	play.release()
 	play.view.set_view(VIEW)
@@ -646,6 +664,7 @@ func test_keys_pressed_while_a_request_is_out_are_not_lost() -> void:
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 5.0}}
 	play._busy = true
 	play.input(_key(KEY_SPACE))
+	await tree.create_timer(0.25).timeout
 	play._busy = false
 	await tree.process_frame
 	await tree.process_frame

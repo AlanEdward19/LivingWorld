@@ -757,6 +757,15 @@ func _register_point(piece_id: String, cell: Vector2i, parent: Node3D, center: V
 
 
 ## Peças do andar visível (para a seleção): [{id, level, position}].
+## #1504: a caixa (no mundo) da peça `index` da mobília do motor; vazia se ela não está desenhada.
+func piece_box(index: int) -> AABB:
+	var node = _piece_nodes.get(index)
+	for piece in _pieces:
+		if node != null and piece.node == node and is_instance_valid(node) and node.is_visible_in_tree():
+			return global_transform * (piece.bounds as AABB)
+	return AABB()
+
+
 func visible_objects() -> Array:
 	return object_points.filter(func(point): return int(point.level) == current_floor)
 

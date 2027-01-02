@@ -1,6 +1,6 @@
 title: Tempo e outros universos
 nav: Tempo e universos
-desc: Voltar não reescreve o passado. Abre uma linha nova a partir daquele dia, e a que você deixou continua como estava.
+desc: Dá para voltar e salvar alguém. Mas você deixa para trás um mundo em que essa pessoa continua morta.
 ---
 ## Como ligar
 
@@ -31,6 +31,8 @@ Você chega num corpo novo, com vínculo com quem você é naquela linha. Em cas
 ## Quando universos colidem
 
 Travessias demais, uma morte ou um poder podem juntar dois universos. O outro mundo aparece por fendas no céu, parte de uma cidade se sobrepõe, e as pessoas têm alguns dias para impedir. Se não conseguem, um mundo pode se fundir ao outro ou acabar.
+
+![Rachaduras brilhantes partem o céu da noite sobre uma vila na neve, com outra cidade de cabeça para baixo nelas](media:colliding-universes.webp "Aquela cidade não é deste mundo. Eles têm dias para impedir.")
 
 ## O que vem depois
 

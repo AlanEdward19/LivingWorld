@@ -466,7 +466,8 @@ public class HeroPacksTests
             $"{id} a {easy:0} m/s: com fome {starved.Seconds:0} s (fôlego acabou={starved.Winded}, fome {starved.Hunger:0}); alimentado {full.Seconds:0} s");
     }
 
-    /// <summary>#1369 e #1456 juntos: o mundo anda no ritmo do pedido mais lento (a corrida segurada ou a câmera lenta), e largar um devolve o outro.</summary>
+    /// <summary>#1369 e #1456 juntos: o mundo anda no ritmo do pedido mais lento (a corrida segurada ou a câmera lenta), e largar um devolve o outro.
+    /// Na supervelocidade o mundo fica sempre no mais lento: o esforço muda só o quanto o corpo anda.</summary>
     [Fact]
     public void With_the_run_held_and_slow_motion_on_the_world_follows_the_slowest_of_the_two()
     {
@@ -488,12 +489,13 @@ public class HeroPacksTests
         double full = Now(true, 100), light = Now(true, 5);
         PowerCommands.Focus(world, scene.Ctx, hero, true);
         double focus = PowerCommands.FocusOf(world, hero)!.Value.Percent;
-        Assert.True(full < focus && focus < light, $"corrida {full}% e {light}%, câmera lenta {focus}%: nada a comparar; {hero.Fine} {hero.BodyTask?.Action}");
+        Assert.Equal(full, light);
+        Assert.True(full < focus && focus < 100, $"corrida {full}% e {light}%, câmera lenta {focus}%: nada a comparar; {hero.Fine} {hero.BodyTask?.Action}");
         Assert.Equal(focus, Now(false, null));
         Assert.Equal(full, Now(true, 100));
-        Assert.Equal(focus, Now(true, 5));
+        Assert.Equal(full, Now(true, 5));
         PowerCommands.Focus(world, scene.Ctx, hero, false);
-        Assert.Equal(light, Now(true, 5));
+        Assert.Equal(full, Now(true, 5));
         Assert.Equal(100, Now(false, null));
     }
 

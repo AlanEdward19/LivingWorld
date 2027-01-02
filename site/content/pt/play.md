@@ -1,6 +1,6 @@
 title: Sua primeira hora
 nav: Como jogar
-desc: Baixe o jogo, crie uma vila pequena, conheça quem mora nela e entre na vida de alguém.
+desc: Em uma hora, você vai conhecer alguém pelo nome, saber o que preocupa essa pessoa e viver um pedaço do dia no corpo dela.
 ---
 ## Baixar
 
@@ -76,7 +76,7 @@ Com uma pessoa selecionada, aperte **E**. Agora você está no corpo dela, em te
 - Aperte **Tab** para a mochila, a sua história, a carreira, a vida e a ficha.
 - Aperte **Esc** para o menu, onde também fica a opção de sair do personagem.
 
-![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila, com gente cuidando do trabalho.")
+![Duas mulheres com ferramentas diante de uma casa de madeira, com vizinhos conversando em fila atrás](media:village-day.webp "Alguém nesta fila está para pedir alguma coisa a você. Quem?")
 
 O jeito de sair faz diferença. Se você entrou em alguém que já morava ali, essa pessoa retoma a própria vida. Se você criou o seu personagem, ele some do mundo, e quem é próximo sente a falta.
 

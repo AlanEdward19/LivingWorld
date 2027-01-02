@@ -137,7 +137,7 @@ public static partial class PlayerInteractions
                 long ddx = spotCell.X - at.X, ddy = spotCell.Y - at.Y;
                 var offerUses = catalogUses.Select(u => new OfferUse(u.Id, Objects.PlacePantry.Label(world, building, u), ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
                     u.Occupies && ObjectUsage.OccupiedBy(world, here.Value, i, npc) is not null)).ToList();
-                found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
+                found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses, Behind = Hidden(world, npc, descriptor, where, placed.Cell, placed.Facing) },
                     ddx * ddx + ddy * ddy, i));
                 continue;
             }
@@ -148,10 +148,14 @@ public static partial class PlayerInteractions
                 .Select(p => ((ActionType)p.Action!.Value).ToString().ToLowerInvariant()).Distinct().ToList();
             if (verbs.Count == 0) continue;
             var cell = at;
+            bool? behind = null;
             if (i < pieces.Count && pieces[i].Id == furnishing[i] && pieces[i].Spot is { } spot && building.Position is { } origin)
+            {
                 cell = new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y);
+                behind = Hidden(world, npc, descriptor, origin, spot.Cell, spot.Facing);
+            }
             long dx = cell.X - at.X, dy = cell.Y - at.Y;
-            found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
+            found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), verbs, cell) with { Behind = behind }, dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
         }
         foreach (var entry in found.OrderBy(f => f.Distance).ThenBy(f => f.Index)) offers.Add(entry.Offer);
     }
@@ -173,7 +177,7 @@ public static partial class PlayerInteractions
             string useId = verb[4..];
             long building = offer.Id / 1000;
             int piece = (int)(offer.Id % 1000);
-            var begun = requested.StartsWith("queue:", StringComparison.Ordinal) ? ObjectUsage.Enqueue(world, ctx, npc, building, piece, useId)
+            var begun = requested.StartsWith("queue:", StringComparison.Ordinal) && npc.BodyTask is not { Auto: true } ? ObjectUsage.Enqueue(world, ctx, npc, building, piece, useId)
                 : ObjectUsage.Begin(world, ctx, npc, building, piece, useId);
             return begun.IsSuccess ? Done(offer, requested, 0, 0) : Fail(begun.Error!);
         }

@@ -95,6 +95,7 @@ var _air := 0.0
 var _tuck := 0.0
 const HOP_FEET: Array[float] = [0.3, 0.2] ## em alturas do quadril
 var feet_ahead := 0.0 ## ... e por cima da cerca os dois pés vão à frente do corpo: debaixo dele a canela deitava e a bota amassava
+var stretch := 0.0 ## #1361: ... e, sem cerca, estica para o chão (1): a corrida anda de joelho dobrado, e no ar ele parecia sentado
 var gather := 0.0 ## #1441: no salto a perna de trás vem para baixo do corpo (1), em vez de seguir a passada: era ela que descia em cima da cerca
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
@@ -384,6 +385,8 @@ static func arm_wave(u: float, duty: float) -> float:
 	return cos(PI * u / duty) if u < duty else -cos(PI * (u - duty) / (1.0 - duty))
 
 
+const FASTEST_LEGS := 14.0 ## unidades/s
+const MOST_CYCLES := 10.0 ## por segundo: daí em diante a perna é borrão, e mais que isto parecia girar para trás
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
 func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
@@ -392,8 +395,8 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 6.0 if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
-		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, FASTEST_LEGS if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
+		speed = Pose.approach(speed, v if moving else 0.0, 24.0 if a.running else 8.0, dt) # #1361: a perna não chega atrasada à arrancada
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
 	_last = a.position
@@ -410,7 +413,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		_lift = lerpf(0.05, 0.11, run)
 		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * (1.0 + 0.8 * _open) * maxf(dt, 0.0), TAU * 64.0) # #1361: passada aberta e também mais rápida
+		phase = fmod(phase + TAU * minf(speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001), MOST_CYCLES) * maxf(dt, 0.0), TAU * 64.0) # #1361: o pé no chão anda com o chão: mais depressa que ele, patinava
 	else:
 		gait = 0.0
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
@@ -467,7 +470,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	var need: float = lerpf(0.012, 0.035, run) * gait + reach_need + ground_need
 	if roof: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
 		need = minf(need, a.power.climb.most_drop())
-	_drop += need
+	_drop += need * (1.0 - stretch * gather) # #1361: no ar não há passada a alcançar: o quadril baixo da corrida o deixava sentado
 
 
 ## #1361: quem corre por poder quase não pisa: aberta a passada, o pé da frente e o de trás estão no ar (unidades acima do chão).
@@ -515,6 +518,11 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 func air(lift: float, tuck: float) -> void:
 	_air = lift
 	_tuck = tuck
+
+
+## O quadril desce e os pés ficam: o impulso e o pouso do pulo.
+func dip(much: float) -> void:
+	_drop += much
 
 
 ## Gesto por cima da pose, com envelope de platô: a pose do FK antigo (amplitude cheia) entra e sai misturada com o que o corpo já
@@ -655,7 +663,9 @@ func finalize(a, lying: bool) -> void:
 		var swing: float = fp.y * g * (1.0 - gather) # no ar a passada não soma ao encolher: as duas juntas dobravam o joelho até a malha rasgar
 		var y := Pose.ANKLE_H + ground + floor_lift + swing + _foot_dy[i] + _air * 0.9 + _tuck
 		if _open > 0.0:
-			y += _kick(fp.x * g)
+			y += _kick(fp.x * g) * (1.0 - gather)
+		if stretch > 0.0 and gather > 0.0:
+			y = maxf(Pose.ANKLE_H + ground, lerpf(y, minf(y, hip_y - (_thigh + _shin) * 0.94 + _tuck), stretch * gather))
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
 		var foot_pitch := -0.35 * swing / _lift if _lift > 0.0 else 0.0
 		foot_pitch += _sit_toe * sit_w

@@ -1,6 +1,6 @@
 // #1361: o que a corrida deixa no ar e no chão, num desenho só: as fitas de luz presas às alturas do corpo, as descargas que saltam delas e o clarão no chão.
 // VERTEX = (altura 0..1, lado em u, largura), UV = (ao longo, de través), UV2 = (tipo: 0 fita, 1 descarga, 2 chão, 3 risco da freada; semente).
-// `points`: xyz e o instante em que o corpo passou; `marks`: força, freada, distância andada, 0. Do mais velho ao mais novo.
+// `points`: xyz e o instante em que o corpo passou; `marks`: força, freada, distância andada, altura do chão. Do mais velho ao mais novo.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://shaders/speed/keep.gdshaderinc"
@@ -76,7 +76,7 @@ void vertex() {
 	vec3 eye = PROJECTION_MATRIX[3][3] > 0.5 ? normalize(INV_VIEW_MATRIX[2].xyz) : normalize(INV_VIEW_MATRIX[3].xyz - world);
 	float behind = smoothstep(0.72, 0.97, abs(dot(axis, eye))); // visto por trás, o caminho todo cai em cima do corpo: as fitas abrem para os lados
 	float open = behind * smoothstep(0.0, 0.9, gone);
-	shown = smoothstep(0.15 + 0.6 * behind, 0.9 + 0.6 * behind, gone) * (1.0 - 0.2 * behind); // por trás, a fita só aparece já aberta: não sai da mão
+	shown = smoothstep(0.02 + 0.73 * behind, 0.4 + 1.1 * behind, gone) * (1.0 - 0.2 * behind); // de lado ela nasce no corpo; por trás, só aparece já aberta: não sai da mão
 	if (kind == 0.0) {
 		float s = seed * 97.0;
 		vec2 off;
@@ -112,7 +112,7 @@ void vertex() {
 		world.y += kind == 2.0 ? 0.035 : 0.025;
 		world += across * VERTEX.y;
 		side = across;
-		w = VERTEX.z;
+		w = VERTEX.z * step(m.w, 0.12); // no ar não há chão a clarear nem a riscar
 		if (kind == 3.0) {
 			age = clamp((now - p.w) / skid_last, 0.0, 1.0);
 			force = m.y;

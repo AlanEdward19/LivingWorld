@@ -82,15 +82,19 @@ func test_space_jumps_when_the_engine_allows_and_says_why_when_not() -> void:
 	var made: Array = await _hud({"POST /players/p-1/jump": {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "airMs": 500}}})
 	var hud = made[0]
 	var air: Array = []
+	var told: Array = []
 	hud.jumped.connect(func(s: float): air.append(s))
+	hud.jump_told.connect(func(s: float): told.append(s))
 	await hud.jump()
-	eq(air, [0.5], "o salto dura o tempo no ar que o motor disse")
+	eq(told, [0.5], "o salto dura o tempo no ar que o motor disse")
 	made[1].on("POST /players/p-1/jump", {"status": 409, "body": {"error": "conflict: recusa: cansada demais para pular"}})
 	var warnings: Array = []
 	hud.warning.connect(func(t: String): warnings.append(t))
 	await hud.jump()
 	eq(warnings, ["Cansada demais para pular."], "a recusa do motor aparece")
-	eq(air.size(), 1, "e o corpo não pula")
+	eq(told, [0.5, 0.0], "e o corpo volta ao chão")
+	await hud.jump()
+	eq(air.size(), 2, "recusado, o pulo seguinte espera o motor")
 	_free(made)
 
 
@@ -497,5 +501,5 @@ func test_the_key_hints_are_four_at_most_and_fit_in_1280() -> void:
 				list.pop_front()
 	PlayPrefs.on_pad = false
 	var all := "   ".join(PlayerFrame.hint_list(5, "").map(func(hint: Array) -> String: return "%s %s" % [PlayerFrame.key_of(hint, 5), hint[1]]))
-	for key in ["WASD andar", "Shift correr", "Espaço pular", "E interagir (segure: mais)", "Tab você", "C câmera", "1–9 ou roda escolher na barra", "Clique usar", "Alt + roda do mouse zoom", "? ajuda", "F1–F6 tempo"]:
+	for key in ["WASD andar", "Shift correr", "Espaço pular", "E interagir (segure: mais)", "Tab você", "C câmera", "1–9 escolher na barra", "Clique usar", "roda do mouse zoom", "? ajuda", "F1–F6 tempo"]:
 		check(key in all, "a dica lista " + key)

@@ -70,7 +70,7 @@ public static class PlayerCombat
 
     /// <summary>#722: com alguém dentro de um prédio (pela planta: o corpo do jogador no térreo não guarda o prédio), há parede, porta fechada ou laje entre os
     /// dois. Pela porta da rua aberta o golpe passa. Entre duas pessoas na rua vale só a distância.</summary>
-    private static bool Walled(WorldState world, Npc a, Npc b)
+    internal static bool Walled(WorldState world, Npc a, Npc b)
     {
         long? inA = PlayerGround.InsideBuilding(world, a), inB = PlayerGround.InsideBuilding(world, b);
         if (inA is null && inB is null || LivingWorld.Simulation.Extraordinary.Realtime.PowerShots.InSight(world, a, b)) return false;

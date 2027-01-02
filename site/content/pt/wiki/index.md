@@ -1,6 +1,6 @@
 title: Wiki
 nav: Wiki
-desc: Como o mundo funciona, um assunto por vez. Comece pelas pessoas, porque o resto nasce do que elas fazem.
+desc: Por que ela se casou com ele? Por que o pão está tão caro? Quem pôs fogo naquela casa? Aqui, cada pergunta dessas tem uma resposta que dá para ir buscar.
 ---
 - [Pessoas](page:wiki/people): corpo, necessidades, temperamento, ofício e decisões
 - [Economia e cidades](page:wiki/economy): colheitas, preços, donos e por que cidades surgem
@@ -10,7 +10,7 @@ desc: Como o mundo funciona, um assunto por vez. Comece pelas pessoas, porque o 
 - [Poderes](page:wiki/powers): um modelo só para magia, mutação, relíquia e tecnologia
 - [Motor e IA](page:wiki/engine): por que a mesma semente dá o mesmo mundo
 
-![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila no jogo.")
+![Uma varanda branca comum numa noite de neve, com torres tortas e um relógio logo atrás](media:hidden-street.webp "Metade da cidade passa por esta rua e nunca a vê.")
 
 ## Três ideias por trás de tudo
 

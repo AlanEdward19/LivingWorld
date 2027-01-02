@@ -23,7 +23,7 @@ namespace LivingWorld.Simulation.Players;
 /// choque, a fome e quem consegue enxergá-lo. O jogador e o NPC passam pela mesma regra.</summary>
 public static partial class HighSpeed
 {
-    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua";
+    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua", Dropped = "voo";
     private const double Slanted = 0.5; // de lado assim, o corpo raspa na parede e segue; mais de frente, bate
     private const double TouchM = 0.45;
 
@@ -38,8 +38,9 @@ public static partial class HighSpeed
         foreach (var npc in world.Npcs)
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
-            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
-            if (own < SkyPercent && Soars(world, npc)) own = SkyPercent;
+            bool kept = Keeps(world, npc);
+            double own = kept ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
+            if (!kept && own < SkyPercent && Soars(world, npc)) own = SkyPercent;
             return PowerCommands.FocusOf(world, npc) is { } focus ? Math.Min(own, focus.Percent) : own;
         }
         return 100;
@@ -170,7 +171,7 @@ public static partial class HighSpeed
     internal static double Ramped(WorldState world, Npc npc, FinePose pose, double mps, long elapsedMs)
     {
         double run = world.Players.RunMaxMps;
-        if (world.Players.Fast is not { RampS: > 0 } || pose.Hold is not null && pose.Run && mps >= (pose.Cmps ?? 0) / 100.0 && LiftedPeople.GentleOf(world, npc) is null && Keeps(world, npc)) return mps; // #1456: no tempo dele a arrancada é a de uma pessoa: já se vê correr
+        if (world.Players.Fast is not { RampS: > 0 } || pose.Hold is not null && pose.Run && (mps >= (pose.Cmps ?? 0) / 100.0 || Nearing(world, npc) is null) && LiftedPeople.GentleOf(world, npc) is null && Keeps(world, npc)) return mps; // #1456: no tempo dele a arrancada é a de uma pessoa: já se vê correr, e o esforço menor também vale na hora
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
         double eased = Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
@@ -207,10 +208,10 @@ public static partial class HighSpeed
     private static double BrakeOf(WorldState world, Npc npc, double mps)
     {
         var fast = world.Players.Fast!;
-        double stop = Keeps(world, npc) ? Math.Min(fast.StopM, KeptStopM) : fast.StopM;
-        double brake = stop > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * stop)) : fast.BrakeG;
+        bool kept = Keeps(world, npc);
+        double brake = kept ? KeptBrake(world, npc, mps) : fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
         if (LiftedPeople.GentleOf(world, npc) is { } stands) brake = Math.Min(brake, stands); // #1361
-        return brake * Grip(world, npc);
+        return kept ? brake : brake * Grip(world, npc);
     }
 
     /// <summary>#1361: o quanto o pé agarra no chão agora (0 a 1, 1 = firme): o terreno e, fora de casa, a lama, a neve e o gelo do dia. A rua calçada segura na lama.</summary>

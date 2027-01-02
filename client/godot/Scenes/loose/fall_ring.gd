@@ -8,7 +8,7 @@ const RADIUS := 25.0
 const THICK := 5.0
 const SIDE := 62.0 ## px à direita do corpo: não cobre a cara de quem caiu
 const LEAST_MS := 400.0 ## um tropeço mais curto que isto não pede anel
-const WORDS := {"derrapagem": "Derrapou", "batida": "Bateu", "corda": "Tropeçou", "parede": "Caiu", "telhado": "Caiu", "agua": "Afundou", "freada": "Bateu", "golpe": "Levou um golpe",
+const WORDS := {"derrapagem": "Derrapou", "batida": "Bateu", "corda": "Tropeçou", "parede": "Caiu", "telhado": "Caiu", "voo": "Caiu", "agua": "Afundou", "freada": "Bateu", "golpe": "Levou um golpe",
 	"gelo": "Preso no gelo: force andando", "disparo": "Foi atingido", "estouro": "Explosão", "corpo": "Trombou", "veiculo": "Atropelado", "vento": "Vendaval", "desabamento": "Desabamento", "solto": "Caiu"}
 
 var actor = null

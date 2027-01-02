@@ -18,6 +18,14 @@ const CONVERGE_RATE := 10.0 ## 1/s: quão rápido o erro fora da tolerância é 
 const CHUNK := 0.25 ## #248: células por trecho do passo (o mesmo do motor: PlayerWalk.Advance)
 const CORRECT_SHARE := 0.25 ## #660: fração do passo do quadro que a correção pode somar enquanto o corpo anda
 const CORRECT_FAR := 0.35 ## #660: células de erro a partir das quais a correção não espera (o corpo longe do motor importa mais que o passo parelho)
+const HITCH_S := 1.5 ## #1361: um quadro longo deixa o motor até tantos segundos de corrida à frente: a tela o alcança aos poucos, sem salto
+const HITCH_SHARE := 0.3 ## e a correção, para qualquer lado, não passa desta fração do passo do quadro
+const FRAME_MOST_S := 0.05 ## s: o mais que um quadro travado faz o corpo andar de uma vez
+const FRAME_ODD := 2.0 ## travado é o que passa de tantas vezes os quadros de agora: a 10 por segundo todo quadro é longo, e cortá-los deixava a tela cada vez mais atrás do motor
+var _frame_s := 0.0 ## quanto duram os quadros de agora
+var _frame_most := FRAME_MOST_S
+const HITCH_LASTS := 2.0 ## s depois dele em que isso vale
+var _hitch_left := 0.0
 const DEADBAND := 0.01 ## #248: células de erro que não vale corrigir
 
 ## #1361: muito acima de uma pessoa, um tique do motor vale quase um metro: a pose que cai entre dois tiques não é erro, e segurar o corpo por ela fazia a corrida
@@ -110,10 +118,24 @@ func stop() -> void:
 	velocity = Vector2.ZERO
 
 
+## O motor leva o corpo agora (a ida por ordem)?
+func carried() -> bool:
+	return _carry_age < CARRY_MAX_S
+
+
+## Passou um quadro, com o corpo andando ou não: o que é longo depende de quanto duram os outros.
+func saw_frame(delta: float) -> void:
+	_frame_most = maxf(FRAME_MOST_S, _frame_s * FRAME_ODD)
+	_frame_s = lerpf(_frame_s, minf(delta, _frame_most), 0.5)
+
+
 ## Um quadro: `direction` (unitária ou zero) na `speed` (células/s do motor). Devolve a posição.
 func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 	if pos == Vector2.INF or delta <= 0.0:
 		return pos
+	if speed > SWIFT_FROM: # o quadro que travou não vira salto
+		_hitch_left = HITCH_LASTS if delta > _frame_most else maxf(0.0, _hitch_left - delta)
+		delta = minf(delta, _frame_most)
 	if ground != null and ground.is_valid():
 		return _advance_on_ground(direction, speed, delta)
 	var rate: float
@@ -144,13 +166,16 @@ func _absorb(delta: float, speed := 0.0) -> Vector2:
 	if speed > 0.0 and _carry_left <= 0.0 and share < 1.0 and _correction.length() < CORRECT_FAR:
 		nudge = nudge.limit_length(speed * delta * CORRECT_SHARE)
 	var swift := smoothstep(SWIFT_FROM, SWIFT_FULL, speed)
-	if swift > 0.0 and _carry_left <= 0.0 and velocity.length_squared() > 0.0001 and _correction.length() < speed * SWIFT_FAR_S:
+	var late := _hitch_left > 0.0 and _hitch_left < HITCH_LASTS and nudge.dot(velocity) > 0.0 # ficou para trás num quadro travado: alcança já nos seguintes, e não só ao parar
+	if swift > 0.0 and not late and _carry_left <= 0.0 and velocity.length_squared() > 0.0001 and _correction.length() < speed * SWIFT_FAR_S:
 		var way := velocity.normalized()
 		var along := nudge.dot(way)
 		_boost = move_toward(_boost, clampf(along / (speed * delta), -SWIFT_BACK, SWIFT_AHEAD), SWIFT_TURN * delta)
 		nudge += way * (lerpf(along, _boost * speed * delta, swift) - along)
 	else:
 		_boost = 0.0
+		if swift > 0.0 and _carry_left <= 0.0 and _hitch_left > 0.0:
+			nudge = nudge.limit_length(lerpf(nudge.length(), speed * delta * HITCH_SHARE, swift))
 	_correction -= nudge
 	return nudge
 
@@ -309,7 +334,7 @@ func replay(from: Vector2, segments: Array) -> Vector2:
 ## erro grande salta (teleporte do motor).
 func reconcile_to(target: Vector2) -> void:
 	var fast := velocity.length() if ground != null else 0.0
-	if pos == Vector2.INF or pos.distance_to(target) > maxf(SNAP_DISTANCE, fast * SWIFT_FAR_S * 1.5):
+	if pos == Vector2.INF or pos.distance_to(target) > maxf(SNAP_DISTANCE, fast * (HITCH_S if _hitch_left > 0.0 else SWIFT_FAR_S * 1.5)):
 		place(target)
 		return
 	var error := target - pos
@@ -317,9 +342,24 @@ func reconcile_to(target: Vector2) -> void:
 		var way := velocity / fast
 		var slack := fast * SWIFT_SLACK_S * smoothstep(SWIFT_FROM, SWIFT_FULL, fast)
 		var along := error.dot(way)
-		error -= way * clampf(along, -slack, slack)
+		error -= way * clampf(along, -slack, 0.0 if _hitch_left > 0.0 else slack)
 	_correction = error if error.length() > DEADBAND else Vector2.ZERO
 	_carry_left = 0.0
+
+
+const SETTLE_PACE := 2.0 ## células/s: o passo de uma pessoa
+const SETTLE_MOST := 12.0 ## células: mais longe que isto não é o resto de uma freada
+
+
+## #1361: o corpo parou fora do lugar em que o motor o tem: vai até lá andando. Verdadeiro = já está lá.
+func settle_to(target: Vector2) -> bool:
+	var left := pos.distance_to(target)
+	if left <= DEADBAND or left > SETTLE_MOST:
+		place(target)
+		return true
+	_correction = target - pos
+	_carry_left = left / SETTLE_PACE
+	return false
 
 
 ## #660: o motor leva o corpo pela rota (clique para ir) e manda uma pose a cada poucos quadros: o trecho até ela é andado parelho no tempo

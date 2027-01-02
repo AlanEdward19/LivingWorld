@@ -379,9 +379,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	Registry.admin_names = app.admin_enabled # #1462: o administrador vê, marcado, o nome que o corpo não sabe
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.wheel.window_open = func() -> bool: return app.player_hud.body_keys_off() or app.player_frame.menu_open() # #1452: a roda tem um dono só (`wheel_turn.gd`)
-	app.player_hud.wheel.super_on = func() -> bool: return app.player_hud.run_ceiling > 0.0 and app.player_hud.run.full
 	app.player_hud.wheel.super_turn = func(clicks: int) -> void: app.player_hud.hold_pace(clicks)
-	app.player_hud.wheel.bar_turn = func(clicks: int) -> void: app.player_hud.hotbar.step(clicks)
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
@@ -445,6 +443,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active or (app.multiverse != null and app.multiverse.holds_body()) # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
 	app.player_hud.crossing = func() -> bool: return app.multiverse != null and app.multiverse.holds_body()
 	app.player_hud.target_changed.connect(app._on_player_target)
+	app.player_hud.target_screen = app.target_on_screen # #1504
+	app.player_hud.far_name = app.aimed_far_name
 	app.player_hud.placed.connect(app._on_player_placed)
 	app.player_hud.carried.connect(app._on_body_carried) # #956
 	app.player_hud.struck.connect(app._on_player_struck)
@@ -530,6 +530,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.buy_mode.warning.connect(func(text: String): app.toasts.push(text))
 	app.buy_mode.acted.connect(func(note: String): app.on_home_changed(note))
 	app.player_hud.jumped.connect(app._on_player_jumped)
+	app.player_hud.jump_told.connect(app._on_jump_told)
 	app.player_hud.acted.connect(app._on_player_acted)
 	app.player_hud.busy_changed.connect(app._on_player_busy)
 	FrameCost.add("app.build_ui", started)
@@ -1044,5 +1045,6 @@ static func _wire_feedback(app) -> void:
 	app.player_hud.refused.connect(fb.on_refused)
 	app.player_hud.doorbell_rang.connect(fb.on_doorbell)
 	app.player_hud.jumped.connect(fb.on_jumped)
+	app.player_hud.jump_told.connect(fb.on_jump_told)
 	app.player_hud.sheet_read.connect(fb.note_sheet)
 	app.player_hud.released.connect(fb.reset)

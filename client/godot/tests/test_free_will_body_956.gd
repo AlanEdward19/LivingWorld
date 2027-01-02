@@ -239,3 +239,38 @@ func test_the_paper_read_by_free_will_does_not_open_the_vacancies() -> void:
 	hud._note_career({"stopKinds": [], "notices": [{"id": 2, "kind": "search", "text": "1 vaga"}], "listings": vacancy, "job": null})
 	eq(shown, [1], "o jogador mandou ler: as vagas abrem")
 	hud.free()
+
+
+## #1442: dois cliques seguidos (o relógio parado pela janela) desligavam e religavam o cuidado no mesmo instante.
+func test_one_touch_is_one_switch_and_the_screen_says_it_at_once() -> void:
+	var transport := FakeTransport.new()
+	var sent: Array = []
+	transport.on("POST /sessions", {"status": 200, "body": {"sessionToken": "tok", "playerId": "p-1"}})
+	transport.channel_replier = func(command: Dictionary) -> Dictionary:
+		var body: Variant = {"npcId": BODY, "playerId": "p-1"}
+		if String(command.command) == "interact":
+			sent.append(String(command.verb))
+			body = {"kind": "will", "id": BODY, "verb": command.verb, "quantity": 0, "value": 0, "outcome": "done", "note": "feito", "pose": {"npcId": BODY, "playerId": "p-1", "x": 5, "y": 5}}
+		return {"seq": command.seq, "ok": true, "status": 200, "body": body}
+	var hud := PlayerHud.new()
+	hud.api = ApiClient.new(transport)
+	hud.labels = ActionLabels.new()
+	hud.player_id = "p-1"
+	hud.session_enabled = true
+	tree.root.add_child(hud)
+	await hud.incarnate(BODY, "Helena")
+	hud._note_own_care(true, false)
+	await hud.toggle_free_will()
+	eq(hud.free_will, false, "a tela já diz desligado, sem esperar a próxima leitura")
+	await hud.toggle_free_will()
+	eq(sent, ["freewill:off"], "o segundo clique do mesmo toque não desfaz o primeiro")
+	hud._note_own_care(true, false) # uma leitura pedida antes da troca chega depois dela
+	eq(hud.free_will, false, "a leitura velha não desmente a troca")
+	hud._will_until = 0
+	hud._note_own_care(false, false)
+	await hud.toggle_free_will()
+	eq(sent, ["freewill:off", "freewill:on"], "passado o toque, o botão liga de novo")
+	hud._will_until = 0
+	hud._note_own_care(false, false)
+	eq(hud.free_will, false, "quem manda no que se mostra é o motor")
+	hud.queue_free()

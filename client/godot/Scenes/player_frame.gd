@@ -143,6 +143,14 @@ var busy_panel: PanelContainer ## #252: a troca de corpo disponível ("" = ningu
 var will_label: Label ## #268: "Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
 
 
+var back_label: Label ## #1442: possuindo outra pessoa: o personagem próprio espera, e onde voltar a ele
+
+
+func set_way_back(name: String) -> void:
+	back_label.visible = name != ""
+	back_label.text = "Voltar como %s: %s" % [name, PlayPrefs.label("person_menu")]
+
+
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
 func set_free_will(on: Variant, own := false) -> void:
 	will_label.visible = on is bool
@@ -300,6 +308,9 @@ func _init() -> void:
 	will_label = _wrap(_label(12, Color(1, 1, 1, 0.55)), TEXT_W) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
 	will_label.visible = false
 	life.add_child(will_label)
+	back_label = _wrap(_label(13, Color("ffe9a6")), TEXT_W) # #1442
+	back_label.visible = false
+	life.add_child(back_label)
 	for spec in BARS:
 		var made := _make_bar_row(String(spec[0]), String(spec[1]), spec[2], String(NeedIcon.DEFAULT_ICONS.get(spec[0], "")), box)
 		bars[spec[0]] = made.bar
@@ -577,7 +588,7 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 		"zoom":
 			return "" if PlayPrefs.on_pad else PlayPrefs.zoom_label()
 		"slots":
-			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9 ou roda" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else "Roda")
+			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else PlayPrefs.fill("{slot_1} a {slot_9}"))
 		"use":
 			return PlayPrefs.label("strike") if PlayPrefs.on_pad else "Clique"
 		"time":
@@ -1648,11 +1659,14 @@ func inventory_open() -> bool:
 
 
 ## As linhas do menu do E no modo de jogo: sem "Bater" (é o clique), as coisas primeiro e só as pessoas mais perto de `at`.
-static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO) -> Array:
+static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO, focus: Dictionary = {}) -> Array:
 	var near := {}
 	for offer in offers:
 		if String(offer.get("kind", "")) == "person":
 			near[int(offer.id)] = at.distance_squared_to(Vector2(float(offer.get("x", 0)), float(offer.get("y", 0)))) if at != Vector2.INF else 0.0
+	var who := int(focus.get("id", -1)) # #1504: a pessoa da mira (person_aim.gd): entra mesmo numa multidão, e em primeiro
+	if near.has(who):
+		near[who] = -1.0
 	var people: Array = near.keys()
 	people.sort_custom(func(a, b): return near[a] < near[b] or (near[a] == near[b] and a < b))
 	people = people.slice(0, PEOPLE_MAX)
@@ -1667,7 +1681,11 @@ static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 =
 		else:
 			things.append(entry)
 	persons.sort_custom(func(a, b): return people.find(int(a.id)) < people.find(int(b.id)))
-	return aimed_first(things + persons, offers, at, look)
+	var out := aimed_first(things + persons, offers, at, look)
+	var mine := func(e): return String(e.kind) == "person" and int(e.id) == who
+	if out.any(mine) and (bool(focus.get("strong", false)) or String(out[0].kind) == "person"):
+		out = out.filter(mine) + out.filter(func(e): return not mine.call(e))
+	return out
 
 
 const AIM_CONE := 0.6 ## cosseno mínimo entre o olhar e a direção do alvo (≈53°) para valer como "sob a mira"

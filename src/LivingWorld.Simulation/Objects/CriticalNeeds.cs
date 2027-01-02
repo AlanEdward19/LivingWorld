@@ -22,7 +22,7 @@ public static class CriticalNeeds
     public static NeedCritical? RulesOf(WorldState world) => HomeLife.Catalog(world)?.Critical;
 
     /// <summary>O livre-arbítrio age agora: o botão ligado e o corpo não está numa luta nem com uma forma ativa (#958, <see cref="PlayerStance.Holds"/>). É o que pergunta quem vai mover o corpo.</summary>
-    public static bool FreeWill(WorldState world, Npc npc) => FreeWillOn(world, npc) && !PlayerStance.Holds(world, npc);
+    public static bool FreeWill(WorldState world, Npc npc) => FreeWillOn(world, npc) && !PlayerStance.Holds(world, npc) && !BodyCare.InHand(world, npc);
 
     /// <summary>O botão do livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão. Só para mostrar o botão e para a reação ao golpe.</summary>
     public static bool FreeWillOn(WorldState world, Npc npc) =>
@@ -106,6 +106,7 @@ public static class CriticalNeeds
         if (npc.ControllerId is null) return long.MaxValue;
         long due = npc.Combat is { } fight && fight.FightUntilMs > nowMs ? fight.FightUntilMs : long.MaxValue;
         if (PowerCommands.FullAtMs(world, npc) is { } full && full > nowMs) due = Math.Min(due, full); // já cheia com o corpo ocupado (um uso, uma visita): a carga acaba no próximo OnWake, sem despertar a cada tique até lá
+        if (BodyCare.FreeAtMs(world, npc) is { } free) due = Math.Min(due, free); // #1442: o jogador soltou o corpo: é aqui que ele olha para si
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return due;
         bool off = !FreeWillOn(world, npc);
         if (!off && !PlayerStance.HeldByPower(world, npc)) return due;
@@ -541,9 +542,9 @@ public static class CriticalNeeds
         if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction is null or ActionType.Sleep
             && critical.Any(c => c.Id != "sleep" && (rules.Seek is null || rules.Seek.ContainsKey(c.Id)) && (rules.SleepFirst is null || rules.SleepFirst.Contains(c.Id))) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0)) // #275: só acorda pelo que o corpo procura (o dado de seek: bexiga, fome, sede, higiene); diversão e companhia a noite espera (acordava às 01:30 para o telefone)
         { if (npc.ControllerId is null) { ObjectUsage.Stop(world, ctx, npc); npc.SetCurrentActionAtMs(ActionType.Idle, nowMs); } else npc.SetControlledAction(ActionType.Idle); woke = true; }
-        if (!off && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && PlayerTasks.Of(world, npc) is null && PlayerStance.Holds(world, npc)
+        if (!off && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && PlayerTasks.Of(world, npc) is null && PlayerStance.Holds(world, npc) && !BodyCare.InHand(world, npc)
             && RisesForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs)) return true;
-        if (off || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null) return false;
+        if (off || BodyCare.InHand(world, npc) || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null) return false;
         if (PlayerStance.Holds(world, npc)) return CareForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs); // #958
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
         if (rules.PayBills && world.Careers is { Bills.Count: > 0 } books && npc.Household is { } billHome)

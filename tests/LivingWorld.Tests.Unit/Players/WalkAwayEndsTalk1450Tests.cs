@@ -126,18 +126,22 @@ public class WalkAwayEndsTalk1450Tests
         Assert.Equal(s.Rafael, Talks.PartnerOf(s.World, s.Marina));
     }
 
-    /// <summary>Um na soleira e o outro dentro, lado a lado: a porta não os separa.</summary>
+    /// <summary>Um na soleira e o outro dentro, lado a lado: a porta que encosta não corta a conversa, mas não se começa uma através dela (#1504).</summary>
     [Fact]
     public void A_talk_through_the_door_goes_on()
     {
         var s = Street();
+        Talk(s);
         var door = PlayerGround.DoorOf(s.World.FindBuilding(s.World.FindHousehold(s.Marina.Household!.Value)!.Dwelling!.Value)!)!.Value;
         s.Put(s.Marina, door.Doorstep);
         s.Put(s.Rafael, door.Door);
         Assert.NotEqual(PlayerGround.InsideBuilding(s.World, s.Marina), PlayerGround.InsideBuilding(s.World, s.Rafael));
-        Talk(s);
         Hold(s, door.Door, 10);
         Assert.Equal(s.Rafael, Talks.PartnerOf(s.World, s.Marina));
+        bool Offered() => PlayerInteractions.Offers(s.World, s.Marina).Any(o => o.Kind == "person" && o.Id == s.Rafael.Id.Value);
+        Assert.True(Offered());
+        Talks.Drop(s.World, s.Marina);
+        Assert.False(Offered());
     }
 
     [Fact]

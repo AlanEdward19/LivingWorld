@@ -206,7 +206,8 @@ func _resume_quick(world: Dictionary) -> void:
 			_back_to_career("Não deu para abrir %s. Tente em Meus mundos." % SavedWorldsMenu.display_name(world))
 			return
 	_open_world_id = id
-	var has_body: bool = settings != null and settings.has_method("body_of") and settings.body_of(String(world.get("name", ""))) >= 0
+	var has_body: bool = settings != null and settings.has_method("body_of") and (settings.body_of(String(world.get("name", ""))) >= 0
+		or settings.has_method("world_body") and not settings.world_body(id).is_empty())
 	_continued = has_body
 	_quick_start = not has_body
 	_enter_world()

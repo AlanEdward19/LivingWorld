@@ -36,6 +36,7 @@ const DevSteps := preload("res://Scenes/dev/step_args.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
 const AppUi := preload("res://Scenes/app_ui.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
+const AimPick := preload("res://Scenes/aim_pick.gd")
 const Session := preload("res://Scenes/session.gd")
 const Selection := preload("res://Scenes/selection.gd")
 const WindowRouter := preload("res://Scenes/window_router.gd")
@@ -376,7 +377,7 @@ func _load_calendar(mine: int) -> void:
 
 ## Identidade do mundo (`GET /world/info`) e catálogo do período: nomes de ofício, habilidade, recurso e tipo de prédio.
 func _load_world_info(mine: int) -> void:
-	var identity: Dictionary = await api.world_identity(_on_world_named.bind(mine))
+	var identity: Dictionary = await api.world_identity(_on_world_named.bind(mine), player_hud.player_id)
 	if mine != _starts:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
@@ -449,6 +450,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
 	player_hud.world_id = String(identity.get("world_id", ""))
+	player_hud.note_own(identity.get("own", {})) # #1442
 	_world_named = true
 
 
@@ -740,12 +742,12 @@ func _exit_tree() -> void:
 		sky_watch.close()
 
 
-## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
-## nas malhas se a lista mudou. Nada por quadro além de somar o relógio.
+## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só vem e só
+## reaplica nas malhas se a lista mudou (#1597). Nada por quadro além de somar o relógio.
 const TREES_EVERY := 5.0
 var _trees_clock := 0.0
 var _trees_pending := false
-var _trees_json := ""
+var _trees_tag := "" ## #1597: a marca da lista que está desenhada
 
 
 func refresh_trees() -> void:
@@ -753,16 +755,13 @@ func refresh_trees() -> void:
 		return
 	_trees_pending = true
 	_trees_clock = 0.0
-	var response: Dictionary = await api.world_trees()
+	var response: Dictionary = await api.world_trees(_trees_tag)
 	_trees_pending = false
 	if not response.ok or not (response.body is Dictionary):
 		return
 	var list: Array = response.body.get("trees", [])
 	var clear: Array = response.body.get("clear", []) if response.body.get("clear") is Array else []
-	var json := JSON.stringify([list, clear])
-	if json == _trees_json:
-		return
-	_trees_json = json
+	_trees_tag = response.etag
 	world_view.terrain.apply_clear(clear) # #258: o motor diz onde não há árvore (quintal limpo, rua e calçada)
 	world_view.terrain.apply_trees(list)
 
@@ -1434,7 +1433,7 @@ func _resume_early() -> void:
 	if mine != _starts:
 		job.done = true
 		return
-	var id: int = int(arrival.npcId) if not arrival.is_empty() else settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	var id: int = int(arrival.npcId) if not arrival.is_empty() else _body_to_resume()
 	if not arrival.is_empty() and settings != null and settings.has_method("mark_guide_seen"):
 		settings.mark_guide_seen("guide:" + player_hud.world_key) # #695: quem atravessou já sabe quem é: o guia da primeira posse não abre
 	if id >= 0:
@@ -1446,6 +1445,12 @@ func _resume_early() -> void:
 			# juntos: o nome (a ficha da pessoa), a sessão do jogador e o relógio (o motor só aceita o corpo com o tempo andando)
 			await all_of([_name_of.bind(id), player_hud._ensure_session, _clock_for_play])
 			job.entered = await player_hud.incarnate(id, registry.person_name(id))
+			var own: int = int(player_hud.own_character.get("id", -1))
+			if not job.entered and arrival.is_empty() and own >= 0 and own != id: # #1442: a pessoa possuída já não pode ser: o personagem próprio, sim
+				id = own
+				job.id = own
+				await _name_of(own)
+				job.entered = await player_hud.incarnate(own, registry.person_name(own))
 			if job.entered:
 				mark_entry("incarnate")
 				if session.first_snapshot:
@@ -1459,6 +1464,19 @@ func _resume_early() -> void:
 			else:
 				_seeking_body = false
 	job.done = true
+
+
+## #1442: quem o Continuar devolve: a pessoa que o jogador possuía de propósito ao fechar; senão o personagem dele neste mundo, como o
+## servidor diz; e a lembrança deste computador só quando ele não tem personagem aqui.
+func _body_to_resume() -> int:
+	var kept: Dictionary = settings.world_body(player_hud.world_id) if settings != null and settings.has_method("world_body") else {}
+	if bool(kept.get("chosen", false)):
+		return int(kept.npc)
+	if not player_hud.own_character.is_empty():
+		return int(player_hud.own_character.id)
+	if not kept.is_empty():
+		return int(kept.npc)
+	return settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
 
 
 func _name_of(id: int) -> void:
@@ -1477,6 +1495,8 @@ func _clock_for_play() -> void:
 ## #256: início rápido: entra no corpo da primeira pessoa da família autorada (a de menor id: o motor numera pela ordem em que as
 ## pessoas da casa são criadas), no modo de posse do jogador (plena com o token de admin, comum sem ele). O G troca para a outra.
 func enter_first_of_family() -> bool:
+	if quick_npc < 0 and not player_hud.own_character.is_empty():
+		quick_npc = int(player_hud.own_character.id) # #1442: quem já tem personagem neste mundo entra nele, não em alguém da casa
 	var page: Dictionary = await api.npc_page("", 0, 50, "")
 	var first := -1
 	var first_name := ""
@@ -1727,6 +1747,14 @@ func _take_body(id: int) -> void:
 		body.driven = true
 		body.set_self(true) # AD-197p: sem nome, ação nem anel sobre o próprio corpo
 		rig.follow(body) # já com o corpo na mão: o enquadramento nasce nele
+		_one_figure(id, body)
+
+
+## #1442: na travessia a casa pode abrir antes de o corpo ser desenhado, e então o desenha como morador; quando a figura da rua chega, a casa a
+## adota e desmancha a dela. Sem isto ficavam duas: a segunda seguia o jogador pela casa.
+func _one_figure(id: int, body: Node3D) -> void:
+	if stage != null and stage.active and stage.interior_view.occupant_nodes.has(id) and player_hud.is_active and player_hud.npc_id == id:
+		stage.interior_view.adopt_switched(id, body, player_hud.floor_level)
 
 
 func _load_powers(id: int) -> void:
@@ -1820,8 +1848,8 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 func _step_glide(delta: float) -> void:
 	if _switch_frame_left >= 0.0:
 		_switch_frame_left -= delta
-		if _switch_frame_left < 0.0 and (player_hud == null or not player_hud.busy.active()):
-			rig.set_scene_framing(false) # só solta se nenhum uso/interação enquadra a cena agora
+		if _switch_frame_left < 0.0:
+			rig.set_scene_framing(false)
 	if _glide_t < 0.0:
 		return
 	_glide_t += delta
@@ -1968,6 +1996,8 @@ func _on_player_fine(at: Vector2) -> void:
 		if not node.driven:
 			node.set_self(true) # AD-197q: a pessoa nova chega ao desenho depois de entrar (corpo materializado agora)
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
+			if node == world_view.npc_nodes.get(player_hud.npc_id):
+				_one_figure(player_hud.npc_id, node)
 		node.driven = true
 		if node.seated:
 			player_hud.stance.drop() # #1446: no banco do carro (ou no colo) ninguém fica de punhos erguidos
@@ -1978,7 +2008,7 @@ func _on_player_fine(at: Vector2) -> void:
 			node.cell = Vector2i(floori(at.x), floori(at.y))
 			return # #1505: no trem, quem o põe no lugar é o vagão: a posição do motor, mais espaçada, parecia um pulo e o escondia a cada meio segundo
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
-		node.set_fine(at)
+		node.set_fine(at, player_hud.facing)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
@@ -2088,6 +2118,34 @@ func aim_point() -> Vector2:
 	return get_viewport().get_visible_rect().size / 2.0
 
 
+## #1504: o que o motor ofereceu, como está na tela em relação à mira: a pessoa (o boneco), o móvel (a caixa da peça), o resto (a célula).
+func target_on_screen(offer: Dictionary) -> Dictionary:
+	var inside: bool = stage != null and stage.active
+	var camera: Camera3D = stage.camera() if inside else rig.camera
+	var id := int(offer.get("id", -1))
+	if String(offer.get("kind", "")) == "person":
+		var actor: Node3D = stage.interior_view.occupant_nodes.get(id) if inside else world_view.npc_nodes.get(id)
+		return AimPick.body_on_screen(actor, camera, aim_point())
+	if inside and String(offer.get("kind", "")) == "object":
+		var piece: AABB = stage.interior_view.piece_box(id % 1000)
+		if piece.has_volume():
+			return AimPick.box_on_screen(piece, camera, aim_point())
+	var own := player_actor()
+	var floor_y: float = own.global_position.y if own != null and own.is_inside_tree() else 0.0
+	var low := Vector3(float(offer.get("x", 0)) * Grid.CELL, floor_y, float(offer.get("y", 0)) * Grid.CELL)
+	return AimPick.box_on_screen(AABB(low, Vector3(Grid.CELL, Grid.units(AimPick.tall_of(String(offer.get("kind", "")))), Grid.CELL)), camera, aim_point())
+
+
+## #1504: o nome de quem (ou do que) está sob a mira sem estar ao alcance; "" se não há ou é o próprio corpo. Ninguém anda até lá por isso.
+func aimed_far_name() -> String:
+	if not player_hud.is_active:
+		return ""
+	var hit: Dictionary = selection.hit_at(aim_point())
+	if String(hit.get("kind", "")) != Registry.PERSON or int(hit.id) == player_hud.npc_id:
+		return ""
+	return registry.person_name(int(hit.id))
+
+
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
@@ -2107,14 +2165,13 @@ func _on_player_acted(verb: String) -> void:
 		node.play_gesture(GESTURE_BY_VERB[verb])
 
 
-## O que a câmera enquadra (`action`: a do corpo; "" = nenhuma): com a conversa aberta, o par dela (#631/#665: o corpo que ia pegar um lanche
-## tirava o outro do quadro); senão os corpos do uso ou da interação (#246), já no "ir até".
-func _frame_scene(action: String) -> void:
+## O que a câmera enquadra: só o par de uma conversa aberta (#631/#665). #1504: usar um móvel ou interagir não gira, não inclina e não
+## desliza a câmera de quem joga.
+func _frame_scene(_action: String) -> void:
 	if _talk_framed and conversation != null and conversation.is_open:
 		rig.set_scene_framing(true, talk_actor(conversation.npc_id))
 		return
-	var social := action.begins_with("social:")
-	rig.set_scene_framing(social or action.begins_with("use:"), _actor_by_id(player_hud.busy.partner) if social else null)
+	rig.set_scene_framing(false)
 
 
 ## #241: a ação que ocupa o corpo (cortar madeira...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
@@ -2177,7 +2234,14 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
+		node.jump_over = player_hud.fence_near(world_view.ground)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground), player_hud.clock_pace())
+
+
+func _on_jump_told(air_s: float) -> void:
+	var node = player_actor()
+	if node != null:
+		node.retime_jump(air_s, player_hud.clock_pace())
 
 
 func _on_player_struck(_target: int) -> void:
@@ -2501,6 +2565,8 @@ func _keep_the_body() -> void:
 				return
 			body_scope.release()
 		if rig.following != own:
+			if own == world_view.npc_nodes.get(player_hud.npc_id):
+				_one_figure(player_hud.npc_id, own)
 			own.driven = true
 			own.set_self(true)
 			own.set_first_person(rig.mode == rig.FIRST)
@@ -2818,9 +2884,7 @@ func _unframe_conversation() -> void:
 	if stage != null:
 		stage.interior_view.also_seen = null
 	if rig != null:
-		rig.set_scene_framing(false) # solta o par; se o corpo está num uso, a cena volta a ser a dele
-		if player_hud != null and player_hud.busy.active():
-			_frame_scene(player_hud.busy.kind())
+		rig.set_scene_framing(false) # solta o par
 
 
 ## Criar família com o mundo rodando (ADR-0033): o mesmo criador de pessoas, enviado ao servidor família a família.

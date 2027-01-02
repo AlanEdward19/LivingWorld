@@ -499,6 +499,27 @@ func test_leaving_the_ground_takes_the_hint_of_the_door_below_and_landing_asks_a
 	hud.free()
 
 
+## #1504: quem para meio passo depois da última leitura, já ao alcance, também recebe a dica; parado onde já leu, não pede de novo.
+func test_stopping_just_inside_the_reach_still_shows_the_hint_and_standing_still_asks_only_once() -> void:
+	var transport := _transport()
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": []}})
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	hud.fine = Vector2(10.5, 21.6)
+	await hud._refresh_reach_hint(PlayerHud.REACH_HINT_EVERY)
+	eq(hud.reach_hint.text, "", "ainda longe da porta")
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": [{"kind": "door", "id": 3, "verbs": ["enter", "ring"], "x": 10, "y": 20, "resources": []}]}})
+	hud.fine = Vector2(10.5, 21.53)
+	await hud._refresh_reach_hint(0.016)
+	await hud._refresh_reach_hint(PlayerHud.REACH_HINT_EVERY)
+	check(hud.reach_hint.text != "", "parou ao alcance: a porta é oferecida")
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": []}})
+	await hud._refresh_reach_hint(PlayerHud.REACH_HINT_EVERY)
+	check(hud.reach_hint.text != "", "parado no mesmo lugar: nenhuma leitura nova")
+	hud.free()
+
+
 func test_tab_opens_the_orders_and_releases_the_cursor_and_the_reach_hint_comes_from_the_offer() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)

@@ -118,6 +118,7 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 		add_child(call)
 		_pump()
 	var done: Array = await call.finished
+	var etag: String = call.etag
 	if done[0] == 0:
 		return {"status": 0, "body": null}
 	var size := 0
@@ -128,7 +129,7 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	var started := Time.get_ticks_usec()
 	var read: Array = await _read(done[1], size)
 	Cost.add("parse_http", started)
-	return {"status": int(done[0]), "body": read[1], "text": read[0]}
+	return {"status": int(done[0]), "body": read[1], "text": read[0], "etag": etag}
 
 
 ## #548: a mesma leitura já espera vaga (ninguém a mandou ainda): quem pede de novo fica com a resposta dela. Um relógio que pede de

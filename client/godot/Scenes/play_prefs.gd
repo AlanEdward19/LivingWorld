@@ -57,7 +57,7 @@ const ACTIONS: Array[Array] = [
 	["speed_3", "Tempo: 3ª velocidade", KEY_F4, BOTH], ["speed_4", "Tempo: 4ª velocidade", KEY_F5, BOTH], ["speed_5", "Tempo: 5ª velocidade", KEY_F6, BOTH],
 	["speed_6", "Tempo: 6ª velocidade (ou o pulo)", KEY_F7, BOTH], ["speed_7", "Tempo: 7º degrau", KEY_F8, BOTH], ["speed_8", "Tempo: 8º degrau", KEY_F9, BOTH],
 	["speed_9", "Tempo: 9º degrau", KEY_F10, BOTH], ["speed_10", "Tempo: 10º degrau", KEY_F11, BOTH], ["speed_11", "Tempo: 11º degrau", KEY_F12, BOTH],
-	["zoom_hold", "Zoom ao jogar (segure e gire a roda)", KEY_ALT, PLAY], ["map", "Mapa", KEY_M, PLAY], # N e H não são de fábrica: o dono as acha ruins de alcançar
+	["map", "Mapa", KEY_M, PLAY], # N e H não são de fábrica: o dono as acha ruins de alcançar
 	["phone", "Celular", KEY_T, PLAY],
 ]
 const SLOTS := 9 ## os espaços da barra de atalhos
@@ -100,7 +100,7 @@ const GROUPS: Array[Array] = [
 	["Briga", ["stance", "block", "strike", "dodge"]],
 	["Poderes (para quem os tem)", ["power", "charge", "slow_time", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
-	["Sempre", ["zoom_in", "zoom_out", "zoom_hold", "help"]],
+	["Sempre", ["zoom_in", "zoom_out", "help"]],
 ]
 const TAP_MS := 300
 const TAP_MIN := 150
@@ -278,9 +278,9 @@ static func label(id: String) -> String:
 	return String(MOUSE.get(id, key_name(KEY_NONE))) if code(id) == KEY_NONE else key_name(code(id))
 
 
-## #1452: jogando, a roda é da barra de atalhos: o zoom é a roda com a tecla dele segurada, ou a tecla que o jogador pôs no próprio zoom.
+## O zoom: a roda, ou as teclas que o jogador pôs nele.
 static func zoom_label() -> String:
-	return "%s + roda do mouse" % key_name(code("zoom_hold")) if code("zoom_in") >= MOUSE_CODE else "%s / %s" % [key_name(code("zoom_in")), key_name(code("zoom_out"))]
+	return "roda do mouse" if code("zoom_in") >= MOUSE_CODE else "%s / %s" % [key_name(code("zoom_in")), key_name(code("zoom_out"))]
 
 
 ## "WASD" com as teclas padrão; trocadas, as quatro como estão ("ZQSD"), separadas se alguma tem nome comprido.
@@ -301,8 +301,8 @@ static func fill(text: String) -> String:
 	if not text.contains("{"):
 		return text
 	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("strike") if on_pad else "clique") \
-			.replace("{zoom}", zoom_label().to_lower() if zoom_label().begins_with("Roda") else zoom_label()) \
-			.replace("{slots}", "%s · %s" % [label("slot_prev"), label("slot_next")] if on_pad else "%s a %s, ou a roda do mouse" % [label("slot_1"), label("slot_9")])
+			.replace("{zoom}", zoom_label()) \
+			.replace("{slots}", "%s · %s" % [label("slot_prev"), label("slot_next")] if on_pad else "%s a %s" % [label("slot_1"), label("slot_9")])
 	for action in ACTIONS:
 		if text.contains("{%s}" % action[0]):
 			text = text.replace("{%s}" % action[0], label(action[0]))

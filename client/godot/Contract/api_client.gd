@@ -22,12 +22,12 @@ func _fetch(path: String, shape_name: String = "", extra_headers: Dictionary = {
 	return _checked(path, response, shape_name)
 
 
-func _checked(route: String, response: Dictionary, shape_name: String) -> Dictionary:
+func _checked(route: String, response: Dictionary, shape_name: String, sample: int = 0) -> Dictionary:
 	var result := {"ok": response.status == 200, "status": response.status, "body": response.body, "errors": []}
 	if result.ok and validate_shapes and shape_name != "":
 		var shape = ShapeValidator.load_shape(shape_name)
 		if shape != null:
-			var errors := ShapeValidator.validate(response.body, shape)
+			var errors := ShapeValidator.validate(response.body, shape, "$", sample)
 			if not errors.is_empty():
 				result.ok = false
 				result.errors = errors
@@ -76,8 +76,9 @@ func advance_order(order: String, player_id: String = "") -> Dictionary:
 
 
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
-func world_info() -> Dictionary:
-	return await _fetch("/world/info", "world-info")
+## #1442: com `player_id`, diz também qual é o personagem próprio de quem joga (`own`), mesmo fora do mundo.
+func world_info(player_id: String = "") -> Dictionary:
+	return await _fetch("/world/info" + ("?playerId=" + player_id.uri_encode() if player_id != "" else ""), "world-info", _player_headers())
 
 
 func world_calendar() -> Dictionary:
@@ -86,8 +87,16 @@ func world_calendar() -> Dictionary:
 
 ## #243: as árvores cortadas (em parte ou até o toco) e a madeira de cada uma (`{trees:[{x,y,left,capacity,stage}]}`); a que ninguém
 ## tocou segue a regra do cliente.
-func world_trees() -> Dictionary:
-	return await _fetch("/world/trees", "world-trees")
+## #1597: são milhares de zonas relidas a cada poucos segundos. `known` é a marca (`etag`) da resposta que já se tem: se nada mudou, vem
+## 304 e nenhum corpo. Quando muda, a forma é conferida por amostra (AD-189): item a item parava o quadro.
+func world_trees(known: String = "") -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/world/trees", null, {"If-None-Match": known} if known != "" else {})
+	var result := _checked("/world/trees", response, "world-trees", TREES_SAMPLE)
+	result.etag = String(response.get("etag", ""))
+	return result
+
+
+const TREES_SAMPLE := 48
 
 
 ## #912: as incursões (a aberta e as que acabaram) e os universos conhecidos. A lista não tem forma congelada só dela: quem lê confere campo a campo.
@@ -897,6 +906,11 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1361: desliga o voo: o corpo cai dali.
+func player_power_let_go(player_id: String, power_id: String) -> Dictionary:
+	return await _power_command("power", "use", player_id, {"powerId": power_id, "aloft": true, "cancel": true})
 
 
 ## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.
