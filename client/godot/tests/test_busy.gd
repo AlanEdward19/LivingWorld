@@ -109,6 +109,10 @@ func test_server_errors_are_never_shown_raw() -> void:
 	eq(BodyBusy.human_error("conflict: recusa: cansada demais para pular"), "Cansada demais para pular.", "recusa vira frase")
 	eq(BodyBusy.human_error("move: o corpo ainda está no passo anterior (faltam 90 ms)"), "O corpo ainda está no passo anterior.", "passo")
 	eq(BodyBusy.human_error(""), "O motor recusou.", "vazio")
+	for field in ["x, y: ", "npcId, x, y: ", "conflict: powerId: ", "npcId: "]:
+		eq(BodyBusy.human_error(field + "nada solto ao alcance"), "Nada solto ao alcance.", "o nome do campo não aparece: " + field)
+		eq(load("res://Scenes/power/power_hud.gd").reason(field + "nada solto ao alcance"), "Nada solto ao alcance", "nem no poder: " + field)
+	eq(BodyBusy.human_error("aqui não: há gente olhando"), "Aqui não: há gente olhando.", "a frase com dois-pontos fica inteira")
 	var made: Array = await _hud({"POST /players/p-1/walk": {"status": 409, "body": {"error": "conflict: walk: o corpo está ocupado (faltam 5 ms)"}}})
 	var hud = made[0]
 	var warnings: Array = []

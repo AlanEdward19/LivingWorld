@@ -220,6 +220,10 @@ func _ready() -> void:
 func start_clock_on_entry() -> void:
 	if clock_panel == null or not bool(clock_panel.status.get("isPaused", false)) or clock_panel.status.get("pausedBy") != null:
 		return # rodando, ou parado de propósito por um operador (a faixa do topo diz quem e por quê)
+	if clock_panel.status.get("awaitsEntry") == true: # ADR-0050: no menu o tempo não passava; aqui se entrou
+		await api.enter_world()
+		await clock_panel.refresh()
+		return
 	if clock_panel.can_control:
 		await clock_panel.command("resume")
 		toasts.push("O tempo está correndo.")
@@ -1504,7 +1508,7 @@ func resume_for_play() -> void:
 	if clock_panel == null or not clock_panel.can_control:
 		return
 	var status: Dictionary = clock_panel.status
-	if status.has("isPaused") and bool(status.isPaused):
+	if status.has("isPaused") and bool(status.isPaused) and status.get("awaitsEntry") != true: # à espera de quem entra, é a entrada que solta o tempo
 		await clock_panel.command("resume")
 		toasts.push("O tempo voltou a correr para você jogar.")
 

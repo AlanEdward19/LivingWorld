@@ -91,7 +91,7 @@ if [ "$REUSED" = 0 ]; then
   [ "$PORT" = 5214 ] || say "A porta 5214 está ocupada por outro programa; o mundo vai usar a $PORT."
   TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   printf '\n--- %s: ligando na porta %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PORT" >>"$LOG"
-  ADMIN_TOKEN="$TOKEN" ConnectionStrings__World="Data Source=$DATA/mundo.db" TICK_LOOP_ENABLED=true \
+  ADMIN_TOKEN="$TOKEN" ConnectionStrings__World="Data Source=$DATA/mundo.db" TICK_LOOP_ENABLED=true LW_WAITS_AT_MENU=true \
     nohup dotnet "$DLL" --urls "http://localhost:$PORT" >>"$LOG" 2>&1 &
   API_PID=$!
   OWNER_PID=$$

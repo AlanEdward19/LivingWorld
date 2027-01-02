@@ -258,6 +258,17 @@ func test_entering_a_loaded_world_releases_the_clock_when_the_player_holds_it_or
 	await locked_app.start_clock_on_entry()
 	eq(locked[1].count_calls("POST /simulation/resume"), 0, "sem o relógio, não tenta soltar")
 	locked_app.queue_free()
+	var at_menu := stopped.duplicate()
+	at_menu["awaitsEntry"] = true # ADR-0050: o servidor do jogo parou o tempo enquanto ninguém entrava
+	for enabled in [true, false]:
+		var fresh := await _app(enabled, at_menu)
+		fresh[1].on("POST /simulation/enter", {"status": 200, "body": null})
+		await fresh[0].resume_for_play()
+		eq(fresh[1].count_calls("POST /simulation/resume"), 0, "antes do corpo, o tempo não anda")
+		await fresh[0].start_clock_on_entry()
+		eq(fresh[1].count_calls("POST /simulation/enter"), 1, "quem entra só para olhar também solta o tempo, com ou sem o relógio")
+		eq(fresh[1].count_calls("POST /simulation/resume"), 0)
+		fresh[0].queue_free()
 	var by_admin := stopped.duplicate()
 	by_admin["pausedBy"] = "alan"
 	var held := await _app(true, by_admin)

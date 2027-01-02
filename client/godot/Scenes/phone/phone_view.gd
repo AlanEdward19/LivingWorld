@@ -324,9 +324,7 @@ static func _text(value: Variant) -> String:
 static func _why(reply: Dictionary, fallback: String) -> String:
 	var body: Variant = reply.get("body")
 	var text := _text(body.get("error")) if body is Dictionary else ""
-	for prefix in ["conflict:", "not_found:", "invalid:"]:
-		text = text.trim_prefix(prefix)
-	text = text.strip_edges()
+	text = preload("res://Scenes/body_busy.gd").strip_command(text)
 	return fallback if text == "" else text[0].to_upper() + text.substr(1)
 
 

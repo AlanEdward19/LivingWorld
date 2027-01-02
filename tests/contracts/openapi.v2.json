@@ -9638,6 +9638,18 @@
         ]
       }
     },
+    "/simulation/enter": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/simulation/observer-speed": {
       "post": {
         "requestBody": {

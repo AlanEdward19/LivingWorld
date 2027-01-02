@@ -222,6 +222,7 @@ func back() -> void:
 
 
 func close() -> void:
+	_request += 1 # a leitura ainda no ar não encontra mais ninguém aqui
 	current = {}
 	history.clear()
 	visible = false
