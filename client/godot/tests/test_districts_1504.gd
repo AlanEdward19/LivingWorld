@@ -48,10 +48,10 @@ func test_the_airship_is_a_line_with_another_look() -> void:
 
 
 ## A cunha verde e o globo que gira são de outros donos: aqui a torre é da pedra do bairro, com o letreiro.
-func test_a_company_and_a_paper_of_the_district_have_a_stone_tower() -> void:
+func test_a_company_and_another_paper_of_the_district_have_a_stone_tower() -> void:
 	District.all = District.parse(RAW)
 	Urban.roads = {Vector2i(13, 12): {"avenue": "c"}, Vector2i(41, 12): {"avenue": "c"}}
-	for name: String in ["Indústrias Uéine", "Gazeta de Goteira"]:
+	for name: String in ["Indústrias Uéine", "Diário do Blefe"]:
 		var inside := Urban.look(_house(7, Vector2i(12, 12)), name)
 		eq(inside.kind, "stone", name)
 		var parts := _parts(inside, 12)
@@ -65,6 +65,49 @@ func test_a_company_and_a_paper_of_the_district_have_a_stone_tower() -> void:
 	Urban.roads = {}
 	District.all = []
 	Tower.forget(District.FROM)
+
+
+## A casa da Gazeta não é a do Diário: torre do relógio na quina, e não degraus com globo. Dentro e fora do bairro, pelo nome.
+func test_a_gazette_has_a_clock_tower_of_its_own() -> void:
+	Urban.roads = {Vector2i(13, 12): {"avenue": "c"}}
+	var gazette := Urban.look(_house(7, Vector2i(12, 12)), "Gazeta de Goteira")
+	var daily := Urban.look(_house(7, Vector2i(12, 12)), "Diário de Megalópolis")
+	eq(daily.kind, "press", "o outro fica como era")
+	check(not Urban.sells({"urban": gazette}), "sem a vitrine corrida")
+	var parts := _parts(gazette, 12)
+	for part: String in ["GazetteTower", "GazetteDial", "GazetteSpire", "GazetteRoof", "GazetteBlade", "TowerGargoyle"]:
+		check(parts.has(part), "%s: %s" % [part, parts])
+	check(not parts.has("TowerGlobe"), "o globo tem dono")
+	check(Urban.face(Urban.face_of(_house(7, Vector2i(12, 12)), {"urban": gazette}))[0].v < 0.35, "pedra escura")
+	var tower := _solids(gazette)
+	var steps := _solids(daily)
+	check(tower.aside > 3.0 and steps.aside < 0.1, "o alto fica fora do centro: %s contra %s" % [tower, steps])
+	check(tower.top > 24.0 + 6.0, "e passa dos prédios em volta")
+	Urban.roads = {}
+
+
+## O meio do que passa do telhado do motor, medido do centro da planta, e até onde sobe.
+func _solids(look: Dictionary) -> Dictionary:
+	var root := Node3D.new()
+	Tower.raise(root, _house(7, Vector2i(12, 12)), {"urban": look}, Vector2i(12, 12), Vector2i(14, 12), 24.0)
+	var above := AABB()
+	for node in root.get_children():
+		var box: AABB = (node.transform * node.get_aabb()) if node is MeshInstance3D else AABB()
+		if box.end.y > 25.0 and box.size.x < 13.0:
+			above = box if above.size == Vector3.ZERO else above.merge(box)
+	root.free()
+	return {"aside": absf(above.get_center().x - 19.0), "top": above.end.y}
+
+
+func test_the_arches_take_one_cell_each_and_stand_in_front_of_the_wall() -> void:
+	var root := Node3D.new()
+	var paint := func(color: Color) -> Material: return StandardMaterial3D.new()
+	Urban.Gazette.arches(root, Vector3(5, 0, 9), Vector3(0, 0, 1), 3.0, 2.4, paint)
+	eq(root.get_child_count(), 2, "o vidro e a moldura, três arcos em duas peças")
+	for node: MeshInstance3D in root.get_children():
+		var box := node.get_aabb()
+		check(box.position.x > 3.4 and box.end.x < 6.6 and box.end.y < 2.6 and box.position.z >= 9.0 and box.end.z < 9.2, "%s %s" % [node.name, box])
+	root.free()
 
 
 func _parts(look: Dictionary, x: int) -> Dictionary:
