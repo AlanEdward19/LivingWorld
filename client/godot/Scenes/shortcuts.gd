@@ -80,8 +80,8 @@ static func unclaimed(app, button: InputEventJoypadButton) -> void:
 ## #1452: com um poder ou uma coisa escolhida na barra, o clique a usa; a guarda erguida vem antes, porque é a mão que bate.
 static func click(app, at: Vector2, strikes := false) -> void:
 	var hud = app.player_hud
-	if not hud.guard_up() and hud.hotbar != null and hud.hotbar.press():
-		return
+	if not hud.guard_up() and not hud.stance.chosen and hud.hotbar != null and hud.hotbar.press():
+		return # #1446: quem armou a posição de combate na tecla quer os punhos; a que se armou na briga deixa o poder escolhido sair
 	var hit: Dictionary = app.selection.hit_at(at)
 	if not strikes and String(hit.get("kind", "")) == app.Registry.PERSON:
 		hud.choose_target("person", int(hit.id)) # #1504: o clique escolhe de quem o E fala
@@ -89,6 +89,8 @@ static func click(app, at: Vector2, strikes := false) -> void:
 		if not strikes and app.player_frame != null and app.player_frame.lessons != null:
 			app.player_frame.learn(app.player_frame.lessons.used("strike"))
 		hud.strike(int(hit.id))
+	elif hud.stance.armed and not strikes:
+		hud.swing()
 	elif not strikes and not hud.guard_up() and not hud.fighting():
 		hud.use_in_hand() # o golpe que não acha ninguém não vira outra coisa
 

@@ -89,7 +89,7 @@ public static partial class PowerMobility
         double from = HeightM(world, npc);
         if (from > 0 && HeightRefusal(world, npc, ascend, height) is { } roofed) return Result<PowerLaunch>.Fail(roofed);
         long now = world.CurrentDate.TotalMilliseconds;
-        return Result<PowerLaunch>.Ok(new(new PowerAir(powerId, PowerAir.Flight, now, now + ClimbMs(Math.Abs(height - from), ascend.ClimbMps), Cm(from), Cm(height))
+        return Result<PowerLaunch>.Ok(new(new PowerAir(powerId, PowerAir.Flight, now, now + OwnMs(world, npc, ClimbMs(Math.Abs(height - from), ascend.ClimbMps)), Cm(from), Cm(height))
         {
             ClimbMps = ascend.ClimbMps,
             EnergyPerSecond = PowerMastery.InAir(world, npc.Id, powerId, ascend.EnergyPerSecond),
@@ -270,6 +270,46 @@ public static partial class PowerMobility
         return ground.Fits(here) ? null : $"{PlayerCommands.Conflict} z: {(ground.Closed(here) ? "embaixo é um vão sem saída a pé; vá até a rua" : "embaixo é água; vá até a margem")} para descer";
     }
 
+    /// <summary>#1361: desliga o voo: o corpo cai dali, e o chão faz o que a altura e a resistência dele mandam.</summary>
+    internal static void LetFall(WorldState world, TickContext ctx, Npc npc)
+    {
+        double height = HeightM(world, npc);
+        if (world.Players.Impact is not { } rules || height < 0.3 || !Impacts.CanBeMoved(world, npc))
+        {
+            ForceDown(world, ctx, npc);
+            return;
+        }
+        if (npc.Fine is { Hold: not null } held) npc.SetFine(held with { Hold = null }); // cai no tempo de todos
+        bool stands = Math.Sqrt(2 * GravityOf(world) * height) <= rules.SafeMps || PowerCombat.Passes(world, npc, ResistMechanic.Impact) <= 0.05;
+        var (wayX, wayY) = npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? (pose.HeadingX, pose.HeadingY) : (0, 1);
+        Impacts.Push(world, ctx, npc, wayX, wayY, Impacts.MassKg(world, npc) * rules.ThrowMps * 2, HighSpeed.Dropped, null, defended: false, riseMps: 0.001, falls: stands ? ThrownHow.Step : ThrownHow.Throw);
+    }
+
+    /// <summary>Cai porque desligou este voo, e ainda não chegou ao chão?</summary>
+    internal static bool Dropping(WorldState world, Npc npc, string powerId) => npc.Combat?.Thrown is { Landed: false, Cause: HighSpeed.Dropped } t && world.CurrentDate.TotalMilliseconds < t.LandMs
+        && world.CarrierOf(npc.Id) is { } carrier && PowerEffects.Has(world, carrier, powerId) && PowerEffects.Find(world, powerId)?.Effects.Any(e => AscendMechanic.Ascend.TryParse(e, out _)) == true;
+
+    /// <summary>Religa o voo no meio da queda: para no ar, na altura em que está.</summary>
+    internal static void Catch(WorldState world, TickContext ctx, Npc npc, string powerId)
+    {
+        var ascend = PowerEffects.Find(world, powerId)!.Effects.Select(e => AscendMechanic.Ascend.TryParse(e, out var a) ? a : default).First(a => a.ClimbMps > 0);
+        double height = HeightM(world, npc);
+        npc.SetCombat(npc.Combat! with { Thrown = null, HeldUntilMs = 0, HeldBy = 0 });
+        long now = world.CurrentDate.TotalMilliseconds;
+        int cm = Math.Max(1, Cm(height));
+        Begin(world, ctx, npc, new(new PowerAir(powerId, PowerAir.Flight, now, now, cm, cm) { ClimbMps = ascend.ClimbMps, EnergyPerSecond = PowerMastery.InAir(world, npc.Id, powerId, ascend.EnergyPerSecond) }, null));
+    }
+
+    /// <summary>#1361: ele acendeu ou apagou a supervelocidade no meio da subida: o que falta passa a contar no relógio novo.</summary>
+    internal static void Repace(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (AirOf(world, npc) is { Kind: PowerAir.Flight } air && air.EndMs > world.CurrentDate.TotalMilliseconds)
+            Turn(world, ctx, npc, air, air.ToCm / 100.0, air.EnergyPerSecond);
+    }
+
+    /// <summary>#1361: subir e descer voando é do relógio de quem voa: com o mundo devagar, leva menos do tempo do mundo.</summary>
+    private static long OwnMs(WorldState world, Npc npc, long bodyMs) => Math.Max(1, (long)Math.Ceiling(bodyMs * HighSpeed.KeptPercent(world, npc) / 100));
+
     private static void Turn(WorldState world, TickContext ctx, Npc npc, PowerAir air, double heightM, double energyPerSecond)
     {
         long now = world.CurrentDate.TotalMilliseconds;
@@ -283,7 +323,7 @@ public static partial class PowerMobility
                 Air = air with
                 {
                     StartMs = now,
-                    EndMs = now + ClimbMs(Math.Abs(heightM - from), air.ClimbMps),
+                    EndMs = now + OwnMs(world, npc, ClimbMs(Math.Abs(heightM - from), air.ClimbMps)),
                     FromCm = Cm(from),
                     ToCm = Cm(heightM),
                     EnergyPerSecond = energyPerSecond,

@@ -544,11 +544,12 @@ func _change(state: Dictionary) -> void:
 	_wear(state, false)
 
 
-## A altura do motor agora, em metros. No salto e na amarra é o arco dele, pelo relógio do mundo; no voo, a última altura projetada.
+## A altura do motor agora, em metros. No salto, na amarra e no voo que sobe ou desce, a conta dele pelo relógio do mundo (#1361: a
+## altura projetada vem em degraus, e o corpo subia aos saltos); parado no ar, a última projetada.
 static func height_m(air: Dictionary, now_ms: float) -> float:
 	if air.is_empty():
 		return 0.0
-	if air.kind == "flight" or air.end <= air.start:
+	if air.end <= air.start or air.kind == "flight" and air.get("from_height", 0.0) + air.get("to_height", 0.0) <= 0.0:
 		return air.height
 	var t := clampf((now_ms - air.start) / (air.end - air.start), 0.0, 1.0)
 	return air.get("from_height", 0.0) * (1.0 - t) + air.get("to_height", 0.0) * t + 4.0 * air.apex * t * (1.0 - t)
@@ -566,7 +567,7 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	if not air.get("route", []).is_empty(): # a viagem de um NPC: a rota desenhada já traz a altura (`npc_renderer._apply_route`)
 		metres = 0.0
 	var goal: float = Grid.units(metres) / maxf(state.actor.scale.y, 0.01) if metres > AIR_M else 0.0
-	if goal > 0.0 and air.get("from_height", 0.0) + air.get("to_height", 0.0) > 0.0 and roof_at.is_valid(): # #953: sai de um telhado ou pousa nele: a água pode ser mais alta que a parede
+	if goal > 0.0 and air.kind != "flight" and air.get("from_height", 0.0) + air.get("to_height", 0.0) > 0.0 and roof_at.is_valid(): # #953: sai de um telhado ou pousa nele: a água pode ser mais alta que a parede
 		var tread: float = roof_at.call(state.actor.position)
 		if not is_nan(tread):
 			var low: float = (tread - state.actor.position.y) / maxf(state.actor.scale.y, 0.01)

@@ -434,8 +434,10 @@ func player_dodge(player_id: String) -> Dictionary:
 
 
 ## #234: bloqueio (segurar a guarda): deixa passar só parte do golpe; 409 na recarga.
-func player_block(player_id: String) -> Dictionary:
-	var response: Dictionary = await _player_command({"command": "block"}, "POST", "/players/%s/block" % player_id.uri_encode(), {})
+## #1446: `held` verdadeiro = quem joga segura o botão (ergue ou renova, sem recarga); falso = soltou; nulo = a janela curta.
+func player_block(player_id: String, held = null) -> Dictionary:
+	var said := {} if held == null else {"held": held}
+	var response: Dictionary = await _player_command({"command": "block"}.merged(said), "POST", "/players/%s/block" % player_id.uri_encode(), said)
 	return _checked("/players/block", {"status": response.status, "body": response.body}, "")
 
 
@@ -893,6 +895,11 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1361: desliga o voo: o corpo cai dali.
+func player_power_let_go(player_id: String, power_id: String) -> Dictionary:
+	return await _power_command("power", "use", player_id, {"powerId": power_id, "aloft": true, "cancel": true})
 
 
 ## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.

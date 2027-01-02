@@ -6,7 +6,7 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const LEARNED := 3 ## usos até a dica sair
 const RECALL_S := 10.0 ## segundos com a faixa inteira depois de uma tecla errada
 ## As dicas da faixa (`player_frame.HINTS_*`) que se aprendem, pela ação. "Subir", "parar" e o resto do que só vale num momento não saem.
-const TAUGHT := ["move", "run", "jump", "interact", "person_menu", "camera", "zoom", "help", "time", "slots", "use", "strike", "block", "dodge", "interact_hold"]
+const TAUGHT := ["move", "run", "jump", "interact", "person_menu", "camera", "zoom", "help", "time", "slots", "use", "strike", "block", "dodge", "stance", "interact_hold"]
 const MOMENT := ["subir", "descer", "parar"] ## as palavras das que ficam
 const SAME := {"zoom_in": "zoom", "zoom_out": "zoom", "time_up": "time", "time_down": "time", "slot_next": "slots", "slot_prev": "slots"}
 

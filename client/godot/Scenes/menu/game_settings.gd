@@ -202,13 +202,13 @@ func tell_keys() -> String:
 			lessons.erase(lesson)
 		said.append_array([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
 			PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
-			PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
+			PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar; dois toques no ar: cair."),
 			PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
 	lessons.erase("zoom")
 	lessons.erase("slots")
 	said.append(PlayPrefs.fill("A roda do mouse agora aproxima e afasta; {slot_1} a {slot_9} escolhem na barra; {run} + roda regula o esforço da corrida por poder."))
 	if _keys_from < 2:
-		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s: supervelocidade (de novo, desliga)." % [
 			PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")])
 	for id in bindings:
 		if not bindings_before.has(id): # a tecla de fábrica era a que o jogador já tinha posto em outra coisa

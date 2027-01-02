@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## #1361: segurar corre como qualquer um; dois toques, segurando o segundo, pede o poder. E correr, com o clique, nunca vira golpe.
+## #1361: segurar corre como qualquer um; dois toques acendem o poder, e outros dois o apagam. E correr, com o clique, nunca vira golpe.
 
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
@@ -16,13 +16,14 @@ func test_holding_runs_and_two_taps_ask_for_the_power() -> void:
 	eq(run.on, false)
 	run.press(1200, 300)
 	run.poll(true)
-	eq([run.on, run.full, run.asked()], [true, true, 100], "o segundo toque, segurado: tudo")
-	check(run.hold(-3), "a roda segura um ritmo menor")
+	eq([run.on, run.full, run.asked()], [true, true, RunIntent.START], "o segundo toque acende, abaixo da metade")
+	check(run.hold(3), "a roda acelera")
 	eq(run.asked(), 70)
 	run.hold(-20)
 	eq(run.asked(), 10, "sem parar de correr por poder")
 	run.poll(false)
-	eq([run.on, run.full], [false, false], "soltar com uma janela aberta também conta")
+	eq([run.on, run.full], [true, true], "soltar a tecla não o apaga")
+	run.quit()
 	check(not run.hold(1), "sem o poder em uso a roda é da câmera")
 	run.press(3000, 300)
 	run.release()
@@ -32,7 +33,7 @@ func test_holding_runs_and_two_taps_ask_for_the_power() -> void:
 	run.press(3400, 300)
 	run.release()
 	run.press(3500, 300)
-	eq(run.full, false, "o terceiro toque começa outra vez")
+	eq(run.full, true, "o terceiro toque seguido não o apaga: começa outra conta")
 
 
 func test_two_taps_standing_still_wait_for_the_step() -> void:
@@ -43,9 +44,32 @@ func test_two_taps_standing_still_wait_for_the_step() -> void:
 	for i in 5: # ainda parado, com a tecla apertada
 		run.poll(true)
 		run.drop()
-	eq(run.asked(), 100, "ao andar, já sai em supervelocidade")
+	eq(run.asked(), RunIntent.START, "acende parado, em 40% do topo")
 	run.release()
-	eq([run.on, run.full], [false, false])
+	run.poll(false)
+	eq([run.on, run.full], [true, true], "aceso, não é preciso segurar nem andar")
+	run.hold(3)
+	run.press(2000, 300)
+	run.release()
+	eq(run.full, true, "um toque só não apaga")
+	run.press(2150, 300)
+	run.release()
+	eq([run.on, run.full], [false, false], "dois toques apagam")
+	run.press(3000, 300)
+	run.release()
+	run.press(3150, 300)
+	eq(run.asked(), RunIntent.START, "e recomeça em 40%, não no último esforço")
+	run.quit()
+	eq(run.asked(), 0, "sem fôlego, apaga")
+	run.release()
+	run.press(6000, 300)
+	run.release()
+	run.press(6100, 300)
+	run.release()
+	run.heard(false, 6200)
+	eq(run.full, true, "a resposta ainda vem")
+	run.heard(false, 9000)
+	eq([run.on, run.full], [false, false], "sem o poder, ninguém fica correndo sozinho")
 
 
 func test_the_wheel_stops_at_the_limit_and_only_the_key_goes_past_it() -> void:
@@ -53,6 +77,7 @@ func test_the_wheel_stops_at_the_limit_and_only_the_key_goes_past_it() -> void:
 	run.press(1000, 300)
 	run.release()
 	run.press(1150, 300)
+	run.hold(6)
 	run.hold(1)
 	eq(run.asked(), 100, "mais um clique não força o corpo")
 	run.hold(20)
@@ -69,7 +94,7 @@ func test_the_wheel_stops_at_the_limit_and_only_the_key_goes_past_it() -> void:
 	run.press(5000, 300)
 	run.release()
 	run.press(5100, 300)
-	eq(run.asked(), 100, "a corrida seguinte começa no próprio limite")
+	eq(run.asked(), 0, "dois toques de novo: apaga")
 
 
 func test_toggling_needs_no_holding() -> void:
@@ -91,7 +116,9 @@ func test_toggling_needs_no_holding() -> void:
 	eq([run.on, run.full], [true, true], "#1456: parar não desliga a supervelocidade")
 	run.press(12000, 300, true)
 	run.release(true)
-	eq([run.on, run.full], [false, false], "outro toque desliga")
+	run.press(12200, 300, true)
+	run.release(true)
+	eq([run.on, run.full], [false, false], "outros dois desligam")
 	run.press(16000, 300, true)
 	run.release(true)
 	run.drop(true)
@@ -105,7 +132,7 @@ func test_holding_the_focus_key_goes_past_the_limit_and_letting_go_comes_back() 
 	run.press(1000, 300)
 	run.release()
 	run.press(1150, 300)
-	run.hold(-1)
+	run.hold(5)
 	run.force(true, 1.0)
 	eq(run.asked(), 90, "abaixo do limite a tecla é só a do poder")
 	run.hold(1)
@@ -186,12 +213,12 @@ func test_the_pad_walks_runs_guards_and_holds_the_pace() -> void:
 	for down in [true, false, true]:
 		l3.pressed = down
 		hud._body_input(l3) # #1308: o botão segue o caminho da tecla
-	eq([hud.pad.runs, hud.run.asked()], [true, 100], "dois toques em L3")
+	eq([hud.pad.runs, hud.run.asked()], [true, RunIntent.START], "dois toques em L3")
 	var pace := InputEventJoypadButton.new()
 	pace.button_index = JOY_BUTTON_DPAD_DOWN
 	pace.pressed = true
 	check(hud.pad.input(pace, hud), "o direcional segura o ritmo")
-	eq(hud.run.asked(), 90)
+	eq(hud.run.asked(), RunIntent.START - 10)
 	var trigger := InputEventJoypadMotion.new()
 	trigger.axis = JOY_AXIS_TRIGGER_LEFT
 	trigger.axis_value = 1.0

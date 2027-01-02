@@ -88,7 +88,8 @@ public sealed record PowerVisual(
             return PowerMobility.OnRoof(world, npc) ? new PowerAirVisual("roof", height, AnchorBuildingId: air.AnchorBuilding)
                 : new PowerAirVisual(air.Kind, height, AnchorBuildingId: air.AnchorBuilding,
                     Anchor: PowerMobility.HoldOf(world, npc) is { } hold ? new PowerAnchorVisual(hold.X, hold.Y, height) : null);
-        return air.Kind == PowerAir.Flight ? new PowerAirVisual(air.Kind, height)
+        return air.Kind == PowerAir.Flight && air.EndMs <= world.CurrentDate.TotalMilliseconds ? new PowerAirVisual(air.Kind, height)
+            : air.Kind == PowerAir.Flight ? new PowerAirVisual(air.Kind, height, air.StartMs, air.EndMs, FromHeight: air.FromCm > 0 ? air.FromCm / 100.0 : null, ToHeight: air.ToCm > 0 ? air.ToCm / 100.0 : null) // #1361
             : new PowerAirVisual(air.Kind, height, air.StartMs, air.EndMs, air.ApexCm / 100.0,
                 new CellCoord((int)Math.Floor(air.ToX / cell), (int)Math.Floor(air.ToY / cell)), air.AnchorBuilding,
                 air.FromCm > 0 ? air.FromCm / 100.0 : null,

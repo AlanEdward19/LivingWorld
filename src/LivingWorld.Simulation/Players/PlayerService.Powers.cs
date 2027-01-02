@@ -28,10 +28,18 @@ public sealed partial class PlayerService
     /// <param name="pace">Quantas vezes o relógio do jogador o mundo anda agora: os avisos de quem segura vêm no tempo dele.</param>
     public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null, bool aloft = false, bool? held = null, bool cancel = false, double pace = 1)
     {
+        if (!cancel && !aloft && PlayerCommands.ControlledBy(world, playerId) is { } falling && PowerMobility.Dropping(world, falling, powerId)) // #1361: dois toques de novo, caindo
+        {
+            if (PlayerCommands.PossessedByPower(world, falling) is { } taken) return Result<PowerUseResult>.Fail(taken.Error!);
+            if (PowerCommands.BodyRefusal(world, falling, powerId) is { } unable) return Result<PowerUseResult>.Fail(unable);
+            PowerMobility.Catch(world, Context(world), falling, powerId);
+            Record(world, playerId, PlayerCommandKind.UsePower, falling.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower, PowerId: powerId, HeightM: heightM));
+            return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
+        }
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
         var npc = body.Value!;
-        if (aloft)
+        if (aloft && !cancel)
         {
             if (!PowerCommands.Flies(world, npc, powerId)) return Result<PowerUseResult>.Fail($"{PlayerCommands.Conflict} movement: {npc.Name} já não está voando");
             heightM ??= Math.Round(PowerMobility.HeightM(world, npc), 2); // a altura de agora é a do motor; o registro guarda o número
@@ -42,6 +50,12 @@ public sealed partial class PlayerService
         var power = PowerEffects.Find(world, powerId);
         if (cancel)
         {
+            if (PowerCommands.Flies(world, npc, powerId)) // #1361: desliga o voo
+            {
+                PowerMobility.LetFall(world, ctx, npc);
+                Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower, PowerId: powerId, Verb: HeldCancel));
+                return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, true, null, 0));
+            }
             if (power is not null && world.CarrierOf(npc.Id)?.Runtime?.Held?.PowerId == power.Id)
             {
                 PowerHolds.Stop(world, npc, power);

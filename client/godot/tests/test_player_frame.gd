@@ -82,15 +82,19 @@ func test_space_jumps_when_the_engine_allows_and_says_why_when_not() -> void:
 	var made: Array = await _hud({"POST /players/p-1/jump": {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "airMs": 500}}})
 	var hud = made[0]
 	var air: Array = []
+	var told: Array = []
 	hud.jumped.connect(func(s: float): air.append(s))
+	hud.jump_told.connect(func(s: float): told.append(s))
 	await hud.jump()
-	eq(air, [0.5], "o salto dura o tempo no ar que o motor disse")
+	eq(told, [0.5], "o salto dura o tempo no ar que o motor disse")
 	made[1].on("POST /players/p-1/jump", {"status": 409, "body": {"error": "conflict: recusa: cansada demais para pular"}})
 	var warnings: Array = []
 	hud.warning.connect(func(t: String): warnings.append(t))
 	await hud.jump()
 	eq(warnings, ["Cansada demais para pular."], "a recusa do motor aparece")
-	eq(air.size(), 1, "e o corpo não pula")
+	eq(told, [0.5, 0.0], "e o corpo volta ao chão")
+	await hud.jump()
+	eq(air.size(), 2, "recusado, o pulo seguinte espera o motor")
 	_free(made)
 
 

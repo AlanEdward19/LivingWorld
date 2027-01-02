@@ -66,7 +66,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalkView? Talk = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Barred = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Stuck = false); // #1426: preso no gelo: o passo só o força
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Stuck = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? StopM = null); // #1426: preso no gelo: o passo só o força
 
 /// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
 public sealed record InArmsView(long By, string Name, bool Asked);
@@ -273,7 +274,7 @@ public sealed partial class PlayerCommandGateway(
                 PlayerCommandKind.Strike => Map(players.Strike(world, playerId, new NpcId(command.NpcId ?? -1)),
                     hit => StrikeView(world, playerId, hit)),
                 PlayerCommandKind.Dodge => Map(players.Guard(world, playerId, CombatGuard.Dodge), _ => PoseOf(world, playerId)),
-                PlayerCommandKind.Block => Map(players.Guard(world, playerId, CombatGuard.Block), _ => PoseOf(world, playerId)),
+                PlayerCommandKind.Block => Map(players.Guard(world, playerId, CombatGuard.Block, command.Held), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Persuade => Map(players.Persuade(world, playerId), told => told is null ? new { playerId } : (object)new { playerId, told }), // #209: o que a pessoa lembrou ao ceder
                 PlayerCommandKind.Act => Map(players.Act(world, playerId, command.Action, command.PowerId),
                     _ => new { playerId, Action = command.Action?.ToString() }),
@@ -515,7 +516,8 @@ public sealed partial class PlayerCommandGateway(
             HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
             bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null),
             Talks.ViewOf(world, npc), // #1450: a conversa do corpo, ou como ela acabou
-            iced ? "Preso no gelo: continue andando para se soltar" : bearer is null ? PlayerGround.Barrier(world, npc) : null, iced); // #1448
+            iced ? "Preso no gelo: continue andando para se soltar" : bearer is null ? PlayerGround.Barrier(world, npc) : null, iced, // #1448
+            runs && HighSpeed.StopMeters(world, npc) is { } stops ? Math.Round(stops, 2) : null); // #1361: quanto o corpo desliza se soltar agora
     }
 
     /// <summary>#1450: o mundo ainda tem <paramref name="npcId"/> em conversa com o corpo deste jogador.</summary>

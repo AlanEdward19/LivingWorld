@@ -38,7 +38,7 @@ class Motor:
 
 	func answer(command: Dictionary) -> Dictionary:
 		var name := String(command.command)
-		seen.append(name)
+		seen.append("lower" if name == "block" and command.get("held") == false else name) # #1446: soltar também é um comando
 		if paused and name != "hold":
 			return {"seq": command.seq, "ok": false, "status": 409, "error": "conflict: mundo pausado pelo admin"} # o formato do canal
 		var body: Dictionary = {"npcId": 7, "playerId": "p-1"}

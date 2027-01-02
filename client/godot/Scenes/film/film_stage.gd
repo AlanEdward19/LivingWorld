@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## #1369: passa um filme do cenário por cima do jogo, num mundo só dele (a vila não aparece nem pesa atrás). Pula com Esc, Espaço, Enter ou o botão; cada filme passa uma
-## vez por mundo (`user://filmes_vistos.cfg`). O mundo do motor não para nem sabe do filme: é só imagem.
+## vez por mundo (`user://filmes_vistos.cfg`). Aqui é só imagem: quem faz o mundo esperar é o `film_quiet.gd`.
 
 const Book := preload("res://Scenes/film/film_book.gd")
 const FilmSet := preload("res://Scenes/film/film_set.gd")

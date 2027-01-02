@@ -17,11 +17,11 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 ## aprende sai e dá lugar à seguinte.
 const HINTS_MAX := 4
 const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"],
-	["run", "correr"], ["jump", "pular"], ["slots", "escolher na barra"], ["use", "usar"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
+	["run", "correr"], ["jump", "pular"], ["stance", "posição de combate"], ["slots", "escolher na barra"], ["use", "usar"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
 const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
 const HINTS_GUEST: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]] ## na casa dos outros não se compra
-const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["dodge", "esquivar"], ["move", "andar"]]
+const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["stance", "posição de combate"], ["dodge", "esquivar"], ["move", "andar"]]
 const HINTS_FLY: Array[Array] = [["move", "andar"], ["jump", "subir"], ["descend", "descer"], ["help", "ajuda"]]
 const HINTS_BUSY: Array[Array] = [["jump", "parar"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]]
 const HINTS_OF := {"": HINTS_WALK, "home": HINTS_HOME, "guest": HINTS_GUEST, "fight": HINTS_FIGHT, "fly": HINTS_FLY, "busy": HINTS_BUSY}
@@ -1145,7 +1145,7 @@ func set_combat(strike_wait_ms: int, guard: String, guard_wait_ms: int) -> void:
 		cooldown.visible = waiting
 	if waiting:
 		cooldown.value = clampf(1.0 - float(strike_wait_ms) / COOLDOWN_MAX_MS, 0.0, 1.0)
-	var text := ("Guarda" if guard == "Block" else "Esquiva") if guard != "" else ("Guarda recarregando" if guard_wait_ms > 0 else "")
+	var text: String = {"Block": "Guarda", "Stance": "Em combate"}.get(guard, "Esquiva") if guard != "" else ("Guarda recarregando" if guard_wait_ms > 0 else "")
 	if guard_label.text != text:
 		guard_label.text = text
 	guard_label.visible = text != "" and not blocked

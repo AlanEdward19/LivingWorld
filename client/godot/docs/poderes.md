@@ -54,8 +54,8 @@ No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da
 O **clique** usa o que está na mão, na direção da mira (#1452). O jeito vem do dado (`manner`): `hold` age enquanto se segura, `charge` carrega e sai ao
 soltar, o resto é um por clique; a forma um clique veste e outro tira. A mira ganha a cor do poder e o alcance. **R**, com um toque, abre a roda única com os
 poderes e as formas daquele corpo (mouse ou 1–8; a roda do mouse ou o 9 passa a página; Esc cancela): escolher põe na mão, não dispara · **F** segurada concentra energia, só em quem sabe
-(`charges`); nos outros não faz nada nem aparece · **Shift** duas vezes, segurando a segunda: supervelocidade, e a roda do mouse segura um ritmo
-menor · quem voa decola com **dois toques em Espaço** (#1308); no ar, **Espaço** segurado sobe, **Ctrl** desce, soltar fica na altura; descer até o chão pousa. Quem corre tem a barra de **fôlego** (`breath`). Painel aberto, texto, janela sem
+(`charges`); nos outros não faz nada nem aparece · **Shift** duas vezes: supervelocidade, mesmo parado, a 40% do topo (duas de novo apagam), com o mundo sempre no mais devagar que o corpo consegue; a roda do mouse
+muda só o esforço, a velocidade dele · quem voa decola com **dois toques em Espaço** (#1308); no ar, **Espaço** segurado sobe, **Ctrl** desce, soltar fica na altura; descer até o chão pousa; dois toques no ar o soltam, e dois na queda o seguram. Quem corre tem a barra de **fôlego** (`breath`). Painel aberto, texto, janela sem
 foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
 alvo (explosão) sai em volta de si. O motor decide; a recusa aparece na barra de atalhos. Opções > Vídeo: **Reduzir clarões** vale na hora, também
 no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra ação numa destas teclas fica com ela; a ação nova vai para uma livre, e quem já jogava é avisado uma vez.

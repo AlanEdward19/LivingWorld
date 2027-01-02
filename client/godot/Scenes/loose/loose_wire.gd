@@ -40,6 +40,7 @@ static func _build(app) -> void:
 	people.solids_of = func(at: Vector3, reach: float) -> Array: return solids(app, at, reach)
 	people.allowed = func() -> bool: return app.settings == null or app.settings.loose_bodies
 	people.carried = func(id: int, cells: Vector2, _done: bool, until_ms: float) -> void: _carry(app, id, cells, until_ms)
+	people.own_brake = func(id: int, path: Dictionary) -> bool: return app.player_hud != null and id == app.player_hud.npc_id and app.player_hud.coast.takes(path, Path.ending(path))
 	var clatter := Clatter.new()
 	people.clatter = clatter
 	people.thump = func(at: Vector3, force: float) -> void:

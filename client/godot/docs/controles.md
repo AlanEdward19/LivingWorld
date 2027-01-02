@@ -10,8 +10,8 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 | Situação | Ação | Teclado e mouse | Controle |
 | --- | --- | --- | --- |
 | Andando | andar · olhar | WASD · mouse | analógicos |
-| | correr · supervelocidade | Shift · 2 toques, segurando o 2º | L3 · 2 toques |
-| | pular; ocupado: parar a ação; dois toques: voar, quem voa | Espaço | A |
+| | correr · supervelocidade | Shift · 2 toques acendem, 2 apagam | L3 · 2 toques |
+| | pular; ocupado: parar a ação; dois toques: voar, quem voa; no ar: cair | Espaço | A |
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
 | | usar o que está na mão: poder, forma ou coisa (não manda andar nem interage; o que não se desfaz pergunta antes: #1446) | clique | RT |
 | | barra de atalhos: escolher; o mesmo número solta (#1452) | 1–9 · roda | direcional ←→ |
@@ -26,7 +26,7 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 | | esquivar | Ctrl, com direção | B |
 | Poderes | usar o da mão · roda, para pôr outro na mão | clique (segurar, nos que agem ou carregam segurando) · R | RT · RB |
 | | concentrar (só quem tem) | segurar F | segurar LB |
-| | ritmo da supervelocidade | roda do mouse | direcional ↑↓ |
+| | esforço da supervelocidade (só a velocidade do corpo; o mundo fica sempre no mais devagar) | roda do mouse | direcional ↑↓ |
 | Voando | decolar | 2 toques em Espaço | 2 toques em A |
 | | subir · descer (até o chão, pousa) | segurar Espaço · Ctrl | segurar A · B |
 | | esquivar no ar | guarda + Ctrl | LT + B |
