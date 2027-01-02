@@ -166,8 +166,13 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
+        long? stake = Study.StudyLegends.AtStake(world, victim); // #1371: lida antes, que o morto já não a porta
         Wound(world, ctx, attacker, victim, harm, defending, atMs, measured, goes);
-        if (!victim.IsAlive) return harm;
+        if (!victim.IsAlive)
+        {
+            Study.StudyLegends.Won(world, ctx, attacker, victim, stake);
+            return harm;
+        }
         PowerWeakness.Struck(world, ctx, victim, type, powerId); // #1155
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         if (impact is not null) Impacts.Struck(world, ctx, attacker, victim, harm, impact, defending, from); // #1191

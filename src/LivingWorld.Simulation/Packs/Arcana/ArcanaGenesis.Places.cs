@@ -27,7 +27,7 @@ public static partial class ArcanaGenesis
                 ["X"] = place.X,
                 ["Y"] = place.Y,
                 ["Orientation"] = place.Turn,
-                ["MaxVacancies"] = 0,
+                ["MaxVacancies"] = Int(place.Rule, "hands"),
                 ["Treasury"] = place.Rule["treasury"]!.DeepClone(),
                 ["Stock"] = Larder(root, recipe, place),
                 ["Prices"] = new JsonObject(),
@@ -51,8 +51,12 @@ public static partial class ArcanaGenesis
         Hide(study, layout, bank, draw, edits);
         if (society is not null) Rails(society, recipe, layout, bank, draw);
         if (society is not null) edits.Apply(society, places.ToDictionary(p => p.Role, p => p.Type));
+        if (society is not null) Livelihood(root, society, recipe, layout, bank, draw.Late, names, edits);
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
         Look(root, layout, society);
+        Beasts(root, recipe, layout);
+        if (society is not null) Orphans(root, society);
+        People(root, study, recipe, layout, draw.Late, edits.Families ?? Int(recipe, "Families"));
     }
 
     /// <summary>O nome de cada lugar: o que o cenário já lhe dá, com <c>Names: own</c>; senão um do banco, sem repetir.</summary>
@@ -63,7 +67,7 @@ public static partial class ArcanaGenesis
         var tails = draw.Shuffled(bank["schoolTail"]!.AsArray().Select(Text));
         foreach (var place in places)
             names[place.Role] = own && known.TryGetValue(place.Type, out var given) ? given
-                : bank[place.Role] is { } list ? draw.Text(list) : $"{draw.Text(bank["schoolHead"])} {Pop(tails)}";
+                : bank[place.Role] is { } list ? (IsLate(place.Rule) ? draw.Late : draw).Text(list) : $"{draw.Text(bank["schoolHead"])} {Pop(tails)}";
         return names;
     }
 
@@ -114,6 +118,7 @@ public static partial class ArcanaGenesis
         if (society["Council"] is JsonObject council) (council["Name"], council["PrisonName"]) = (names["council"], names["prison"]);
         foreach (var (part, list) in new[] { ("Circle", "circle"), ("Paper", "paper"), ("Passages", "powder"), ("Match", "match") })
             if (society[part] is JsonObject named) named["Name"] = draw.Text(bank[list]);
+        Legends(society, key => draw.Text(bank[key]));
         if (society["Kin"] is JsonObject kin)
         {
             var words = bank["kin"]!.AsArray()[draw.Next(bank["kin"]!.AsArray().Count)]!;
@@ -124,6 +129,18 @@ public static partial class ArcanaGenesis
         var woods = draw.Shuffled(bank["woods"]!.AsArray().Select(Text));
         wands["Woods"] = new JsonArray([.. draw.Shuffled(Traits).Take(6 + draw.Next(4)).Select(trait => (JsonNode)new JsonObject { ["Name"] = Pop(woods), ["Trait"] = trait })]);
         wands["Cores"] = new JsonArray([.. draw.Shuffled(bank["cores"]!.AsArray().Select(Text)).Take(3 + draw.Next(4)).Select(c => (JsonNode)c)]);
+    }
+
+    /// <summary>Os nomes das figuras e das relíquias: a arma é a que serve de varinha; das outras, na ordem do dado, a que traz a voz e a que esconde.</summary>
+    internal static void Legends(JsonObject society, Func<string, string?> named)
+    {
+        if (society["Figures"]?["Head"] is JsonObject head && named("head") is { } title) head["Title"] = title;
+        if (society["Figures"]?["Lord"] is JsonObject lord && named("lord") is { } assumed) lord["Assumed"] = assumed;
+        if (society["Relics"] is not JsonObject relics) return;
+        if (named("relics") is { } tale) relics["Name"] = tale;
+        int other = 0;
+        foreach (var item in (relics["Items"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((item["As"] is not null ? "relic-arm" : other++ switch { 0 => "relic-stone", 1 => "relic-cloak", _ => null }) is { } key && named(key) is { } name) item["Name"] = name;
     }
 
     /// <summary>As plantas e os móveis dos lugares, e os objetos que eles usam. O que o cenário já declara para o mesmo tipo de lugar vence.</summary>
@@ -165,6 +182,10 @@ public static partial class ArcanaGenesis
 
             objects.Add(piece);
         }
+
+        if (root["Spoilage"]?["storage"] is JsonArray cold)
+            foreach (var store in recipe["Storage"] as JsonArray ?? [])
+                if (cold.All(s => Text(s!["object"]) != Text(store!["object"]))) cold.Add(store!.DeepClone());
     }
 
     /// <summary>As necessidades deste mundo: o efeito numa que ele não tem sai.</summary>
@@ -195,11 +216,12 @@ public static partial class ArcanaGenesis
         {
             if (!names.TryGetValue(key, out var name))
             {
-                name = edits.Own ? Text(bank[key]!.AsArray()[0]) : draw.Text(bank[key]);
+                name = edits.Own ? Text(bank[key]!.AsArray()[0]) : (key is "hamlet" or "reserve" ? draw.Late : draw).Text(bank[key]);
                 names[key] = name = edits.Say.GetValueOrDefault(key, name);
             }
 
             hidden.Add(new JsonObject { ["Name"] = name, ["X"] = at.X, ["Y"] = at.Y, ["Width"] = at.Width, ["Height"] = at.Height });
+            if (key == "hamlet" && layout.Meet is { } meet) hidden[^1]!["Meet"] = new JsonArray(meet.X, meet.Y);
         }
     }
 

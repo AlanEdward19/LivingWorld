@@ -629,18 +629,21 @@ public static class CareerWork
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         int perDay = world.Calendar.HoursPerDay;
         long hour = nowMs / WorldMillis.PerHour;
+        bool post = Extraordinary.Study.StudyShift.Applies(world, npc);
         for (int k = 0; k <= perDay; k++)
         {
             long t = hour + k;
             if (t * WorldMillis.PerHour < nowMs) continue;
-            if (Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(t % perDay), perDay) != ActionType.Work
-                || Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)((t + perDay - 1) % perDay), perDay) == ActionType.Work) continue;
+            if (!Works(t) || Works(t - 1)) continue;
             long startMs = t * WorldMillis.PerHour;
             return (startMs, world.FineTime ? startMs - Behavior.Decision.BehaviorDecisionSystem.CommuteLeadMs(world, npc, ActionType.Work) // #409: no passo fino a ida é o caminho real
                 : startMs - Behavior.Decision.BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work) * WorldMillis.PerHour);
         }
 
         return null;
+
+        bool Works(long t) => post ? Extraordinary.Study.StudyShift.Works(world, npc, t) // #1371: o posto num lugar do povo mágico
+            : Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)((t + perDay) % perDay), perDay) == ActionType.Work;
     }
 
     /// <summary>#279: quantas horas dura o turno comum que começa em <paramref name="startMs"/> (o trecho da rotina, limitado pela duração máxima de <c>Work</c> do cenário).</summary>
@@ -650,6 +653,7 @@ public static class CareerWork
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         int perDay = world.Calendar.HoursPerDay;
         int span = Behavior.Needs.RoutineBoundaries.HoursUntilChange(world.ActionCatalog, profession, stage, (int)(startMs / WorldMillis.PerHour % perDay), perDay);
+        span = Extraordinary.Study.StudyShift.Until(world, npc, startMs / WorldMillis.PerHour, span);
         return Math.Min(span, ObjectUse.DurationHours(world, npc, ActionType.Work, world.ActionCatalog));
     }
 

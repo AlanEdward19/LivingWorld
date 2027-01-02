@@ -28,7 +28,7 @@ internal static class SpellDark
             PsycheMechanic.Experience(world, target, LifeEventKind.Betrayed, npc.Id.Value, ctx.CurrentTick, 1, new LifeEventImpact(50, Fear: 0.3, Anger: 0.4));
             return;
         }
-        if (SpellActs.Armed(world, target)) SpellActs.Disarm(world, npc, target, lastsMs);
+        if (SpellActs.Armed(world, target)) SpellActs.Disarm(world, ctx, npc, target, lastsMs);
         PowerCombat.Grab(world, ctx, npc, target, new PowerGrab(double.MaxValue, lastsMs));
         long hands = target.Wallet.Amount * HandsOverPercent / 100;
         if (hands > 0 && PowerCombat.IsHeld(world, target) && target.TryDebitWallet(new Money(hands)).IsSuccess) npc.CreditWallet(new Money(hands));

@@ -116,6 +116,13 @@ public static class PsycheMechanic
         Store(world, npc, tick, now.Grief, 0, now.Anger, now.Joy, now.Shame, now.Loneliness);
     }
 
+    /// <summary>#1371: um consolo: o luto de agora perde esta parte (0 a 1).</summary>
+    internal static void Console(WorldState world, Npc npc, long tick, double part)
+    {
+        if (!world.NeedsRules.Psyche.Enabled || AffectOf(world, npc, tick) is not { Grief: > 0 } now) return;
+        Store(world, npc, tick, now.Grief * (1 - part), now.Fear, now.Anger, now.Joy, now.Shame, now.Loneliness);
+    }
+
     private static double Add(double current, double amount) =>
         amount <= 0 ? current : Math.Clamp(current + amount * (1 - current), 0, 1);
 
