@@ -37,7 +37,7 @@ Quem rouba por dívida ou por ofício pesa o que imagina levar contra o risco e 
 
 - **Risco**: cada pessoa que trabalha ali (`StaffRisk`), a vigilância (`Risk`), um posto da guarda a até `GuardCells` (`GuardRisk`) e o alerta de quem foi roubado há pouco
   (`AlertRisk`, que some em `AlertDays`). Risco 1 é ser pego metade das vezes.
-- **A perder**: a pena vale `StakeDays` dias de salário (15) para qualquer um, outro tanto para quem tem emprego e outro para quem tem família em casa. Por isso
+- **A perder**: a pena vale `StakeDays` dias de um salário comum (3) para qualquer um, outro tanto para quem tem emprego e outro para quem tem família em casa. Por isso
   a loja roubada há pouco, de gaveta vazia e alerta, fica uns meses sem compensar.
 - **O caixa ou a rua**: um sorteio entre o melhor caixa e a rua à noite (sete décimos do bolso mediano da cidade, com `StreetRisk`), na proporção do que sobra de cada um. Se
   nada compensa, hoje ele não rouba. Entre os caixas com gente dentro naquela hora, outro sorteio igual; abaixo de `RobberyTill` não vale, nem o negócio dele, nem o lugar onde trabalha.
