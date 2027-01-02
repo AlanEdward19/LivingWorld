@@ -254,6 +254,31 @@ func test_in_the_air_the_body_is_stretched() -> void:
 	actor.free()
 
 
+## Pulando no lugar, o pouso cede o joelho e volta: nem agacha fundo, nem estala de volta em pé.
+func test_landing_bends_the_knee_a_little_and_rises_without_a_snap() -> void:
+	var actor := _child()
+	actor.jump_over = false
+	for i in 30:
+		actor.advance(DT)
+	var stands: float = actor._legs[0].position.y
+	actor.play_jump(0.5, 0.0, 1.0)
+	var low := 0.0
+	var snap := 0.0
+	var last := 0.0
+	for i in 60:
+		actor.advance(DT)
+		if actor._clock < actor._jump_from + actor._jump_air + DT:
+			continue
+		var down: float = (stands - actor._legs[0].position.y) / stands
+		low = maxf(low, down)
+		snap = maxf(snap, last - down)
+		last = down
+	print("pouso parado: o quadril cede %.0f%%, e volta no máximo %.1f%% por quadro" % [low * 100.0, snap * 100.0])
+	check(low > 0.03 and low < 0.15, "cede pouco (%.2f)" % low)
+	check(snap < 0.03, "volta sem estalo (%.3f)" % snap)
+	actor.free()
+
+
 ## A notícia da freada chega com a tela já freando e para um pouco adiante ou aquém: a tela acaba lá, sem degrau.
 func test_the_screen_stops_where_the_engine_does() -> void:
 	for off: float in [-0.8, 0.0, 0.9]:

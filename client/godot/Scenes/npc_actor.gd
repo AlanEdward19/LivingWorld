@@ -2856,7 +2856,7 @@ func _jump_tuck(t: float) -> float:
 
 const STRETCH_TUCK := 0.05
 const LAND_S := 0.22 ## quanto o corpo leva para amortecer o pouso
-const LAND_DIP := 0.1 ## unidades do boneco
+const LAND_DIP := 0.1 ## em alturas do quadril: um joelho que cede, não um agachamento
 var jump_over := true ## #1361: há cerca à frente: só então as pernas vão ao peito
 const TUCK_MAX := 0.45 ## quanto da altura do quadril a perna encolhe sem o joelho dobrar até amassar
 func _jump_over() -> float:
@@ -3105,16 +3105,16 @@ func _animate(dt: float) -> void:
 			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25 if jump_over else 0.18, t))
 			_rig.stretch = 0.0 if jump_over else 1.0
 			if not jump_over:
-				_rig.dip(LAND_DIP * 0.6 * (1.0 - smoothstep(0.0, 0.18, t))) # o impulso
+				_rig.dip(LAND_DIP * hip_y * 0.6 * (1.0 - smoothstep(0.0, 0.18, t))) # o impulso
 			_rig.feet_ahead = 0.0 if not jump_over else smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
 	elif rig_on and _rig.gather > 0.0:
-		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
+		_rig.gather = maxf(0.0, _rig.gather - dt * (6.0 if jump_over else 1.0 / LAND_S))
 		if not jump_over and _jump_from >= 0.0:
-			_rig.dip(LAND_DIP * sin(PI * clampf((_clock - _jump_from - _jump_air) / LAND_S, 0.0, 1.0)))
+			_rig.dip(LAND_DIP * hip_y * sin(PI * clampf((_clock - _jump_from - _jump_air) / LAND_S, 0.0, 1.0)))
 	if raising: # #1369
 		if rig_on:
 			_rig.raise()
