@@ -442,12 +442,7 @@ static func label_of(raw: Dictionary, known: String = "") -> String:
 static func reason(raw: Variant) -> String:
 	if not raw is String:
 		return ""
-	var text: String = raw
-	while true:
-		var cut := text.find(": ")
-		if cut < 0 or text.left(cut).contains(" "):
-			break
-		text = text.substr(cut + 2)
+	var text: String = preload("res://Scenes/body_busy.gd").strip_command(raw)
 	return text.left(1).to_upper() + text.substr(1)
 
 

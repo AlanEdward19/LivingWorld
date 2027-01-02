@@ -82,7 +82,9 @@ var simulationHost = new SimulationHost(worldHost)
 {
     // AD-197c: LW_AD197C=off desliga o ritmo automático (o Δ é o que o admin pede, como na AD-197b) e o pulo de tempo do jogador
     AutoRhythm = builder.Configuration["LW_AD197C"] != "off",
+    WaitsAtMenu = builder.Configuration["LW_WAITS_AT_MENU"] == "true", // ADR-0050 (adendo): o jogo liga o servidor e abre no menu
 };
+simulationHost.Empty();
 
 // Gateway realtime lê o mesmo relógio do host canônico acima — nunca dirige tick nem escreve
 // no mundo (Publish só é chamado pelos projectors futuros com o resultado de uma leitura já

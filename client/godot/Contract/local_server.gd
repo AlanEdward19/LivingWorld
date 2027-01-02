@@ -123,6 +123,7 @@ func start() -> bool:
 	var token := Crypto.new().generate_random_bytes(16).hex_encode()
 	OS.set_environment("ADMIN_TOKEN", token)
 	OS.set_environment("TICK_LOOP_ENABLED", "true")
+	OS.set_environment("LW_WAITS_AT_MENU", "true") # ADR-0050: no menu, tempo nenhum passa
 	OS.set_environment("ConnectionStrings__World", "Data Source=" + data_dir().path_join("mundo.db"))
 	OS.set_environment("LW_OWNER_PID", str(OS.get_process_id())) # #432: o jogo sumiu sem desligar (travou)? a API para sozinha
 	var command := server_command()

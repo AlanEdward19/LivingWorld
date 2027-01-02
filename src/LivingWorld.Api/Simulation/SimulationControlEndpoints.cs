@@ -33,6 +33,7 @@ public sealed record SetObserverSpeedRequest(int? Speed);
 /// #1466: <see cref="LongPaces"/> são os degraus depois do pulo e <see cref="AchievedHoursPerSecond"/>, as horas de mundo por segundo que o laço está
 /// conseguindo de fato (nulo antes da primeira medida ou parado). Num ritmo longo, <see cref="LoopTicksPerSecond"/> é o conseguido, não o pedido.
 /// <see cref="Advance"/>: a fase do «avançar até» (waiting, running, paused, done), nula sem nenhum.
+/// ADR-0050 (adendo): <see cref="AwaitsEntry"/>: o tempo está parado porque ninguém entrou no mundo ainda (o jogo está no menu).
 /// #912: <see cref="Incursion"/> é verdadeiro enquanto este mundo colide com outro, e nulo fora disso.
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
@@ -41,7 +42,8 @@ public sealed record SimulationStatusResponse(
     IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null,
     IReadOnlyList<LongPaceView>? LongPaces = null, double? AchievedHoursPerSecond = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Advance = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Advance = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? AwaitsEntry = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -60,6 +62,13 @@ public static class SimulationControlEndpoints
             long cap = SimulationHost.SilentClientHours;
             host.PauseFor(access.Actor, "pausa pelo cliente", cap, tick, whileSignalled: true);
             audit.Append(BranchId.Root, tick, access.Actor, "world.pause", "world", $"reason=pausa pelo cliente;maxTicks={cap}");
+            return Results.Ok();
+        });
+
+        // ADR-0050 (adendo): quem entra no mundo só para olhar. Não é ordem de tempo: uma pausa em vigor fica, e por isso não pede o token
+        app.MapPost("/simulation/enter", (SimulationHost host, SavedWorldLibrary library) =>
+        {
+            lock (library.Gate) host.Enter();
             return Results.Ok();
         });
 
@@ -109,7 +118,7 @@ public static class SimulationControlEndpoints
             library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
-                if (!host.IsPaused)
+                if (!host.IsPaused && !host.AwaitsEntry)
                     return Results.Conflict("Step só é permitido com a simulação pausada.");
                 if (library.Waits?.Invoke() == true)
                     return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
@@ -130,7 +139,7 @@ public static class SimulationControlEndpoints
             library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
-                if (!host.IsPaused)
+                if (!host.IsPaused && !host.AwaitsEntry)
                     return Results.Conflict("Avanço anual só é permitido com a simulação pausada.");
                 if (library.Waits?.Invoke() == true)
                     return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
@@ -196,7 +205,7 @@ public static class SimulationControlEndpoints
             // #1466: num ritmo longo o cliente prevê o relógio pelo que o laço consegue; antes da primeira medida, pelo ritmo do pulo
             double loopTicks = plan.Long ? Math.Min(plan.TicksPerSecond, (achieved ?? host.SkipHoursPerSecond(world)) * WorldMillis.PerHour / plan.DeltaMs) : plan.TicksPerSecond;
             return Results.Ok(new SimulationStatusResponse(
-                host.IsPaused,
+                host.IsPaused || host.AwaitsEntry,
                 host.TicksPerSecond,
                 world.CurrentDate.TotalMilliseconds,
                 world.CurrentDate.Year,
@@ -217,7 +226,8 @@ public static class SimulationControlEndpoints
                 host.WorldScale(world, players),
                 InCollision(world) ? true : null,
                 [.. world.Players.Time.LongPacesOn(world.Calendar).Select(p => new LongPaceView(p.Rung, p.Label, p.HoursPerSecond))],
-                achieved, advance.Phase is "none" ? null : advance.Phase));
+                achieved, advance.Phase is "none" ? null : advance.Phase,
+                host.AwaitsEntry && !host.IsPaused ? true : null));
         });
     }
 
