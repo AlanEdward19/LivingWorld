@@ -337,7 +337,7 @@ public class ChildCareTests
         Arrive(world, mother, far);
         Assert.NotNull(mother.Arms);
 
-        LivingWorld.Simulation.Crime.Kidnapping.Abduct(world, Ctx(world), captor, child, "posse", 0, world.Rng.OneShot("k"));
+        LivingWorld.Simulation.Crime.Kidnapping.Abduct(world, Ctx(world), captor, child, "resgate", 0, world.Rng.OneShot("k"));
         Assert.Null(child.CarriedBy);
         Assert.Null(mother.Arms); // sem o peso de quem já não está ali
         Arrive(world, mother, new CellCoord(far.X + 3, far.Y));

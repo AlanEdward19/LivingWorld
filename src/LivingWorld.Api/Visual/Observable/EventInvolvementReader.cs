@@ -25,7 +25,7 @@ public static class EventInvolvementReader
             WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.AffairStarted
                 => new(SubjectId: L(0), OtherId: L(1)),
             WorldEventKind.SupportPaid => new(SubjectId: L(0), OtherId: L(1), Amount: L(3), RelatedIds: Ids(L(2))),
-            WorldEventKind.AidGiven => new(SubjectId: L(0), OtherId: L(1), Amount: L(2), Motive: S(4)),
+            WorldEventKind.AidGiven => new(SubjectId: L(0), OtherId: L(1), Amount: S(3) == "work" ? null : L(2), Motive: S(4)), // #205: a ajuda na obra traz horas, não valor
             // AD-183: os motivos do nome que o motor grava no evento
             WorldEventKind.CourtshipRejected => new(SubjectId: L(1), OtherId: L(2), Outcome: S(0),
                 Motive: S(0) == "MesmoNome" ? "mesmo-nome" : S(3)), // #1186: por que quem esperava desistiu
@@ -68,6 +68,10 @@ public static class EventInvolvementReader
             WorldEventKind.OutlawReturned => new(SubjectId: L(0), CaseId: L(1), HouseholdId: L(2)),
             WorldEventKind.AsylumTaken => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2)),
             WorldEventKind.PrisonVisited => new(SubjectId: L(0), OtherId: L(1), Amount: L(2), CaseId: L(3)), // #1022
+            // #164: a consequência da violência na casa: só o registro do fato
+            WorldEventKind.FledHome => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(3), Outcome: S(4), RecordOnly: true),
+            WorldEventKind.UnwantedPregnancy => new(SubjectId: L(0), Outcome: S(2), RecordOnly: true),
+            WorldEventKind.UnwantedChild => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(3), Outcome: S(2), RecordOnly: true),
             WorldEventKind.InheritanceDisputed => new(SubjectId: L(0), OtherId: L(1), RelatedIds: Ids(L(2)), Amount: L(3)),
             WorldEventKind.Homicide or WorldEventKind.Executed or WorldEventKind.Death or WorldEventKind.Starvation
                 or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Accident or WorldEventKind.OldAge

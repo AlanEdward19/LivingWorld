@@ -271,7 +271,9 @@ public static partial class PlayerInteractions
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         long left = PlayerNature.Left(world, tree.Cell, world.CurrentDate.TotalMilliseconds);
         var (units, _) = PlayerTasks.CutSession(world, npc, resource, home ?? tree.Cell, tree.Cell, null, left);
-        return AtTree(Offer("nature", WaterId(tree.Cell), "Árvore", ["gather"], tree.Cell, [new InteractionResource(resource.Id, units, 0)]), tree);
+        return AtTree(Offer("nature", WaterId(tree.Cell), "Árvore", ["gather"], tree.Cell, [new InteractionResource(resource.Id, units, 0)]), tree)
+            with
+        { Cut = PlayerTasks.CutOf(world, npc, resource, home ?? tree.Cell, tree.Cell, left) };
     }
 
     /// <summary>#1338: catar lenha para o fogo de casa, na mata comum, como os vizinhos sem emprego fazem (<see cref="PlayerFirewood"/>).</summary>

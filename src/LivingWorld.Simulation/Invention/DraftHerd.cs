@@ -193,6 +193,26 @@ internal static class DraftHerd
         }
     }
 
+    /// <summary>Quanto se paga pelo animal: jornadas de trabalho da espécie, menos o que falta de doma.</summary>
+    internal static long PriceOf(WorldState world, in DraftAnimal a, DraftSpecies species)
+    {
+        var haul = world.InventionRules!.Haul!;
+        return Math.Max(1, species.PriceDays * PavingDecision.DayWage(world) * (haul.UntrainedPricePm + (1000 - haul.UntrainedPricePm) * a.TrainedPm / 1000) / 1000);
+    }
+
+    /// <summary>#164: o animal que um ladrão da cidade pode levar: adulto, domado (anda atrás de quem o puxa), no curral de outra casa.</summary>
+    internal static bool CanBeStolen(WorldState world, in DraftAnimal a, Npc thief) =>
+        a.HolderId < 0 && a.City == thief.City && thief.Household is { } own && own.Value != a.HouseholdId && Works(world, a);
+
+    /// <summary>#164: o animal muda de casa; falso = não está mais no curral.</summary>
+    internal static bool Take(WorldState world, long animalId, long householdId)
+    {
+        if (world.Invention?.Herd is not { } herd || herd.FindIndex(a => a.Id == animalId) is not (>= 0 and var i) || herd[i].HolderId >= 0) return false;
+        herd[i] = herd[i] with { HouseholdId = householdId };
+        world.Invention.TouchHerd();
+        return true;
+    }
+
     /// <summary>A casa com mais adultos de uma espécie do que mantém vende o de menor doma a quem não tem nenhum, primeiro a quem já sofre
     /// para carregar; paga quem compra, sem mexer no dinheiro da comida.</summary>
     private static void Sell(WorldState world, TickContext ctx)
@@ -205,7 +225,7 @@ internal static class DraftHerd
         {
             var sold = group.OrderBy(a => a.TrainedPm).ThenBy(a => a.Id).First();
             if (world.FindHousehold(new HouseholdId(sold.HouseholdId)) is not { } seller || world.FindNpc(seller.Head) is not { IsAlive: true } owner) continue;
-            long price = Math.Max(1, haul.SpeciesOf(sold.Species)!.PriceDays * PavingDecision.DayWage(world) * (haul.UntrainedPricePm + (1000 - haul.UntrainedPricePm) * sold.TrainedPm / 1000) / 1000);
+            long price = PriceOf(world, sold, haul.SpeciesOf(sold.Species)!);
             var buyer = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless && h.City == sold.City && ledger.HerdOf(h.Id.Value) is null
                     && world.FindNpc(h.Head) is { IsAlive: true } head && head.Wallet.Amount >= price + h.Members.Count * InventionMarket.FoodReserveDays)
                 .OrderByDescending(h => h.Members.Any(m => ledger.CarryMindIndex(m.Value) >= 0)).ThenBy(h => h.Id.Value).FirstOrDefault();

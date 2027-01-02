@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -17,6 +18,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static ActionType ApplyPerceptionWithin(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
+        if (npc.ControllerId is null && AggressorInSight(world, npc, radius)) return ActionType.Travel; // #164: quem joga foge se quiser
 
         var index = world.AliveNpcIndex;
         // Sem ninguém em perigo no mundo não há ameaça a achar; com raio ≤ 1 a mera presença de outros
@@ -81,6 +83,22 @@ public sealed partial class BehaviorDecisionSystem
         // sem dormir, perdia as refeições e o emprego.
         if (otherNpc && radius > 1 && (npc.ExtraNeeds is null || candidate is ActionType.Idle or ActionType.Socialize or ActionType.Travel)) return ActionType.Socialize;
         return candidate;
+    }
+
+    /// <summary>#164: quem acabou de agredir, ao alcance e à vista (no mesmo prédio, ou os dois na rua: #1147), é perigo de que foge até quem come ou dorme;
+    /// quem mora com ele, não. Parte da lista de agressores, quase sempre nula e sempre curta, e não dos vizinhos: a varredura de vizinhos custava a toda decisão.</summary>
+    private static bool AggressorInSight(WorldState world, Npc npc, int radius)
+    {
+        if (!world.CrimeOn || world.Crime!.Aggressors is not { } aggressors || world.CrimeRules!.Danger is not { Enabled: true }) return false;
+        long tick = world.CurrentDate.TotalHours;
+        for (int i = 0; i < aggressors.Count; i++)
+        {
+            var mark = aggressors[i];
+            if (mark.UntilTick <= tick || mark.Npc == npc.Id.Value || world.FindNpc(new NpcId(mark.Npc)) is not { IsAlive: true } other) continue;
+            if (Chebyshev(npc.CurrentLocation, other.CurrentLocation) <= radius && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
+                && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other)) return true;
+        }
+        return false;
     }
 
     /// <summary>#1214: a escolha não muda por causa de alguém à beira da morte por perto (<see cref="DyingInSightRules"/>): o que o corpo e a casa pedem

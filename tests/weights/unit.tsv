@@ -1041,3 +1041,7 @@
 0.01	LivingWorld.Tests.Unit.Visual.Scope.ScopeDeltaBuilderTests
 0.01	LivingWorld.Tests.Unit.Visual.Scope.VisualScopeTests
 0.01	LivingWorld.Tests.Unit.Visual.TradeTextTests
+28.34	LivingWorld.Tests.Unit.Cities.WorksLabourPairTests
+4.81	LivingWorld.Tests.Unit.Cities.WorksLabourTests
+1.22	LivingWorld.Tests.Unit.Crime.ConductTests
+0.28	LivingWorld.Tests.Unit.Cities.WorksLabourHandsTests

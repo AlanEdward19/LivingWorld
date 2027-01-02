@@ -59,7 +59,7 @@ valor do noroeste europeu; cultura sem costume próprio usa o comum; erro cita o
 ## Fontes e confiança
 | Número | Fonte | Confiança |
 |---|---|---|
-| Natalidade 30–40‰ | Wrigley e Schofield 1981 (Inglaterra) | alta; citada na #192 |
+| Natalidade 30–40,22‰ | Wrigley e Schofield 1981 (Inglaterra); o teto é o quinquênio de 1821 na série revista de 1997, apêndice 9, via [Toronto](https://www.economics.utoronto.ca/munro5/ERMDPOP2.htm) | alta; o teto, lido numa reprodução |
 | Mulher casa a ~25 anos, desvio de ~6 | Flinn 1981, 54 estudos de aldeia, via Levine | alta |
 | Mediana de 22,8 (mulher) e 25,5 (homem) | Licenças de Canterbury, 1619–1660 | média: uma diocese |
 | Nunca casam: ~10%; menos de 10% a quase 20% na Inglaterra | Levine; Cressy | média: varia por século |

@@ -187,7 +187,7 @@ public static class LiftedPeople
         npc.SetArms(arms with { Forced = true });
         if (!world.CrimeOn) return;
         string category = world.LifeStageRules.LifeStageOf(held.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
-        int adult = world.CrimeRules!.Kidnapping?.PossessionMinVictimAgeYears ?? 0; // #1367: levar um menor à força não é «querer a pessoa»
+        int adult = world.CrimeRules!.Kidnapping?.PossessionFromYears ?? LivingWorld.Domain.Crime.SexualViolenceRules.AdultYears; // #1367: levar um menor à força não é «querer a pessoa»
         string motive = Math.Min(npc.AgeYears(world.CurrentDate), held.AgeYears(world.CurrentDate)) < adult ? "a-forca" : "posse";
         var outcome = Crime.Justice.OnCrime(world, ctx, Crime.CrimeKind.Kidnapping, npc, held, held.Id.Value, npc.CurrentLocation, 0, category, motive, caught: false,
             ctx.OneShot($"arms-taken-{held.Id.Value}-{since}"), victimKnows: true);

@@ -102,10 +102,11 @@ internal static class QueueHaul
         world.RecordResourceProduced(new ResourceType(trip.Resource), back);
     }
 
-    /// <summary>#1228: a obra da fila acabou ou foi largada: a carga de quem estava no caminho volta ao largo. Sem isto ficava nas mãos dele para sempre.</summary>
-    internal static void Release(WorldState world, City city, ConstructionProject project)
+    /// <summary>#1228: a obra da fila acabou ou foi largada: a carga de quem estava no caminho volta ao largo. Sem isto ficava nas mãos dele para sempre.
+    /// <paramref name="always"/>: a que só perdeu a vez (#169) devolve com ou sem a regra da carga pousada, porque as viagens dela acabam aqui.</summary>
+    internal static void Release(WorldState world, City city, ConstructionProject project, bool always = false)
     {
-        if (world.InventionRules?.Cargo is { SetsLoadDown: not false })
+        if (always || world.InventionRules?.Cargo is { SetsLoadDown: not false })
             foreach (var trip in project.Hauls ?? []) BackToSquare(world, city, trip);
         project.Hauls = null;
     }

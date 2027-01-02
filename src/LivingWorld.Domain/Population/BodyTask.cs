@@ -25,6 +25,9 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int CellY { get; init; }
 
+    /// <summary>#205: a casa de quem é a ferramenta na mão de quem corta; nula = corta sem ferramenta. A peça conta como em uso até a tarefa acabar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ToolHome { get; init; }
+
     /// <summary>#1397: a velocidade (cm/s) do último trecho de quem faz esta ida correndo por poder; nula para quem anda.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Cmps { get; init; }
 

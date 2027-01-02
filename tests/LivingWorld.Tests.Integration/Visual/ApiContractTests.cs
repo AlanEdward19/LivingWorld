@@ -308,6 +308,7 @@ public class ApiContractTests
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
         if (name == "world-info")
         {
+            if (shape!["names"] is JsonObject) shape["names"] = "object"; // #205: os ids são dados do mundo (aqui, a habilidade de obra)
             Optional(shape!, "worldId", "string"); // #1447: servidor de antes não o diz
             Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes

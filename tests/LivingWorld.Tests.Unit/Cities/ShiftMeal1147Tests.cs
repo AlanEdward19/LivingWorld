@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -111,6 +112,15 @@ public class ShiftMeal1147Tests
         Assert.Equal(ActionType.Eat, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Eat, 200));
         Assert.Equal(ActionType.Socialize, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Idle, 200));
 
+        // #164: quem acabou de agredir também não tira da cama quem está do outro lado da parede
+        long until = world.CurrentDate.TotalHours + 2;
+        world.Crime!.Aggressors = CrimeLedger.Until(null, tomas.Id.Value, until);
+        Assert.Equal(ActionType.Sleep, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 200));
+        var hisHome = tomas.CurrentLocation;
+        tomas.MoveTo(marina.CurrentLocation, world.CurrentDate.TotalHours);
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 200)); // dentro da casa dela, foge
+        tomas.MoveTo(hisHome, world.CurrentDate.TotalHours);
+
         var street = world.FindWorkplace(world.Workplaces[0].Id)!.Location;
         for (int d = 0; d < 60 && LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, street) is not null; d++) street = new(street.X + 1, street.Y);
         foreach (var npc in new[] { marina, tomas })
@@ -119,7 +129,10 @@ public class ShiftMeal1147Tests
             npc.MoveTo(street, world.CurrentDate.TotalHours);
         }
 
-        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1));
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // #164: do agressor à vista, foge
+        world.Crime.Aggressors = null;
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Sleep, 1)); // do doente caído na rua também, se a cama é longe (#1214)
+        Assert.Equal(ActionType.Eat, BehaviorDecisionSystem.ApplyPerceptionWithin(world, marina, ActionType.Eat, 1)); // mas quem come fica
     }
 
     /// <summary>A saúde no limite por três dias: uma consulta e os dias de cuidado, não uma ligação e 50 moedas a cada quatro horas.</summary>

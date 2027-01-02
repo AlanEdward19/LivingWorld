@@ -33,7 +33,7 @@ internal static class PersonalRhythm
     private struct Plan
     {
         public long Owner, BaseDay, Spouse, Now, Employer, SpouseRaw;
-        public int Tired, Daylight, Profession, Dark;
+        public int Tired, Daylight, Profession, Dark, Early;
         public LazyNeed SleepNeed;
         /// <summary>#189: a casa dela e o número da luz do livro da lenha (<c>LightVersion</c>) quando <see cref="Dark"/> foi lido: enquanto os dois não mudam, a luz
         /// de hoje é a guardada, sem procurar a linha da casa a cada pergunta da decisão.</summary>
@@ -392,6 +392,7 @@ internal static class PersonalRhythm
         long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
         // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
+        int early = LivingWorld.Simulation.Cities.Streets.SiteWork.EarlyOf(world, npc); // #205: quem vai cortar na mata sai antes
         // #147 (custo): direto no lugar do plano dela para o dia pedido, não só no último pedido: a decisão alterna entre hoje e amanhã
         var memo = _memo ??= new Memo();
         if (!ReferenceEquals(memo.WorldKey, world.CacheKey) || !ReferenceEquals(memo.Hearth, world.Hearth)) memo.Reset(world);
@@ -406,7 +407,7 @@ internal static class PersonalRhythm
             ref var last = ref seen[planAt];
             if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
-                && last.Daylight == daylight && last.Home == home && last.Light == light && last.Away == away && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
+                && last.Early == early && last.Daylight == daylight && last.Home == home && last.Light == light && last.Away == away && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
                 && last.Extra == extra && last.Ordered == ordered && last.Reaping == reaping && ReferenceEquals(last.Invitation, npc.Invitation)
                 && last.SleepNeed.Equals(npc.SleepNeed)
                 && last.Spouse == (npc.Spouse is { } partner && world.FindNpc(partner) is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
@@ -432,11 +433,11 @@ internal static class PersonalRhythm
         var band = LivingWorld.Simulation.Behavior.Decision.SelfCare.SleepOf(world, npc, stage);
         if (!MemoOff && ReferenceEquals(plan.Band, band) && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
-            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine && plan.Extra == extra && plan.Ordered == ordered && plan.Reaping == reaping
+            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Early == early && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine && plan.Extra == extra && plan.Ordered == ordered && plan.Reaping == reaping
             && ReferenceEquals(plan.Invitation, npc.Invitation))
             return ref plan;
 
-        plan.Fine = fine; plan.Extra = extra; plan.Ordered = ordered; plan.Reaping = reaping; plan.Band = band;
+        plan.Fine = fine; plan.Extra = extra; plan.Ordered = ordered; plan.Reaping = reaping; plan.Early = early; plan.Band = band;
         plan.Owner = id + 1; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
         plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight; plan.Dark = dark;
         plan.BaseMs = baseDay * hpd * H;
@@ -484,6 +485,7 @@ internal static class PersonalRhythm
             if (works[i])
             {
                 double start = ShiftStart(shift!, sunrise, chrono);
+                if (plan.Early > 0) start = Math.Max(Math.Min(start, sunrise), start - plan.Early / 60.0); // com luz, mais cedo pela ida até lá
                 wake = Math.Min(wake, start - r.PrepHours);
                 if (i < Days)
                 {

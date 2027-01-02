@@ -31,14 +31,16 @@ public sealed record DialogueLineDef(
 /// jogador, fora da casa dele, que a outra pessoa conhece. <c>quarrel</c>: a última coisa entre os dois a magoou (a interação tira afeto de quem a recebe).
 /// #1462: <c>stranger</c>: os dois ainda não se conhecem. <c>known</c>: conhecem-se. <c>forgot</c>: o corpo a conhece e quem o possui não alcança o nome. <c>home</c>: moram
 /// juntos. <c>friend</c>: ela gosta do jogador. <c>working</c>: ela está trabalhando. <c>grieving</c>, <c>upset</c>: ela sente luto, ou medo ou raiva. <c>ill</c>: ela está
-/// fraca. <c>children</c>: os dois são crianças.</summary>
+/// fraca. <c>children</c>: os dois são crianças.
+/// <c>favor</c>/<c>favorOwed</c> (#206): a ajuda numa obra sem volta há mais que a carência (a casa dela deve à do jogador / a do jogador deve à dela)</summary>
 public static class DialogueTopics
 {
     public const string Hungry = "hungry", Job = "job", Owe = "owe", Owed = "owed", Relative = "relative", Quarrel = "quarrel",
-        Stranger = "stranger", Known = "known", Forgot = "forgot", Home = "home", Friend = "friend", Working = "working", Grieving = "grieving", Upset = "upset", Ill = "ill", Children = "children";
+        Stranger = "stranger", Known = "known", Forgot = "forgot", Home = "home", Friend = "friend", Working = "working", Grieving = "grieving", Upset = "upset", Ill = "ill", Children = "children",
+        Favor = "favor", FavorOwed = "favorOwed";
 
     /// <summary>#1462: o fundo da conversa: não passa na frente das falas que o momento pediu.</summary>
     public static readonly IReadOnlySet<string> Background = new HashSet<string> { Friend, Working };
 
-    public static readonly IReadOnlyList<string> All = [Hungry, Job, Owe, Owed, Relative, Quarrel, Stranger, Known, Forgot, Home, Friend, Working, Grieving, Upset, Ill, Children];
+    public static readonly IReadOnlyList<string> All = [Hungry, Job, Owe, Owed, Relative, Quarrel, Stranger, Known, Forgot, Home, Friend, Working, Grieving, Upset, Ill, Children, Favor, FavorOwed];
 }
