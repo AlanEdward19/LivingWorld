@@ -152,6 +152,8 @@ static func run(app: Node, steps: Array) -> void:
 				await load("res://Scenes/dev/people_steps.gd").run(app, arg)
 			"escada": # #182: `escada:entra`, `escada:prova,<pasta>,<rótulo>[,first|third]` e `escada:olha,<pasta>,<rótulo>` (`Scenes/dev/stair_steps.gd`)
 				await load("res://Scenes/dev/stair_steps.gd").run(app, arg)
+			"jornal": # #1566: `jornal:<pasta>,<rótulo>[,idioma]` (`Scenes/dev/press_steps.gd`)
+				await load("res://Scenes/dev/press_steps.gd").run(app, arg)
 			"golpe": # #1460: `golpe:perto`, `golpe:bate[,n]`, `golpe:diz` (`Scenes/dev/blow_steps.gd`)
 				await load("res://Scenes/dev/blow_steps.gd").run(app, arg)
 			"hudrects": # #543: `hudrects[:rótulo]` conta, no HUD do jogador de agora, as sobreposições entre os elementos, com os popups e com o miolo (40% x 40%)
@@ -1706,15 +1708,17 @@ static func run(app: Node, steps: Array) -> void:
 				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
 			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
 				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
-			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+			"drawall": # só captura (#1505): daqui em diante cada fatia de desenho vai até o fim; sem placa de vídeo, um prédio por quadro levaria minutos
+				FrameCost.unbounded_slices = arg != "0"
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS[,ALTURA em m[,INCLINAÇÃO]]` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
 				var spot := arg.split(",")
 				var walker: Camera3D = app.get_node_or_null("StreetEye")
 				if walker == null:
 					walker = Camera3D.new()
 					walker.name = "StreetEye"
 					app.add_child(walker)
-				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
-				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), (float(spot[3]) if spot.size() > 3 else 1.65) / Grid.cell_meters)
+				walker.rotation = Vector3(deg_to_rad(float(spot[4]) if spot.size() > 4 else -6.0), -deg_to_rad(float(spot[2])), 0)
 				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
@@ -2231,9 +2235,15 @@ static func run(app: Node, steps: Array) -> void:
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
 			"screens": # #1442: `screens:<pasta>,<rótulo>[,tela+tela[,LxA+LxA]]` (Scenes/dev/screen_steps.gd)
 				await load("res://Scenes/dev/screen_steps.gd").run(app, arg)
+			"scale": # #214: `scale:<arquivo.json>`: as medidas do que está desenhado, em metros (Scenes/dev/scale_probe.gd)
+				await load("res://Scenes/dev/scale_probe.gd").run(app, arg)
+			"scaleshot": # #214: `scaleshot:<foto>,<prédio>[,<veículo>[,<distância>]]`: a pessoa de 1,70 m à porta, para ver a escala
+				await load("res://Scenes/dev/scale_probe.gd").shot(app, arg)
+			"lensshot": # #214: `lensshot:<prefixo>,<still|walk|run|fast>,<s>[,<giro>]`: a câmera do jogo atrás de quem se joga
+				await load("res://Scenes/dev/scale_probe.gd").lens(app, arg)
 			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
-			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
+			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x/y[,distância,altura,giro]`, `photoeye:off`
 				preload("res://Scenes/dev/photo_steps.gd").eye(app, arg)
 			"photohitch": # #1320: `photohitch:start`, `photohitch:<nome>`: o pior quadro desde a última vez
 				preload("res://Scenes/dev/photo_steps.gd").hitch(app, arg)

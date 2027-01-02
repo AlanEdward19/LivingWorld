@@ -187,6 +187,14 @@
               "string"
             ]
           },
+          "families": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "fare": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -196,6 +204,14 @@
             ]
           },
           "maxEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxFamilies": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -279,7 +295,9 @@
           "maxFare",
           "every",
           "minEvery",
-          "maxEvery"
+          "maxEvery",
+          "families",
+          "maxFamilies"
         ],
         "type": "object"
       },
@@ -860,6 +878,231 @@
         ],
         "type": "object"
       },
+      "CreatureBone": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "move": {
+            "type": "string"
+          },
+          "of": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "on": {
+            "type": "string"
+          },
+          "rate": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "swing": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "on",
+          "at",
+          "move",
+          "of",
+          "swing",
+          "rate",
+          "mirror"
+        ],
+        "type": "object"
+      },
+      "CreatureColor": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "glow": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "color",
+          "glow"
+        ],
+        "type": "object"
+      },
+      "CreatureFlesh": {
+        "properties": {
+          "color": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "flat": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "from": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "string"
+          },
+          "r": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "to": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "from",
+          "to",
+          "r",
+          "flat",
+          "color",
+          "mirror"
+        ],
+        "type": "object"
+      },
+      "CreaturePart": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "bend": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "color": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "string"
+          },
+          "rot": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "shape": {
+            "type": "string"
+          },
+          "size": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "shape",
+          "at",
+          "size",
+          "rot",
+          "bend",
+          "color",
+          "mirror"
+        ],
+        "type": "object"
+      },
       "DecisionSandboxRequestDto": {
         "properties": {
           "continuityAction": {
@@ -1049,6 +1292,73 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "FormCreature": {
+        "properties": {
+          "bones": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureBone"
+            },
+            "type": "array"
+          },
+          "colors": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureColor"
+            },
+            "type": "array"
+          },
+          "flesh": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureFlesh"
+            },
+            "type": "array"
+          },
+          "gait": {
+            "type": "string"
+          },
+          "hover": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "joints": {
+            "additionalProperties": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/CreaturePart"
+            },
+            "type": "array"
+          },
+          "skin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skin",
+          "gait",
+          "hover",
+          "colors",
+          "joints",
+          "bones",
+          "flesh",
+          "parts"
         ],
         "type": "object"
       },
@@ -3433,6 +3743,79 @@
         ],
         "type": "object"
       },
+      "PresentationDistrict": {
+        "properties": {
+          "depth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "gargoyles": {
+            "default": false,
+            "type": "boolean"
+          },
+          "glass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "grime": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "walls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "depth",
+          "walls"
+        ],
+        "type": "object"
+      },
       "PresentationEffect": {
         "properties": {
           "camera": {
@@ -3606,6 +3989,16 @@
               "string"
             ]
           },
+          "creature": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FormCreature"
+              }
+            ]
+          },
           "eyes": {
             "type": [
               "null",
@@ -3756,6 +4149,38 @@
         ],
         "type": "object"
       },
+      "PresentationHouseStyle": {
+        "properties": {
+          "floors": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomFloor"
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pieces": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "walls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "pieces",
+          "floors",
+          "walls"
+        ],
+        "type": "object"
+      },
       "PresentationPlace": {
         "properties": {
           "fall": {
@@ -3793,6 +4218,59 @@
         "required": [
           "type",
           "kind"
+        ],
+        "type": "object"
+      },
+      "PresentationPlot": {
+        "properties": {
+          "depth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "width",
+          "depth"
         ],
         "type": "object"
       },
@@ -4086,6 +4564,153 @@
         ],
         "type": "object"
       },
+      "RailLine": {
+        "properties": {
+          "accel": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dwellSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "heightM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mps": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "pillars": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "price": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "reachCells": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RailStop"
+            },
+            "type": "array"
+          },
+          "trains": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "stops"
+        ],
+        "type": "object"
+      },
+      "RailStop": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "edgeM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "at"
+        ],
+        "type": "object"
+      },
       "ReadyPowerResponse": {
         "properties": {
           "block": {
@@ -4134,6 +4759,21 @@
       },
       "ResolutionResult": {
         "type": "integer"
+      },
+      "RoomFloor": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "color"
+        ],
+        "type": "object"
       },
       "SandboxNeedsDto": {
         "properties": {
@@ -4257,6 +4897,10 @@
               "integer",
               "string"
             ]
+          },
+          "followRun": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -4467,6 +5111,15 @@
       },
       "WorldPresentation": {
         "properties": {
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationDistrict"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "effects": {
             "items": {
               "$ref": "#/components/schemas/PresentationEffect"
@@ -4506,9 +5159,27 @@
               "array"
             ]
           },
+          "houseStyles": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationHouseStyle"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "places": {
             "items": {
               "$ref": "#/components/schemas/PresentationPlace"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "plots": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationPlot"
             },
             "type": [
               "null",
@@ -4536,6 +5207,15 @@
           "stones": {
             "items": {
               "$ref": "#/components/schemas/PresentationStone"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "trains": {
+            "items": {
+              "$ref": "#/components/schemas/RailLine"
             },
             "type": [
               "null",
@@ -6081,6 +6761,32 @@
             "name": "playerId",
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/extraordinary/pictures": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
             }
           }
         ],
@@ -8435,6 +9141,28 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/{playerId}/press": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

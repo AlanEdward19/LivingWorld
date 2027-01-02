@@ -36,7 +36,7 @@ public static class PlayerCombat
 
     private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
-    private static double Capacity(WorldState world, Npc npc) => Math.Clamp(BodyMechanic.WorkCapacityMultiplier(world, npc), 0.8, 1.2);
+    internal static double Capacity(WorldState world, Npc npc) => Math.Clamp(BodyMechanic.WorkCapacityMultiplier(world, npc), 0.8, 1.2);
 
     /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose. #722: dentro de um prédio a célula é a
     /// do cômodo em que está (o lugar da pessoa no mapa é o do prédio inteiro).</summary>
@@ -164,6 +164,7 @@ public static class PlayerCombat
             LastIncomingDamage = damage,
             LastIncomingBy = by,
             LastIncomingAtMs = atMs,
+            LastHurtAtMs = damage > 0 ? atMs : who.Combat?.LastHurtAtMs ?? 0,
         });
 
     /// <summary>A guarda de <paramref name="victim"/> no instante do golpe: esquivou, bloqueou (a fração que passa) ou não.</summary>
@@ -208,7 +209,8 @@ public static class PlayerCombat
         }
         var (harm, lethal) = Violence.Fight(world, ctx, attacker, victim, motive,
             ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor,
-            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs));
+            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs),
+            held: attacker.ControllerId is null ? Violence.Held(world, attacker, victim, blocked: outcome == CombatOutcome.Blocked) : 1); // #1504: o forte demais não mata com um tapa quem é só gente
         if (victim.IsAlive) NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         return (outcome, harm, lethal);
     }
@@ -224,7 +226,8 @@ public static class PlayerCombat
         double fear = world.NeedsRules.Psyche.Enabled ? PsycheMechanic.AffectOf(world, victim, ctx.CurrentTick).Fear : 0;
         double courage = Math.Clamp(((100 - p.RiskAversion) * 0.6 + p.EmotionalStability * 0.4) / 100.0 - 0.3 * fear, 0, 1);
         double wounded = Math.Clamp(1 - victim.Health / 100.0, 0, 1);
-        double relative = Math.Clamp((victim.MuscleMass + 5) / Math.Max(5.0, aggressor.MuscleMass + 5), 0.4, 2.5);
+        // #1426: quem porta um poder que serve agora conta com ele, como quem tem mais braço; o medo, o ferimento e o afeto pesam igual
+        double relative = Math.Clamp((victim.MuscleMass + 5) * LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Backing(world, ctx, victim, aggressor) / Math.Max(5.0, aggressor.MuscleMass + 5), 0.4, 2.5);
         double strength = (relative - 0.4) / 2.1;
         double care = PossessionWill.CareFor(world, victim, aggressor) / 100.0;
         double propensity = Math.Clamp(Violence.Propensity(world, world.CrimeRules!.Violence, victim, ctx.CurrentTick) / 2.0, 0, 1);
@@ -284,7 +287,12 @@ public static class PlayerCombat
                     FightMemories.Remember(world, victim, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
                         ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, aggressor);
                 }
-                else if (stays && PlayerGround.PoseOf(world, victim) == stood && !LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, victim)) reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
+                else if (stays && PlayerGround.PoseOf(world, victim) == stood && !LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, victim))
+                {
+                    reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
+                    if (answers && hurt is null && PossessionWill.CareFor(world, victim, aggressor) < 60 && LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Backing(world, ctx, victim, aggressor) > 1.2)
+                        (reaction, until) = (CombatReaction.Retaliate, ScheduleRetaliation(world, victim, aggressor, now)); // #1426: a não ser que tenha com que se defender
+                }
                 break;
             default:
                 StepAway(world, ctx, victim, aggressor, 1);
@@ -384,6 +392,7 @@ public static class PlayerCombat
         npc.SetCombat(c with { RetaliateAtMs = 0, RetaliateTarget = 0, Defends = 0 });
         if (!npc.IsAlive || !world.Players.CombatOn || world.FindNpc(new NpcId(c.RetaliateTarget)) is not { IsAlive: true } target) return;
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Answer(world, ctx, npc, target, c.Defends) || !npc.IsAlive) return; // ADR-0073: revida ou acode com o que porta
+        if (Mercy.Spares(world, npc, target)) return; // #1426: já ganhou: para
         if (!InReach(world, npc, target))
         {
             NoteIncoming(target, CombatOutcome.Missed, 0, npc.Id.Value, c.RetaliateAtMs);

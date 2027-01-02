@@ -118,6 +118,7 @@ public static class EventInvolvementReader
             WorldEventKind.VentureFounded => new(WorkplaceId: L(0), SubjectId: L(1)),
             WorldEventKind.HomeWaresBought => new(HouseholdId: L(0), WorkplaceId: L(1), Amount: L(4)), // #168
             WorldEventKind.CommonsShared => new(CityId: S(0), Amount: L(1)),
+            WorldEventKind.CityTaxChanged => new(CityId: S(0), Amount: L(2), Outcome: S(5)), // #1426
             // AD-184: eventos de obra com o id da obra, a cidade e o que ela levanta (a célula vai na posição do evento)
             WorldEventKind.BuildWorkStarted or WorldEventKind.WorkStalled or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialShort
                 => new(WorkId: L(0), CityId: S(1), Outcome: S(2)),
@@ -155,6 +156,9 @@ public static class EventInvolvementReader
             WorldEventKind.BuildingBurned => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var home ? home : null, WorkId: L(5) is >= 0 and var site ? site : null, Motive: S(6)),
             WorldEventKind.VehicleCrashed => new(SubjectId: L(0), OtherId: L(1) is >= 0 and var hit ? hit : null, BuildingId: S(4) == "building" ? L(5) : null, Motive: S(6), Outcome: S(9)), // #1433
             WorldEventKind.VehicleMended => new(HouseholdId: L(0)),
+            WorldEventKind.NewsPublished => new(SubjectId: L(3) is >= 0 and var named ? named : null, OtherId: L(4) is >= 0 and var whom ? whom : null, CityId: S(9)), // #1566
+            WorldEventKind.SecretBlackmailed => new(SubjectId: L(1), AuthorId: L(0), Outcome: S(3)),
+            WorldEventKind.SecretSold => new(SubjectId: L(0), OtherId: L(1)), // #1566: a venda é às escondidas: de quem é o segredo não se diz
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }
@@ -198,6 +202,7 @@ public static class EventInvolvementReader
             WorldEventKind.BuildingWrecked => (2, 3), // #739
             WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut or WorldEventKind.BuildingBurned or WorldEventKind.VehicleMended => (1, 2), // #210
             WorldEventKind.VehicleCrashed => (2, 3), // #1433
+            WorldEventKind.NewsPublished => (5, 6), // #1566
             WorldEventKind.BuildingClosed => (2, 3), // #754
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),

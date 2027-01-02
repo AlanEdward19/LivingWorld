@@ -167,6 +167,8 @@ public static class ScenarioLoaderV2
         world.UseCrime(definition.Crime);
         world.UseFire(rules.Fire); // #210
         world.UseEmergencies(rules.Emergencies); // #1369
+        world.UseRailways(rules.Railways); // #1505
+        world.UsePress(rules.Press); // #1566
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
@@ -344,6 +346,7 @@ public static class ScenarioLoaderV2
         if (!rentalsRaised.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(rentalsRaised.Error!);
         int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
+        var holders = new Dictionary<string, NpcId>(StringComparer.Ordinal); // #1505: com quem começa cada objeto de poder
         foreach (var family in authoredResult.Value!)
         {
             var home = family.Settlement is null
@@ -361,7 +364,12 @@ public static class ScenarioLoaderV2
             if (rented.Value is { } flat) LivingWorld.Simulation.Phones.RentalSeeding.Let(world, flat, new NpcId(firstId));
             if (LivingWorld.Simulation.Objects.Vehicles.Give(world, new NpcId(firstId), family.Vehicle) is { } vehicleError) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Vehicle: {vehicleError}"); // #1426
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
+            {
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
+                foreach (string thing in family.Members[i].Holds ?? [])
+                    if (holders.ContainsKey(thing.EndsWith('?') ? thing[..^1] : thing + "?") || !holders.TryAdd(thing, new NpcId(firstId + i))) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Members[{i}].Holds: '{thing}' já está com outra pessoa");
+                if (family.Members[i].Persona is { } other) LivingWorld.Simulation.Players.DoubleLife.Begin(world, world.FindNpc(new NpcId(firstId + i))!, other.Side, other.Name, other.Spares); // #1505
+            }
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
             {
@@ -392,6 +400,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        if (LivingWorld.Simulation.Organizations.Rackets.Open(world) is { } organized) return Result<(WorldState, WorldClock)>.Fail(organized); // #1504
         LivingWorld.Simulation.Ecology.EcologyScenarioSeeder.SeedDeclared(world); // #167
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
@@ -403,7 +412,9 @@ public static class ScenarioLoaderV2
                 LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
                 LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
             }
-        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
+        foreach (string thing in holders.Keys.Order(StringComparer.Ordinal))
+            if (!thing.EndsWith('?') && world.Extraordinary.Origins?.Artifacts.Any(a => a.Id == thing) is not true) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[].Holds: objeto ausente em Extraordinary.Origins.Artifacts[]: {thing}");
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world, holders.ToDictionary(h => h.Key.TrimEnd('?'), h => h.Value, StringComparer.Ordinal));
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Crafts.BuildingCraftWorks.Inherited(world); // #218, #183: e as casas feitas do jeito que a época já sabe
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara

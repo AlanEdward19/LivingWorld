@@ -46,6 +46,8 @@ A foto do cartão é `client/godot/Scenes/menu/places/<id do período>.webp`; se
 - Nada de missão escrita à mão. O que fazer sai das metas do motor ([player-goals.md](player-goals.md)).
 - O poder vem do pacote ([hero-packs.md](hero-packs.md)). O objeto que o dá vai para a primeira pessoa da **primeira família**, seja qual for a vida escolhida.
   Para outra pessoa, ou para uma fase já com poder, use `Powers` no membro (o mundo precisa ter o poder).
+- `Holds` no membro põe na mão dele um objeto de `Origins.Artifacts` (o poder vai com ele). `Persona: {"Side": "outlaw" | "vigilant", "Name"}` dá a
+  ele uma segunda vida ([double-life.md](double-life.md)); com `"Spares": true`, prometeu não matar: para cedo e segura o golpe que mataria. Um id com `?` no fim (`"frasco-do-raio?"`) só vale se algum pacote do mundo o traz: o mapa abre com e sem ele.
 - Outra fase com outro mapa ou outra gente é outro período; a mesma casa em outra idade é uma vida a mais neste.
 - Quem joga pode largar o papel e virar outra pessoa a qualquer hora. Ninguém tem proteção.
 - Todos os sistemas ligados: nenhum bloco com `Enabled: false` (`MenuScenarioTests` recusa). Nomes próprios, sem marca de terceiros.

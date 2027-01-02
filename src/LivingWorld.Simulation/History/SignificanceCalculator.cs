@@ -40,6 +40,9 @@ public static class SignificanceCalculator
             [WorldEventKind.AnimalHunted] = 0.05, // #167
             [WorldEventKind.HuntingAccident] = 0.3,
             [WorldEventKind.VehicleCrashed] = 0.45, // #1433
+            [WorldEventKind.NewsPublished] = 0.6, // #1566: só o que é de guardar vira evento
+            [WorldEventKind.SecretBlackmailed] = 0.05, // #1566: ninguém de fora sabe
+            [WorldEventKind.SecretSold] = 0.05,
             [WorldEventKind.VehicleMended] = 0.05,
             [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
@@ -204,6 +207,7 @@ public static class SignificanceCalculator
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
             [WorldEventKind.HomeWaresBought] = 0.05, // #168: compra de casa
             [WorldEventKind.CommonsShared] = 0.15,
+            [WorldEventKind.CityTaxChanged] = 0.3, // #1426
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)
             [WorldEventKind.LoanRepaid] = 0.15,
@@ -245,7 +249,8 @@ public static class SignificanceCalculator
     /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
     private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
         or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced or WorldEventKind.TradeForgotten // #96: a cidade perdeu um ofício
-        or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded; // #61
+        or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded // #61
+        or WorldEventKind.NewsPublished; // #1566: fala à cidade inteira
 
     private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
     {

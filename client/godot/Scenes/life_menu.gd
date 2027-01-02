@@ -4,6 +4,7 @@ extends RefCounted
 
 const PROPOSAL := "proposal"
 const LIFE := "life"
+const HERE := "rail:" ## #1505: o que só se pede no lugar onde o corpo está (o trem, na plataforma) vem direto na roda, não dentro de "Sua vida"
 const SELF := -1 ## o alvo de quem decide por si (há pessoa com id 0)
 const MENU_VERBS := ["life_menu", "life_person", "life_proposal"]
 
@@ -26,11 +27,22 @@ static func root_entries(offers: Array) -> Array:
 		if kind == PROPOSAL:
 			asked.append(offer)
 		elif kind == LIFE and int(offer.id) == SELF:
-			own = offer.get("uses", [])
+			own = offer.get("uses", []).filter(func(use): return not String(use.get("id", "")).begins_with(HERE))
 		elif kind == LIFE:
 			out.append({"text": "%s: pedir ▸" % String(offer.get("label", "")), "kind": LIFE, "id": int(offer.id), "verb": "life_person", "resource": -1, "uses": offer.get("uses", [])})
 	if not own.is_empty() or not asked.is_empty():
 		out.append({"text": "Sua vida%s ▸" % count_text(asked.size()), "kind": LIFE, "id": SELF, "verb": "life_menu", "resource": -1, "uses": own, "proposals": asked})
+	return out
+
+
+## As linhas do lugar, na frente da roda: um toque no E já marca o trem.
+static func here_entries(offers: Array) -> Array:
+	var out: Array = []
+	for offer in offers:
+		if String(offer.get("kind", "")) == LIFE and int(offer.id) == SELF:
+			for use in offer.get("uses", []):
+				if String(use.get("id", "")).begins_with(HERE):
+					out.append({"text": String(use.get("name", "")), "kind": LIFE, "id": SELF, "verb": String(use.id), "resource": -1})
 	return out
 
 

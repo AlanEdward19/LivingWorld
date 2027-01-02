@@ -231,7 +231,18 @@ public sealed class Workplace
     /// <see cref="Workplace"/> é mercado (<see cref="EconomyCatalog.MarketLocationTypeIds"/>).</summary>
     public void SetPrice(ResourceType resource, long price) => _prices[resource] = price;
 
-    public void CreditTreasury(Money amount) => Treasury += amount;
+    /// <summary>#1504: o que entrou no caixa desde a última cobrança de uma família do crime. Nulo (e fora do snapshot) onde ninguém cobra proteção.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? TakenIn { get; private set; }
+
+    public void CountTakings() => TakenIn = 0;
+
+    public void CreditTreasury(Money amount)
+    {
+        Treasury += amount;
+        if (TakenIn is { } sum) TakenIn = sum + amount.Amount;
+    }
 
     /// <summary>Delega a <see cref="Money.TryDebit"/> — falha deixa <see cref="Treasury"/>
     /// byte-idêntica ao estado anterior.</summary>

@@ -10,7 +10,9 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -28,7 +30,7 @@ public class HeroPacksTests
 {
     private const int Fine = 50;
 
-    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente"];
+    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente", "noite-do-raio", "noite-de-goteira"];
 
     public static TheoryData<string> Packs => new(Ids);
 
@@ -59,7 +61,7 @@ public class HeroPacksTests
         Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
 
         // e já tem braço para o avião da ponte aérea daquele mundo
-        var plane = world.EmergencyRules!.Flights!.Single();
+        var plane = world.EmergencyRules!.Flights!.Single(f => f.Id == "ponte-aerea");
         Assert.True(CarLift.MostKg(world, first) >= plane.MassKg * 0.15, $"ergue {CarLift.MostKg(world, first):0} kg, o avião pesa {plane.MassKg}");
     }
 
@@ -86,7 +88,7 @@ public class HeroPacksTests
             Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Sink);
             Clock.Run(world, hours);
             Ctx = new TickContext(world, world.Rng, world.Scheduler, Sink);
-            Hero = world.FindNpc(new NpcId(Assert.Single(world.PowerOrigins!.Artifacts).BearerId))!;
+            Hero = world.FindNpc(new NpcId(Assert.Single(world.PowerOrigins!.Artifacts.Where(a => a.BearerId >= 0).Select(a => a.BearerId).Distinct())))!;
             Other = world.Npcs.First(n => n.IsAlive && n.City == Hero.City && n.Household != Hero.Household && n.AgeYears(world.CurrentDate) >= 18
                 && world.CarrierOf(n.Id) is null);
             Start = OpenRun(world, Hero, 7);
@@ -147,10 +149,10 @@ public class HeroPacksTests
         var card = PeriodCards.From(period, "", text);
         Assert.NotEmpty(card.Name);
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
-        Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
+        Assert.Equal(period == "campina-do-poente" ? [id, "noite-do-raio", "noite-de-goteira"] : [id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        bool big = period == "campina-do-poente"; // #1369: este mundo tem duas cidades, a da roça e a grande
-        Assert.InRange(card.InitialPopulation, 60, big ? 125 : 80);
+        bool big = period == "campina-do-poente"; // #1369, #1505, #1504: este mundo tem seis cidades e a parada da estrada, toda a gente delas declarada
+        Assert.InRange(card.InitialPopulation, 60, big ? 330 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -162,8 +164,8 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 12 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu
-        Assert.Equal(big ? 2 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
+        Assert.Equal(big ? 64 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 os sete de Pedra-Chave (#1505) e os 27 de Goteira e Blefaven (#1504)
+        Assert.Equal(big ? 5 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
         Assert.All(staffed, w => Assert.NotNull(w.Building));
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
@@ -315,8 +317,8 @@ public class HeroPacksTests
         var scene = new Scene(id, hours: 2);
         var oldest = scene.World.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
         Assert.Equal(oldest.Id, scene.Hero.Household);
-        var worn = Assert.Single(scene.World.PowerOrigins!.Artifacts);
-        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Single(a => a.Id == worn.ArtifactId).Powers.Order(StringComparer.Ordinal), scene.State.PowerIds);
+        var worn = scene.World.PowerOrigins!.Artifacts.Where(a => a.BearerId >= 0).Select(a => a.ArtifactId).ToHashSet();
+        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Where(a => worn.Contains(a.Id)).SelectMany(a => a.Powers).Distinct().Order(StringComparer.Ordinal), scene.State.PowerIds);
         Assert.True(scene.State.IsManifested);
         Assert.Null(scene.State.Runtime?.WeakenedBy);
     }
@@ -641,6 +643,9 @@ public class HeroPacksTests
         Assert.True(world.FineTime);
         Sky(scene, -5, 0);
         hero.SetBuiltinNeedAtMs("hunger", world.Players.Fast!.WeakHunger * 0.7, world.CurrentDate.TotalMilliseconds);
+        var house = hero.CurrentLocation; // quem joga o deixou longe de casa: a primeira ida é a volta, e não depende de ele ter vontade de sair
+        Place(world, hero, world.Buildings.Where(b => b.City == hero.City).Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>()
+            .First(c => Math.Abs(c.X - house.X) + Math.Abs(c.Y - house.Y) is > 25 and < 90 && PlayerGround.Walkable(world, c)));
         Assert.True(new PlayerService(scene.Sink).Logout(world, "alan").IsSuccess); // daqui em diante ele vive sozinho
         int trips = 0, runs = 0;
         (long Started, CellCoord To, long End)? leg = null;
@@ -826,6 +831,51 @@ public class HeroPacksTests
         Assert.Equal(through * (100 - cut) / 100, PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value, 1); // a tela mostra o alcance já cortado
     }
 
+    /// <summary>#1370: o corpo certo na hora errada. Cada forma do relógio sofre mais com algo que o mundo dela causa (a pancada, a luz dos caçadores ou o frio), que vem e vai com
+    /// ela; e nenhuma repete a outra no que faz.</summary>
+    [Fact]
+    public void Every_body_of_the_watch_has_its_own_powers_and_its_own_weak_spot()
+    {
+        string[] real = [ResistMechanic.Impact, "luz", "frio"];
+        var scene = new Scene("doze-vidas");
+        var world = scene.World;
+        double Hurts(string kind) => PowerCombat.Passes(world, scene.Hero, kind);
+        var watch = PowerForms.All(world, scene.State).Select(f => f.Form).ToList();
+        Assert.Equal(10, watch.Count);
+        Assert.Equal(watch.Count, watch.Select(f => string.Join(' ', f.Effects) + string.Join(' ', f.Powers)).Distinct().Count());
+        scene.Reset(3);
+        Assert.All(real, kind => Assert.Equal(1, Hurts(kind)));
+
+        foreach (var form in watch)
+        {
+            scene.Reset(3, form.Id);
+            Assert.Equal(form.Id, scene.State.Runtime!.FormId);
+            Assert.True(real.Any(kind => Hurts(kind) >= 1.25), form.Id); // e dá para sentir
+        }
+
+        scene.Reset(3);
+        Assert.All(real, kind => Assert.Equal(1, Hurts(kind)));
+    }
+
+    /// <summary>#1370: o mesmo soco fere mais o miúdo e menos o gigante.</summary>
+    [Fact]
+    public void The_same_punch_hurts_the_small_body_more_and_the_giant_less()
+    {
+        var scene = new Scene("doze-vidas");
+        int Lost(string? form)
+        {
+            scene.Reset(1, form);
+            int before = scene.Hero.Health;
+            PowerCombat.Wounds(scene.World, scene.Ctx, scene.Other, scene.Hero, ResistMechanic.Impact, 10);
+            return before - scene.Hero.Health;
+        }
+
+        int plain = Lost(null);
+        Assert.True(plain > 0);
+        Assert.True(Lost("sussurro") > plain);
+        Assert.True(Lost("barro-antigo") < plain);
+    }
+
     /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
     [Fact]
     public void Each_runner_is_stopped_by_a_different_thing()
@@ -863,6 +913,18 @@ public class HeroPacksTests
         Assert.True(PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps < warm * 0.8);
         Assert.Equal("cold", HighSpeed.HoldOf(scene.World, scene.Hero)!.Value.Why);
         Assert.True(HighSpeed.Grip(scene.World, scene.Hero) < firm / 2);
+    }
+
+    /// <summary>#1370: o corpo fraco ao frio trava de vez no frio extremo; nunca fica com menos que nada de corrida.</summary>
+    [Fact]
+    public void Who_is_weak_to_the_cold_stops_at_nothing_left()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.World.UsePlayers(scene.World.Players with { Fast = scene.World.Players.Fast! with { ColdDamage = "impact" } });
+        scene.Reset(3, "vento-fino");
+        Assert.True(PowerCombat.Passes(scene.World, scene.Hero, "impact") > 1);
+        Sky(scene, -60, 0);
+        Assert.Equal(0, HighSpeed.Vigor(scene.World, scene.Hero));
     }
 
     [Fact]
@@ -978,6 +1040,8 @@ public class HeroPacksTests
             "attribute.reaction-speed" => AttributeMechanic.ReactionSpeedMultiplier(world, hero) >= number - 1e-6,
             "attribute.perception" => AttributeMechanic.PerceptionRadius(world, hero) >= number,
             "combat.resist" => PowerCombat.Passes(world, hero, parts[1] == "all" ? "qualquer" : parts[1]) <= 1 - number / 100 + 1e-6,
+            "skill.learn-rate" => SkillMechanic.ManifestedLearnRate(world, hero) >= number - 1e-6,
+            "combat.weak" => PowerCombat.Passes(world, hero, parts[1]) > PowerCombat.Passes(world, hero, "qualquer"),
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
             "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),
@@ -1031,6 +1095,49 @@ public class HeroPacksTests
                 break;
             case "movement.tether":
                 Swing(s, power);
+                break;
+            case "movement.climb": // #1505: encostado numa casa, sobe por fora
+                var (wall, street) = world.Buildings.Where(b => b.Position is not null).SelectMany(b => BuildingFootprintGenerator.Generate(b).Select(c => (b, At: new CellCoord(b.Position!.Value.X + c.Cell.X, b.Position.Value.Y + c.Cell.Y))))
+                    .Select(c => (c.At, Street: new CellCoord(c.At.X - 1, c.At.Y))).First(c => PlayerGround.Walkable(world, c.Street) && PlayerGround.BuildingIdAt(world, c.Street) is null && PlayerGround.BuildingIdAt(world, c.At) is not null);
+                Place(world, hero, street);
+                Go(null, wall, 2);
+                s.Fast(3000);
+                Assert.True(PowerMobility.HeightM(world, hero) > 1, $"{power.Id}: {PowerMobility.HeightM(world, hero)} m");
+                break;
+            case "movement.glide": // #1504: do telhado de uma casa até o chão
+                var (roof, below) = world.Buildings.Where(b => b.Position is not null && PowerMobility.HeightM(b) > 3)
+                    .Select(b => (b, Street: PlayerGround.DoorOf(b)!.Value.Doorstep)).First(b => world.Map.TryGetCell(b.Street, out _) && PowerMobility.ObstacleM(world, b.Street) <= 0);
+                Place(world, hero, below);
+                var wall_ = BuildingFootprintGenerator.Generate(roof).Select(c => new CellCoord(roof.Position!.Value.X + c.Cell.X, roof.Position.Value.Y + c.Cell.Y)).MinBy(c => Math.Abs(c.X - below.X) + Math.Abs(c.Y - below.Y));
+                Assert.True(PowerCommands.Use(world, s.Ctx, hero, "subir-pelo-cabo", null, wall_) is { IsSuccess: true, Value.Applied: true });
+                s.Fast(5000);
+                Assert.True(PowerMobility.OnRoof(world, hero), power.Id);
+                int far = Math.Min(8, (int)(PowerMobility.HeightM(world, hero) * 2 / world.Players.CellM)); // quem plana pousa adiante, não ao pé da parede
+                var (ax, ay) = (Math.Sign(below.X - wall_.X), Math.Sign(below.Y - wall_.Y));
+                Go(null, new CellCoord(below.X + ax * far, below.Y + ay * far));
+                s.Fast(6000);
+                Assert.Null(PowerMobility.AirOf(world, hero));
+                Assert.Equal(0, PowerMobility.HeightM(world, hero));
+                break;
+            case "stealth.shadow" or "stealth.smoke":
+                SpellDark.Veil(world, hero, 0);
+                if (key == "stealth.shadow" && !HomeTending.IsDark(world)) world.Weather!.DaylightMinutes = 0;
+                Assert.True(PowerWitness.InView(world, s.Other, hero));
+                Go(null, null);
+                s.Fast((int)power.Cast!.WindupMs + 100);
+                Assert.False(PowerWitness.InView(world, s.Other, hero), power.Id);
+                SpellDark.Veil(world, hero, 0);
+                break;
+            case "spell.torment":
+                Go(s.Other.Id, null);
+                s.Fast((int)power.Cast!.WindupMs + 100);
+                Assert.True(s.Other.Health < 100, $"{power.Id} não assusta");
+                break;
+            case "npc.teleport":
+                var there = new CellCoord(s.Start.X + 4, s.Start.Y);
+                Go(null, there);
+                s.Fast((int)((power.Cast?.WindupMs ?? 0) + 500));
+                Assert.Equal(there, hero.CurrentLocation);
                 break;
             case "npc.health":
                 hero.SetHealth(40);

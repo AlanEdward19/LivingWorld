@@ -92,13 +92,28 @@ internal static class Violence
         ledger.Grudges.RemoveAt(weakest);
     }
 
+    /// <summary>#1504: quem assalta quer o dinheiro e a rua livre: de força fora do comum, empurra com a força de gente em vez de matar. Só o cruel (altruísmo no chão e
+    /// impulso no alto) bate com tudo, e todos batem com tudo em quem também é forte demais. Quem leva vida dupla de vigilante já chega de guarda alta: só passa a parte que um bloqueio
+    /// deixa, a não ser que já tenha bloqueado este golpe; quem joga levanta a própria guarda. Devolve quanto da força entra no golpe; 1 para quem não tem poder contra quem não espera briga.</summary>
+    internal static double Held(WorldState world, Npc robber, Npc? against = null, bool blocked = false)
+    {
+        double guard = against is { ControllerId: null } && !blocked && world.DoubleLifeOf(against.Id.Value) is { Side: LivingWorld.Simulation.Players.HiddenLife.Vigilant }
+            ? Math.Clamp(world.Players.BlockPasses / Math.Max(0.1, LivingWorld.Simulation.Players.PlayerCombat.Capacity(world, against)), 0.1, 0.9) : 1;
+        if (against is not null && LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, against) > EvenMatch) return guard;
+        double strong = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, robber);
+        double cruel = Math.Clamp((robber.Personality.Impulsivity - robber.Personality.Altruism - 60) / 40.0, 0, 1);
+        return guard * (strong <= 1 ? 1 : (1 + (strong - 1) * cruel) / strong);
+    }
+
+    private const double EvenMatch = 1.5; // um cinto ou um treino não fazem de ninguém um par para quem dobra aço
+
     /// <summary>Uma agressão: dano pela força relativa (músculo), golpe mortal raro, ferimento ou morte, mágoa em quem apanhou,
     /// vingança dos parentes e o caso para a justiça.</summary>
     /// <summary>#234: devolve o dano dado e se matou. <paramref name="damageFactor"/> (1 = o golpe inteiro) é o que a guarda de quem
     /// apanha deixa passar (bloqueio); <paramref name="defense"/> é o revide ou a ajuda a quem apanhou: fere pelo mesmo caminho, mas
     /// não abre caso na justiça (o crime foi o primeiro golpe).</summary>
     public static (int Harm, bool Lethal) Fight(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, WorldRng rng,
-        double damageFactor = 1.0, bool defense = false, bool victimKnows = false)
+        double damageFactor = 1.0, bool defense = false, bool victimKnows = false, double held = 1.0)
     {
         if (!aggressor.IsAlive || !victim.IsAlive || aggressor.Id == victim.Id) return (0, false);
         var rules = world.CrimeRules!.Violence;
@@ -106,11 +121,16 @@ internal static class Violence
         double spread = 1 + rules.HarmSpread * (2 * rng.NextDouble() - 1);
         // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
-        strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes;
+        double gift = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor);
+        strength *= gift * passes * held;
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
+        if (gift > 1.5 && harm > rules.HarmMean && LivingWorld.Simulation.Players.Mercy.Measured(world, aggressor, victim, harm, rules.HarmMean) is var measured && measured < harm)
+            (harm, strength) = (measured, strength / gift); // #1426: quem conhece a própria força mede o golpe, se não quer matar
+        bool vowed = LivingWorld.Simulation.Players.Mercy.Vowed(world, aggressor); // #1426: quem prometeu não matar segura o braço
+        if (vowed) harm = LivingWorld.Simulation.Players.Mercy.Checked(world, aggressor, victim, harm);
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
-        bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        bool lethal = (rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth) && !vowed;
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense, victimKnows);
         if (world.Players.Impact is not null) // #1191: o golpe também empurra
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
@@ -120,6 +140,8 @@ internal static class Violence
             LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds); // o abalo mede-se pela dor
             LivingWorld.Simulation.Players.PlayerCombat.React(world, ctx, victim, aggressor, world.CurrentDate.TotalMilliseconds, answers: !defense);
         }
+        else if (!lethal && world.Players.CombatOn && world.FineTime && aggressor.ControllerId is null && victim.ControllerId is not null) // #1426: o corpo do jogador também sente o golpe do morador
+            LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds);
         return (harm, lethal);
     }
 
@@ -190,6 +212,12 @@ internal static class Violence
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounded(world, ctx, victim);
         if (!defense) LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }
+
+    /// <summary>Se <paramref name="other"/>, vivo, está entre os <see cref="KinOf"/> de <paramref name="npc"/>, sem montar a lista.</summary>
+    internal static bool IsKin(Npc npc, Npc other) =>
+        other.IsAlive && other.Id != npc.Id
+        && (npc.Spouse == other.Id || npc.MotherId == other.Id || npc.FatherId == other.Id || other.MotherId == npc.Id || other.FatherId == npc.Id
+            || (npc.MotherId is { } mother && other.MotherId == mother) || (npc.FatherId is { } father && other.FatherId == father));
 
     /// <summary>Parentes vivos próximos (cônjuge, pais, filhos, irmãos), em ordem de id. Uma passada pelos vivos: só em briga.</summary>
     public static List<Npc> KinOf(WorldState world, Npc npc)

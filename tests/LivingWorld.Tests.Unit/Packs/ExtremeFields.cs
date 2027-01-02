@@ -82,7 +82,7 @@ internal static class ExtremeFields
         var root = JsonNode.Parse("""
             {
               "TradeMinAgeYears": 10, "StarvationSurvivalHours": 900, "MealTimeDeficit": 40, "SleepRecoverPerHour": 9, "SleepHungerFactor": 0.4, "SleepThirstFactor": 0.4,
-              "SleepNightHours": [[0, 0], [100, 9]], "RestPlaces": {"Bed": 1, "Dwelling": 0.8, "Ground": 0.5}, "AbsorptionRingCells": 4,
+              "SleepNightHours": [[0, 0], [100, 9]], "RestPlaces": {"Bed": 1, "Dwelling": 0.8, "Ground": 0.5}, "AbsorptionRingCells": 4, "MigrationOpeningWaitDays": 20,
               "InitialPantryPerMember": 7, "InitialWalletPerNpc": 77, "SurplusDrawShare": 0.1,
               "Venture": {"LocationTypeIds": [1], "EquipmentResourceId": 3, "EquipmentUnits": 2}, "Credit": {"Enabled": true, "HiringPayrollMonths": 7},
               "Recipes": {"91": {"Inputs": {"3": 1}, "Outputs": {"91": 3}, "RequiresCellResource": 2, "MaxWorkersPerCycle": 2,

@@ -82,6 +82,7 @@ public class ServiceIncome694Tests
     [InlineData("outsideSales", """[{"career":"escritorio","markup":0,"fundsShare":1}]""")]
     [InlineData("publicServices", """[{"employerType":3,"perPerson":0,"everyDays":7,"minAgeYears":6,"maxAgeYears":17}]""")]
     [InlineData("publicServices", """[{"employerType":3,"perPerson":40,"everyDays":7,"minAgeYears":18,"maxAgeYears":17}]""")]
+    [InlineData("publicServices", """[{"employerType":3,"perPerson":40,"everyDays":7,"minAgeYears":6,"maxAgeYears":17,"consults":"sim"}]""")]
     public void Bad_data_is_refused_with_the_field_that_is_wrong(string block, string json)
     {
         var root = SandboxFixtures.Parse();

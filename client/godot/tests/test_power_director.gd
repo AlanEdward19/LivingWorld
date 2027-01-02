@@ -134,6 +134,18 @@ func test_who_enters_the_scene_does_not_replay_what_is_over_and_is_already_in_fo
 	_end()
 
 
+## #1504: o aviso do primeiro uso de quem acabou de mostrar poder chega atrasado: acabou há pouco, ainda toca; há mais tempo, não.
+func test_the_first_short_use_still_plays_when_told_a_little_late() -> void:
+	_setup()
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 5000, 500)]}), 6900.0)
+	eq(layer.active(), 1, "acabou há 1,4 s: toca")
+	_end()
+	_setup()
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 5000, 500)]}), 7100.0)
+	eq(layer.active(), 0, "acabou há 1,6 s: não toca")
+	_end()
+
+
 func test_the_form_changes_when_the_transformation_bursts_and_its_aura_lasts() -> void:
 	_setup()
 	director.observe(1, actor, _power(), 0.0)
@@ -246,6 +258,46 @@ func test_the_ring_shows_where_the_players_body_will_land_only_during_the_arc() 
 	director.forget(1)
 	check(not ring.visible, "saiu da cena no meio do salto: some")
 	_end()
+
+
+func test_the_arc_carries_the_players_body_without_a_jump() -> void:
+	for kind in ["leap", "tether"]:
+		_setup()
+		var told: Array = []
+		director.carried = func(_id: int, cells: Vector2, until_ms: float) -> void:
+			told.append([cells, until_ms])
+			if until_ms > 0.0:
+				actor.set_fine(cells)
+		var air := {"kind": kind, "height": 9.0, "startMs": 1000, "endMs": 3000, "apex": 2.0, "fromHeight": 9.0, "toCell": {"x": 8, "y": 3}}
+		director.observe(1, actor, _power({"air": air}), 1000.0)
+		director.step(0.016, 1100.0)
+		check(told.is_empty(), "%s: o arco dos outros não mexe no corpo do jogador" % kind)
+		actor.driven = true
+		var last := Vector2(0.5, 0.5)
+		var leap := 0.0
+		for i in 114:
+			director.step(1.0 / 60.0, 1100.0 + i * 1000.0 / 60.0)
+			var at := Vector2(actor.position.x, actor.position.z) / preload("res://Scenes/grid.gd").CELL
+			leap = maxf(leap, at.distance_to(last))
+			last = at
+			if i == 57:
+				check(at.distance_to(Vector2(4.5, 2.0)) < 0.2, "%s: no meio do tempo está no meio do caminho (%s)" % [kind, at])
+		check(leap < 0.2, "%s: nenhum quadro pula (%.2f células)" % [kind, leap])
+		check(last.distance_to(Vector2(8.5, 3.5)) < 0.2, "%s: chega onde o motor o põe (%s)" % [kind, last])
+		eq(told[-1][1] if not told.is_empty() else 0.0, 3000.0, "até o fim do arco a pose do motor espera")
+		var count := told.size()
+		director.step(1.0 / 60.0, 3001.0)
+		eq(told.size(), count, "pousou: quem manda é o motor")
+		director.observe(1, actor, _power({"air": air.merged({"startMs": 4000, "endMs": 6000}, true)}), 4000.0)
+		director.step(1.0 / 60.0, 4100.0)
+		director.observe(1, actor, _power(), 4200.0)
+		director.step(1.0 / 60.0, 4200.0)
+		eq(told[-1][1] if not told.is_empty() else 0.0, -INF, "%s: derrubado no meio, a pose do motor volta a valer na hora" % kind)
+		count = told.size()
+		director.observe(1, actor, _power({"air": {"kind": "flight", "height": 5.0}}), 5000.0)
+		director.step(1.0 / 60.0, 5000.0)
+		eq(told.size(), count, "no voo livre quem conduz é o jogador")
+		_end()
 
 
 func test_leaving_the_scene_puts_out_the_effects() -> void:

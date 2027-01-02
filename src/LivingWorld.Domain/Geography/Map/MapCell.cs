@@ -49,6 +49,14 @@ public sealed record SettlementAnchor(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CellCoord>? Dirt { get; init; }
 
+    /// <summary>#214: as ruas deste assentamento que são avenida (<c>"Kind": "Avenue"</c>): a calçada delas tem <see cref="RoadKind.Walk"/> células. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CellCoord>? Avenues { get; init; }
+
+    /// <summary>#1505: os calçadões (<c>"Surface": "Stone"</c>): a praça, o cais e a galeria a céu aberto, de pedra e sem pista de carro. Nulo = nenhum.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CellCoord>? Walks { get; init; }
+
     /// <summary>#1369: a quantas células do ponto de fundação chega a rua desenhada; 0 sem rua desenhada.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int StreetReach { get; } = (Streets ?? []).Select(c => Math.Max(Math.Abs(c.X - Cell.X), Math.Abs(c.Y - Cell.Y))).DefaultIfEmpty(0).Max();

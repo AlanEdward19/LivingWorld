@@ -7,7 +7,7 @@ Esta página descreve a versão 0.2.0. A [página de download](https://github.co
 ## Dois jeitos de começar
 
 - **Mundo livre.** Escolha um lugar, de uma vila com 40 pessoas a uma grande metrópole, e observe ou jogue com quem quiser.
-- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos. Em **Brasa Z**, Caio guarda energia no corpo. Em **Nuno 12**, um relógio guarda doze corpos. Em **A Incrível Garota das Teias**, Lívia se balança num fio. Em **Liga dos Supers**, Elias veio de outro planeta, e em **Liga dos Supers: a origem**, Alzira acha um bebê numa nave que caiu do céu e o cria. O sexto é a escola de magia.
+- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos. Em **Brasa Z**, Caio guarda energia no corpo. Em **Nuno 10**, um relógio guarda dez corpos. Em **A Incrível Garota das Teias**, Lívia se balança num fio. Em **Liga dos Supers**, Elias veio de outro planeta, e em **Liga dos Supers: a origem**, Alzira acha um bebê numa nave que caiu do céu e o cria. O sexto é a escola de magia.
 
 ## A escola de magia escondida
 

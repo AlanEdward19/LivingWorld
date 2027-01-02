@@ -127,6 +127,48 @@ func test_the_camera_changes_hands_only_when_the_new_body_reaches_the_anchor() -
 	app.queue_free()
 
 
+## #1505: quem viaja no trem vai no lugar dele do vagão, a mais de um metro do meio do trilho: a câmera volta para ele assim mesmo.
+func test_the_camera_returns_to_who_is_aboard_a_train_away_from_the_rail() -> void:
+	var app = await _player_app()
+	var actor: Node3D = app.world_view.npc_nodes[BODY]
+	app.world_view.npc_nodes.erase(BODY)
+	app.player_hud.fine = Vector2(15.8, 15.2)
+	await tree.process_frame
+	await tree.process_frame
+	actor.position = Vector3(16.87, 0.0, 15.2)
+	app.world_view.npc_nodes[BODY] = actor
+	actor.set_meta("aboard", true)
+	await tree.process_frame
+	await tree.process_frame
+	check(app.rig.following == actor, "no vagão: a câmera passa para o corpo")
+	app.queue_free()
+
+
+class Powers extends RefCounted:
+	var asked: Array = []
+	func player_powers(id: String) -> Dictionary:
+		asked.append(id)
+		return {"ok": true, "body": {"powers": [{"id": "corpo-de-outro-sol"}]}}
+
+
+## #1505: a abertura que pede um poder é a de quem joga: a conta que entra na pergunta é a do painel do jogador, no jogo de verdade.
+func test_the_opening_asks_for_the_powers_of_who_plays() -> void:
+	var app = await _player_app()
+	app.player_hud.player_id = "conta-1"
+	var real = app.api
+	var api := Powers.new()
+	app.api = api
+	var films := [{"id": "a", "power": "corpo-de-outro-sol", "people": []}, {"id": "b", "power": "pe-de-raio", "people": []}]
+	const Wire := preload("res://Scenes/film/film_wire.gd")
+	eq((await Wire._mine(app, films)).map(func(f): return f.id), ["a"])
+	eq(api.asked, ["conta-1"])
+	app.player_hud.is_active = false
+	eq(await Wire._mine(app, films), [], "quem só observa não tem poder")
+	eq(api.asked, ["conta-1"])
+	app.api = real
+	app.queue_free()
+
+
 ## Cruzar a borda pede o mundo na hora (não espera o boneco sumir), uma vez só enquanto a assinatura não chega.
 func test_crossing_the_border_asks_for_the_right_scope_at_once() -> void:
 	var app = await _player_app()

@@ -342,6 +342,13 @@ public class CarsInTheWay1418Tests
                 shut++;
                 Assert.Null(DailyCar.GoMs(world, npc, walk, 0, 30, now));
                 Assert.Equal(walk, DailyCar.CommuteMs(world, npc, walk));
+                var last = left[^1].Edit!; // #1426: o último a fechar a rua sai dali, no mesmo instante e com os outros largados: a resposta muda junto
+                (var spot, last.Car) = (last.Car, null);
+                world.CarsStray = null;
+                Assert.NotNull(DailyCar.GoMs(world, npc, walk, 0, 30, now));
+                last.Car = spot;
+                world.CarsStray = null;
+                Assert.Null(DailyCar.GoMs(world, npc, walk, 0, 30, now));
             }
             foreach (var other in left) other.Edit!.Car = null;
             world.CarsStray = null;
@@ -351,6 +358,34 @@ public class CarsInTheWay1418Tests
             DailyCar.Way? Way() => exits.Select(e => DailyCar.Road(world, npc, park, e, DailyCar.Parked(world, home))).FirstOrDefault(w => w is not null);
         }
         Assert.True(shut > 0, "nenhuma rua fechou: nada foi medido");
+    }
+
+    /// <summary>#1426: com um carro largado na cidade, perguntar de novo no mesmo instante se o da casa sai não refaz a lista de carros (cada loja e cada hora de acordar pergunta); com outro largado, pergunta de novo.</summary>
+    [Fact]
+    public void Asking_again_in_the_same_instant_does_not_look_at_every_car_again()
+    {
+        var world = CarBays1418Tests.World("campina-do-poente");
+        var city = world.ActiveCities().First();
+        long now = Now(world), walk = 40 * Minute;
+        var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => HomeLife.HomeOf(world, n) is not null && DailyCar.GoMs(world, n, walk, 0, 30, now) is not null);
+        var home = HomeLife.HomeOf(world, npc)!;
+        var other = world.FindBuilding(new(DailyCar.InCity(world, city.Id).First(c => c.Home != home.Id.Value).Home))!;
+        var park = HomeFreight.FrontOf(world, other)!.Value.Park;
+        (other.Edit ??= new HomeEdit()).Car = new CarSpot(park.X + 3, park.Y + 3);
+        world.CarsStray = null;
+        Assert.True(CarWalk.AnyStray(world), "nenhum carro ficou largado: nada foi medido");
+
+        var first = DailyCar.GoMs(world, npc, walk, 0, 30, now);
+        long list = Spent(() => DailyCar.InCity(world, city.Id)), again = Spent(() => Assert.Equal(first, DailyCar.GoMs(world, npc, walk, 0, 30, now)));
+        Assert.True(again < list, $"perguntar de novo alocou {again} bytes, e a lista de carros da cidade são {list}");
+
+        static long Spent(Action ask)
+        {
+            ask(); // a primeira vez compila
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ask();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     /// <summary>Marina saiu de carro a passeio e já chegou onde ia.</summary>

@@ -48,13 +48,19 @@ internal static class RefusedBirths
         mother is { IsAlive: true, IsAway: false, ControllerId: null, PlayerCharacterOf: null }
         && mother.AgeYears(world.CurrentDate) >= Math.Max(RefusedBirthRules.AdultYears, rules.MinAgeYears);
 
+    /// <summary>Um caso destes corre em segredo: não vira notícia de jornal, que menor também lê.</summary>
+    internal static bool IsSecret(CrimeKind kind) => kind is CrimeKind.EndedPregnancy or CrimeKind.Infanticide;
+
+    /// <summary>O mesmo, pelo nome que o crime leva no evento (<see cref="Justice.KindName"/>).</summary>
+    internal static bool IsSecret(string crime) => crime == Justice.KindName(CrimeKind.EndedPregnancy) || crime == Justice.KindName(CrimeKind.Infanticide);
+
     /// <summary>Quem o boato pode apontar por engano num caso destes: quem poderia saber dele e, na gestação interrompida, só mulher. Nulo nos outros crimes.</summary>
-    internal static Func<Npc, bool>? Blamable(WorldState world, CrimeKind kind) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide) ? null
+    internal static Func<Npc, bool>? Blamable(WorldState world, CrimeKind kind) => !IsSecret(kind) ? null
         : npc => MayHear(world, kind, npc) && (kind == CrimeKind.Infanticide || npc.Sex == Sex.Female);
 
     /// <summary>Quem pode saber de um caso destes, denunciar, julgar ou pagar por ele: só adulto, e nunca o personagem de um jogador, que não faz nada disso sem escolher.
     /// Os outros crimes não mudam.</summary>
-    internal static bool MayHear(WorldState world, CrimeKind kind, Npc npc) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide)
+    internal static bool MayHear(WorldState world, CrimeKind kind, Npc npc) => !IsSecret(kind)
         || (npc.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears && !HouseholdCare.IsPlayers(npc));
 
     /// <summary>Num caso destes, denuncia quem pode saber dele, e nunca contra quem foi apontado por engano e desde então virou personagem de um jogador.</summary>

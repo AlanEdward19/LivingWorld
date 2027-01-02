@@ -1,5 +1,22 @@
 {
  "objectsFormat": 1,
+ "HomesBySize": [
+  {"id": "casa-60", "has": ["sala", "cozinha"], "fromCells": 60, "furniture": ["bookshelf", "plant", "painting"]},
+  {"id": "casa-95", "has": ["sala", "cozinha"], "fromCells": 95, "furniture": ["armchair", "floorlamp", "rug"]},
+  {"id": "casa-125", "has": ["sala", "cozinha"], "fromCells": 125, "furniture": ["table", "chair", "chair", "sofa", "plant", "painting"]},
+  {"id": "casa-180", "has": ["sala", "cozinha"], "fromCells": 180, "furniture": ["bookshelf", "armchair", "chair", "chair", "floorlamp", "plant", "rug"]},
+  {"id": "casa-280", "has": ["sala", "cozinha"], "fromCells": 280, "rooms": ["sala"], "furniture": ["sofa", "tv", "armchair", "armchair", "bookshelf", "rug", "computer"]},
+  {"id": "quarto-60", "has": ["quarto"], "fromCells": 60, "furniture": ["painting", "plant"]},
+  {"id": "quarto-100", "has": ["quarto"], "fromCells": 100, "rooms": ["quarto"], "furniture": ["bed", "bedside", "bookshelf", "rug", "floorlamp"]},
+  {"id": "suite-130", "has": ["quarto", "banheiro"], "fromCells": 130, "rooms": ["banheiro"], "furniture": ["toilet", "sink", "shower"]},
+  {"id": "quarto-180", "has": ["quarto"], "fromCells": 180, "rooms": ["quarto"], "furniture": ["bed", "bed", "bedside", "bookshelf", "computer", "painting", "plant"]},
+  {"id": "suite-280", "has": ["quarto", "banheiro"], "fromCells": 280, "rooms": ["quarto", "banheiro"], "furniture": ["bed", "bedside", "toilet", "sink", "shower", "rug", "armchair", "floorlamp"]}
+ ],
+ "FurnishingSwaps": {
+  "rug": ["rug", "pouf", "plant", "armchair"],
+  "painting": ["bigpainting", "plant", "bookshelf", "palm", "computer", "armchair", "floorlamp"],
+  "plant": ["cactus", "palm", "plant"]
+ },
  "Objects": [
   {
    "id": "armchair",
@@ -457,6 +474,9 @@
     }
    ],
    "usePoints": [],
+   "uses": [
+    {"id": "water", "name": "Cuidar das plantas", "durationMin": 15, "effects": [{"need": "fun", "perHour": 24}], "practice": [{"skill": 9, "perHour": 2}], "pose": "water", "poseFallback": "idle", "slot": [0, 0.45], "facing": 180}
+   ],
    "footprint": [
     1,
     1
@@ -497,6 +517,9 @@
     }
    ],
    "usePoints": [],
+   "uses": [
+    {"id": "water", "name": "Cuidar das plantas", "durationMin": 15, "effects": [{"need": "fun", "perHour": 24}], "practice": [{"skill": 9, "perHour": 2}], "pose": "water", "poseFallback": "idle", "slot": [0, 0.45], "facing": 180}
+   ],
    "footprint": [
     1,
     1

@@ -31,7 +31,7 @@ internal static class LifeOfferActs
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
         Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging", Hosted = "hosted", Welcome = "welcome",
         Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade",
-        Bed = "bed", Night = "night", Host = "host", Meal = "meal", Goods = "goods";
+        Bed = "bed", Night = "night", Host = "host", Meal = "meal", Goods = "goods", Racket = "racket";
 
     private const string FoodLoan = "food";
 
@@ -47,6 +47,11 @@ internal static class LifeOfferActs
     private static string By(Npc who, string man, string woman) => Gendered.Pick(man, woman, who.Sex);
 
     // ---------------------------------------------------------------- família
+
+    /// <summary>#1504: a família do crime cobra proteção da loja de quem um jogador conduz.</summary>
+    internal static void AskRacket(WorldState world, Npc to, Npc from, long due, Workplace shop) => LifeOffers.Propose(world, Racket, to, from,
+        $"{{who}} cobra {Coins(due)} de proteção da sua loja.", "Pagar sai do caixa da loja. Recusar, ou não responder, pode custar o que há nas prateleiras. Você também pode denunciar à guarda.",
+        amount: due, subject: shop.Id.Value);
 
     internal static void AskCourtship(WorldState world, Npc to, Npc from) => LifeOffers.Propose(world, Courtship, to, from,
         "{who} quer namorar você.", string.Create(CultureInfo.InvariantCulture, $"Vocês namoram por {world.FamilyRules.CourtshipDurationDays} dias; depois, a escolha de casar é sua."));
@@ -354,6 +359,8 @@ internal static class LifeOfferActs
         long pledge = now + (long)rules.PledgeDays * world.Calendar.HoursPerDay;
         switch (offer.Kind)
         {
+            case Racket:
+                return Organizations.Rackets.PlayerPays(world, npc, offer.From!.Value, offer.Subject, offer.Amount); // #1504
             case RiteVisits.Offer:
                 return RiteVisits.Accept(world, npc, offer.From!.Value, offer.Subject); // #1279
             case Courtship:
@@ -466,12 +473,18 @@ internal static class LifeOfferActs
     /// <summary>Quem já deve um empréstimo de comida não toma outro.</summary>
     internal static bool OwesFood(WorldState world, Npc npc) => world.Credit?.Loans.Any(l => l.Borrower == npc.Id.Value && l.Purpose == LoanPurpose.Food) == true;
 
+    /// <summary>O que o sim respondeu: o de sempre, ou por que ainda não aconteceu nada.</summary>
+    internal static string Accepted(WorldState world, LifeOffer offer) =>
+        offer.Kind == Debt && world.Credit?.Loans.Find(l => l.Id == offer.Subject) is { } owed && Economy.Tenure.Pledges.Waits(world, owed)
+            ? "A casa dada em garantia não está em condição de ser tomada agora. A dívida continua, e a pergunta volta quando a casa estiver de pé ou quando o prazo acabar." : "Você aceitou.";
+
     /// <summary>O não (ou o prazo que passou): só o que ficou à espera da resposta precisa de um fim.</summary>
     internal static void Declined(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
         if (offer.From is not { } id || world.FindNpc(new NpcId(id)) is not { } from) return;
         if (offer.Kind == Marriage) CourtshipSystem.GiveUp(world, ctx, npc, from);
         else if (offer.Kind == Shotgun) NatalitySystem.Settle(world, ctx, npc, from, yes: false);
+        else if (offer.Kind == Racket) Organizations.Rackets.PlayerRefuses(world, ctx, npc, from, offer.Subject); // #1504
         else if (offer.Kind == Debt && world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is { } owed)
             Debts.WriteOff(world, ctx, owed, 0, "perdao", lenderWill: false);
     }

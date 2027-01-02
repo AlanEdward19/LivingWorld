@@ -66,7 +66,8 @@ internal static class HomeFlight
         Household? Open(Npc? host) =>
             host is { IsAlive: true, Service: null, Household: { } h } && h != home.Id && host.City == victim.City && !world.IsHeld(host.Id) // quem está preso ou levado não abre a porta
             && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) != LifeStage.Child
-            && world.FindHousehold(h) is { IsHomeless: false, IsEmpty: false } open && !HouseholdCare.IsPlayersHome(world, open) ? open : null; // na casa de quem joga, receber alguém é decisão dele
+            && world.FindHousehold(h) is { IsHomeless: false, IsEmpty: false } open && !HouseholdCare.IsPlayersHome(world, open)
+            && !(open.Dwelling is { } roof && LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, roof.Value)) ? open : null; // #1338: em chamas ninguém é recebido; na casa de quem joga, receber alguém é decisão dele
 
         (Npc, Household)? best = null;
         double most = -1;

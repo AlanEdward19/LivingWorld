@@ -71,6 +71,10 @@ static func _span(roads: Dictionary, key: Array, from: int, to: int) -> Dictiona
 	return {"axis": axis, "from": ends[0], "to": ends[1] + 1, "wet_from": from, "wet_to": to + 1, "low": key[1], "high": key[2] + 1}
 
 
+static func _size(span: Dictionary) -> int:
+	return (span.to - span.from) * (span.high - span.low)
+
+
 static func rise_of(span: Dictionary) -> float:
 	return clampf((span.to - span.from) * 0.075, 0.4, 1.7)
 
@@ -83,7 +87,9 @@ static func learn(store) -> void:
 		_known = {}
 	var roads = store.get("roads") # o chão desenhado sem ruas não tem ponte
 	for span in find(roads if roads != null else {}, store.rivers):
-		_known[[span.axis, span.wet_from, span.low]] = span
+		var key := [span.axis, span.wet_from, span.low]
+		if not _known.has(key) or _size(span) > _size(_known[key]): # a cidade em foco pode só conhecer a metade dela: o mundo já disse inteira, e o terreno não é refeito
+			_known[key] = span
 	var spans := {}
 	for span in _known.values():
 		var entry := [int(span.axis), float(span.from), float(span.to), rise_of(span), span]

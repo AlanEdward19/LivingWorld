@@ -20,9 +20,12 @@ const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd") ## #1371: os lu
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
 const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
 const SenseView := preload("res://Scenes/power/sense_view.gd")
+const FormFeel := preload("res://Scenes/power/form_feel.gd")
 const HighwayLayer := preload("res://Scenes/render/highway_layer.gd")
 const FieldLayer := preload("res://Scenes/render/field_layer.gd")
 const StoneLayer := preload("res://Scenes/render/stone_layer.gd")
+const PlotLayer := preload("res://Scenes/render/plot_layer.gd")
+const RailLayer := preload("res://Scenes/render/rail_layer.gd")
 const EmergencyLayer := preload("res://Scenes/render/emergency_layer.gd")
 const WeakView := preload("res://Scenes/power/weak_view.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
@@ -43,6 +46,9 @@ static func load_into(app, mine: int) -> void:
 	attach(app, catalog)
 	HighwayLayer.open(app, response.body if response.ok else null) # #1369: e as rodovias
 	EmergencyLayer.open(app) # #1369
+	PlotLayer.open(app, response.body if response.ok else null) # #1505: as praças e os terrenos sem prédio
+	preload("res://Scenes/render/urban_district.gd").open(app, response.body if response.ok else null) # #1504: a cara de cada bairro
+	RailLayer.open(app, response.body if response.ok else null) # #1505: o trem
 	StoneLayer.open(app, response.body if response.ok else null) # #1369: os cacos que enfraquecem
 	FieldLayer.plant(app, response.body if response.ok else null) # #1369: as plantações do mesmo bloco
 
@@ -88,6 +94,7 @@ static func _build(app, catalog) -> void:
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
 	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
 	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
+	director.carried = func(id: int, cells: Vector2, until_ms: float) -> void: _carry(app, id, cells, until_ms)
 	app.world_view.npcs.powers = director
 	var own: Array = [FlightFeel.attach(app, layer), SenseView.attach(app, layer), WeakView.attach(app, layer)] # #1369: o voo e a visão de quem joga
 	director.woke = func(on: bool) -> void:
@@ -99,6 +106,18 @@ static func _build(app, catalog) -> void:
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
 	Indoors.attach(app, layer, director)
+
+
+## #1504: a posição de quem joga vai com o arco, e a câmera com ela; até `until_ms` a pose do motor, ainda no ponto de partida, não o puxa de volta.
+static func _carry(app, id: int, cells: Vector2, until_ms: float) -> void:
+	var hud = app.player_hud
+	if hud == null or id != hud.npc_id or hud.body == null:
+		return
+	hud.led_until_ms = until_ms
+	if until_ms > 0.0:
+		hud.body.place(cells)
+		hud.fine = cells
+		hud.glided.emit(cells)
 
 
 static func detach(app) -> void:
@@ -145,6 +164,7 @@ static func _player_panel(app, has: bool) -> void:
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
+	FormFeel.attach(app, play) # #1370: o relógio no pulso, a batida e o aviso do fim
 
 
 ## #1368: alguém ganhou (ou nasceu com) um poder que este mundo não tinha: a aparência dele chegou ao mundo depois de a tela ler o bloco. Um efeito ou

@@ -12,15 +12,21 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
 /// <summary>#1418 e #1417: o carro para no meio-fio, alinhado à rua, sem tapar porta nem outro carro; anda pela rua; e quem vai a pé dá a volta nele. #1233: o carro que dá meia-volta não salta, e casa sem frente não tem carro.</summary>
-public class CarBays1418Tests
+public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBays1418Tests.Seen>
 {
+    /// <summary>Um mundo só por período para os testes desta classe que só olham o dia em que ele nasce: criar cada um custa segundos. Quem muda o mundo ou faz a hora passar abre o seu com <see cref="World"/>.</summary>
+    public sealed class Seen
+    {
+        private readonly Dictionary<string, WorldState> _worlds = [];
+        internal WorldState Of(string id) => _worlds.TryGetValue(id, out var world) ? world : _worlds[id] = World(id);
+    }
+
     private const long Minute = 60_000;
 
     [ThreadStatic] internal static WorldClock? _clock; // o do último mundo aberto
@@ -33,12 +39,10 @@ public class CarBays1418Tests
         node.Remove("Packs");
         if (seed is { } s) node["Seed"] = s;
         edit?.Invoke(node);
-        string json = node.ToJsonString();
-        if (packs.Count > 0) json = WorldPackMerger.Apply(json, [.. packs.Select(pack => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!)]).Value!.Json; // juntos, como no jogo: um pode precisar do outro
-        var loaded = ScenarioLoaderV2.LoadWorld(json);
-        Assert.True(loaded.IsSuccess, loaded.Error);
-        var world = loaded.Value.World;
-        _clock = loaded.Value.Clock;
+        var loaded = LivingWorld.Tests.Unit.Packs.PackFixtures.World(node.ToJsonString(), [.. packs.Select(pack => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!)]); // junto com todos os pacotes do período
+        var world = loaded.World;
+        world.AssignPacks([]);
+        _clock = loaded.Clock;
         world.UsePlayers(null);
         return world;
     }
@@ -69,7 +73,7 @@ public class CarBays1418Tests
     [InlineData("vale-da-brasa")]
     public void The_walk_to_ones_own_car_and_back_goes_around_the_others(string id)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         var city = world.ActiveCities().First();
         var cars = DailyCar.InCity(world, city.Id).ToList();
         var parked = cars.SelectMany(c => Under(world, c)).ToHashSet();
@@ -155,7 +159,7 @@ public class CarBays1418Tests
     [InlineData("vale-da-brasa", 2)]
     public void The_whole_car_fits_along_every_road_it_takes(string id, int shut)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         Assert.InRange(ShutIn(world, id, atRest: true), 0, shut);
     }
 
@@ -314,23 +318,29 @@ public class CarBays1418Tests
     {
         var world = World("campina-do-poente");
         var city = world.ActiveCities().First();
-        var parked = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.TravelLegTo is null);
         long now = world.CurrentDate.TotalMilliseconds;
         npc.ExitBuilding();
         npc.SetBodyTask(new LivingWorld.Domain.Population.BodyTask(LivingWorld.Simulation.Fire.FireCrew.Action, now, now + 10 * Minute));
+        // foge-se dentro da própria cidade (a outra fica a quilômetros): na primeira, de toda porta a toda porta; nas demais, de cada porta às 24 mais perto
+        List<CellCoord> DoorsOf(LivingWorld.Domain.Shared.CityId of) => world.Buildings.Where(b => b.City == of).Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         int crossed = 0;
-        foreach (var from in doors)
+        foreach (var town in world.ActiveCities())
         {
-            npc.MoveTo(from, world.CurrentDate.TotalHours);
-            foreach (var to in doors)
+            var cars = DailyCar.InCity(world, town.Id).SelectMany(c => Under(world, c)).ToHashSet();
+            var local = DoorsOf(town.Id);
+            foreach (var from in local)
             {
-                if (from == to) continue;
-                var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)!;
-                Assert.Equal((from, to), (path[0], path[^1]));
-                if (LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to).Skip(1).SkipLast(1).Any(parked.Contains)) crossed++;
-                Assert.DoesNotContain(path.Skip(1).SkipLast(1), parked.Contains);
+                npc.MoveTo(from, world.CurrentDate.TotalHours);
+                foreach (var to in town.Id == city.Id ? local : local.OrderBy(d => Math.Abs(d.X - from.X) + Math.Abs(d.Y - from.Y)).Take(25).ToList())
+                {
+                    if (from == to) continue;
+                    var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)!;
+                    Assert.Equal((from, to), (path[0], path[^1]));
+                    if (LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to).Skip(1).SkipLast(1).Any(cars.Contains)) crossed++;
+                    Assert.DoesNotContain(path.Skip(1).SkipLast(1), cars.Contains);
+                }
             }
         }
         Assert.True(crossed > 0, "nenhuma fuga passaria por cima de um carro: nada foi medido");
@@ -354,11 +364,13 @@ public class CarBays1418Tests
     [InlineData("vale-da-brasa")]
     public void A_long_way_round_the_cars_takes_its_time(string id)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
-        foreach (var from in doors)
-            foreach (var to in doors)
+        for (int d = 0; d < doors.Count; d++)
+            for (int k = 0; k < doors.Count; k++)
             {
+                var (from, to) = (doors[d], doors[k]);
+                if (!Asked(world, from, to, d, k)) continue;
                 var straight = TravelPose.PathOf(world, from, to);
                 if (straight.Count < 3) continue;
                 var round = CarWalk.Round(world, straight);
@@ -377,12 +389,14 @@ public class CarBays1418Tests
             var world = World(id);
             var npc = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && world.CarrierOf(n.Id) is null);
             var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
-            foreach (var from in doors)
+            for (int d = 0; d < doors.Count; d++)
             {
+                var from = doors[d];
                 npc.MoveTo(from, world.CurrentDate.TotalHours);
-                foreach (var to in doors)
+                for (int k = 0; k < doors.Count; k++)
                 {
-                    if (from == to) continue;
+                    var to = doors[k];
+                    if (from == to || !Asked(world, from, to, d, k)) continue;
                     if (CarWalk.Longer(world, TravelPose.PathOf(world, from, to)) > 1) rounded++;
                     Assert.Equal(LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, from, to), LivingWorld.Simulation.Crime.Errands.WalkMs(world, npc, to));
                 }
@@ -402,7 +416,7 @@ public class CarBays1418Tests
     [InlineData("vale-da-brasa")]
     public void Every_car_is_born_by_the_kerb_along_the_street_and_covers_no_door_yard_building_or_other_car(string id)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         int cars = 0;
         var doors = world.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)?.Doorstep).ToHashSet();
         var used = new HashSet<CellCoord>();
@@ -437,7 +451,7 @@ public class CarBays1418Tests
     [InlineData("bairro-das-horas", 2UL)]
     public void No_parked_car_shuts_a_piece_of_ground(string id, ulong? seed = null)
     {
-        var world = World(id, seed);
+        var world = seed is null ? seen.Of(id) : World(id, seed);
         var city = world.ActiveCities().First();
         var cars = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
         var start = CityStreets.Of(world, city).Cells.First(c => !cars.Contains(c));
@@ -457,6 +471,24 @@ public class CarBays1418Tests
         }
     }
 
+    /// <summary>O chão que se alcança a pé de <paramref name="start"/> com estes carros parados: por dentro de nada, sobre a água só pela rua (a ponte), e cada passo vale para ir e para voltar.</summary>
+    private static HashSet<CellCoord> Flood(WorldState world, CellCoord start, HashSet<CellCoord> parked)
+    {
+        var roads = world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells).ToHashSet();
+        var seen = new HashSet<CellCoord> { start };
+        var queue = new Queue<CellCoord>([start]);
+        while (queue.TryDequeue(out var at))
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                if (new CellCoord(at.X + dx, at.Y + dy) is var next && !seen.Contains(next) && world.Map.TryGetCell(next, out var ground) && (!ground.HasWater || roads.Contains(next)) && !parked.Contains(next)
+                    && PlayerGround.At(world, next) is null && !StreetRoutes.FenceBetween(world, at, next) && !StreetRoutes.FenceBetween(world, next, at)) { seen.Add(next); queue.Enqueue(next); }
+        return seen;
+    }
+
+    /// <summary>#1505: num mundo de várias cidades, de porta a porta são milhões de viagens de quilômetros. A vaga que fecha uma rua ou alonga um caminho se vê em volta dela: todo par a até 64
+    /// células; de longe, e de uma cidade a outra, cada porta a um lugar em cada 97, nunca os mesmos. Com uma cidade só, todos os pares.</summary>
+    private static bool Asked(WorldState world, CellCoord from, CellCoord to, int d, int k) =>
+        world.Cities.Count == 1 || Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y)) <= 64 || (d * 31 + k) % 97 == 0;
+
     /// <summary>De toda porta se chega a pé a todo lugar com a vaga de cada carro ocupada: nenhuma vaga fecha uma rua estreita nem a saída de uma casa. Antes, dois carros em diagonal fechavam a rua do Altos do Varal.</summary>
     [Theory]
     [Trait("Speed", "Slow")]
@@ -467,13 +499,16 @@ public class CarBays1418Tests
     [InlineData("vale-da-brasa")]
     public void From_every_door_one_walks_everywhere_around_the_cars(string id)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         var cars = world.ActiveCities().SelectMany(c => DailyCar.InCity(world, c.Id)).SelectMany(c => Under(world, c)).ToHashSet();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         var places = doors.Concat(world.Workplaces.Select(w => w.Location)).Concat(world.Buildings.Select(b => b.Position).OfType<CellCoord>()).Distinct().ToList();
-        foreach (var door in doors)
-            foreach (var place in places)
-                foreach (var (from, to) in new[] { (door, place), (place, door) })
+        // #1505: alcançar é ligação, não par: se a inundação de uma porta, só por passos que valem nos dois sentidos, toca toda porta e todo lugar ao ar livre, todos os pares estão provados, de longe também
+        var ground = Flood(world, doors[0], cars);
+        Assert.All(places.Where(p => doors.Contains(p) || PlayerGround.At(world, p) is null), p => Assert.True(ground.Contains(p), $"{id}: a pé não se chega de {doors[0]} a {p}"));
+        for (int d = 0; d < doors.Count; d++)
+            for (int k = 0; k < places.Count; k++)
+                foreach (var (from, to) in Asked(world, doors[d], places[k], d, k) ? new[] { (doors[d], places[k]), (places[k], doors[d]) } : [])
                 {
                     var straight = TravelPose.PathOf(world, from, to);
                     var path = CarWalk.Round(world, straight);
@@ -539,9 +574,11 @@ public class CarBays1418Tests
         var home = HomeLife.HomeOf(world, run.Marina)!;
         var streets = CityStreets.Of(world, world.Cities.First());
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
-        foreach (var from in doors)
-            foreach (var to in doors)
+        for (int d = 0; d < doors.Count; d++)
+            for (int k = 0; k < doors.Count; k++)
             {
+                var (from, to) = (doors[d], doors[k]);
+                if (!Asked(world, from, to, d, k)) continue;
                 var before = CarWalk.Round(world, TravelPose.PathOf(world, from, to));
                 if (before.Count < 16 || before[before.Count / 2] is var middle && !streets.Contains(middle)) continue;
                 (home.Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, home, middle);
@@ -557,13 +594,32 @@ public class CarBays1418Tests
         Assert.Fail("nenhuma rota comprida pela rua");
     }
 
+    /// <summary>#1505: a um lugar longe e fora das ruas da cidade não há rua: a resposta sai na hora, em vez de procurar pelo mato entre uma cidade e outra.</summary>
+    [Fact]
+    public void A_place_far_from_every_street_of_the_city_is_refused_without_a_search()
+    {
+        var world = seen.Of("campina-do-poente");
+        var city = world.ActiveCities().First();
+        var npc = world.AliveNpcIndex.LivingIn(city.Id).First();
+        var (car, streets) = (DailyCar.InCity(world, city.Id)[0], CityStreets.Of(world, city));
+        var places = world.Workplaces.Where(w => w.Building is not null).Select(w => HomeFreight.ShopFront(world, w).Park).Distinct().ToList();
+        int Far(CellCoord c) => Math.Max(Math.Abs(c.X - car.Cell.X), Math.Abs(c.Y - car.Cell.Y));
+        bool OnStreet(CellCoord c) => Enumerable.Range(0, 25).Any(k => streets.Contains(new(c.X + k % 5 - 2, c.Y + k / 5 - 2)));
+        var off = places.Where(c => Far(c) is > 64 and < 384 && !OnStreet(c)).ToList();
+        Assert.NotEmpty(off);
+        int before = CarRoad.Pops;
+        Assert.All(off, c => Assert.Null(DailyCar.Road(world, npc, car.Cell, c, [])));
+        Assert.Equal(before, CarRoad.Pops);
+        Assert.All(places.Where(c => c != car.Cell && Far(c) < 384 && OnStreet(c)), c => Assert.NotNull(DailyCar.Road(world, npc, car.Cell, c, [])));
+    }
+
     /// <summary>De cada casa com carro a cada lugar de trabalho o carro vai pela rua, sai da vaga e entra na outra ao comprido.</summary>
     [Theory]
     [InlineData("sandbox-casal")]
     [InlineData("campina-do-poente")]
     public void The_car_drives_on_the_street_and_parks_lengthwise(string id)
     {
-        var world = World(id);
+        var world = seen.Of(id);
         var city = world.ActiveCities().First();
         var streets = CityStreets.Of(world, city);
         int roads = 0;

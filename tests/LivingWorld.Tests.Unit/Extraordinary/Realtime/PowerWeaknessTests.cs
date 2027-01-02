@@ -214,6 +214,20 @@ public class PowerWeaknessTests
         Assert.Contains("brasa", PowerCommands.Use(a.World, a.Ctx, a.Hero, "raio", a.Other.Id, null).Error);
     }
 
+    /// <summary>#1426: perto do que o enfraquece, ninguém conta com o poder para decidir brigar.</summary>
+    [Fact]
+    public void Beside_what_weakens_it_the_power_gives_no_courage()
+    {
+        var a = One("\"Powers\": [\"raio\"]", powers: $"{Power("dom")}, {Power("raio", "\"combat.beam:luz:40:20\"", extra: Weak)}");
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "raio").IsSuccess);
+        Place(a.World, a.Other, new(1, 61));
+        At(a, Away);
+        Assert.True(PowerConduct.Backing(a.World, a.Ctx, a.Hero, a.Other) > 1.5);
+        Place(a.World, a.Other, new(3, 2));
+        At(a, Near);
+        Assert.Equal(1, PowerConduct.Backing(a.World, a.Ctx, a.Hero, a.Other));
+    }
+
     [Fact]
     public void A_kind_without_a_rule_beside_a_silencing_one_never_gives_the_power_back()
     {
@@ -269,6 +283,7 @@ public class PowerWeaknessTests
     [Theory]
     [InlineData("combat.beam:luz:40:20", "combat.beam:luz:40:10")]
     [InlineData("combat.resist:fogo:80", "combat.resist:fogo:40")]
+    [InlineData("combat.weak:fogo:80", "combat.weak:fogo:40")]
     [InlineData("movement.flight:5", "movement.flight:3")]
     [InlineData("npc.health:-30", "npc.health:-15")]
     [InlineData("transfer.health:10:from-target", "transfer.health:5:from-target")]

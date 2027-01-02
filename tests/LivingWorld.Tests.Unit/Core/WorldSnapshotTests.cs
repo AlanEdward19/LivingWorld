@@ -258,6 +258,8 @@ public class WorldSnapshotTests
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
         world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules(), new LivingWorld.Simulation.Emergencies.EmergencyLedger { NextId = 3 }); // #1369: sem o bloco some do snapshot
+        world.UsePress(new LivingWorld.Domain.Press.PressRules { Outlets = [new("gazeta", "Gazeta") { Voice = true }] }, new LivingWorld.Simulation.Press.PressLedger { NextId = 3 }); // #1566: sem o bloco some do snapshot
+        world.UseRailways(new LivingWorld.Domain.Railways.RailRules { Lines = [new("linha", "Linha", [[0.0, 0.0], [50.0, 0.0]], [new("A", [1, 1]), new("B", [49, 1])])] }, new LivingWorld.Simulation.Railways.RailLedger().Put(new(1, "linha", 0, 1, "wait", 5))); // #1505: sem o bloco some do snapshot
         world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
         world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452

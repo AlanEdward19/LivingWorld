@@ -250,6 +250,8 @@ func _bank() -> void:
 	for bill in bank.bills:
 		var due := int(bill.open) + int(bill.fee)
 		_say("%s: %s. %s%s" % [bill.name, coins(due) if due > 0 else "em dia", _text(bill.dueText), "  Cortada." if bill.cut else ""], LACK if bill.late else SOFT)
+		if int(bill.get("savingsTax", 0)) > 0:
+			_say("Inclui %s de imposto sobre a poupança da casa: o cofre da cidade está abaixo da reserva." % coins(int(bill.savingsTax)))
 		if due > 0:
 			_list.add_child(_button("Pagar %s" % coins(due), func(): act("pay:%s" % bill.id)))
 	_head("Extrato")

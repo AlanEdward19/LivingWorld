@@ -33,6 +33,8 @@ internal static class StudySocietyLife
                 StudyCircles.Join(world, ctx, council, npc, null); // o cenário já o fez sabendo o proibido
         }
         StudyCurses.Start(world, ctx, society, folk);
+        StudyFigures.Settle(world, ctx, rules, society, folk);
+        StudyLegends.Start(world, ctx, society, folk, opening: true);
     }
 
     internal static void Hourly(WorldState world, TickContext ctx, PowerStudyRules rules, List<Npc> folk, long hour)
@@ -49,6 +51,12 @@ internal static class StudySocietyLife
                 StudySchools.Enroll(world, ctx, rules, society, npc, opening: false);
                 StudyWands.Choose(world, ctx, society, npc);
             }
+        if (hour == SchoolHour)
+        {
+            StudyFigures.Settle(world, ctx, rules, society, folk);
+            StudyLegends.Start(world, ctx, society, folk, opening: false); // o mundo que já andava
+        }
+        StudyLegends.Hourly(world, ctx, hour);
         foreach (var npc in folk) StudySchools.KeepLetter(world, rules, society, npc);
         if (hour != NoonHour) return;
         StudySchools.Exams(world, ctx, rules, society, folk);
@@ -61,11 +69,11 @@ internal static class StudySocietyLife
     internal static int Trait(Npc npc, string trait) => MindMechanic.ReadTrait(npc.Personality, trait);
 
     /// <summary>Um fato que o povo comenta: entra no jornal, se há um.</summary>
-    internal static void Tell(WorldState world, TickContext ctx, string text)
+    internal static void Tell(WorldState world, TickContext ctx, string text, Npc? who = null)
     {
         if (Rules(world)?.Paper is not { } paper) return;
         var news = Commons(world).News;
-        news.Add(new StudyNews(ctx.CurrentTick, text));
+        news.Add(new StudyNews(ctx.CurrentTick, text, who?.Id.Value));
         if (news.Count > paper.Keep) news.RemoveRange(0, news.Count - paper.Keep);
     }
 

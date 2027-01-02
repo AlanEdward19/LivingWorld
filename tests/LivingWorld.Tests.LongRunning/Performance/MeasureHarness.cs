@@ -274,6 +274,12 @@ public class MeasureHarness
         {
             var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers());
             MaybeBrain(world);
+            if (Environment.GetEnvironmentVariable("LW_MEASURE_MODELS") is "on" or "off" &&
+                world.InventionRules is { } invention)
+                world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention) with
+                {
+                    TransportModels = Environment.GetEnvironmentVariable("LW_MEASURE_MODELS") == "on"
+                });
             GrantPowers(world);
             MaybePlayer(world);
             MaybeTravelers(world);

@@ -69,32 +69,39 @@ public static class MapScenarioLoader
                 int orientation = s["Orientation"]?.GetValue<int>() ?? 0;
 
                 var streets = new List<CellCoord>();
-                List<CellCoord>? dirt = null;
+                List<CellCoord>? dirt = null, walks = null, avenues = null; // avenues: #214
                 if (s["Streets"] is JsonArray streetsNode)
                 {
                     foreach (var streetNode in streetsNode)
                     {
                         int known = streets.Count;
                         string? said = (streetNode as JsonObject)?["Surface"]?.ToString();
-                        bool earth = said == "Dirt";
-                        if (said is not null && !earth) return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Surface só aceita Dirt (rua de terra); sem ele vale o Pavement do lugar");
+                        bool earth = said == "Dirt", walk = said == "Stone";
+                        if (said is not null && !earth && !walk) return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Surface é Dirt (rua de terra) ou Stone (calçadão, só de gente a pé); sem ele vale o Pavement do lugar");
+                        string? kindSaid = (streetNode as JsonObject)?["Kind"]?.ToString();
+                        var kind = kindSaid is null ? null : RoadKind.Of(kindSaid);
+                        if (kindSaid is not null && kind is null) return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Kind só aceita Street ou Avenue");
                         if (streetNode is JsonObject { } bent && bent["Path"] is { } line)
                         {
-                            if (RoadPath.CellsOf(line, bent["Width"]?.GetValue<int>() ?? 1, width, height) is not { } along)
+                            if (RoadPath.CellsOf(line, bent["Width"]?.GetValue<int>() ?? kind?.Lanes ?? 1, width, height) is not { } along)
                                 return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Path é uma lista de 2 a {RoadPath.MaxPoints} pontos [x, y] dentro do mapa, e Width vai de 1 a {RoadPath.MaxWidth}");
                             streets.AddRange(along);
                             if (earth) (dirt ??= []).AddRange(along);
+                            if (walk) (walks ??= []).AddRange(along);
+                            if (kind == RoadKind.Avenue) (avenues ??= []).AddRange(along);
                             continue;
                         }
                         if (streetNode is not JsonObject street
                             || street["X"]?.GetValue<int>() is not { } sx || street["Y"]?.GetValue<int>() is not { } sy)
                             return Result<WorldMap>.Fail($"Settlements[{name}].Streets: item precisa de X e Y");
-                        int across = street["Width"]?.GetValue<int>() ?? 1, down = street["Depth"]?.GetValue<int>() ?? 1; // #1369: a avenida inteira num item
+                        int across = street["Width"]?.GetValue<int>() ?? kind?.Lanes ?? 1, down = street["Depth"]?.GetValue<int>() ?? kind?.Lanes ?? 1; // #1369: a avenida inteira num item
                         if (across < 1 || down < 1 || across > width || down > height)
                             return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Width e Depth de 1 ao tamanho do mapa");
                         for (int dy = 0; dy < down; dy++)
                             for (int dx = 0; dx < across; dx++) streets.Add(new CellCoord(sx + dx, sy + dy));
                         if (earth) (dirt ??= []).AddRange(streets.Skip(known));
+                        if (walk) (walks ??= []).AddRange(streets.Skip(known));
+                        if (kind == RoadKind.Avenue) (avenues ??= []).AddRange(streets.Skip(known));
                     }
                 }
 
@@ -104,7 +111,7 @@ public static class MapScenarioLoader
                     try { pavement = paved.Deserialize<LivingWorld.Domain.Cities.PavementSeed>(ReliefJson); }
                     catch (JsonException e) { return Result<WorldMap>.Fail($"Settlements[{name}].Pavement: {e.Message}"); }
                 }
-                settlements.Add(new SettlementAnchor(name, new CellCoord(x, y), id, orientation, streets) { Pavement = pavement, Dirt = dirt });
+                settlements.Add(new SettlementAnchor(name, new CellCoord(x, y), id, orientation, streets) { Pavement = pavement, Dirt = dirt, Walks = walks, Avenues = avenues });
             }
         }
 

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Simulation.Packs.Presentation;
 
 /// <summary>#106: os efeitos visuais e as formas que o cenário declara em <c>Presentation.effects</c> e <c>Presentation.forms</c>. Só aparência: o
-/// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
+/// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado. <see cref="Trains"/> são as linhas do bloco <c>Railways</c>, postas aqui pelo motor.</summary>
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
@@ -12,7 +12,11 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationStone>? Stones = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationPlace>? Places = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRail>? Rails = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRail>? Rails = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Domain.Railways.RailLine>? Trains = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationPlot>? Plots = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHouseStyle>? HouseStyles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationDistrict>? Districts = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -66,7 +70,23 @@ public sealed record EffectCamera(double Shake, double Fov, int HitStopMs);
 /// <summary>Uma forma do corpo. Nulo = fica como a pessoa é. <see cref="AuraId"/> é um efeito de tipo <c>aura</c> do mesmo catálogo.</summary>
 public sealed record PresentationForm(
     string Id, string Name, double Scale, string? Tint, FormHair? Hair, string? Eyes, FormGlow? Glow, FormOutfit? Outfit, IReadOnlyList<FormPart> Parts,
-    string? AuraId);
+    string? AuraId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FormCreature? Creature = null);
+
+/// <summary>#1370: o corpo de uma criatura no lugar do da pessoa: juntas, ossos a mais, massas de carne que o cliente funde numa pele e peças duras. Medidas em metros de um corpo de
+/// tamanho 1, de pé (x para a esquerda dele, y do chão para cima, z para a frente). A <see cref="CreatureFlesh.Color"/> é a posição em <see cref="Colors"/>.</summary>
+public sealed record FormCreature(
+    string Skin, string Gait, double Hover, IReadOnlyList<CreatureColor> Colors, IReadOnlyDictionary<string, IReadOnlyList<double>> Joints,
+    IReadOnlyList<CreatureBone> Bones, IReadOnlyList<CreatureFlesh> Flesh, IReadOnlyList<CreaturePart> Parts);
+
+public sealed record CreatureColor(string Color, double Glow);
+
+/// <summary>Um osso a mais (rabo, asa, antena, perna). <see cref="Move"/>: ondula, bate, copia o osso <see cref="Of"/> ou fica parado.</summary>
+public sealed record CreatureBone(string Id, string On, IReadOnlyList<double> At, string Move, string? Of, double Swing, double Rate, bool Mirror);
+
+/// <summary>Uma massa de <see cref="From"/> a <see cref="To"/>, com o raio em cada ponta e quanto achata em cada eixo.</summary>
+public sealed record CreatureFlesh(string On, IReadOnlyList<double> From, IReadOnlyList<double> To, IReadOnlyList<double> R, IReadOnlyList<double> Flat, int Color, bool Mirror);
+
+public sealed record CreaturePart(string On, string Shape, IReadOnlyList<double> At, IReadOnlyList<double> Size, IReadOnlyList<double> Rot, double Bend, int Color, bool Mirror);
 
 /// <summary>O cabelo da forma. <see cref="Style"/> é o nome do corte no cliente; <see cref="Lift"/>, quanto ele se ergue.</summary>
 public sealed record FormHair(string? Color, string? Style, double Lift, double Glow);

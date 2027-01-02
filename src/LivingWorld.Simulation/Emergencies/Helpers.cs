@@ -16,6 +16,7 @@ namespace LivingWorld.Simulation.Emergencies;
 internal static class Helpers
 {
     private const double PowerEarCells = 200;
+    private const int WellEnough = 75;
 
     internal static void Call(WorldState world, TickContext ctx, EmergencyRules rules, EmergencyScene scene, long now)
     {
@@ -36,7 +37,8 @@ internal static class Helpers
             else
             {
                 bool gifted = world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { IsManifested: true };
-                if (far > (gifted ? PowerEarCells : rules.HelpCells)) continue;
+                if (far > (gifted ? PowerEarCells : rules.HelpCells) || Unmoved(world, npc, scene)) continue;
+                if (npc.Health < WellEnough) continue; // quem ainda está machucado da última não se mete em outra
                 double brave = (npc.Personality.Altruism + 100 - npc.Personality.RiskAversion) / 200.0;
                 if (ctx.OneShot($"emergency-help-{scene.Id}-{npc.Id.Value}").NextDouble() >= brave * (gifted ? 0.9 : 0.35)) continue;
                 worth = (gifted ? 3 : 1) * brave / (1 + far / 20);
@@ -51,6 +53,15 @@ internal static class Helpers
         ctx.ScheduleEventAtMs(arrives, EmergencySystem.SystemName, $"{EmergencySystem.Help}|{scene.Id}|{best.Id.Value}");
     }
 
+    /// <summary>#1566: quem escolheu viver fora da lei não acode um estranho num assalto; só quem ele quer bem.</summary>
+    private static bool Unmoved(WorldState world, Npc npc, EmergencyScene scene)
+    {
+        if (world.Press is null || world.DoubleLives is null || world.DoubleLifeOf(npc.Id.Value) is not { Side: HiddenLife.Outlaw }) return false;
+        foreach (long id in scene.Held ?? [])
+            if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, new NpcId(id)), out var tie) && tie.Affection >= 20) return false;
+        return true;
+    }
+
     internal static void Arrived(WorldState world, TickContext ctx, EmergencyRules rules, EmergencyScene scene, Npc npc, long now)
     {
         if (scene.Helper != npc.Id.Value || !Scenes.Holds(npc)) return;
@@ -62,7 +73,7 @@ internal static class Helpers
         if (ctx.OneShot($"emergency-face-{scene.Id}-{npc.Id.Value}").NextDouble() < chance) Holdups.Foil(world, ctx, scene, robber, npc, now);
         else
         {
-            LivingWorld.Simulation.Crime.Violence.Fight(world, ctx, robber, npc, "assalto", ctx.OneShot($"emergency-fight-{scene.Id}")); // reagiu contra quem se meteu
+            LivingWorld.Simulation.Crime.Violence.Fight(world, ctx, robber, npc, "assalto", ctx.OneShot($"emergency-fight-{scene.Id}"), held: LivingWorld.Simulation.Crime.Violence.Held(world, robber, npc)); // reagiu contra quem se meteu
             Scenes.Release(world, npc.Id.Value);
         }
     }

@@ -560,12 +560,15 @@ public static partial class ScenarioRunner
     /// <summary>#192: a cena do golden com o costume de casar tarde declarado (<see cref="LateMarriageFamilyRules"/>), a das corridas de século.</summary>
     public const string LateMarriage = "late-marriage";
 
+    /// <summary>#1428: a cena do golden sem o plano do dia (<see cref="LivingWorld.Domain.Cognition.PsycheRules.KeepsDayPlan"/>): o mundo de antes, byte a byte.</summary>
+    public const string DayPlanOff = "day-plan-off";
+
     /// <summary><paramref name="scenario"/>: <c>default</c>, uma das cenas acima ou o nome de uma regra opcional de família desligada
     /// (<see cref="FamilyRulesWithout"/>).</summary>
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
         bool before192 = scenario is DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff; // o mundo de antes do casamento tardio
-        bool today = scenario is "default" or LateMarriage;
+        bool today = scenario is "default" or LateMarriage or DayPlanOff;
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
             diseaseRules: today ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with
@@ -573,8 +576,12 @@ public static partial class ScenarioRunner
                 Evolution = scenario == DiseaseEvolutionOff ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null }, // #764
             },
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
-            needsRules: today ? null : DefaultNeedsRules with { SelfCare = null },
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" or DayPlanOff => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
+            needsRules: scenario is "default" or LateMarriage ? null : DefaultNeedsRules with // #1428; fora das cenas de hoje, também sem o bloco SelfCare
+            {
+                Psyche = DefaultNeedsRules.Psyche with { KeepsDayPlan = null },
+                SelfCare = today ? DefaultNeedsRules.SelfCare : null,
+            },
             hearthRules: today ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189
             climateRules: today ? null : LivingWorld.Domain.Climate.ClimateRules.Default, // #167, com as duas de baixo
             wildlifeRules: today ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,

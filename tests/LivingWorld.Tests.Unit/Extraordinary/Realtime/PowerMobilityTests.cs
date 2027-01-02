@@ -17,7 +17,7 @@ public class PowerMobilityTests
     private static readonly string Thread = Power("fio", "\"movement.tether:40:3:15\"");
 
     /// <summary>Um prédio da vila com chão aberto dos dois lados na mesma linha: a célula antes, a depois e a altura dele.</summary>
-    internal static (Building Building, CellCoord Before, CellCoord After, double Height) Crossing(PowerArena a, int margin = 1)
+    internal static (Building Building, CellCoord Before, CellCoord After, double Height) Crossing(PowerArena a, int margin = 1, bool unlit = false)
     {
         bool Open(CellCoord c) => PowerMobility.ObstacleM(a.World, c) <= 0 && PlayerGround.Walkable(a.World, c);
         foreach (var building in a.World.Buildings)
@@ -31,6 +31,7 @@ public class PowerMobilityTests
             after = new CellCoord(after.X + margin - 1, after.Y);
             if (!Enumerable.Range(0, margin + 1).All(i => Open(new CellCoord(before.X + i, before.Y)))
                 || !Enumerable.Range(0, margin).All(i => Open(new CellCoord(after.X - i, after.Y)))) continue;
+            if (unlit && a.World.Buildings.Any(b => b.Position is not null && PlayerGround.DoorOf(b) is { } lamp && Math.Max(Math.Abs(lamp.Doorstep.X - before.X), Math.Abs(lamp.Doorstep.Y - before.Y)) <= 3)) continue; // #1504: a porta tem poste
             return (building, before, after, PowerMobility.HeightM(building));
         }
         throw new InvalidOperationException("nenhum prédio com chão aberto dos dois lados");

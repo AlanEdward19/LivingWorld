@@ -21,22 +21,38 @@ public sealed class SkillSet
     }
 
     private Levels _levels;
-    private double[]? _overflow;
+    // #1554: dois níveis e nenhum objeto auxiliar no caso comum. Antes de expor Values,
+    // só o excedente ocupa este campo. Depois, a vista mantém o mesmo vetor vivo.
+    private object? _storage;
+    private double[]? Overflow => _storage switch
+    {
+        double[] levels => levels,
+        Table view => view.Tail,
+        _ => null,
+    };
+
     private ref double Level(int at)
     {
         if (at < Capacity) return ref _levels[at];
-        return ref _overflow![at - Capacity];
+        return ref Overflow![at - Capacity];
     }
-
-    private IReadOnlyDictionary<int, double>? _view;
 
     /// <summary>Público — permite ao <c>System.Text.Json</c> reidratar via construtor único
     /// (mesmo padrão de round-trip usado por <see cref="Npc"/>/<see cref="Personality"/>): o
     /// binding por construtor parametrizado do System.Text.Json exige uma propriedade pública
     /// com o mesmo nome do parâmetro.</summary>
-    public IReadOnlyDictionary<int, double> Values => _view ??= new Table(_ids!, this);
+    public IReadOnlyDictionary<int, double> Values
+    {
+        get
+        {
+            if (_storage is IReadOnlyDictionary<int, double> view) return view;
+            var table = new Table(_ids!, this, Overflow);
+            _storage = table;
+            return table;
+        }
+    }
 
-    public SkillSet(IReadOnlyDictionary<int, double> values) => _view = values;
+    public SkillSet(IReadOnlyDictionary<int, double> values) => _storage = values;
 
     private SkillSet(int[] ids) => _ids = ids;
 
@@ -47,7 +63,7 @@ public sealed class SkillSet
 
     public double Get(SkillType type)
     {
-        if (_ids is not { } ids) return _view!.GetValueOrDefault(type.Id, 0.0);
+        if (_ids is not { } ids) return Values.GetValueOrDefault(type.Id, 0.0);
         int at = Array.IndexOf(ids, type.Id);
         return at >= 0 ? Level(at) : 0.0;
     }
@@ -57,8 +73,8 @@ public sealed class SkillSet
     {
         double best = 0;
         if (_ids is { } ids) for (int i = 0; i < ids.Length; i++) best = Math.Max(best, Level(i));
-        else if (_view is Dictionary<int, double> known) foreach (var pair in known) best = Math.Max(best, pair.Value);
-        else foreach (var pair in _view!) best = Math.Max(best, pair.Value);
+        else if (_storage is Dictionary<int, double> known) foreach (var pair in known) best = Math.Max(best, pair.Value);
+        else foreach (var pair in Values) best = Math.Max(best, pair.Value);
         return best;
     }
 
@@ -94,11 +110,11 @@ public sealed class SkillSet
     private SkillSet Copy()
     {
         if (_ids is not null)
-            return new SkillSet(_ids) { _levels = _levels, _overflow = _overflow is null ? null : _overflow.AsSpan().ToArray() };
-        var source = _view!;
+            return new SkillSet(_ids) { _levels = _levels, _storage = Overflow?.Clone() };
+        var source = Values;
         var ids = new int[source.Count];
         var copy = new SkillSet(ids);
-        if (ids.Length > Capacity) copy._overflow = new double[ids.Length - Capacity];
+        if (ids.Length > Capacity) copy._storage = new double[ids.Length - Capacity];
         int i = 0;
         foreach (var (id, value) in source)
         {
@@ -121,13 +137,19 @@ public sealed class SkillSet
         }
 
         _ids = [.. _ids!, id];
-        if (_ids.Length > Capacity) Array.Resize(ref _overflow, _ids.Length - Capacity);
+        if (_ids.Length > Capacity)
+        {
+            var tail = Overflow;
+            Array.Resize(ref tail, _ids.Length - Capacity);
+            _storage = tail;
+        }
         Level(_ids.Length - 1) = Math.Clamp(0.0 + delta, 0.0, cap);
     }
 
     /// <summary>A vista de dicionário dos dois vetores, só leitura.</summary>
-    private sealed class Table(int[] _ids, SkillSet owner) : IReadOnlyDictionary<int, double>
+    private sealed class Table(int[] _ids, SkillSet owner, double[]? tail) : IReadOnlyDictionary<int, double>
     {
+        internal readonly double[]? Tail = tail;
         public int Count => _ids.Length;
         public IEnumerable<int> Keys => _ids.AsEnumerable();
         public IEnumerable<double> Values => this.Select(pair => pair.Value);

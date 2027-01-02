@@ -16,6 +16,10 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PublicServiceDef>? PublicServices { get; init; }
 
+    /// <summary>#1426: a prefeitura que ajusta imposto e contrato pela reserva (<c>Careers.cityBudget</c>); nulo = alíquota fixa, como antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CityBudgetDef? CityBudget { get; init; }
+
     /// <summary>#281: o horário de atendimento do tipo de lugar (empregador ou loja); nulo = sempre aberto. Cada lugar tem o seu: o escritório, a escola, a padaria, a loja que só abre à noite.</summary>
     public PlaceHours? PlaceOf(int locationType) => Places?.FirstOrDefault(p => p.LocationType == locationType);
 
@@ -66,6 +70,11 @@ public sealed record CareerRules(
     /// (o último assalariado sai quando o caixa não paga a semana seguinte dele): a loja encolhe antes de gastar na folha a moeda da reposição. Dado <c>Careers.rules.cashReserveDays</c>; 0 = sem a regra (a vaga pede só três turnos do novato).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int CashReserveDays { get; init; }
+
+    /// <summary>#1426: a equipe com que cada local abre (<c>CareerStart</c>) é o quadro dele: por local e por carreira do bairro (<c>onSite</c>), saiu uma pessoa, a vaga reabre até o número da abertura (com o caixa que segura a folha).
+    /// Carreira que não estava na abertura = 1, o posto único de sempre (#285). Sem isto a redação que abre com doze pessoas só contrata de novo quando sai a última. Dado <c>Careers.rules.openingStaffIsPost</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OpeningStaffIsPost { get; init; }
 }
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é
@@ -146,7 +155,26 @@ public sealed record BillDef(
     // EvictWarnDays = dias de atraso depois do vencimento em que chega o aviso de despejo (0 = nunca).
     // #355: EvictAfterDays = dias de atraso (depois do vencimento, maior que EvictWarnDays) em que o locador retoma a casa (0 = nunca); EvictTo = para onde a casa despejada vai:
     // "kin" (a casa de um parente vivo com moradia; sem nenhum, a rua) ou "street" (sem teto: dorme onde estiver até achar vaga, como no despejo da hospedagem).
+
+    /// <summary>#1426: a conta do que a casa gasta com a folga (<see cref="BillSurplus"/>); nulo = conta comum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BillSurplus? Surplus { get; init; }
 }
+
+/// <summary>#1426: o que a casa gasta com a folga (lazer, conserto, assinatura): a cada conta, a fração <c>Share</c> do que passa de <c>KeepPerPerson</c> moedas por morador. Casa sem folga não gasta. O dinheiro vai para
+/// os negócios de <c>PayTo</c> (os da cidade da casa; sem nenhum, os de fora dela), menos <c>SalesTax</c>, o imposto da compra, que é da cidade; em troca, cada morador ganha <c>Gains</c>. Com parte dos negócios fechada, a casa gasta só
+/// a parte dos abertos; com todos fechados, não gasta nem ganha nada.</summary>
+public sealed record BillSurplus(long KeepPerPerson, double Share, IReadOnlyList<BillPayee> PayTo, IReadOnlyList<ShiftGain> Gains, double SalesTax = 0);
+
+/// <summary>#1426: o peso <c>Share</c> com que a conta se reparte entre os locais do tipo <c>LocationType</c> com alguém empregado.</summary>
+/// <param name="Also">Outros tipos de local que fazem o mesmo papel (o jornal da outra cidade): a casa escolhe o da cidade dela.</param>
+public sealed record BillPayee(int LocationType, double Share, IReadOnlyList<int>? Also = null);
+
+/// <summary>#1426: a prefeitura que se ajusta: a cada <c>EveryDays</c> dias olha a bolsa contra a reserva (<c>ReserveDays</c> dias do próprio gasto) e anda com o aperto até <c>StepPm</c> milésimos na direção do que falta. O
+/// aperto cobra, no ano, até <c>CompanyPerYear</c> do caixa das empresas acima de <c>CompanyKeepDays</c> dias de folha e de <c>CompanyKeep</c> moedas e, na conta <c>HouseBill</c>, até <c>HousePerYear</c> da poupança
+/// da casa acima de <c>HouseKeepPerPerson</c> por morador; e corta até <c>ContractCut</c> das notas de fora (<see cref="OutsideSale"/>). Com a reserva cheia, nada disso.</summary>
+public sealed record CityBudgetDef(int EveryDays, int FirstDay, int ReserveDays, int StepPm, int CompanyKeepDays, long CompanyKeep, double CompanyPerYear, string? HouseBill, long HouseKeepPerPerson,
+    double HousePerYear, double ContractCut);
 
 /// <summary>#298 (#328): a aposentadoria (<c>Careers.pension</c>): quem tem <c>MinAgeYears</c> ou mais recebe <c>Amount</c> do tesouro da cidade a cada <c>EveryDays</c> dias (no dia
 /// <c>FirstDay</c> e de <c>EveryDays</c> em <c>EveryDays</c>, na hora das contas). A moeda só muda de mão: o tesouro que recebe as contas e o imposto paga; sem tesouro, paga o que tem.</summary>
@@ -156,5 +184,9 @@ public sealed record PensionDef(string Name, int MinAgeYears, long Amount, int E
 /// economia de fora tem no dia (ela tem outros a pagar).</summary>
 public sealed record OutsideSale(string Career, double Markup, double FundsShare);
 
-/// <summary>#694 (ADR-0090): o serviço público do tipo de local <c>EmployerType</c>: a cada <c>EveryDays</c> dias a cidade paga <c>PerPerson</c> por morador de <c>MinAgeYears</c> a <c>MaxAgeYears</c> anos.</summary>
-public sealed record PublicServiceDef(int EmployerType, long PerPerson, int EveryDays, int FirstDay, int MinAgeYears, int MaxAgeYears);
+/// <summary>#694 (ADR-0090): o serviço público do tipo de local <c>EmployerType</c>: a cada <c>EveryDays</c> dias a cidade paga <c>PerPerson</c> por morador de <c>MinAgeYears</c> a <c>MaxAgeYears</c> anos.
+/// #1426: <c>Consults</c>: é também onde o doente da cidade se consulta: com alguém de plantão, a taxa é do local e não da cidade (<see cref="IllnessDoctor"/>). <c>KeepDays</c>: o repasse se divide entre os locais do tipo pelo quadro de
+/// cada um (o quartel maior recebe mais), e o local com o caixa abaixo de <c>KeepDays</c> dias da própria folha recebe ao menos a folha do período, e o que tem mais que isso, no máximo a folha; 0 = por pessoa e em partes iguais, só.</summary>
+public sealed record PublicServiceDef(int EmployerType, long PerPerson, int EveryDays, int FirstDay, int MinAgeYears, int MaxAgeYears,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Consults = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int KeepDays = 0);

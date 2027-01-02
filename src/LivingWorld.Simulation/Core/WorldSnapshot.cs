@@ -406,6 +406,16 @@ public static class WorldSnapshot
         rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
             node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
                 ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
+        rehydrated.UseRailways( // #1505: ausente = mundo sem linha de trem
+            node.TryGetPropertyValue("RailRules", out var railRulesNode) && railRulesNode is not null
+                ? railRulesNode.Deserialize<LivingWorld.Domain.Railways.RailRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Railways", out var railwaysNode) && railwaysNode is not null
+                ? railwaysNode.Deserialize<LivingWorld.Simulation.Railways.RailLedger>(JsonOptions) : null);
+        rehydrated.UsePress( // #1566: ausente = mundo sem imprensa
+            node.TryGetPropertyValue("PressRules", out var pressRulesNode) && pressRulesNode is not null
+                ? pressRulesNode.Deserialize<LivingWorld.Domain.Press.PressRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Press", out var pressNode) && pressNode is not null
+                ? pressNode.Deserialize<LivingWorld.Simulation.Press.PressLedger>(JsonOptions) : null);
         rehydrated.UseEmergencies( // #1369: ausente = mundo sem emergências
             node.TryGetPropertyValue("EmergencyRules", out var emergencyRulesNode) && emergencyRulesNode is not null
                 ? emergencyRulesNode.Deserialize<LivingWorld.Domain.Emergencies.EmergencyRules>(JsonOptions) : null,

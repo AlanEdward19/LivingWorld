@@ -9,6 +9,9 @@ public sealed record OrganizationRules
     public bool Enabled { get; init; } = true;
     public IReadOnlyList<OrganizationType> Types { get; init; } = MedievalOrganizations.Types;
 
+    /// <summary>#1504: as que já existem quando o mundo abre. Nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<FoundedOrganization>? Founded { get; init; }
+
     public OrganizationType? Find(string id)
     {
         foreach (var type in Types) if (type.Id == id) return type;
@@ -25,6 +28,9 @@ public sealed record OrganizationRules
             if (string.IsNullOrWhiteSpace(t.Id)) return "Types: Id vazio";
             if (!seen.Add(t.Id)) return $"{at}: Id repetido";
             if (t.MinMembers < 1) return $"{at}.MinMembers: deve ser ao menos 1";
+            if (t.Places < 0) return $"{at}.Places: negativo";
+            if (t.MinAge < 0) return $"{at}.MinAge: negativo";
+            if (t.Side is { } side && side is not ("vigilant" or "outlaw")) return $"{at}.Side: use vigilant ou outlaw";
             if (t.FoundingMembers < t.MinMembers) return $"{at}.FoundingMembers: menor que MinMembers";
             if (!Within(t.FoundingTrust, 0, 100)) return $"{at}.FoundingTrust: fora de [0,100]";
             if (!Within(t.AdmissionTrust, 0, 100)) return $"{at}.AdmissionTrust: fora de [0,100]";
@@ -38,6 +44,7 @@ public sealed record OrganizationRules
             if (!Within(t.Teaching, 0, 10)) return $"{at}.Teaching: fora de [0,10]";
             if (t.Guarantee is { } guarantee && !Within(guarantee.TreasuryShare, 0, 1)) return $"{at}.Guarantee.TreasuryShare: fora de [0,1]";
             if (t.Relief is { } relief && !Within(relief.TreasuryShare, 0, 1)) return $"{at}.Relief.TreasuryShare: fora de [0,1]";
+            if (t.Racket?.Validate() is { } racket) return $"{at}.Racket.{racket}";
         }
         return null;
     }
@@ -60,6 +67,17 @@ public sealed record OrganizationType
     /// <summary>Funda quando alguém tem em volta gente bastante (com ele, este tanto) em confiança mútua (0 a 100).</summary>
     public int FoundingMembers { get; init; } = 4;
     public double FoundingTrust { get; init; } = 40;
+
+    /// <summary>#1504: quantas deste tipo cabem ao mesmo tempo numa cidade (com <see cref="SameProfession"/>, por ofício). Cada uma recebe quem a procura; a que acaba deixa lugar para outra.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Places { get; init; }
+    [JsonIgnore] public int PerCity => Places == 0 ? 1 : Places;
+
+    /// <summary>#1504: os nomes das cidades em que este tipo existe. Nulo = qualquer uma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Cities { get; init; }
+
+    /// <summary>#1504: a idade mínima do membro (0 = quem já não é criança), e, se declarado, de que lado é a vida dupla de quem entra (<c>vigilant</c> ou <c>outlaw</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MinAge { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Side { get; init; }
 
     /// <summary>Abaixo disto a organização se dissolve.</summary>
     public int MinMembers { get; init; } = 3;
@@ -90,6 +108,9 @@ public sealed record OrganizationType
 
     /// <summary>Quanto o nome da organização pesa na fila da contratação (0 = nada): soma até isto ao bom nome do membro (−1 a 1).</summary>
     public double HiringWeight { get; init; }
+
+    /// <summary>#1504: é uma família do crime. Nulo = não é.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RacketRules? Racket { get; init; }
 }
 
 /// <summary>Socorro: a casa de um membro que não tem com que comprar recebe do tesouro o que falta para a semana, até

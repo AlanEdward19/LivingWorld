@@ -64,7 +64,7 @@ public static partial class PresentationLoader
 
     private static WorldPresentation? Read(JsonObject block, string at)
     {
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null && block["places"] is null && block["rails"] is null) return null;
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null && block["places"] is null && block["rails"] is null && block["plots"] is null && block["houseStyles"] is null && block["districts"] is null) return null;
         var effects = List(block["effects"], $"{at}.effects", MaxEffects, Effect);
         var forms = List(block["forms"], $"{at}.forms", MaxForms, Form);
         Unique(effects.Select(e => e.Id), $"{at}.effects");
@@ -82,8 +82,12 @@ public static partial class PresentationLoader
         var highways = block["highways"] is null ? null : List(block["highways"], $"{at}.highways", MaxHighways, Highway);
         var stones = block["stones"] is null ? null : List(block["stones"], $"{at}.stones", MaxStones, Stone);
         Unique((stones ?? []).Select(s => s.Type), $"{at}.stones");
-        return effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
-            : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null);
+        var plots = block["plots"] is null ? null : List(block["plots"], $"{at}.plots", MaxPlots, Plot);
+        var styles = block["houseStyles"] is null ? null : HouseStylesOf(block["houseStyles"], $"{at}.houseStyles");
+        var districts = block["districts"] is null ? null : List(block["districts"], $"{at}.districts", MaxDistricts, District);
+        Unique((districts ?? []).Select(d => d.Id), $"{at}.districts");
+        return effects.Count + forms.Count + (districts?.Count ?? 0) + (styles?.Count ?? 0) + (plots?.Count ?? 0) + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
+            : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null, Plots: plots is { Count: > 0 } ? plots : null, HouseStyles: styles is { Count: > 0 } ? styles : null, Districts: districts is { Count: > 0 } ? districts : null);
     }
 
     public const int MaxStones = 32;
@@ -179,12 +183,12 @@ public static partial class PresentationLoader
 
     private static PresentationForm Form(JsonObject o, string at)
     {
-        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId");
+        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId", "creature");
         string id = Id(o, at);
         string name = o["name"] is null ? id : Text(o["name"]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.name: texto de 1 a 80 letras");
         return new PresentationForm(id, name, Number(o, "scale", at, 0.2, 4, 1), OptionalColor(o, "tint", at), Hair(o["hair"], $"{at}.hair"),
             OptionalColor(o, "eyes", at), Glow(o["glow"], $"{at}.glow"), Outfit(o["outfit"], $"{at}.outfit"),
-            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"));
+            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"), Child(o, "creature", at, Creature));
     }
 
     /// <summary>Só a cor, ou <c>{color, style, lift, glow}</c>.</summary>
@@ -219,11 +223,16 @@ public static partial class PresentationLoader
     private static FormPart Part(JsonObject o, string at)
     {
         Only(o, at, "shape", "anchor", "size", "at", "rot", "color", "glow", "mirror");
-        bool mirror = false;
-        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
         return new FormPart(OneOf(o, "shape", at, Shapes, "box"), OneOf(o, "anchor", at, Anchors, "torso"),
             Vector(o, "size", at, 0.005, 2, 0.1), Vector(o, "at", at, -2, 2, 0), Vector(o, "rot", at, -360, 360, 0),
-            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), mirror);
+            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), Mirror(o, at));
+    }
+
+    private static bool Mirror(JsonObject o, string at)
+    {
+        bool mirror = false;
+        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
+        return mirror;
     }
 
     private static IReadOnlyList<double> Vector(JsonObject o, string key, string at, double min, double max, double fallback)

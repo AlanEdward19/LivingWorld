@@ -211,6 +211,8 @@ public class PositionalSnapshotTests
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
         world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: incêndio desligado some do snapshot
         world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules()); // #1369: emergências desligadas somem do snapshot
+        world.UsePress(new LivingWorld.Domain.Press.PressRules { Outlets = [new("folha", "Folha") { Voice = true }] }); // #1566: sem jornal somem do snapshot
+        world.UseRailways(new LivingWorld.Domain.Railways.RailRules { Lines = [new("linha", "Linha", [[0.0, 0.0], [50.0, 0.0]], [new("A", [1, 1]), new("B", [49, 1])])] }); // #1505: sem trem somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
         var expected = WorldSnapshot.ReflectedProperties

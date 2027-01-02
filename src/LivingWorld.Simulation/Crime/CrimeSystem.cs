@@ -89,7 +89,7 @@ public sealed class CrimeSystem : ISimulationSystem
             }
         }
 
-        if (fights) GrudgeFights(world, ctx, violence!, daysPerYear, guards, rng);
+        if (fights) GrudgeFights(world, ctx, violence!, daysPerYear, Pow(body, violence!.SexAgeExponent) * 1.5 * 1.5 * nurture, guards, rng);
         if (kidnap is not null || world.Crime?.Captives is not null) Kidnapping.Daily(world, ctx, day);
         if (crime && world.CrimeRules!.Justice.Enabled) Justice.Daily(world, ctx, day);
         if (person?.DrinkOn is { } drink) Tavern.Plan(world, ctx, drink, day);
@@ -293,21 +293,24 @@ public sealed class CrimeSystem : ISimulationSystem
 
     /// <summary>Mágoa que vira agressão (vingança, ciúme, herança, denúncia), pela intensidade que resta e pela propensão.</summary>
     private static void GrudgeFights(WorldState world, TickContext ctx, LivingWorld.Domain.Crime.ViolenceRules rules,
-        double daysPerYear, Dictionary<Guid, int>? guards, WorldRng rng)
+        double daysPerYear, double maxPropensity, Dictionary<Guid, int>? guards, WorldRng rng)
     {
         long now = ctx.CurrentTick;
         int hpd = world.Calendar.HoursPerDay;
         var grudges = world.Crime!.Grudges;
         grudges.RemoveAll(g => Violence.Intensity(rules, g, now, hpd) < rules.GrudgeFloor
             || world.FindNpc(new NpcId(g.Holder)) is not { IsAlive: true } || world.FindNpc(new NpcId(g.Target)) is not { IsAlive: true });
-        foreach (var grudge in grudges.ToList())
+        foreach (var grudge in grudges) // marcar a briga não mexe no livro das mágoas
         {
             var holder = world.FindNpc(new NpcId(grudge.Holder))!;
             var target = world.FindNpc(new NpcId(grudge.Target))!;
             if (holder.City != target.City || Violence.Domestic(holder, target) || holder.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
-            double chance = rules.GrudgeFightPerYear * Violence.Intensity(rules, grudge, now, hpd) / 100.0
+            // o sorteio vem antes da conta cara (corpo, temperamento, medo), como na briga por ofensa: acima do maior valor possível não há briga
+            double u = rng.NextDouble(), pressure = rules.GrudgeFightPerYear * Violence.Intensity(rules, grudge, now, hpd) / 100.0;
+            if (u >= pressure * maxPropensity / daysPerYear * (1 + 1e-9)) continue;
+            double chance = pressure
                 * Violence.Propensity(world, rules, holder, now) * Math.Max(0, 1 - Deterrence(world, holder, now, guards)) / daysPerYear;
-            if (rng.NextDouble() < chance) ScheduleFight(world, ctx, holder, target, grudge.Motive, rng);
+            if (u < chance) ScheduleFight(world, ctx, holder, target, grudge.Motive, rng);
         }
     }
 

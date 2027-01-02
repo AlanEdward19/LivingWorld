@@ -9,7 +9,7 @@ public static partial class FurniturePlanner
 {
     private static readonly int[] Turns = [0, 90, 180, 270];
 
-    private static IEnumerable<FurnitureBody> Arranged(string place, IReadOnlySet<CellCoord> room, int w, int d, IReadOnlySet<WallEdge> walls, CellCoord from, List<FurnitureBody> heads)
+    private static IEnumerable<FurnitureBody> Arranged(string place, IReadOnlySet<CellCoord> room, int w, int d, IReadOnlySet<WallEdge> walls, CellCoord from, List<FurnitureBody> heads, IReadOnlySet<CellCoord> taken)
     {
         if (room.Count == 0) yield break;
         int minX = room.Min(c => c.X), maxX = room.Max(c => c.X), minY = room.Min(c => c.Y), maxY = room.Max(c => c.Y);
@@ -27,6 +27,22 @@ public static partial class FurniturePlanner
                 yield return body;
             }
 
+            yield break;
+        }
+
+        if (place == ObjectPlaces.Spread)
+        {
+            // #1505: uma malha com corredor em volta de cada peça; primeiro o lugar mais longe do que já está na sala
+            int look = Turns.OrderBy(f => Deep(f, from)).ThenBy(f => f).Last();
+            var near = taken.Where(room.Contains).ToList();
+            int away(CellCoord c) => near.Count == 0 ? 0 : near.Min(t => Math.Abs(t.X - c.X) + Math.Abs(t.Y - c.Y));
+            var (stepX, stepY) = look is 0 or 180 ? (w + 2, d + 2) : (d + 2, w + 2);
+            foreach (var body in room
+                .Select(cell => new FurnitureBody(cell, w, d, look))
+                .Where(b => b.Cells.All(room.Contains))
+                .Where(b => (b.Cells.Min(c => c.X) - minX - 1) % stepX == 0 && (b.Cells.Min(c => c.Y) - minY - 1) % stepY == 0)
+                .OrderByDescending(b => b.Cells.Min(away)).ThenBy(b => b.Origin.Y).ThenBy(b => b.Origin.X))
+                yield return body;
             yield break;
         }
 

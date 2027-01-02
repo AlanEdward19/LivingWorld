@@ -31,9 +31,14 @@ func set_scope(kind: String, city_id: String = "", building_id: String = "") -> 
 	await api.observation_scope(source_id, scope)
 
 
+var _beating := false ## #548: um batimento por vez: o servidor lento não junta uma fila deles
+
+
 func heartbeat() -> void:
-	if not scope.is_empty():
+	if not scope.is_empty() and not _beating:
+		_beating = true
 		await api.observation_scope(source_id, scope)
+		_beating = false
 
 
 func clear() -> void:

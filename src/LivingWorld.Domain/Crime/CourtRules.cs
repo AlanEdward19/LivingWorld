@@ -37,6 +37,10 @@ public sealed record CourtRules
     public double GuardWageShare { get; init; } = 0.25;
     public int GuardReviewDays { get; init; } = 30;
 
+    /// <summary>#1504: os lugares da polícia (<c>Workplaces[].LocationTypeId</c>). A cidade que tem um deles tem por guarda quem tem cargo lá, pago pelo cargo. Nulo = só a regra de cima.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? GuardPlaces { get; init; }
+
     /// <summary>Com 1 guarda por 100 moradores: quanto cai o sucesso do furto, a chance de a ronda passar na hora do crime (testemunha e
     /// aparta a briga) e a de prender o denunciado que não foi pego no ato. Crescem com a densidade, até <see cref="GuardCeiling"/>.</summary>
     public double GuardTheftEffect { get; init; } = 0.2;

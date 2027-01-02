@@ -137,6 +137,7 @@ internal static class Kidnapping
         if (motive == "posse" && !BothAdults(world, offender, victim)) return; // #164: vale também para o ato que um mundo salvo antigo já tinha marcado
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
+        var from = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, victim); // #1566: de onde foi levada; depois disto o corpo já está no cativeiro
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
         var outcome = Justice.OnCrime(world, ctx, CrimeKind.Kidnapping, offender, victim, victim.Id.Value, victim.CurrentLocation,
             ransom, category, motive, caught: false, rng);
@@ -162,6 +163,7 @@ internal static class Kidnapping
         long taken = ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
         if (leavesChild) LivingWorld.Simulation.Population.Family.StrandedChildren.CausedBy(world, victim, taken);
+        if (world.Press is not null && outcome.Seers > 0) LivingWorld.Simulation.Press.PressIntake.Taken(world, ctx, victim, motive, from); // sem testemunha, só quando derem falta
     }
 
     /// <summary>#1050: a vítima muda de lugar sem andar até lá: sai do cômodo em que estava e larga o passo fino, senão a pose, o alcance e o

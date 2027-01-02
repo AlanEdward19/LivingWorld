@@ -64,6 +64,8 @@ public static partial class ScenarioRunner
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
         new LivingWorld.Simulation.Hearth.HearthSystem(), // #189: lenha, roupa de inverno e luz de cada casa, com o tempo do dia
         new LivingWorld.Simulation.Emergencies.EmergencySystem(), // #1369
+        new LivingWorld.Simulation.Press.PressSystem(), // #1566: sem o bloco Press, sai na primeira linha
+        new LivingWorld.Simulation.Railways.RailSystem(), // #1505: sem o bloco Railways, sai na primeira linha
         new LivingWorld.Simulation.Fire.FireSystem(), // #210: as causas do dia leem o tempo já sorteado
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),

@@ -47,7 +47,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
     {
         var client = _factory.CreateClient();
         var card = Assert.Single((await client.GetFromJsonAsync<PeriodSummaryResponse[]>("/periods", Web))!, p => p.PeriodId == "campina-do-poente").Card;
-        Assert.Equal(["elias", "alzira"], card.Lives!.Select(l => l.Id));
+        Assert.Equal(["elias", "alzira", "beto", "valter", "jair", "leonardo", "breno", "barbara", "ricardo", "celina"], card.Lives!.Select(l => l.Id));
         var stored = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/periods/campina-do-poente"))!;
         var scenario = (stored["periodDefinition"] ?? stored["PeriodDefinition"])!.AsObject();
         ((System.Text.Json.Nodes.JsonArray)scenario["Presentation"]!["Lives"]!).Add(System.Text.Json.Nodes.JsonNode.Parse(

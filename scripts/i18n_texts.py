@@ -231,6 +231,8 @@ def data_texts(root="."):
         elif isinstance(node, str):
             yield ".".join(trail), node
     for path in sorted(glob.glob(os.path.join(root, "scenarios/**/*.json"), recursive=True)):
+        if os.path.basename(path) == "press.json":  # #1566: cada texto do jornal já traz pt e en
+            continue
         path = path.replace(os.sep, "/")
         for trail, text in walk(json.load(open(path, encoding="utf-8")), []):
             yield path, trail, text
@@ -267,4 +269,4 @@ DATA_SKIP = re.compile(
 def visible_data(trail, text):
     if not LETTER.search(text) or (DATA_SKIP.search(trail) and trail != "Multiverse.Incursions.Causes.Goal"):
         return False
-    return not re.fullmatch(r"[a-z0-9_.:|/#-]+|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None
+    return not re.fullmatch(r"[a-z0-9_.:|/#-]+\??|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None

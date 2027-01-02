@@ -26,6 +26,8 @@ internal static class LifeRequests
     /// <summary>O alvo de quem decide por si (há pessoa com id 0).</summary>
     internal const long Self = -1;
 
+    private const string ReportRacket = "report-racket";
+
     /// <summary>As partes da carteira que a roda sugere emprestar.</summary>
     private static readonly int[] LendParts = [10, 4, 2];
 
@@ -71,7 +73,9 @@ internal static class LifeRequests
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
         Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
+        Railways.RailTrips.ForSelf(world, npc, uses); // #1505
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
+        if (LifeOffers.OpenOf(world, npc, LifeOfferActs.Racket) is not null) Add(ReportRacket, "Denunciar à guarda quem cobra proteção"); // #1504
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
@@ -145,8 +149,15 @@ internal static class LifeRequests
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
         if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
+        if (head == Railways.RailTrips.Verb) return Railways.RailTrips.Board(world, ctx, npc, arg); // #1505
         switch (head)
         {
+            case ReportRacket: // #1504
+                var demand = LifeOffers.OpenOf(world, npc, LifeOfferActs.Racket)!;
+                LifeOffers.Lapse(world, ctx, demand);
+                bool? heard = world.FindNpc(new NpcId(demand.From!.Value)) is { } thug ? Organizations.Rackets.PlayerReports(world, ctx, npc, thug, demand.Subject, demand.Amount) : null;
+                return heard is { } noted ? Said("done", noted ? "A guarda anotou a queixa, com o nome de quem cobrava." : "A guarda não quis anotar, e a família ficou sabendo.")
+                    : Said("refused", "Essa cobrança já não vale, e não há o que anotar.");
             case "court":
                 if (CourtshipSystem.Wish(world, other!, npc).No is { } veto) return Said("refused", veto switch
                 {

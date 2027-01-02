@@ -32,7 +32,7 @@ public static class ScenarioPackBlocks
     public static readonly IReadOnlyDictionary<string, string> NotForPacks = Reasons(
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
-            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies Rentals StartHour"),
+            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Owners Tenancies Rentals StartHour"),
         ("saiu com a tecnologia por eixos (#175): use Paving", "Emergence"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),
@@ -41,6 +41,7 @@ public static class ScenarioPackBlocks
         ("é a regra do domínio do poder, a mesma em todo mundo (#1444)", "PowerMastery"),
         ("são os pedidos entre moradores e as palavras da história, os mesmos em todo mundo (#1444)", "Favors LifeStory"),
         ("são o nome e o modelo das peças básicas da casa, de um arquivo do jogo; a peça do pacote já traz os dela (#1451)", "looks"),
+        ("são os jogos de cores das casas que o jogo já traz; os do pacote entram em Presentation.houseStyles (#1505)", "sets"),
         ("são as falas de base da conversa; o pacote traz as dele dentro de Social, em dialogue (#455)", "dialogue"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
@@ -58,7 +59,7 @@ public static class ScenarioPackBlocks
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "
             + "FoundingResourceThreshold# FoundingRouteThreshold# FoundingDefensibilityThreshold# FoundingLeadershipThreshold# OrganizationTicks# "
-            + "AbsorptionRingCells# CityLayout BuildingRecipes"),
+            + "AbsorptionRingCells# MigrationOpeningWaitDays# CityLayout BuildingRecipes"),
         .. Group(PeriodDynamicsLoader.Load, "Dynamics"),
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
@@ -74,6 +75,9 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
+        .. Group(Organizations.OrganizationScenarioBlock.Read, Organizations.OrganizationScenarioBlock.BlockName), // #1504: tipo de grupo novo soma por Id; grupo já formado entra no fim
+        .. Group(WorldRulesScenarioLoader.LoadPress, "Press"), // #1566: jornal novo soma por Id
+        .. Group(WorldRulesScenarioLoader.LoadRailways, "Railways"), // #1505: linha de trem nova soma por Id
         .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: true, Value: { } economy } ? WildlifeScenarioLoader.Load(json, economy) // #1427: bicho e planta por pacote
             : Result<WildlifeScenario?>.Fail(EconomyScenarioLoader.Load(json).Error!), "Wildlife"),
         .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),
@@ -88,7 +92,7 @@ public static class ScenarioPackBlocks
         .. Group(json => SmallChildScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "SmallChild"),
         .. Group(json => EngagementScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Engagement"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
-        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
+        .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingSwaps HomesBySize[] FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Faith Pregnancy Wear Repair Making Phone"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Group(json => PeriodCustoms.Load(JsonNode.Parse(json)!, ScenarioRunner.DefaultFamilyRules), "Family Unions CropYear"), // #183
@@ -122,6 +126,7 @@ public static class ScenarioPackBlocks
         PowerMakerPack.Key => new PackShape(Sets: ["PowerMaker.Sources"]),
         "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
         "Wildlife" => new PackShape(Keys: Map(("Wildlife.Species", "Species"), ("Wildlife.Life", "Species"), ("Wildlife.Plants", "Id")), Append: ["Wildlife.Looks"]),
+        "Organizations" => new PackShape(Keys: Map(("Organizations.Types", "Id")), Append: ["Organizations.Founded"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Marriage" => new PackShape(Keys: Map(("Marriage.Cultures", "Culture"))),

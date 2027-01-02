@@ -11,11 +11,13 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 var app
 var previous_scope := ["World", ""]
 var left_city := "" ## #1104: a cidade de onde se saiu para o mapa do mundo; é para ela que se volta do espaço
+var _middle := Vector3.ZERO ## o meio da cidade em que se está: sair dela para o mapa fica sobre ele
 var world_ref := ["World", ""]
 var interior_building := -1
 var gone_buildings := {} ## #237: prédios que o servidor disse não existirem (404)
@@ -87,9 +89,9 @@ func on_snapshot(envelope: Dictionary) -> void:
 ## a etapa de verdade; depois a cortina abre suave. Sem terreno em montagem (testes, mapa vazio), abre no mesmo quadro.
 func _reveal_when_drawn() -> void:
 	var terrain = app.world_view.terrain
-	if terrain.building() or app.world_view.staging or app.world_view.ground.drawing():
+	if terrain.building() or app.world_view.staging or app.world_view.ground.drawing() or _streets_drawing():
 		app.loading.set_stage(LoadingScreen.DRAWING)
-		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing()):
+		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing() or _streets_drawing()):
 			await app.get_tree().process_frame
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
@@ -97,9 +99,18 @@ func _reveal_when_drawn() -> void:
 		await Prewarm.wait_people(app.warm)
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
+	Avenue.rushed = false
 	app.loading.set_stage(LoadingScreen.OPENING)
 	app.loading.visible = false
 	app.on_world_shown()
+
+
+## #1505: as avenidas e as rodovias vêm aos poucos: a tela de entrada as espera.
+func _streets_drawing() -> bool:
+	for street in [app.world_view.ground.get_node_or_null("Avenues"), app.world_view.get_node_or_null("Highways")]:
+		if street != null and street.drawing():
+			return true
+	return false
 
 
 func _after_snapshot(kind: String, drawn_before: String, city_before: String) -> void:
@@ -120,6 +131,7 @@ func _after_snapshot(kind: String, drawn_before: String, city_before: String) ->
 		if not app.inspector.current.is_empty() and String(app.inspector.current.kind) == Registry.CITY: # #222: a ficha da cidade
 			app.inspector.inspect(Registry.ref(Registry.CITY, String(app.store.city.id)))
 		var area := built_area()
+		_middle = center_of(area)
 		if not app.director.active() and not _driving():
 			app.rig.focus(center_of(area))
 		var fit := city_fit_zoom(area, app.rig.max_size)
@@ -141,7 +153,7 @@ func _after_snapshot(kind: String, drawn_before: String, city_before: String) ->
 		left_city = city_before if drawn_before == "City" and app.store.cities.has(city_before) and not (app.cosmos != null and app.cosmos.active()) else ""
 		var first := first_city_bounds() if left_city == "" else (app.store.cities[left_city].bounds as Rect2i)
 		if first.size != Vector2i.ZERO and not app.director.active() and not _driving():
-			app.rig.focus(Grid.to_world(first.position + first.size / 2))
+			app.rig.focus(Grid.to_world(first.position + first.size / 2) if left_city == "" else _middle) # #1505: os limites somam as fazendas da estrada; quem sai fica sobre a cidade
 
 
 const CITY_EXIT_MIN := 13.0 ## o limiar de sair da cidade de sempre (cidade pequena)
@@ -189,17 +201,38 @@ func publish_observation(kind: String) -> void:
 				app.observer.set_scope("Building", city_id, str(interior_building))
 
 
-## Retângulo que cobre os prédios da cidade (ou os limites dela, se ainda não há prédios).
+## Retângulo que cobre os prédios da cidade (ou os limites dela, se ainda não há prédios). #1505: sem os que ficam muito longe dos outros: as fazendas da estrada puxavam o meio da cidade para o campo vazio.
 func built_area() -> Rect2i:
 	var area := Rect2i()
 	var first := true
+	var near := core_of(app.store.buildings.values().map(func(one: Dictionary) -> Vector2i: return one.cell))
 	for id in app.store.buildings:
 		var building: Dictionary = app.store.buildings[id]
+		if not near.has_point(building.cell):
+			continue
 		for entry in building.footprint:
 			var cell: Vector2i = building.cell + entry.cell
 			area = Rect2i(cell, Vector2i.ONE) if first else area.expand(cell).expand(cell + Vector2i.ONE)
 			first = false
 	return app.store.city.bounds if first else area
+
+
+## Onde está a maior parte de `cells`: até 2,5 vezes o afastamento do meio em cada eixo (numa cidade espalhada por igual, 2 já pegam tudo), e nunca menos de 24 células, para a vila pequena entrar inteira.
+static func core_of(cells: Array) -> Rect2i:
+	if cells.is_empty():
+		return Rect2i()
+	var from := Vector2i.ZERO
+	var to := Vector2i.ZERO
+	for axis in 2:
+		var line := cells.map(func(cell: Vector2i) -> int: return cell[axis])
+		line.sort()
+		var middle: int = line[line.size() / 2]
+		var away := line.map(func(at: int) -> int: return absi(at - middle))
+		away.sort()
+		var reach := maxi(24, int(away[away.size() / 2] * 2.5))
+		from[axis] = middle - reach
+		to[axis] = middle + reach + 1
+	return Rect2i(from, to - from)
 
 
 static func center_of(bounds: Rect2i) -> Vector3:

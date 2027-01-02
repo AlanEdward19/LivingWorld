@@ -141,6 +141,7 @@ internal static class UnwantedPregnancies
         foreach (var host in world.AliveNpcIndex.Alive)
             if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is { } h && h != child.Household && h != fathers
                 && world.FindHousehold(h) is { } open && !HouseholdCare.IsPlayersHome(world, open) // na casa de quem joga, receber alguém é decisão dele
+                && !(open.Dwelling is { } roof && LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, roof.Value)) // #1338: em chamas ninguém é recebido
                 && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (!nursling || Lactation.CanNurse(world, host, now))) hosts.Add(host);
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

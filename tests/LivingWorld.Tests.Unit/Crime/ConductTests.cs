@@ -489,6 +489,7 @@ public class ConductTests
     [InlineData("preso", false)]
     [InlineData("levado", false)]
     [InlineData("jogador", false)] // receber alguém na casa de quem joga é decisão dele
+    [InlineData("em chamas", false)] // #1338: ninguém é recebido numa casa que pega fogo
     [InlineData("casa do jogador", false)] // também quando quem abriria a porta é outro da casa
     public void Only_someone_who_is_at_large_takes_in_a_child_or_shelters_who_flees(string host, bool takesIn)
     {
@@ -500,6 +501,12 @@ public class ConductTests
             shelter = Home(world, new CellCoord(5, 5), aunt);
             if (host == "preso") CourtCustody.Put(world, aunt, CustodyKind.Sentence, 0, Here, null, 0);
             if (host == "levado") world.Crime!.Captives = [new Captivity { Victim = aunt.Id.Value, Offender = parent.Id.Value }];
+            if (host == "em chamas")
+            {
+                shelter.LiveIn(new BuildingId(7));
+                world.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [] });
+                world.Fire!.Active.Add(new LivingWorld.Simulation.Fire.ActiveFire { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Target = 7 });
+            }
             if (host == "jogador") Assert.True(aunt.Incarnate("p").IsSuccess);
             if (host == "casa do jogador")
             {
@@ -533,6 +540,23 @@ public class ConductTests
             if (kid.Household == shelter.Id) fled++;
         }
         Assert.Equal(takesIn ? 20 : 0, fled);
+    }
+
+    /// <summary>A pergunta "é parente?" da denúncia, sem montar a lista, responde o mesmo que a lista dos parentes vivos.</summary>
+    [Fact]
+    public void Asking_if_someone_is_kin_agrees_with_the_list_of_living_kin()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 2 * world.Calendar.HoursPerYear);
+        var people = world.Npcs.ToList();
+        int kin = 0;
+        foreach (var one in people)
+        {
+            var list = Violence.KinOf(world, one).Select(n => n.Id).ToHashSet();
+            kin += list.Count;
+            Assert.All(people, other => Assert.Equal(list.Contains(other.Id), Violence.IsKin(one, other)));
+        }
+        Assert.True(kin > 50, $"só {kin} parentescos: nada foi medido");
     }
 
     /// <summary>#164: o crime, a busca e a taverna passam pela mesma porta: quem está de cama, o idoso que depende de cuidado e a parida no resguardo não saem.</summary>

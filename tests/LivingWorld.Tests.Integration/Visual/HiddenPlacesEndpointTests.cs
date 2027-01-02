@@ -10,6 +10,7 @@ using LivingWorld.Api.World;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
@@ -62,6 +63,27 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
             var seen = await client.GetFromJsonAsync<JsonElement>(open);
             Assert.True(seen.GetProperty("rails").GetArrayLength() > 0, open);
             Assert.Equal(world.Presentation!.Places!.Count, seen.GetProperty("places").GetArrayLength());
+        }
+    }
+
+    [Fact]
+    public async Task The_moving_pictures_come_with_their_people_and_only_to_who_can_find_them()
+    {
+        var (client, world, outsider, folk, _) = await Begin();
+        const string path = "/extraordinary/pictures";
+        foreach (string blind in new[] { path, $"{path}?playerNpcId={outsider.Id.Value}" })
+            Assert.Equal(System.Net.HttpStatusCode.NoContent, (await client.GetAsync(blind)).StatusCode);
+        foreach (string open in new[] { $"{path}?playerNpcId=-1", $"{path}?playerNpcId={folk.Id.Value}" })
+        {
+            var seen = await client.GetFromJsonAsync<JsonElement>(open);
+            var shown = seen.GetProperty("shown");
+            var drawn = seen.GetProperty("people").EnumerateArray().ToDictionary(p => p.GetProperty("id").GetInt64());
+            Assert.False(string.IsNullOrEmpty(shown.GetProperty("paper").GetString()));
+            Assert.NotEmpty(shown.GetProperty("walls").EnumerateArray());
+            Assert.NotEmpty(shown.GetProperty("keys").EnumerateArray());
+            var portraits = shown.GetProperty("portraits").EnumerateArray().Select(p => p.GetInt64()).ToList();
+            Assert.NotEmpty(portraits);
+            Assert.All(portraits, id => Assert.Equal(world.FindNpc(new NpcId(id))!.Name, drawn[id].GetProperty("observable").GetProperty("name").GetString()));
         }
     }
 

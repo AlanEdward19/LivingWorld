@@ -102,6 +102,24 @@ public sealed partial class CreditTests
         Assert.Equal(forge, smith.Profession);
     }
 
+    /// <summary>Quem foi preso durante a licença não consta na oficina enquanto está na cela; solto, volta ao lugar.</summary>
+    [Fact]
+    public void Who_is_held_during_the_leave_only_comes_back_once_free()
+    {
+        var (v, shop, _, smith) = ShopAndSeeker(2);
+        v.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        var captivity = new LivingWorld.Simulation.Crime.Captivity { Victim = smith.Id.Value, Offender = -1 };
+        v.World.Crime!.AddCaptivity(captivity);
+        v.World.Ground!.OnLeave.Add([smith.Id.Value, shop.Id.Value]);
+
+        LivingWorld.Simulation.Cities.Works.BuildWorks.Tick(v.World, v.Ctx);
+        Assert.Null(smith.Employer);
+
+        v.World.Crime.RemoveCaptivity(captivity);
+        LivingWorld.Simulation.Cities.Works.BuildWorks.Tick(v.World, v.Ctx);
+        Assert.Equal(shop.Id, smith.Employer);
+    }
+
     /// <summary>A oficina que acaba de abrir ainda não vendeu nada: o capital de giro da abertura já paga a primeira pessoa além do dono.</summary>
     [Fact]
     public void A_shop_that_just_opened_can_take_its_first_hand_before_selling_anything()

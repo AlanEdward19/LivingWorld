@@ -4,6 +4,7 @@ extends RefCounted
 ## `busy()` é falso e nada roda por quadro.
 
 const WeakView := preload("res://Scenes/power/weak_view.gd")
+const Gear := preload("res://Scenes/power/power_gear.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -26,6 +27,7 @@ const LEAD_MS := 150.0 ## a pose do disparo começa antes de ele sair: o braço 
 const CUT_MS := 400.0 ## o motor tirou o uso a menos disto do golpe: ele aconteceu (o relógio daqui é que vinha atrás); antes, foi interrompido
 const STRIKE_MS := 250.0 ## sem a hora do motor: do disparo ao golpe
 const SHORT_MS := 300.0 ## o que sobra do uso depois do golpe é curto demais para um estouro: vale a duração do dado
+const FIRST_MS := 1500.0 ## o primeiro uso de quem acabou de mostrar poder chega atrasado: acabou a menos disto, ainda se vê
 const AT_HIT: Array[String] = ["burst", "ground"] ## estouram onde e quando o golpe chega
 const REACH_U := 2.2 ## em volta do corpo: o que a pose mais larga alcança, com folga para um quadro de voo
 const RELOOK_U := 0.5 ## andou isto: olha de novo o que está em volta
@@ -37,6 +39,7 @@ const DEV_ID := -2 ## quem os passos de desenvolvimento mexem, sem uso no motor
 
 var layer
 var woke := Callable() ## (há alguém com poder à vista): avisado só quando muda; o resto do jogo não pergunta a cada quadro
+var carried := Callable() ## #1504: (id, células, até que hora do mundo): o arco leva o corpo do jogador; -INF = acabou antes da hora
 var _told := false
 var landing = null ## #1019: o anel de onde o corpo do jogador vai pousar; nasce no primeiro salto
 var _people: Dictionary = {} ## id -> estado de quem tem poder à vista
@@ -100,6 +103,7 @@ func forget(id: int) -> void:
 		return
 	_people.erase(id)
 	_tell()
+	Gear.drop(state)
 	_silence(state)
 	if is_instance_valid(state.actor):
 		_hurry(state, false)
@@ -153,7 +157,7 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			elif state.casts[key].has("cast"):
 				_go_on(state, state.casts[key], cast, data.kind, now_ms)
 			continue
-		if first and cast.duration > 0.0 and cast.start + cast.duration < now_ms:
+		if first and cast.duration > 0.0 and cast.start + cast.duration + FIRST_MS < now_ms:
 			state.casts[key] = {"fx": 0, "held": false, "when": 0.0} # já tinha acabado quando a pessoa apareceu
 			continue
 		state.casts[key] = {"fx": 0, "held": data.kind in HELD and not cast.guessed, "when": _when(cast, data.kind), "cast": cast, "posed": false}
@@ -409,12 +413,30 @@ func step(delta: float, now_ms: float = 0.0) -> void:
 			_tell()
 			continue
 		_advance(state, delta, now_ms)
+		Gear.step(self, state, now_ms) # #1504: o cabo do gancho e a capa do planar
 		if state.actor.driven and state.power.air.get("to") != null and now_ms < state.power.air.end:
 			arc = state.power.air
+		_carry(id, state, now_ms)
 		if (state.leaving or not _shows(state.power)) and state.change == 0 and state.body.idle():
 			forget(id)
 	_mark(arc)
 	FrameCost.add("power_body", started)
+
+
+## #1504: o motor só põe o corpo de quem joga no destino quando o salto, o planar ou a amarra acaba; até lá ele ficava parado na tela e pulava
+## no fim. No relógio do mundo, vai de onde estava até lá.
+func _carry(id: int, state: Dictionary, now_ms: float) -> void:
+	var air: Dictionary = state.power.air
+	var flies: bool = carried.is_valid() and state.actor.driven and air.get("kind", "") in ["leap", "tether"] and air.get("to") != null and now_ms >= air.start and now_ms < air.end
+	if state.has("arc") and (not flies or state.arc.start != air.start):
+		if now_ms < state.arc.end: # derrubado no meio do caminho: volta a valer a posição do motor
+			carried.call(id, state.arc.from, -INF)
+		state.erase("arc")
+	if not flies:
+		return
+	if not state.has("arc"):
+		state.arc = {"start": air.start, "end": air.end, "seen": now_ms, "from": Vector2(state.actor.position.x, state.actor.position.z) / Grid.CELL}
+	carried.call(id, (state.arc.from as Vector2).lerp(Vector2(air.to) + Vector2(0.5, 0.5), inverse_lerp(state.arc.seen, air.end, now_ms)), air.end)
 
 
 ## #1019: o anel no lugar em que o arco do jogador acaba; vazio = não está em arco nenhum.
@@ -553,6 +575,9 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	state.rising = goal > body.lift + 0.001
 	if goal == body.lift:
 		return
+	if goal > 0.0 and air.kind == "rail": # #1505: no vagão, de pé no piso dele
+		body.lift = goal
+		return
 	if goal > 0.0 and air.kind != "flight": # o arco já vem liso do relógio
 		body.lift = lerpf(body.lift, goal, 1.0 - exp(-24.0 * delta))
 		state.fell = maxf(state.fell, body.lift)
@@ -606,6 +631,8 @@ func _pose_of(state: Dictionary) -> String:
 	if state.change != 0 or power.charge > 0.0 or state.wind > 0.0:
 		return "charge"
 	if maxf(state.body.lift, state.body.high) > 0.02 and not (climb != null and (climb.treading() or power.air.is_empty())): # quem acaba de largar a parede não paira
+		if power.air.get("kind") == "rail":
+			return ""
 		if power.air.get("kind") == "tether":
 			return "swing"
 		if power.air.get("kind") == "leap":

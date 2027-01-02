@@ -111,12 +111,12 @@ public static class CausalPolicy
         WorldEventKind.EngagementStrained, // #1186: a paciência de quem espera
         WorldEventKind.ChildStranded, // #201: da morte de quem a levava, ou de se separarem
         WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
-        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, WorldEventKind.VehicleCrashed, WorldEventKind.VehicleMended, WorldEventKind.GranarySale, // #167: vêm do estado da casa e da mata
+        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, WorldEventKind.VehicleCrashed, WorldEventKind.VehicleMended, WorldEventKind.NewsPublished, WorldEventKind.SecretBlackmailed, WorldEventKind.SecretSold, WorldEventKind.GranarySale, // #167: vêm do estado da casa e da mata
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
         WorldEventKind.HouseWentCold, WorldEventKind.WinterGarmentMade, // #189: vêm do estado da casa, não de um evento
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
-        WorldEventKind.HomeWaresBought, WorldEventKind.CommonsShared, // #168: compra da casa e partilha do cofre (rotina de moeda)
+        WorldEventKind.HomeWaresBought, WorldEventKind.CommonsShared, WorldEventKind.CityTaxChanged, // #168: compra da casa e partilha do cofre (rotina de moeda)
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
         WorldEventKind.OfficeTaken, // #165: a escolha de quem julga e o contrato da guarda não vêm de um evento anterior

@@ -228,6 +228,14 @@
      "weight": 2
     }
    ],
+   "struck": {
+    "minutes": 30,
+    "label": "Abalado",
+    "labelFemale": "Abalada",
+    "icon": "tense",
+    "face": "fear",
+    "color": "b58ae0"
+   },
    "labels": [
     {
      "below": 20,

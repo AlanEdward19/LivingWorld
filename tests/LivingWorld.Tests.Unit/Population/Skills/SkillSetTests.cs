@@ -8,6 +8,21 @@ namespace LivingWorld.Tests.Unit.Population.Skills;
 public class SkillSetTests
 {
     [Fact]
+    public void Reading_a_view_before_or_after_growth_never_aliases_the_overflow()
+    {
+        var two = SkillSet.Empty.WithGains([(new(5), 7), (new(3), 1)], 100);
+        var view = two.Values;
+        var three = two.WithGain(new(4), 22, 100);
+        var beforeView = three.WithGain(new(4), -2, 100);
+        Assert.Equal([7d, 1, 22], three.Values.Values);
+        var afterView = three.WithGain(new(4), -5, 100);
+        Assert.Equal([7d, 1], view.Values);
+        Assert.Equal(20, beforeView.Best());
+        Assert.Equal(17, afterView.Best());
+        Assert.Equal(22, three.Best());
+    }
+
+    [Fact]
     public void Batch_crossing_inline_capacity_preserves_order_and_previous_views()
     {
         var original = new SkillSet(new Dictionary<int, double> { [9] = 10, [2] = 5, [7] = 8, [3] = 2 });

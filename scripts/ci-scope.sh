@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 UNIT_PARTS=5; INTEGRATION_PARTS=2; CLIENT_PARTS=2 # escolhidos pelo tempo medido (docs/harness-speed.md)
 # Quem no Unit lê client/ (test-ci-parts.sh reprova se um teste novo ler e não estiver aqui).
-CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests CareerCardTests WayOut1448Tests"
+CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests CareerCardTests WayOut1448Tests DarkCity1504Tests"
 if [ "${1:-}" = "--client-readers" ]; then
   for name in $CLIENT_READERS; do printf '%s' "${sep:-}FullyQualifiedName~.$name."; sep='|'; done; echo; exit 0
 fi

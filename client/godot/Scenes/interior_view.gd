@@ -116,6 +116,8 @@ var _windows: Dictionary = {} ## #1365: as que o morador abriu ou fechou
 var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
+var _style: Dictionary = {} ## #1505: as cores do estilo da casa para a peça que se desenha agora
+var _wall_tones: Dictionary = {} ## #1505: Vector3i(célula local, andar) -> cor da parede do cômodo
 var _paint_wall: Dictionary = {} ## #264: "andar|ax,ay,bx,by" -> cor da parede
 var _room_rects := {} ## #268: por andar, o retângulo de cada cômodo do motor em células absolutas (para a câmera do jogador enquadrar o cômodo do corpo)
 var _bounds := Rect2() ## planta do térreo em células absolutas (para a caixa da câmera do jogador)
@@ -581,6 +583,7 @@ func _any_planned(objects: Dictionary) -> bool:
 ## #237: desenha cada peça no andar, célula e giro que o motor deu; peça sem `cell` não coube (o motor não a pôs). O uso (cama etc.) vale em qualquer andar.
 func _place_planned(info: Dictionary, objects: Dictionary, factory, only: int) -> void:
 	var containers := {}
+	var styles: Array = objects.get("styles") if objects.get("styles") is Array else []
 	var piece_index := -1
 	for placed in objects.furniture:
 		piece_index += 1
@@ -601,7 +604,9 @@ func _place_planned(info: Dictionary, objects: Dictionary, factory, only: int) -
 		var yaw := deg_to_rad(float(placed.get("facing", 0)))
 		_lit_piece = piece_index
 		_lit_snapshot = bool(placed.get("lit", false))
+		_style = styles[level] if level < styles.size() and styles[level] is Dictionary else {}
 		var node := _add_object(factory, String(placed.id), int(placed.variation), cell, containers[level], yaw)
+		_style = {}
 		_piece_nodes[piece_index] = node
 		_lit_piece = -1
 		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null, true)
@@ -613,7 +618,7 @@ func _footprint_center(factory, piece_id: String, yaw: float) -> Vector2:
 
 
 func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, parent: Node3D, yaw: float = 0.0) -> Node3D:
-	var node: Node3D = factory.build(piece_id, variation)
+	var node: Node3D = factory.build(piece_id, variation, _style)
 	var center := _footprint_center(factory, piece_id, yaw)
 	node.position += Grid.flat(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 	node.rotation.y = yaw
@@ -842,6 +847,10 @@ func _read_rooms(info: Dictionary) -> void:
 func _tints_of(info: Dictionary, level: int) -> Dictionary:
 	var tints := {}
 	var rooms: Array = _rooms_of(info, level).get("rooms", [])
+	for room in rooms:
+		if room.get("wall") is String:
+			for cell in room.cells:
+				_wall_tones[Vector3i(int(cell.x), int(cell.y), level)] = Color(String(room.wall))
 	if rooms.size() < 2 and (rooms.is_empty() or not rooms[0].get("floor") is Dictionary):
 		return tints
 	for room in rooms:
@@ -979,7 +988,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		node.mesh = box
 		var base_wall := Color("9a948a") if int(panel.material) == WALL_STONE else Color("a27b52")
 		var painted_wall: Variant = _paint_wall.get("%d|%s" % [level, String(panel.get("edge", ""))])
-		node.material_override = _material(painted_wall if painted_wall is Color else base_wall, "plaster") # #264: a cor da parede é a tinta que o motor diz
+		node.material_override = _material(painted_wall if painted_wall is Color else _wall_tones.get(Vector3i(int(panel.cell.x), int(panel.cell.y), level), base_wall), "plaster") # #264: a cor da parede é a tinta que o motor diz
 		var center := absolute.get_center()
 		node.position = Vector3(center.x * Grid.CELL, wall_height() / 2.0, center.y * Grid.CELL)
 		node.layers = 1 | LAMP_SHADOW_LAYER
@@ -1349,6 +1358,7 @@ func _clear() -> void:
 	_lit_key = ""
 	_waiting.clear()
 	_laid.clear()
+	_wall_tones.clear()
 	_info = {}
 	_factory = null
 	_lifts.clear()

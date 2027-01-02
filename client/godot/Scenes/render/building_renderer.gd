@@ -14,6 +14,7 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const NightMarks := preload("res://Scenes/render/night_marks.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
@@ -106,6 +107,15 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	if Cost.unbounded_slices:
 		step(SLICE_MS * 1.5)
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
+
+
+## #1504: a cara dos bairros chegou depois dos prédios: todos entram outra vez na fila, do mais perto.
+func repaint(store) -> void:
+	if store == null or store.kind != "City" or nodes.is_empty():
+		return
+	for id in nodes:
+		_stale[id] = true
+	rebuild(store, get_viewport().get_camera_3d().global_position if is_inside_tree() and get_viewport().get_camera_3d() != null else Vector3.INF)
 
 
 ## #308: o chão mudou de altura (um lote novo foi nivelado): só o prédio que ficou fora do patamar dele é redesenhado.
@@ -351,6 +361,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
 	Arcane.dress(node, info)
+	NightMarks.dress(node, info, String(Dress.body_of(state).name)) # #1504: o farol e o esconderijo, de noite
 	return node
 
 
@@ -1047,6 +1058,10 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		wall_materials[key] = _shared_flat(form.country.wall, form.country.matter) if not form.country.is_empty() else _shared_flat(wall_color_of(form, key, "", int(info.id)), wall_kind(key, "", int(form.wall_craft)))
 		if home and form.country.is_empty() and not made.is_empty():
 			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)), wall_kind(key, made.finish, int(form.wall_craft)))
+	if String(form.urban.get("kind", "")) == "gazette": # #1504: o térreo é da mesma pedra escura, seja qual for o material da parede
+		trim = Urban.Gazette.stone(_shared_flat, -0.2)
+		for key in wall_materials:
+			wall_materials[key] = Urban.Gazette.stone(_shared_flat)
 	var windows: Array = []
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
@@ -1243,7 +1258,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var floors: int = 1 if tall else int(info.floors)
 	var chosen: Dictionary = form.get("windows", {}) # #1365
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
-	var wall_top: float = Grid.floor_height() if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
+	var wall_top: float = Urban.ground(int(info.floors), String(form.get("urban", {}).get("kind", ""))) if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.BOARDS) if finish in ["planks", "plaster"] else null
@@ -1290,9 +1305,14 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
 		if tall and Urban.sells(form) and not shared: # #1369: a vitrine corrida no térreo
-			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, Grid.floor_height() * 0.56, 0) + face.abs() * 0.04,
-				center + Vector3(0, Grid.floor_height() * 0.38, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
+			var high: float = Urban.sign_low(int(info.floors), String(form.urban.kind)) - 0.06 - Grid.units(0.35) # do rodapé ao letreiro
+			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, high, 0) + face.abs() * 0.04,
+				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine(form))
 			glass.name = "ShopWindow"
+			continue
+		if tall and String(form.get("urban", {}).get("kind", "")) == "gazette": # #1504: os arcos no lugar da vitrine
+			if not shared:
+				Urban.Gazette.arches(root, center + face * thickness / 2.0, face, size.x + size.z - thickness, wall_top - 0.15, _shared_flat)
 			continue
 		if not form.get("country", {}).is_empty(): # #1369: as janelas são as de `country_front.gd`
 			continue
@@ -1355,7 +1375,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	if tall:
 		var plot := Vector2i(made.along, made.span) if made.axis_x else Vector2i(made.span, made.along)
 		Tower.raise(root, info, form, corner, plot, height, found.door_out)
-		Urban.hang(self, root, form, corner, plot, found.door_at, found.door_out)
+		Urban.hang(self, root, form, corner, plot, found.door_at, found.door_out, int(info.floors))
 	return found
 
 
@@ -1422,7 +1442,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 		_pole_mesh = CylinderMesh.new()
 		_pole_mesh.top_radius = 0.025
 		_pole_mesh.bottom_radius = 0.035
-		_pole_mesh.height = 0.85
+		_pole_mesh.height = Grid.units(LampPosts.POLE_TALL_M)
 		_pole_mesh.radial_segments = 10
 		_pole_mesh.rings = 1
 		_bulb_mesh = SphereMesh.new()
@@ -1435,7 +1455,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	var post := MeshInstance3D.new()
 	post.mesh = _pole_mesh
 	post.material_override = _post_material
-	post.position = at + Vector3(0, 0.425, 0)
+	post.position = at + Vector3(0, Grid.units(LampPosts.POLE_TALL_M) / 2.0, 0)
 	post.name = "LampPost"
 	post.set_meta("part", "LampPost")
 	parent.add_child(post)
@@ -1445,7 +1465,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	var bulb := MeshInstance3D.new()
 	bulb.mesh = _bulb_mesh
 	bulb.material_override = lamp_material
-	bulb.position = at + Vector3(0, 0.9, 0)
+	bulb.position = at + Vector3(0, LampPosts.bulb_y(), 0)
 	bulb.name = "Lamp"
 	bulb.set_meta("part", "Lamp")
 	parent.add_child(bulb)
