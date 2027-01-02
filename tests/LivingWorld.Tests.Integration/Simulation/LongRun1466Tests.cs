@@ -4,7 +4,10 @@ using LivingWorld.Api.Realtime;
 using LivingWorld.Api.Simulation;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
@@ -36,10 +39,11 @@ public class LongRun1466Tests : IClassFixture<LivingWorldApiFactory>
         public T Of<T>() where T : notnull => Factory.Services.GetRequiredService<T>();
     }
 
-    private Bench Start(TimeProvider clock, int rung, ulong seed, int people = 20) // cada teste com a sua semente: o disco guarda um mundo por semente
+    private Bench Start(TimeProvider clock, int rung, ulong seed, int people = 20, LivingWorldApiFactory? host = null) // cada teste com a sua semente: o disco guarda um mundo por semente
     {
-        _factory.ResetCanonicalWorld(seed, people);
-        var bench = new Bench(_factory, _factory.Services.GetRequiredService<TickLoopService>(), _factory.Services.GetRequiredService<SimulationHost>(), _factory.Services.GetRequiredService<WorldHost>());
+        var factory = host ?? _factory;
+        factory.ResetCanonicalWorld(seed, people);
+        var bench = new Bench(factory, factory.Services.GetRequiredService<TickLoopService>(), factory.Services.GetRequiredService<SimulationHost>(), factory.Services.GetRequiredService<WorldHost>());
         bench.Loop.RunOneCycle(); // em pausa: assenta o que o teste anterior deixou
         bench.Loop.Clock = clock;
         bench.Host.ResetRhythmOverrides();
@@ -59,7 +63,8 @@ public class LongRun1466Tests : IClassFixture<LivingWorldApiFactory>
         long hours = fast.World.CurrentDate.TotalHours;
         string hash = WorldSnapshot.CanonicalHash(fast.World);
 
-        var skip = Start(TimeProvider.System, SimulationHost.SkipRung, 14661);
+        using var other = new LivingWorldApiFactory(); // o mesmo mundo outra vez não cabe no disco em que o primeiro já está: os saves dele seriam recusados
+        var skip = Start(TimeProvider.System, SimulationHost.SkipRung, 14661, host: other);
         Assert.Null(skip.Loop.RunLongSlice()); // o pulo de sempre segue um tick por ciclo
         while (skip.World.CurrentDate.TotalHours < hours) skip.Loop.RunOneCycle();
 
@@ -140,6 +145,19 @@ public class LongRun1466Tests : IClassFixture<LivingWorldApiFactory>
             Assert.Equal(bench.World.CurrentDate.TotalHours, library.List().Single(w => w.WorldId == library.CurrentId).CurrentDate);
         }
         finally { library.Saved = saved; }
+    }
+
+    /// <summary>Trocar o mundo com acontecimentos por gravar não os leva para o registro do que entra: o número deles batia com o dos dele, e nenhum save seguinte entrava.</summary>
+    [Fact]
+    public void A_world_that_takes_the_place_of_another_is_saved_with_only_its_own_events()
+    {
+        var before = Start(new SteppingClock(0.5), Most, 14670);
+        before.Of<BufferingWorldEventSink>().Record(new WorldEvent(5, WorldEventKind.Birth, "do mundo de antes"));
+
+        var bench = Start(new ManualTimeProvider(), Month, 14671);
+        var library = bench.Of<SavedWorldLibrary>();
+        library.SaveNow(bench.World);
+        Assert.Empty(library.Repository.LoadEvents(BranchId.Root));
     }
 
     [Fact]

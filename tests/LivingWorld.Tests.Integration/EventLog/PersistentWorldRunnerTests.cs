@@ -1,3 +1,4 @@
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
@@ -74,6 +75,30 @@ public class PersistentWorldRunnerTests
         var resumed = runner.LoadLatest();
         Assert.Equal((ulong)999, resumed!.Seed);
         Assert.Equal(0, resumed.CurrentDate.TotalHours);
+    }
+
+    /// <summary>Um lote que o banco recusava voltava inteiro no save seguinte, que o banco recusava também: o mundo nunca mais se gravava.</summary>
+    [Fact]
+    public void An_event_older_than_the_last_saved_one_does_not_keep_the_world_from_being_saved_again()
+    {
+        using var context = OpenInMemoryDb();
+        var repository = new SqliteWorldRepository(context);
+        var runner = new PersistentWorldRunner(repository, BranchId.Root, snapshotIntervalTicks: 24);
+        var sink = new BufferingWorldEventSink();
+        var (world, clock) = ScenarioRunner.Create(Seed);
+        void Day(params WorldEvent[] events)
+        {
+            clock.Run(world, 24);
+            foreach (var evt in events) sink.Record(evt);
+            runner.SnapshotBehind(world, sink);
+            runner.CommitFinished(wait: true);
+        }
+        Day(new WorldEvent(1, WorldEventKind.Birth, "a"), new WorldEvent(24, WorldEventKind.Death, "b"));
+        Day(new WorldEvent(1, WorldEventKind.Marriage, "atrasado"), new WorldEvent(48, WorldEventKind.Birth, "c"));
+        Day(new WorldEvent(72, WorldEventKind.Marriage, "d"));
+
+        Assert.Equal(72, runner.LoadLatest()!.CurrentDate.TotalHours);
+        Assert.Equal(["a Birth", "atrasado Marriage", "b Death", "c Birth", "d Marriage"], repository.LoadEvents(BranchId.Root).Select(e => $"{e.Payload} {e.Kind}"));
     }
 
     [Fact]

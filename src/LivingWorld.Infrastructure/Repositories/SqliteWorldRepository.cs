@@ -68,7 +68,16 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         // (estável) antes de gravar mantém as duas ordens iguais.
         // #690: o mesmo tick pode receber um segundo lote (salvar, agir com o mundo parado e salvar de novo): a sequência continua
         var sequenceByTick = new Dictionary<long, int>();
-        if (last is { } stored) sequenceByTick[stored.Tick] = stored.Sequence + 1;
+        var onDisk = last;
+        if (onDisk is { } stored)
+        {
+            sequenceByTick[stored.Tick] = stored.Sequence + 1;
+            // evento anterior ao último gravado: recomeçar do 0 batia com os que já estão no tick dele, e o lote, recusado, voltava em todo save seguinte
+            foreach (var some in events.Where(e => e.Tick < stored.Tick).Select(e => e.Tick).Distinct().Chunk(200))
+                foreach (var row in context.EventLog.Where(l => l.BranchId == branch.Value && some.Contains(l.Tick))
+                    .GroupBy(l => l.Tick).Select(g => new { Tick = g.Key, Sequence = g.Max(l => l.Sequence) }))
+                    sequenceByTick[row.Tick] = row.Sequence + 1;
+        }
         foreach (var evt in events.OrderBy(e => e.Tick))
         {
             int sequence = sequenceByTick.GetValueOrDefault(evt.Tick);
@@ -80,7 +89,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
                 BranchId = branch.Value,
                 Tick = evt.Tick,
                 Sequence = sequence,
-                Kind = EventLogKindEncoding.Encode(evt.Kind.ToString(), kindPool!),
+                Kind = onDisk is { } end && evt.Tick < end.Tick ? EventLogKindEncoding.EncodeLate(evt.Kind.ToString()) : EventLogKindEncoding.Encode(evt.Kind.ToString(), kindPool!),
                 Payload = evt.Payload,
                 EventId = evt.EventId,
                 CauseEventId = evt.CauseEventId,
@@ -196,7 +205,7 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         var pool = new StringInternPool();
         EventLogKindEncoding.SeedPool(pool, whole.Where(l => !l.Kind.StartsWith(EventLogKindEncoding.InternedPrefix))
             .OrderBy(l => l.Tick).ThenBy(l => l.Sequence).Select(l => l.Kind));
-        var stored = kinds.Concat(Enumerable.Range(0, pool.Count).Where(i => kinds.Contains(pool.Resolve(i))).Select(i => $"{EventLogKindEncoding.InternedPrefix}{i}")).ToList();
+        var stored = kinds.Concat(kinds.Select(EventLogKindEncoding.EncodeLate)).Concat(Enumerable.Range(0, pool.Count).Where(i => kinds.Contains(pool.Resolve(i))).Select(i => $"{EventLogKindEncoding.InternedPrefix}{i}")).ToList();
 
         var found = log.Where(l => stored.Contains(l.Kind)).ToList();
         var known = found.Where(l => l.EventId is not null).Select(l => l.EventId!.Value).ToHashSet();
