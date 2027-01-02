@@ -234,7 +234,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Socialize) return CompanyTargetOf(npc);
         long now = world.CurrentDate.TotalHours;
         // quem nem guarda solidão não procura ninguém: o teste mais barato vem antes de achar a casa
-        if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < psyche.SeekCompanyLoneliness * 1000) return null;
+        if ((npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < psyche.SeekCompanyLoneliness * 1000) && !LacksCompany(world, npc, now)) return null;
         if (npc.Household is not { } hh || world.FindHousehold(hh) is not { } home) return null;
         // só quem está em casa e sente falta de gente (convívio abaixo da linha de urgência) sai à procura; o resto conversa onde está
         if (WhyNotSeeking(world, npc, home, now) != SeekGate.Open) return null;
@@ -260,12 +260,13 @@ public sealed partial class BehaviorDecisionSystem
     {
         // o mais barato primeiro (custo, AD-186): a solidão guardada, sem decaimento, já é o teto da solidão de agora
         double threshold = world.NeedsRules.Psyche.SeekCompanyLoneliness;
-        if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000) return SeekGate.NotLonely;
-        if (100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
+        bool lacks = LacksCompany(world, npc, now); // #1428: a falta de gente já é motivo, sem esperar as noites sozinho
+        if (!lacks && (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000)) return SeekGate.NotLonely;
+        if (!lacks && 100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
         // #426: longe de casa só procura quem a decisão deste tick achou de folga (no turno, a pessoa fica no posto)
         if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.WorldKey, world.CacheKey) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.AtMs == world.CurrentDate.TotalMilliseconds)) return SeekGate.Away;
         // e só quem já se sente só (a solidão das conversas sem ninguém): uma noite sozinho em casa não tira ninguém de casa
-        if (LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
+        if (!lacks && LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
         return SeekGate.Open;
     }
 
@@ -394,6 +395,10 @@ public sealed partial class BehaviorDecisionSystem
             }
         return false;
     }
+
+    /// <summary>#151: já está na cidade para onde a casa se muda. #1428: também quem espera ali que outro traga a pequena da casa (aí <see cref="RelocationDestinationOf"/> é nulo).</summary>
+    private static bool AwaitsTheMove(WorldState world, Npc npc) =>
+        npc.Household is { } h && world.FindHousehold(h)?.PendingRelocationCity is { } moving && world.FindCity(moving)?.Location == npc.CurrentLocation;
 
     private static CellCoord? RelocationDestinationOf(WorldState world, Npc npc) =>
         npc.Household is { } householdId

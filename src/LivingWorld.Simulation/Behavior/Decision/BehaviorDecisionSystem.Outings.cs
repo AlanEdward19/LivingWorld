@@ -170,7 +170,7 @@ public sealed partial class BehaviorDecisionSystem
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
         // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
-        bool stays = world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany;
+        bool stays = !IsRestless(world, npc) /* #1428 */ && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany;
         var here = npc.CurrentLocation;
         var feast = LivingWorld.Simulation.Behavior.Needs.SocialDays.Now(world, npc); // #149: o que o dia do calendário soma a cada destino; a festa tira de casa
         int toSquare = feast.Square > 0 ? maxCells * FeastReach : maxCells;
