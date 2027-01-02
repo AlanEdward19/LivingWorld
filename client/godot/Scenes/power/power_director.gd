@@ -4,6 +4,7 @@ extends RefCounted
 ## `busy()` é falso e nada roda por quadro.
 
 const WeakView := preload("res://Scenes/power/weak_view.gd")
+const Gear := preload("res://Scenes/power/power_gear.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -101,6 +102,7 @@ func forget(id: int) -> void:
 		return
 	_people.erase(id)
 	_tell()
+	Gear.drop(state)
 	_silence(state)
 	if is_instance_valid(state.actor):
 		_hurry(state, false)
@@ -410,6 +412,7 @@ func step(delta: float, now_ms: float = 0.0) -> void:
 			_tell()
 			continue
 		_advance(state, delta, now_ms)
+		Gear.step(self, state, now_ms) # #1504: o cabo do gancho e a capa do planar
 		if state.actor.driven and state.power.air.get("to") != null and now_ms < state.power.air.end:
 			arc = state.power.air
 		if (state.leaving or not _shows(state.power)) and state.change == 0 and state.body.idle():
