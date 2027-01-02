@@ -1253,6 +1253,16 @@
   },
   "Crime": {
     "Enabled": true,
+    "RefusedBirth": {
+      "EndingNorm": "Shameful",
+      "InfanticideNorm": "Crime",
+      "FailChance": 0.02,
+      "HarmChance": 0.02,
+      "Harm": 5,
+      "DeathRisk": 0.000007,
+      "ExecutionShare": 0,
+      "BanishShare": 0
+    },
     "Violence": {
       "QuarrelPerYear": 0.006,
       "LethalChance": 0.003

@@ -92,6 +92,7 @@ internal static class Justice
     {
         CrimeKind.SexualAssault => Math.Max(SexualViolenceRules.AdultYears, world.CrimeRules!.SexualViolence?.MinAgeYears ?? 0),
         CrimeKind.Kidnapping when motive == "posse" => world.CrimeRules!.Kidnapping?.PossessionFromYears ?? SexualViolenceRules.AdultYears,
+        CrimeKind.EndedPregnancy or CrimeKind.Infanticide => RefusedBirthRules.AdultYears, // #1436: a decisão é só de adulta
         _ => 0,
     };
 
@@ -188,6 +189,27 @@ internal static class Justice
         // AD-154: o crime de dentro de casa ou às escondidas só mancha a fama quando alguém de fora viu ou quando é denunciado
         if (!IsPersonal(kind) || seers > 0) AddInfamy(world, accused, rules.InfamyPerCrime, !IsProperty(kind), now);
         return new CrimeOutcome(crime.Id, seers, accused);
+    }
+
+    /// <summary>#1436: um crime que ninguém viu, mas de que alguém soube: o caso abre com quem sabe, e cada um denuncia ou cala como sempre. Devolve o caso (-1 = nenhum).</summary>
+    internal static long OpenKnown(WorldState world, TickContext ctx, CrimeKind kind, Npc offender, long victimId, string good, string motive, IReadOnlyList<Npc> knowers)
+    {
+        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return -1;
+        var crime = new CrimeCase
+        {
+            Id = world.Crime!.NextCaseId++,
+            Kind = kind,
+            Offender = offender.Id.Value,
+            Victim = victimId,
+            Tick = ctx.CurrentTick,
+            City = offender.City.Value,
+            Good = good,
+            Motive = motive,
+            Accused = offender.Id.Value,
+            Knowers = [.. knowers.Select(k => new CaseKnower { Npc = k.Id.Value, Accused = offender.Id.Value })],
+        };
+        world.Crime.Cases.Add(crime);
+        return crime.Id;
     }
 
     /// <summary>#210: o caso de dano aberto hoje contra <paramref name="offender"/> nesta cidade (o prédio que o poder dele atingiu), ou nulo.</summary>
@@ -329,16 +351,17 @@ internal static class Justice
         {
             if (rng.NextDouble() >= rules.RumorTellsPerDay) continue;
             var teller = crime.Knowers[i];
+            if (world.FindNpc(new NpcId(teller.Npc)) is { } mouth && !RefusedBirths.MayHear(world, crime.Kind, mouth)) continue; // #1436: virou personagem de alguém
             var contacts = world.RelationshipTargetsOf(new NpcId(teller.Npc));
             if (contacts.Count == 0) continue;
             var heard = contacts[Math.Min(contacts.Count - 1, (int)(rng.NextDouble() * contacts.Count))];
             if (heard.Value == crime.Offender && heard.Value == teller.Accused) continue; // não se conta ao próprio acusado
-            if (crime.Knowers.Exists(k => k.Npc == heard.Value) || world.FindNpc(heard) is not { IsAlive: true } hearer) continue;
+            if (crime.Knowers.Exists(k => k.Npc == heard.Value) || world.FindNpc(heard) is not { IsAlive: true } hearer || !RefusedBirths.MayHear(world, crime.Kind, hearer)) continue;
             long accused = teller.Accused, value = teller.Value;
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive));
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive), RefusedBirths.Blamable(world, crime.Kind));
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });
@@ -364,7 +387,8 @@ internal static class Justice
         {
             if (k.Npc == crime.Victim && !victimGone) { reporter = k; break; }
             // vítima morta ou sem dono (a oficina da cidade): denuncia quem sabe, o primeiro vivo
-            if (victimGone && reporter is null && k.Npc != crime.Victim && k.Npc != crime.Offender && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true }) reporter = k;
+            if (victimGone && reporter is null && k.Npc != crime.Victim && k.Npc != crime.Offender && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true } knows
+                && RefusedBirths.MayReport(world, crime, knows, k.Accused)) reporter = k; // #1436: quem sabia, ou foi apontado por engano, pode ter virado personagem de alguém
         }
         if (reporter is null || reporter.Accused < 0) return;
         if (world.FindNpc(new NpcId(reporter.Npc)) is not { IsAlive: true } who || world.FindNpc(new NpcId(reporter.Accused)) is not { } accused)
@@ -498,7 +522,7 @@ internal static class Justice
         var rules = world.CrimeRules!.Justice;
         double infamy = InfamyOf(world, accused.Id.Value, now).All / 100.0;
         return (rules.ConvictBase + rules.ConvictPerWitness * crime.Witnesses + (crime.Caught ? rules.ConvictCaught : 0)
-            + rules.ConvictInfamy * infamy + (IsPersonal(crime.Kind) ? rules.ConvictPerWitness / 2 : 0)) // a palavra da vítima
+            + rules.ConvictInfamy * infamy + (IsPersonal(crime.Kind) && crime.Kind is not (CrimeKind.Infanticide or CrimeKind.EndedPregnancy) ? rules.ConvictPerWitness / 2 : 0)) // a palavra da vítima (#1436: aqui não há quem fale)
             * ConvictFactor(world.CrimeRules, crime.Kind);
     }
 
@@ -531,6 +555,12 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
+        if (crime.Kind == CrimeKind.Infanticide && world.CrimeRules.RefusedBirth is { } refused) // #1436
+        {
+            double fate = rng.NextDouble();
+            if (fate < refused.ExecutionShare) return ("forca", 0);
+            if (fate < refused.ExecutionShare + refused.BanishShare) return ("banimento", 0);
+        }
         if (crime.Kind == CrimeKind.Arson)
             return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)
@@ -543,7 +573,8 @@ internal static class Justice
 
         long owed = crime is { Kind: CrimeKind.Extortion, Value: 0 } ? rules.AssaultFine // #1566: cobrou e não levou: a multa fixa da tentativa
             : IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
-            : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine : rules.AssaultFine;
+            : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine
+            : crime.Kind == CrimeKind.EndedPregnancy ? world.CrimeRules.RefusedBirth?.EndingFine ?? 0 : rules.AssaultFine;
         long paid = Math.Min(owed, convict.Wallet.Amount);
         if (paid > 0 && convict.TryDebitWallet(new Money(paid)).IsSuccess)
         {
@@ -628,6 +659,8 @@ internal static class Justice
         CrimeKind.Escape => "fuga",
         CrimeKind.Arson => "incendio",
         CrimeKind.Extortion => "chantagem",
+        CrimeKind.Infanticide => "infanticidio",
+        CrimeKind.EndedPregnancy => "aborto",
         _ => "homicidio",
     };
 
@@ -670,7 +703,8 @@ internal static class Justice
     }
 
     /// <summary>Crime contra a pessoa em que a vítima conhece o autor e decide ela mesma (ou quem fala por ela) se denuncia.</summary>
-    public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault;
+    public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault
+        or CrimeKind.Infanticide or CrimeKind.EndedPregnancy;
 
     private static double ReportFactor(CrimeRules rules, CrimeKind kind) => kind switch
     {

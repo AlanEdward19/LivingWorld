@@ -938,4 +938,10 @@ public enum WorldEventKind
 
     /// <summary>#164: a mãe decidiu sobre a criança que veio de violência — payload: <c>criancaId|maeId|decisao (aceita, entregue, sem-quem-acolha)|casaId</c>.</summary>
     UnwantedChild,
+
+    /// <summary>#1436: uma gestante decidiu interromper a gestação — payload: <c>maeId|paiId|causa|desfecho (interrompida, seguiu, morte)|saúdePerdida|quantosSouberam|casoId (-1 = nenhum)</c>.</summary>
+    PregnancyEnded,
+
+    /// <summary>#1436: um recém-nascido que ninguém acolheu não foi deixado viver — payload: <c>criancaId|maeId|causa|quantosSouberam|casoId (-1 = nenhum)</c>.</summary>
+    NewbornRefused,
 }

@@ -174,6 +174,21 @@ public class LyingBodyTests
         Assert.True(path.Distinct().Count() >= 2);
     }
 
+    /// <summary>#1436: uma morte que ninguém deve encontrar não deixa corpo à vista; a pessoa morre igual.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void An_unseen_death_leaves_no_body_to_be_found(bool unseen, int bodies)
+    {
+        var a = Arena(Soon);
+        var (_, at, _) = House(a);
+        Place(a.World, a.Other, at);
+        a.Fast(0);
+        NpcDeath.Apply(a.World, a.Ctx, a.Other, WorldEventKind.Death, unseen: unseen);
+        Assert.False(a.Other.IsAlive);
+        Assert.Equal(bodies, a.World.LyingDead?.Count ?? 0);
+    }
+
     [Fact]
     public void A_body_in_a_house_that_was_torn_down_is_on_the_street()
     {

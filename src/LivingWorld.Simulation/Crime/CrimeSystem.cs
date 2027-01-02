@@ -21,7 +21,8 @@ namespace LivingWorld.Simulation.Crime;
     WorldEventKind.InheritanceDisputed, WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded,
     WorldEventKind.SexualAssault, WorldEventKind.OfficeTaken, WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned,
     WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.PrisonVisited, WorldEventKind.FledHome,
-    WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild], Consumers = ["timeline.crime"])]
+    WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild,
+    WorldEventKind.PregnancyEnded, WorldEventKind.NewbornRefused], Consumers = ["timeline.crime"])]
 public sealed class CrimeSystem : ISimulationSystem
 {
     public const string SystemName = "crime";
@@ -358,6 +359,14 @@ public sealed class CrimeSystem : ISimulationSystem
     private static void HandlePersonCrime(WorldState world, TickContext ctx, string[] parts, WorldRng rng)
     {
         var rules = world.CrimeRules!;
+        // #1436: a gestante que já sabe, e o recém-nascido
+        if (parts[0] is RefusedBirths.KnowsPrefix or RefusedBirths.NewbornPrefix)
+        {
+            if (Find(world, parts[1]) is not { } mother) return;
+            if (parts[0] == RefusedBirths.KnowsPrefix) RefusedBirths.Knows(world, ctx, mother, long.Parse(parts[2], CultureInfo.InvariantCulture)); // o pai pode já ter morrido
+            else if (Find(world, parts[2]) is { } newborn) RefusedBirths.Newborn(world, ctx, mother, newborn);
+            return;
+        }
         // #164: a família que sai à procura, a gravidez que aparece e a decisão sobre a criança
         if (parts[0] is SearchTrip.Prefix or UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix)
         {

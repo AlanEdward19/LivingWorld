@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Crime;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
@@ -82,5 +83,9 @@ public sealed class ScenarioSurveyTests
         Assert.Equal(Text(World(Payload(scenario)), "Climate"), Text(world, "Climate")); // o clima é do lugar, não da época
         Assert.Equal(code.EconomyRules.Credit, world.EconomyRules.Credit);
         Assert.Equal(JsonSerializer.Serialize(code.PopulationRules.LifeTable), JsonSerializer.Serialize(world.PopulationRules.LifeTable));
+        // #1436: a época traz o filho que não se podia ter; a vila de código não o tem (os mundos do menu, sim)
+        var refused = world.CrimeRules!.RefusedBirthOn!;
+        Assert.Equal((RefusedBirthNorm.Shameful, RefusedBirthNorm.Crime), (refused.EndingNorm, refused.InfanticideNorm));
+        Assert.Null(code.CrimeRules!.RefusedBirth);
     }
 }

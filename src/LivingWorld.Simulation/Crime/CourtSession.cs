@@ -54,7 +54,8 @@ internal static class CourtSession
     /// <summary>Quem julga este caso: o juiz da cidade, ou o seguinte na ordem quando ele é parte (ou já julgou, na apelação).</summary>
     private static Npc? JudgeFor(WorldState world, TickContext ctx, CityId city, CrimeCase crime, long except = -1)
     {
-        bool Party(Npc n) => n.Id.Value == crime.Accused || n.Id.Value == crime.Victim || n.Id.Value == crime.ReportedBy || n.Id.Value == except;
+        bool Party(Npc n) => n.Id.Value == crime.Accused || n.Id.Value == crime.Victim || n.Id.Value == crime.ReportedBy || n.Id.Value == except
+            || !RefusedBirths.MayHear(world, crime.Kind, n); // #1436: destes casos só julga adulto, e nunca por quem joga
         if (JudgeOf(world, ctx, city) is { } judge && !Party(judge)) return judge;
         return Ranked(world, city, Choice(world), ctx.CurrentTick).FirstOrDefault(n => !Party(n));
     }
@@ -111,7 +112,7 @@ internal static class CourtSession
     public static bool OnReported(WorldState world, TickContext ctx, CrimeCase crime, Npc accused, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        bool grave = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault
+        bool grave = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault or CrimeKind.Infanticide
             || (Justice.IsProperty(crime.Kind) && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)
             || (world.Crime!.RecordOf(accused.Id.Value)?.Convictions ?? 0) >= 2;
         if (!grave || HungerTheft(crime) || world.Crime!.Holds(accused.Id.Value)
@@ -157,6 +158,7 @@ internal static class CourtSession
             CrimeKind.Theft or CrimeKind.Damage => HungerTheft(crime) ? crime.Value : crime.Value + (long)(rules.FineMultiple * crime.Value),
             CrimeKind.SexualAssault => world.CrimeRules.SexualViolence!.Fine,
             CrimeKind.Assault or CrimeKind.DomesticAssault => rules.AssaultFine,
+            CrimeKind.EndedPregnancy => world.CrimeRules.RefusedBirth?.EndingFine ?? 0, // #1436
             _ => 0,
         };
     }
@@ -175,6 +177,7 @@ internal static class CourtSession
         {
             CrimeKind.Theft or CrimeKind.Damage => crime.Value / (double)Math.Max(1, world.CrimeRules.Justice.GraveTheftValue),
             CrimeKind.Assault or CrimeKind.DomesticAssault => 0.5 + crime.Value / (2.0 * Math.Max(1, world.CrimeRules.Violence.HarmMean)),
+            CrimeKind.EndedPregnancy => 0.5, // #1436: como a agressão sem ferimento
             _ => 2.0,
         };
         return Math.Max(0, Math.Min(2.0, damage) + rules.PriorWeight * priors - (HungerTheft(crime) ? rules.HungerMitigation : 0)) * rigour;
@@ -222,6 +225,11 @@ internal static class CourtSession
                 return rng.NextDouble() < crimes.Justice.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
             case CrimeKind.Kidnapping:
                 return rng.NextDouble() < crimes.Kidnapping!.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
+            case CrimeKind.Infanticide when crimes.RefusedBirth is { } refused: // #1436
+                double fate = rng.NextDouble();
+                if (fate < refused.ExecutionShare) return SentenceDegree.Execution;
+                if (fate < refused.ExecutionShare + refused.BanishShare) return SentenceDegree.Banishment;
+                return SentenceDegree.Jail;
             case CrimeKind.SexualAssault:
                 double roll = rng.NextDouble();
                 if (roll < crimes.SexualViolence!.ExecutionShare) return SentenceDegree.Execution;
@@ -290,7 +298,7 @@ internal static class CourtSession
         if (guilty)
         {
             court.Custom = Math.Clamp(court.Custom + rules.CustomPull * (Temper(judge) - court.Custom), 0.7, 1.3); // o precedente
-            if (degree >= SentenceDegree.Flogging) degree = Pardon(world, ctx, judge, accused, crime.Id, degree, rules.PardonBase, rng);
+            if (degree >= SentenceDegree.Flogging) degree = Pardon(world, ctx, judge, accused, crime, degree, rules.PardonBase, rng);
             Justice.Mark(world, accused, crime, now, degree switch { SentenceDegree.Restitution => 0.5, SentenceDegree.Labour => 0.75, _ => 1.0 });
             if (degree < SentenceDegree.Banishment) (paid, relief) = Settle(world, accused, crime, degree, now);
             punishment = Name(degree);
@@ -326,10 +334,10 @@ internal static class CourtSession
             if (from is not null) PrisonVisits.GiveBackFood(world, from);
             return;
         }
-        double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? 1
+        double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault or CrimeKind.Infanticide ? 1
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = GraveOf(world, crime.Kind) is { JailDays: > 0 } grave ? grave.JailDays
-            : rules.Penalties?.DaysFor(crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? Math.Max(gravity, rules.BanishFrom) : gravity)
+            : rules.Penalties?.DaysFor(crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault or CrimeKind.Infanticide ? Math.Max(gravity, rules.BanishFrom) : gravity)
                 ?? rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick, from);
         LeavesBehind(world, ctx, npc);
@@ -403,7 +411,7 @@ internal static class CourtSession
 
     /// <summary>O pedido de perdão: a chance sobe com o vínculo do juiz (parente vale inteiro), a boa fama e o que a família paga (só se
     /// perdoado). A pena desce um degrau; a dívida com a vítima fica.</summary>
-    private static SentenceDegree Pardon(WorldState world, TickContext ctx, Npc? judge, Npc convict, long caseId, SentenceDegree degree, double basis, WorldRng rng)
+    private static SentenceDegree Pardon(WorldState world, TickContext ctx, Npc? judge, Npc convict, CrimeCase crime, SentenceDegree degree, double basis, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
         if (judge is null) return degree; // sem ninguém que presida, não há a quem pedir
@@ -414,7 +422,7 @@ internal static class CourtSession
         if (roll >= chance)
         {
             if (roll >= chance + rules.PardonPaid || rules.PardonFee <= 0 || world.FindActiveCity(convict.City) is not { } city
-                || CourtCustody.PayerOf(world, convict, rules.PardonFee) is not { } payer || !payer.TryDebitWallet(new Money(rules.PardonFee)).IsSuccess) return degree;
+                || CourtCustody.PayerOf(world, convict, rules.PardonFee, crime.Kind) is not { } payer || !payer.TryDebitWallet(new Money(rules.PardonFee)).IsSuccess) return degree;
             fee = rules.PardonFee;
             city.CreditTreasury(new Money(fee));
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: fee, spending: 0);
@@ -425,7 +433,7 @@ internal static class CourtSession
             _ => SentenceDegree.Jail,
         };
         if (rules.Penalties is { } epoch) less = (SentenceDegree)epoch.Nearest((int)less, most: (int)degree - 1); // #1023
-        ctx.LogEvent(WorldEventKind.Pardoned, $"{convict.Id.Value}|{judge.Id.Value}|{caseId}|{Name(degree)}|{Name(less)}|{fee}", Theft.SourceName);
+        ctx.LogEvent(WorldEventKind.Pardoned, $"{convict.Id.Value}|{judge.Id.Value}|{crime.Id}|{Name(degree)}|{Name(less)}|{fee}", Theft.SourceName);
         return less;
     }
 
@@ -444,7 +452,7 @@ internal static class CourtSession
         if (world.FindNpc(new NpcId(outlaw.Npc)) is not { IsAlive: true } npc) return;
         var asCase = new CrimeCase { Id = outlaw.CaseId, Kind = outlaw.Kind, Accused = outlaw.Npc, Offender = outlaw.Npc, Victim = -1, City = outlaw.City };
         var judge = JudgeFor(world, ctx, new CityId(outlaw.City), asCase);
-        var degree = Pardon(world, ctx, judge, npc, outlaw.CaseId, SentenceDegree.Banishment, world.CrimeRules!.CourtOn!.OutlawPardonChance, rng);
+        var degree = Pardon(world, ctx, judge, npc, asCase, SentenceDegree.Banishment, world.CrimeRules!.CourtOn!.OutlawPardonChance, rng);
         if (degree < SentenceDegree.Banishment)
         {
             court.Outlaws.Remove(outlaw);

@@ -33,7 +33,7 @@ mundo de antes, com o mesmo hash. Padrões, limites e o que cada número quer di
   acaba sem criança viva encerra a pendência; dos gêmeos, a decisão vale para os dois.
 - **União imposta**: só com a norma do cenário (`OffenderMustMarry`, `BrideAbduction`), **desligada no padrão**, e só entre adultos livres:
   menos de 18 anos é erro de validação. A família cede ou não, recebe a indenização, e a união começa com mágoa.
-- **Aborto e infanticídio não existem no motor**: a issue #164 os reserva à decisão do dono.
+- **Aborto e infanticídio** são outro bloco, desligado no padrão (#1436): [refused-births.md](refused-births.md).
 
 ## Resgate negociado (`RansomTalks`)
 O pedido cai 6% por dia de conversa até 40%, em até 12 dias. A família oferece o que tem; alguém em quem a família confia (≥ 40)

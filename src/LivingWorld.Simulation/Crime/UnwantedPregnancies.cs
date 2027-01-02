@@ -121,8 +121,22 @@ internal static class UnwantedPregnancies
                 return;
             }
         }
+        if (HandOver(world, ctx, mother, child, now)) return;
+        if (Lactation.Enabled(world) && Lactation.IsNursling(world, child, now))
+            ctx.ScheduleEvent(now + RetryDays * world.Calendar.HoursPerDay, CrimeSystem.SystemName, $"{ChildPrefix}|{mother.Id.Value}|{child.Id.Value}|1");
+        else
+        {
+            Log(ctx, child, mother, "sem-quem-acolha");
+            Forget(world, known);
+        }
+    }
+
+    /// <summary>A mãe entrega a criança a quem a acolha; falso se ninguém pode. Enquanto ela mama, só a uma casa com quem a amamente.</summary>
+    internal static bool HandOver(WorldState world, TickContext ctx, Npc mother, Npc child, long now)
+    {
         bool nursling = Lactation.Enabled(world) && Lactation.IsNursling(world, child, now);
-        var fathers = world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
+        var known = Of(world, mother.Id.Value, child.Id.Value); // nula: a criança não veio de violência
+        var fathers = known is null ? null : world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
         var hosts = new List<Npc>(); // de outra casa da cidade; enquanto a criança mama, só quem a possa amamentar
         foreach (var host in world.AliveNpcIndex.Alive)
             if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is { } h && h != child.Household && h != fathers
@@ -131,17 +145,10 @@ internal static class UnwantedPregnancies
                 && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (!nursling || Lactation.CanNurse(world, host, now))) hosts.Add(host);
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
-        if (hosts.Count > 0 && !world.OntogenyRules.OrphanCareLegacy && OrphanCareSystem.TryTakeIn(world, ctx, child, hosts))
-        {
-            Log(ctx, child, mother, "entregue");
-            Forget(world, known);
-        }
-        else if (nursling) ctx.ScheduleEvent(now + RetryDays * world.Calendar.HoursPerDay, CrimeSystem.SystemName, $"{ChildPrefix}|{mother.Id.Value}|{child.Id.Value}|1");
-        else
-        {
-            Log(ctx, child, mother, "sem-quem-acolha");
-            Forget(world, known);
-        }
+        if (hosts.Count == 0 || world.OntogenyRules.OrphanCareLegacy || !OrphanCareSystem.TryTakeIn(world, ctx, child, hosts)) return false;
+        Log(ctx, child, mother, "entregue");
+        if (known is not null) Forget(world, known);
+        return true;
     }
 
     private static void Log(TickContext ctx, Npc child, Npc mother, string decision) =>

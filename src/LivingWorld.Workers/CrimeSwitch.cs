@@ -35,6 +35,13 @@ public static class CrimeSwitch
         if (keys.Contains("aftermath")) rules = rules with { Aftermath = null };
         if (keys.Contains("ransom")) rules = rules with { RansomTalks = null };
         if (keys.Contains("danger")) rules = rules with { Danger = null };
+        // #1436: liga a gestação interrompida e o infanticídio, com o costume dado (tolerated, shameful, crime) ou os padrões
+        if (keys.FirstOrDefault(k => k.StartsWith("+refused", StringComparison.Ordinal)) is { } refused)
+        {
+            var birth = new RefusedBirthRules();
+            if (refused.Split('=') is [_, var name]) birth = birth with { EndingNorm = Enum.Parse<RefusedBirthNorm>(name, true), InfanticideNorm = Enum.Parse<RefusedBirthNorm>(name, true) };
+            rules = rules with { RefusedBirth = birth };
+        }
         return rules;
     }
 }

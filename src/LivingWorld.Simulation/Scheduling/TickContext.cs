@@ -30,7 +30,8 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         // Record before witness-loss handling, even when there is no external sink.
         if (world.HistoryRules.Enabled && kind is not (WorldEventKind.FactRecorded
             or WorldEventKind.ReportConverted or WorldEventKind.CompensatingCorrection
-            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated))
+            or WorldEventKind.PossessionResisted or WorldEventKind.NpcInstantiated
+            or WorldEventKind.PregnancyEnded or WorldEventKind.NewbornRefused)) // #1436: é segredo, não história da vila; quem soube está no caso
         {
             bool ofNature = SignificanceCalculator.IsOfNature(sourceSystem);
             bool ofTown = world.HistoryRules.Towns is not null && !ofNature && SocietyMilestones.EventKinds.Contains(kind) // #827: o que é da cidade pesa por ela

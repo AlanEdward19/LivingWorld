@@ -171,9 +171,9 @@ internal static class CourtCustody
     public static bool TryBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (crime.Kind == CrimeKind.Homicide || world.FindActiveCity(new CityId(crime.City)) is null) return false;
+        if (crime.Kind is CrimeKind.Homicide or CrimeKind.Infanticide || world.FindActiveCity(new CityId(crime.City)) is null) return false;
         long bail = BailOf(world, crime);
-        if (rng.NextDouble() >= rules.BailPayChance || PayerOf(world, npc, bail) is not { } payer) return false;
+        if (rng.NextDouble() >= rules.BailPayChance || PayerOf(world, npc, bail, crime.Kind) is not { } payer) return false;
         return PayBail(world, ctx, npc, crime, payer, bail);
     }
 
@@ -181,8 +181,8 @@ internal static class CourtCustody
         Math.Max(world.CrimeRules!.CourtOn!.BailMinCoin, (long)(world.CrimeRules.CourtOn.BailMultiple * CourtSession.Owed(world, crime)));
 
     /// <summary>Algum parente pode e quer pagar a fiança (a mesma chance de quando ele foi preso)?</summary>
-    internal static bool FamilyWouldPay(WorldState world, Npc npc, long bail, WorldRng rng) =>
-        rng.NextDouble() < world.CrimeRules!.CourtOn!.BailPayChance && PayerOf(world, npc, bail) is not null;
+    internal static bool FamilyWouldPay(WorldState world, Npc npc, CrimeKind kind, long bail, WorldRng rng) =>
+        rng.NextDouble() < world.CrimeRules!.CourtOn!.BailPayChance && PayerOf(world, npc, bail, kind) is not null;
 
     /// <summary>A fiança sai de <paramref name="payer"/> para o caixa da cidade e o preso é solto até o julgamento.</summary>
     internal static bool PayBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, Npc payer, long bail)
@@ -197,13 +197,13 @@ internal static class CourtCustody
     }
 
     /// <summary>Quem paga pela pessoa: ela mesma ou o parente (na mesma cidade) com mais moeda, se ainda lhe sobra uma semana de jornal.</summary>
-    internal static Npc? PayerOf(WorldState world, Npc npc, long coin)
+    internal static Npc? PayerOf(WorldState world, Npc npc, long coin, CrimeKind kind)
     {
         long keep = 7 * LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world);
         if (npc.Wallet.Amount >= coin + keep) return npc;
         Npc? best = null;
         foreach (var kin in Violence.KinOf(world, npc))
-            if (kin.City == npc.City && kin.Wallet.Amount >= coin + keep && !world.Crime!.Holds(kin.Id.Value)
+            if (kin.City == npc.City && kin.Wallet.Amount >= coin + keep && !world.Crime!.Holds(kin.Id.Value) && RefusedBirths.MayHear(world, kind, kin)
                 && (best is null || kin.Wallet.Amount > best.Wallet.Amount)) best = kin;
         return best;
     }

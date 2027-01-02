@@ -28,14 +28,15 @@ internal static class CrimeTestWorld
     }
 
     public static WorldState New(TheftRules? theft = null, CrimeRules? crime = null, ulong seed = 1, LivingWorld.Domain.Geography.Map.WorldMap? map = null,
-        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, LivingWorld.Domain.Cities.CityRules? cities = null)
+        LivingWorld.Domain.Ontogeny.OntogenyRules? ontogeny = null, LivingWorld.Domain.Cities.CityRules? cities = null,
+        LivingWorld.Domain.History.HistoryRules? history = null)
     {
         var world = new WorldState(
             Calendar, seed, map ?? ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: ScenarioRunner.DefaultEconomyRules,
             economyCatalog: ScenarioRunner.DefaultEconomyCatalog, familyRules: ScenarioRunner.DefaultFamilyRules,
-            theftRules: theft ?? TheftRules.Default, ontogenyRules: ontogeny, cityRules: cities);
+            theftRules: theft ?? TheftRules.Default, ontogenyRules: ontogeny, cityRules: cities, historyRules: history);
         world.UseCrime(crime);
         return world;
     }

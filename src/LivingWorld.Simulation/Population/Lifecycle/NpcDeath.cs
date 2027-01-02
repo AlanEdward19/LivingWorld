@@ -22,13 +22,14 @@ public static class NpcDeath
     /// <param name="cause">Nome da causa no payload (<c>npcId|nome</c>) quando o kind não a diz (AD-164: a sobra da tábua e o
     /// combate saem como <c>Death</c>); vazio, o payload é só o id.</param>
     /// <param name="killer">#217: quem o matou, para que a criança que renasce dele não o ame.</param>
-    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
+    /// <param name="unseen">#1436: não fica corpo à vista para alguém encontrar; o resto da morte é igual.</param>
+    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null, bool unseen = false)
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
         LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
         var by = killer is { } hand ? world.FindNpc(hand) : null;
-        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, by); // #1188
+        var body = unseen ? null : LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, by); // #1188
         bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
         if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
         if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is { } cell) LivingWorld.Simulation.Crime.PrisonVisits.GiveBackFood(world, cell); // #1022: antes das mãos e do espólio, para os herdeiros

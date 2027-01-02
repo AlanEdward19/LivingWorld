@@ -108,6 +108,8 @@
       "fuga": {"pt": "fuga", "en": "escape"},
       "incendio": {"pt": "incêndio criminoso", "en": "arson"},
       "chantagem": {"pt": "chantagem", "en": "blackmail"},
+      "aborto": {"pt": "aborto", "en": "abortion"},
+      "infanticidio": {"pt": "infanticídio", "en": "infanticide"},
       "homicidio": {"pt": "homicídio", "en": "homicide"},
       "juiz": {"pt": "juiz", "en": "judge"},
       "guarda": {"pt": "guarda", "en": "guard"},

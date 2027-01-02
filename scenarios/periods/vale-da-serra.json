@@ -5,7 +5,7 @@
     ]
   },
   "Emergencies": {"Enabled": true},
-  "Crime": { "Court": { "JailVisits": {}, "Patrol": {} } },
+  "Crime": { "RefusedBirth": { "EndingNorm": "Shameful", "InfanticideNorm": "Crime" }, "Court": { "JailVisits": {}, "Patrol": {} } },
   "Fire": { "Enabled": true },
   "Presentation": {
     "Name": "Vale da serra",

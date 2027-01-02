@@ -121,6 +121,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.FledHome] = "Alguém fugiu da violência de casa",
             [WorldEventKind.UnwantedPregnancy] = "Uma gravidez pesou numa casa",
             [WorldEventKind.UnwantedChild] = "Uma mãe decidiu sobre a criança",
+            [WorldEventKind.PregnancyEnded] = "Uma gestação foi interrompida",
+            [WorldEventKind.NewbornRefused] = "Um recém-nascido não foi criado",
             [WorldEventKind.InheritanceDisputed] = "Herdeiros brigaram pela herança",
             [WorldEventKind.DomesticViolence] = "Houve uma agressão dentro de casa",
             [WorldEventKind.Kidnapped] = "Houve um sequestro",

@@ -110,6 +110,9 @@ public enum LifeEventKind : byte
     SawViolence = 54,
     /// <summary>#1461: topou com um morto que não era dos seus (<c>Other</c> é quem morreu).</summary>
     SawDeath = 55,
+
+    /// <summary>#1436: interrompeu uma gestação ou não deixou viver um recém-nascido (o impacto vem de <c>CrimeRules.RefusedBirth</c>).</summary>
+    RefusedBirth = 56,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
