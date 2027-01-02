@@ -4,7 +4,7 @@ Uso: python3 scripts/avenida.py <cenário.json> <cidade> <oeste> --verticais 175
 Tudo o que fica a leste de <oeste> e depois da rua anda junto (prédio, casa, emprego, rua, rio, chão); a oeste nada sai do lugar, e o mapa só ganha chão embaixo."""
 import json, re, sys
 
-LANE, AVENUE, WALK = 4, 8, 1  # células: a rua de hoje, a avenida e a calçada a mais de cada lado
+LANE, AVENUE, WALK = 4, 8, 2  # células: a rua de hoje, a avenida e a calçada a mais de cada lado (há prédio rente ao meio-fio)
 MORE = AVENUE - LANE + 2 * WALK
 
 
