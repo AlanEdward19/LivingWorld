@@ -94,7 +94,7 @@ func test_the_reason_of_a_refusal_stays_on_screen() -> void:
 	var gift := _gift(transport)
 	await gift.open(7, "Ana")
 	await gift._send(gift.catalog.power(), "nascenca")
-	eq(gift.status.text, "o mundo está em pausa de admin")
+	eq(gift.status.text, "O mundo está em pausa de admin")
 	gift.free()
 
 
@@ -655,5 +655,5 @@ func test_the_marked_ones_are_given_one_after_the_other() -> void:
 	gift.catalog.toggle(gift.catalog.power())
 	eq(gift.catalog.action.text, "Dar os 3 marcados a Ana")
 	await gift._send_all()
-	eq([has, gift.catalog.picked.map(func(p): return p.id), gift.status.text], [["a", "b"], ["c"], "não cabe"], "o recusado fica marcado, com o motivo")
+	eq([has, gift.catalog.picked.map(func(p): return p.id), gift.status.text], [["a", "b"], ["c"], "Não cabe"], "o recusado fica marcado, com o motivo")
 	gift.free()
