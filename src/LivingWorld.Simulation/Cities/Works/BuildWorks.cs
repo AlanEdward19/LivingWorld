@@ -198,7 +198,8 @@ public static class BuildWorks
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
-            if (building!.Contains(household.Id.Value) || LivingWorld.Simulation.Fire.FireHomes.IsAwaiting(world, household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
+            bool builds = building!.Contains(household.Id.Value);
+            if (builds && household.Dwelling is not null || LivingWorld.Simulation.Fire.FireHomes.IsAwaiting(world, household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
             bool adult = false;
@@ -210,6 +211,15 @@ public static class BuildWorks
                 }
             var asked = LivingWorld.Simulation.Players.LifeOfferActs.DeciderOf(world, household); // #1065: quem um jogador conduz
             bool elder = !adult && world.NeedsRules.SelfCare is { EldersSeekHouse: true } && CanOrder(world, household, elders: true); // #1068: o idoso só procura teto; a obra não
+            if (builds) // #1426: sem teto, com a obra a andar devagar (sozinho e sem dinheiro leva meses), entra na casa que vagar e larga o canteiro; quem um jogador conduz decide ele
+            {
+                if (asked is null && (adult || elder) && TakeVacant(world, ctx, city, household, tenants, members))
+                {
+                    LeaveSites(world, ctx, household);
+                    barren.Clear();
+                }
+                continue;
+            }
             if (!adult && !elder && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
             if (asked is not null && LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) && BestVacant(world, city, household, tenants, members, asked) is { } vacant) // o personagem próprio escolhe
             {
@@ -230,6 +240,16 @@ public static class BuildWorks
             building.Add(household.Id.Value);
             barren.Clear();
         }
+    }
+
+    /// <summary>#1426: a família larga as casas que construía: todas, porque já tem onde morar, ou só as que ficaram fora de <paramref name="outside"/>, a cidade para onde se mudou.
+    /// A casa alugada que o fogo levou e que outra família espera de volta continua.</summary>
+    internal static void LeaveSites(WorldState world, TickContext ctx, Household household, CityId? outside = null)
+    {
+        if (world.Ground is null || LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) return; // a obra que um jogador encomendou é ele quem larga
+        foreach (var work in world.Ground.Builds.Where(w => w.Kind == BuildKind.House && w.Household == household.Id.Value && w.City != outside?.Value
+            && world.Fire?.Displaced.Exists(d => d.Building == w.Building && d.Household != household.Id.Value) != true).ToList())
+            Abandon(world, ctx, work, "mudou-se");
     }
 
     /// <summary>Precisa de casa: não tem (mora na célula, ou foi despejada), mora numa casa cheia além do que ela abriga, ou é um casal

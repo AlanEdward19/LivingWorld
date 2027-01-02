@@ -59,7 +59,7 @@ internal static class TakingIn
         (double, long) rank = default, asked = default;
         foreach (var home in world.Households) // em ordem de id: no empate, a primeira
         {
-            if (home == guest || home.City != guest.City || !HasRoom(world, home, busy)) continue;
+            if (home == guest || home.City != guest.City || !HasRoom(world, home, busy) || LeftThere(world, plea, home)) continue;
             bool waits = LifeOfferActs.Waiting(world, home);
             long near = -Math.Max(Math.Abs(home.Location.X - guest.Location.X), Math.Abs(home.Location.Y - guest.Location.Y));
             foreach (var id in home.Members)
@@ -88,6 +88,14 @@ internal static class TakingIn
 
         if (!LifeOfferActs.Waiting(world, guest)) return MoveIn(world, ctx, guest, found.Home, found.Host, found.Guest);
         LifeOfferActs.AskHosted(world, guest, found.Host);
+        return false;
+    }
+
+    /// <summary>#1426: a casa de que um deles saiu ao se separar: não volta a ela de favor.</summary>
+    private static bool LeftThere(WorldState world, Plea plea, Household home)
+    {
+        foreach (var member in plea.Members)
+            if (member.Union?.FormerSpouse is { } former && home.Members.Contains(new NpcId(former))) return true;
         return false;
     }
 
