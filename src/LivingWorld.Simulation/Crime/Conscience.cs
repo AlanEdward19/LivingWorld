@@ -4,7 +4,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
