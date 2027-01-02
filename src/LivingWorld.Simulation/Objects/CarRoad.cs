@@ -89,6 +89,8 @@ internal static class CarRoad
         if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h * pages][], new short[h * pages][], new CarGround.Foot[8 * Moves.Length * 4][]);
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
+        var ways = away is null || parked.Count > 0 ? null : fit.WaysOut.TryGetValue(to[0], out var found) ? found : fit.WaysOut[to[0]] = [];
+        bool flat = ways is not null; // todo chão pesa o mesmo: só a borda do mapa importa
         var open = book.Open;
         open.Clear();
         int entered = 0, settle = Settle(axle), start = resume is { } on ? on.Point.Y * w + on.Point.X : (from.Y * 2 + 1) * w + from.X * 2 + 1;
@@ -109,7 +111,11 @@ internal static class CarRoad
             int spent = book.Cost[at];
             int node = at / 8, way = at % 8, ax = node % w, ay = node / w;
             if (away is null && (int)(rank >> 28) != spent + Left(ax, ay)) continue;
-            if (enters is null && Near(ax, ay) && Ends(ax, ay, way)) return Path(at, null);
+            if (ways?.Contains(at) == true || enters is null && Near(ax, ay) && Ends(ax, ay, way))
+            {
+                if (ways is not null) Known(ways, at);
+                return Path(at, null);
+            }
             for (int k = 0; k < Moves.Length; k++)
             {
                 var move = moves[way][k];
@@ -120,7 +126,7 @@ internal static class CarRoad
                 foreach (var (sx, sy) in move.Steps)
                 {
                     (x, y) = (x + sx, y + sy);
-                    int weigh = x < 0 || y < 0 || x >= w || y >= h ? 0 : Weigh(x, y);
+                    int weigh = x < 0 || y < 0 || x >= w || y >= h ? 0 : flat ? Street : Weigh(x, y);
                     if (weigh == 0) { passes = false; break; }
                     cost += (sx != 0 && sy != 0 ? 7 : 5) * weigh;
                 }
@@ -128,6 +134,18 @@ internal static class CarRoad
             }
         }
         return null;
+
+        // #1585: daqui por diante este caminho sai do mapa sem encostar em vaga nenhuma, nem na do próprio carro: a busca de outra casa que chegue a um destes pontos já tem a resposta
+        void Known(HashSet<int> ways, int at)
+        {
+            if (!ways.Contains(at) && ground.BayNear(CellOf(world, at / 8 % w, at / 8 / w))) return; // a própria vaga pode estar na saída do mapa
+            ways.Add(at);
+            for (int s = at; book.By[s] is >= 0 and var by; s = by)
+            {
+                int x = by / 8 % w, y = by / 8 / w;
+                if (fit.Room[y * pages + x / Page] is { } row && row[(x % Page * 8 + by % 8) * Moves.Length + book.Move[s]] is not (0 or 2) || !ways.Add(by)) return; // 0: longe de vaga; 2: em nenhuma
+            }
+        }
 
         bool Passable(int ax, int ay, int way, int k) // a manobra cabe ali, entre o que não sai do lugar e os carros parados?
         {
@@ -315,8 +333,7 @@ internal static class CarRoad
                 {
                     int nx = x + Ways[d].X, ny = y + Ways[d].Y;
                     if (nx < 0 || ny < 0 || nx >= width || ny >= height || !ground.Open(nx, ny)) continue;
-                    bool tight = !ground.Open(nx - 1, ny) || !ground.Open(nx + 1, ny) || !ground.Open(nx, ny - 1) || !ground.Open(nx, ny + 1);
-                    int next = far + (tight ? 4 : 1), to = ny * width + nx;
+                    int next = far + (ground.Tight(nx, ny) ? 4 : 1), to = ny * width + nx;
                     if (next >= away[to]) continue;
                     away[to] = next;
                     ring[next % ring.Length].Push(to);

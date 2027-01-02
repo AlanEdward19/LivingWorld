@@ -168,6 +168,7 @@ savedWorlds.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger
 foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
+savedWorlds.Warming = world => Parallel.Invoke(() => playerGateway.Names.For(world), () => LivingWorld.Simulation.Objects.WorldWarmup.Run(world)); // #1585: os nomes do período levam segundos para conferir
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
 playerGateway.ReleaseBodiesOnOpen();
 

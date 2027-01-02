@@ -88,7 +88,7 @@ internal static class PlayerNature
         if (CellHash(coord) >= TreeChance || !world.Map.TryGetCell(coord, out var cell) || cell.HasWater || !Wooded(world.Map.Geology, coord)) return null;
         foreach (var b in Known(world).Cities)
             if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return null;
-        if (PlayerGround.At(world, coord) is not null) return null;
+        if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, coord)) return null;
         var known = Known(world);
         if (known.IsClear(coord)) return null; // #258: quintal limpo, rua e calçada: o cenário os declara
         long x = coord.X * (long)FinePose.PerCell + FinePose.PerCell / 2 + (long)Math.Round((CellHash(coord, 1) - 0.5) * 0.6 * FinePose.PerCell);

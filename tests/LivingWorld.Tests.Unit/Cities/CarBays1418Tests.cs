@@ -548,7 +548,7 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Assert.True(round > 0, "nenhuma ida precisou dar a volta: nada foi medido");
     }
 
-    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com parede mexida, sim.</summary>
+    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com um prédio a menos de pé, sim.</summary>
     [Fact]
     public void The_first_trip_of_a_car_does_not_make_every_bay_again()
     {
@@ -560,8 +560,11 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Building.TouchLayoutVersion(); // alguma obra em algum mundo: hora de conferir os prédios
         Assert.Same(lot, CarBays.Of(world));
 
-        homes[0].Edit!.Touch();
+        homes[0].Edit!.Touch(); // #1585: a parede mexida por dentro também não: por fora a casa é a mesma
         Building.TouchLayoutVersion();
+        Assert.Same(lot, CarBays.Of(world));
+
+        homes[0].Complete(world.CurrentDate.TotalHours + 10); // em obra, a casa não está de pé
         Assert.NotSame(lot, CarBays.Of(world));
     }
 
@@ -592,6 +595,42 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
                 return;
             }
         Assert.Fail("nenhuma rota comprida pela rua");
+    }
+
+    /// <summary>#1585: o que uma casa já achou da saída do mapa serve às outras, e a resposta é a da busca inteira de cada uma; e a foto nova dos prédios, sem nada mudar por fora, dá as vagas de uma conta do zero.</summary>
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("noite-do-berco")]
+    [InlineData("ladeira-das-andorinhas")]
+    [InlineData("altos-do-varal")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    public void Shared_ways_out_and_kept_bays_are_the_ones_of_a_search_from_scratch(string id)
+    {
+        var world = seen.Of(id);
+        var lot = CarBays.Of(world)!;
+        HashSet<CellCoord> nowhere = [new(-9, -9)]; // com um carro largado, mesmo fora do mapa, a busca não usa o que as outras acharam
+        int asked = 0;
+        foreach (var home in world.Buildings)
+        {
+            if (!lot.Of.TryGetValue(home.Id.Value, out var bay) || world.FindCity(home.City) is not { } city) continue;
+            var (net, body) = (CityStreets.Of(world, city), CarGround.BodyOf(world, home)!.Value);
+            if (CarRoad.Exits(net, world.Map.Width, world.Map.Height) is not { Length: > 0 } exits) continue;
+            asked++;
+            Assert.Equal(CarRoad.Find(world, net, lot, body, bay.At, bay.Axis, exits, null, nowhere, away: lot.Away(world, body, exits)) is not null, CarBays.Leaves(world, home));
+        }
+        Assert.NotEqual(0, asked);
+
+        world.GroundCover = null;
+        Assert.Same(lot, CarBays.Of(world));
+        Assert.Equal(CarBays.Anew(world).Of, lot.Of);
+
+        var unfinished = world.Buildings.First(b => lot.Of.ContainsKey(b.Id.Value));
+        long done = unfinished.CompletedAtTick;
+        unfinished.Complete(world.CurrentDate.TotalHours + 10);
+        try { Assert.False(CarBays.Of(world)!.Of.ContainsKey(unfinished.Id.Value)); } // um prédio a menos de pé: conta nova
+        finally { unfinished.Complete(done); }
+        Assert.Equal(lot.Of, CarBays.Of(world)!.Of);
     }
 
     /// <summary>#1505: a um lugar longe e fora das ruas da cidade não há rua: a resposta sai na hora, em vez de procurar pelo mato entre uma cidade e outra.</summary>
