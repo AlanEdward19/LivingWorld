@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
@@ -54,6 +55,13 @@ public sealed class LivingWorldApiFactory : WebApplicationFactory<Program>
         var chronicles = Services.GetRequiredService<ChronicleGenerationSystem>();
         var sink = Services.GetRequiredService<BufferingWorldEventSink>();
         var (world, _) = ScenarioRunner.Create(seed, initialPopulation: initialPopulation, historyRules: HistoryRules.Default);
+        // como quem troca de mundo no jogo: o save que ainda se codifica termina, e o que o mundo de antes viveu não entra no registro do novo
+        var library = Services.GetRequiredService<SavedWorldLibrary>();
+        lock (library.Gate)
+        {
+            library.FinishDailySave(wait: true);
+            sink.DrainAll();
+        }
         var clock = new WorldClock(
             ScenarioRunner.DefaultSystems(
                 conversationSessions: sessions, chronicles: chronicles, extraordinary: world.Extraordinary),
