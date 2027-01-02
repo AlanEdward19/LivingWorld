@@ -119,6 +119,11 @@ func world_mines() -> Dictionary:
 	return await _fetch("/world/mines", "world-mines")
 
 
+## #1600: o retrato simples das cidades; `known` = as versões já desenhadas (`id:versão,...`), que não voltam. `viewer`: o corpo com que se olha, -1 = quem só assiste.
+func far_cities(known: String, viewer: int) -> Dictionary:
+	return await _fetch("/world/far-cities?playerNpcId=%d%s" % [viewer, "" if known == "" else "&known=" + known], "world-far-cities")
+
+
 ## #308: o corte vertical do mapa na linha de células `y` (uma coluna de camadas por célula, de oeste a leste).
 func world_section(y: int) -> Dictionary:
 	return await _fetch("/world/section?y=%d" % y, "world-section")

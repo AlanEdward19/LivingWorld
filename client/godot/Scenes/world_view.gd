@@ -32,6 +32,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
 const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
 const CarLayer := preload("res://Scenes/render/car_layer.gd")
+const FarCities := preload("res://Scenes/render/far_cities.gd")
 
 signal weather_changed(weather: Dictionary) ## tempo sob a câmera mudou (o app atualiza o sol e o indicador)
 
@@ -43,6 +44,7 @@ var labels
 var terrain: TerrainRenderer
 var cities: CityRenderer
 var buildings: BuildingRenderer
+var far: FarCities ## #1600: a versão simples de todas as cidades
 var npcs: NpcRenderer
 var processes: ProcessRenderer
 var events: EventMarkers
@@ -132,6 +134,11 @@ func build_next() -> bool:
 			buildings = BuildingRenderer.new()
 			buildings.name = "BuildingRenderer"
 			add_child(buildings)
+			far = FarCities.new()
+			far.is_full = func(id: int) -> bool: return buildings.nodes.has(id)
+			buildings.building_shown.connect(far.building_shown)
+			buildings.building_hidden.connect(far.building_hidden)
+			add_child(far)
 			npcs = NpcRenderer.new()
 			npcs.name = "NpcRenderer"
 			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)

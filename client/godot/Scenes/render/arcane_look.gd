@@ -63,25 +63,29 @@ static func strip(root: Node3D, info: Dictionary) -> Node3D:
 	return root
 
 
+## A casca que este prédio pede (`Halls.fit`) e onde ela fica: a planta em células, o meio da porta e o lado para onde ela abre. #1600: a cidade vista de longe pede a mesma.
+static func want_of(info: Dictionary, plan: Rect2, door: Vector3, out: Vector3, level := 0.0) -> Dictionary:
+	var place: Dictionary = places[int(info.type)]
+	var turn := Basis(Vector3.UP, atan2(out.x, out.z)) # a fachada da casca olha para onde a porta abre
+	var middle := Vector3(plan.get_center().x, level, plan.get_center().y)
+	var across := absf(out.x) > 0.5
+	var at := door if door.is_finite() else middle
+	var fall := 0.0
+	if place.fall != null:
+		fall = signf((turn.inverse() * (Grid.flat(place.fall) - middle)).x)
+	return {"home": Transform3D(turn.scaled(Vector3.ONE / Grid.cell_meters), middle), "fit": {"kind": place.kind, "sign": place.sign, "seed": _seed_of(info),
+		"wide": (plan.size.y if across else plan.size.x) * Grid.cell_meters, "deep": (plan.size.x if across else plan.size.y) * Grid.cell_meters,
+		"high": int(info.floors) * Grid.floor_meters, "door": (turn.inverse() * (at - middle)).x * Grid.cell_meters, "fall": fall}}
+
+
 ## Pede a casca deste prédio; ela entra quando estiver pronta.
 static func dress(node: Node3D, info: Dictionary) -> void:
 	if not has(info):
 		return
-	var place: Dictionary = places[int(info.type)]
 	var box: AABB = node.get_meta("box")
-	var level := float(node.get_meta("level", 0.0))
-	var out: Vector3 = node.get_meta("door_out", Vector3(0, 0, 1))
-	var turn := Basis(Vector3.UP, atan2(out.x, out.z)) # a fachada da casca olha para onde a porta abre
-	var middle := box.get_center()
-	middle.y = level
-	var across := absf(out.x) > 0.5
-	var at: Vector3 = node.get_meta("door_at", middle)
-	var fall := 0.0
-	if place.fall != null:
-		fall = signf((turn.inverse() * (Grid.flat(place.fall) - middle)).x)
-	var want := {"kind": place.kind, "sign": place.sign, "seed": _seed_of(info), "wide": (box.size.z if across else box.size.x) * Grid.cell_meters, "deep": (box.size.x if across else box.size.z) * Grid.cell_meters,
-		"high": int(info.floors) * Grid.floor_meters, "door": (turn.inverse() * (at - middle)).x * Grid.cell_meters, "fall": fall}
-	var home := Transform3D(turn.scaled(Vector3.ONE / Grid.cell_meters), middle)
+	var asked := want_of(info, Rect2(box.position.x, box.position.z, box.size.x, box.size.z), node.get_meta("door_at", Vector3.INF), node.get_meta("door_out", Vector3(0, 0, 1)), float(node.get_meta("level", 0.0)))
+	var want: Dictionary = asked.fit
+	var home: Transform3D = asked.home
 	var key := want.hash()
 	if _made.has(key):
 		_put(node, home, _made[key])
