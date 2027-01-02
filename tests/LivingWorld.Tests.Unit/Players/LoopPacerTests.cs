@@ -29,6 +29,33 @@ public class LoopPacerTests
         Assert.InRange(Ticks(10, 30, 20), 199, 201);
     }
 
+    /// <summary>#1361: com fome, a escala do mundo muda um pouco a cada tique. O prazo recomeçava em todos, o ciclo e o atraso da espera (o Windows arredonda para 15 ms) não saíam dela, e o
+    /// mundo andava até um terço mais devagar do que dizia: a tela de quem corre passava à frente do corpo.</summary>
+    [Fact]
+    public void A_pace_that_drifts_every_cycle_still_keeps_the_time_it_says()
+    {
+        var pacer = new LoopPacer();
+        double now = 0, tps = 20, asked = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            now += 6; // o ciclo
+            asked += 1000 / tps;
+            double delay = pacer.DelayMs(now, tps);
+            if (delay > 0) now += Math.Ceiling(delay / 15.6) * 15.6;
+            tps *= 1.001;
+        }
+        Assert.InRange(now / asked, 0.98, 1.02);
+    }
+
+    /// <summary>De um ritmo lento a um muito mais rápido o atraso do lento não vira uma rajada.</summary>
+    [Fact]
+    public void A_very_different_pace_starts_over()
+    {
+        var pacer = new LoopPacer();
+        pacer.DelayMs(0, 1);
+        Assert.Equal(20, pacer.DelayMs(1200, 50), 3);
+    }
+
     [Fact]
     public void A_cycle_longer_than_the_period_runs_back_to_back_and_a_long_stall_is_forgiven()
     {

@@ -347,6 +347,21 @@ func reconcile_to(target: Vector2) -> void:
 	_carry_left = 0.0
 
 
+const SETTLE_PACE := 2.0 ## células/s: o passo de uma pessoa
+const SETTLE_MOST := 12.0 ## células: mais longe que isto não é o resto de uma freada
+
+
+## #1361: o corpo parou fora do lugar em que o motor o tem: vai até lá andando. Verdadeiro = já está lá.
+func settle_to(target: Vector2) -> bool:
+	var left := pos.distance_to(target)
+	if left <= DEADBAND or left > SETTLE_MOST:
+		place(target)
+		return true
+	_correction = target - pos
+	_carry_left = left / SETTLE_PACE
+	return false
+
+
 ## #660: o motor leva o corpo pela rota (clique para ir) e manda uma pose a cada poucos quadros: o trecho até ela é andado parelho no tempo
 ## entre duas poses. Pela correção exponencial cada pose dava um arranco de até 4 m/s num quadro e o corpo quase parava até a seguinte.
 func carry_to(target: Vector2) -> void:
