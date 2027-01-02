@@ -2,7 +2,8 @@
 
 Ninguém é poupado só porque está fraco. Com o outro quase caído (saúde em `Mercy.At`, 40, ou menos), quem bate decide parar ou ir até o
 fim pelo que ele é e sente, e pelo que arrisca. A conta está em `Mercy.Line` (`PlayerRules.Mercy`), sem sorteio, e é a mesma para o poder e para
-o soco, em qualquer mundo. Na briga resolvida de hora em hora, sem jogador por perto, vale só a promessa de não matar.
+o soco, em qualquer mundo. Na briga resolvida de hora em hora, sem jogador por perto, ela vale
+para quem responde com poder; no soco, só a promessa de não matar e a medida do golpe.
 
 A linha é a saúde em que ele para. Sobe com o que segura a mão, desce com o que empurra, e não passa de `Most` (70). De zero para baixo, vai até o fim.
 
