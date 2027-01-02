@@ -248,7 +248,9 @@ func draw(roads: Dictionary, rivers: Dictionary) -> void:
 		if node is MultiMeshInstance3D:
 			if String(node.name).begins_with("Lamps"):
 				node.material_override = _lamp
-				node.remove_meta("glowing") # fica com esta luz: `_veil_near` não a troca
+				if node.has_meta("spots"):
+					_open_pieces(node, PackedInt32Array())
+				node.remove_meta("spots") # fica com esta luz: `_veil_near` não a tira do bloco
 			if String(node.name).begins_with("Poles") or String(node.name).begins_with("Lamps"):
 				node.visibility_range_end = 150.0
 

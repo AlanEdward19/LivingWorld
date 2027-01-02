@@ -187,6 +187,25 @@ func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
 	check(near[2] < Grid.units(4.9) - 0.05, "e a câmera não entra na parede (%.2f)" % near[2])
 
 
+## A lente mais fechada não traz malha mais pesada: a tolerância de detalhe acompanha a lente, e volta com ela.
+func test_the_closed_lens_keeps_the_same_meshes() -> void:
+	var rig := CameraRig.new()
+	tree.root.add_child(rig)
+	rig.set_mode(rig.THIRD)
+	rig._lens = 1.0
+	rig._apply()
+	var grown := tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) / tan(deg_to_rad(CameraRig.BASE_FOV - CameraRig.OPEN_LENS) / 2.0)
+	check(absf(tree.root.mesh_lod_threshold - CameraRig.LOD_PX * grown) < 0.01, "fechada: %.3f" % tree.root.mesh_lod_threshold)
+	rig.set_mode(rig.FIRST)
+	rig._apply()
+	eq(tree.root.mesh_lod_threshold, CameraRig.LOD_PX, "na 1ª pessoa, a de sempre")
+	rig.set_mode(rig.THIRD)
+	rig._lens = 1.0
+	rig._apply()
+	rig.free()
+	eq(tree.root.mesh_lod_threshold, CameraRig.LOD_PX, "e sem câmera de jogador também")
+
+
 ## [da câmera à cabeça, quanto 1 unidade na altura da cabeça ocupa da tela, z da câmera]
 func _camera(boxes: Array) -> Array:
 	var rig := CameraRig.new()
@@ -211,25 +230,31 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 	var layer := Avenue.new()
 	tree.root.add_child(layer)
 	for glowing in [false, true]:
-		await layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY]], glowing)
-	for child in layer.get_children():
-		if child.has_meta("glowing"):
-			check(child.material_override is StandardMaterial3D, "longe do olho, o material de sempre: nada se recorta")
+		await layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY], [Transform3D(Basis(), Vector3(20, 0, 2)), Color.RED]], glowing)
+	var whole := func(child: MultiMeshInstance3D) -> bool: return child.material_override is StandardMaterial3D and (child.get_node_or_null("Opened") == null or not child.get_node("Opened").visible)
 	var eye := Camera3D.new()
 	tree.root.add_child(eye)
 	eye.make_current()
 	Avenue.Veil.tell(3.0)
 	eye.position = Vector3(300, 2, 0)
 	layer._veil_near()
-	check(layer.get_children().all(func(child) -> bool: return not child.has_meta("glowing") or child.material_override is StandardMaterial3D), "a 300 do olho também")
+	check(layer.get_children().all(whole), "a 300 do olho, o material de sempre: nada se recorta")
 	eye.position = Vector3(2, 2, 2)
 	layer._veil_near()
 	var seen := 0
-	for child in layer.get_children():
-		if child is MultiMeshInstance3D:
-			seen += 1
-			var paint = child.material_override
-			check(paint is ShaderMaterial and paint.shader.code.contains(Avenue.Veil.CUT), "o mobiliário da rua se abre diante do olho")
+	for child: MultiMeshInstance3D in layer.get_children():
+		seen += 1
+		check(child.material_override is StandardMaterial3D, "o bloco continua no material de sempre")
+		var apart: MultiMeshInstance3D = child.get_node("Opened")
+		check(apart.visible and apart.material_override is ShaderMaterial and apart.material_override.shader.code.contains(Avenue.Veil.CUT), "o poste diante do olho se abre")
+		eq(apart.multimesh.instance_count, 1, "só ele: o outro, a 18, não")
+		check(child.multimesh.get_instance_transform(0).basis.x.length() < 0.001, "e não fica desenhado duas vezes")
+		check(child.multimesh.get_instance_transform(1).basis.x.length() > 0.999, "o de longe segue no bloco")
+	eye.position = Vector3(300, 2, 0)
+	layer._veil_near()
+	check(layer.get_children().all(whole), "o olho foi embora: fechado")
+	for child: MultiMeshInstance3D in layer.get_children():
+		check(child.multimesh.get_instance_transform(0).basis.x.length() > 0.999, "e de volta ao bloco")
 	eq(seen, 2, "o aceso e o apagado")
 	Avenue.Veil.tell(0.0)
 	eye.free()
