@@ -14,6 +14,8 @@ var total_ms := 0.0
 var worst_ms := 0.0
 var over_100 := 0
 var over_50 := 0
+var over_33 := 0
+var _samples := PackedFloat64Array()
 var jump_worst := 0.0
 var jump_at := 0.0
 var rel_worst := 0.0 ## maior salto da câmera RELATIVO ao corpo seguido e ao giro (descontado o andar e o olhar do jogador)
@@ -49,6 +51,8 @@ func reset() -> void:
 	worst_shown_ms = 0.0
 	over_100 = 0
 	over_50 = 0
+	over_33 = 0
+	_samples.clear()
 	jump_worst = 0.0
 	rel_worst = 0.0
 	_last_rel = Vector3.INF
@@ -79,6 +83,9 @@ func _tick() -> void:
 		return
 	frames += 1
 	total_ms += ms
+	_samples.append(ms)
+	if ms > 33.0:
+		over_33 += 1
 	_clock += ms / 1000.0
 	worst_ms = maxf(worst_ms, ms)
 	var where := _costly_stages() + _split()
@@ -180,6 +187,15 @@ func _covered() -> bool:
 	return curtain != null and curtain.visible and curtain.modulate.a >= 0.99
 
 
+func _percentile(sorted: PackedFloat64Array, fraction: float) -> float:
+	if sorted.is_empty():
+		return 0.0
+	return sorted[clampi(ceili(sorted.size() * fraction) - 1, 0, sorted.size() - 1)]
+
+
 func report(label: String) -> String:
-	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d camera_corpo_1o=%.2fm(alto %.2fm, t=%.2fs) lentos=%s" % [
-		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, first_reach, first_height, first_at, slow]
+	var sorted := _samples.duplicate()
+	sorted.sort()
+	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d camera_corpo_1o=%.2fm(alto %.2fm, t=%.2fs) p50=%.2fms p99=%.2fms >33ms=%d heap_mib=%.1f lentos=%s" % [
+		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, first_reach, first_height, first_at,
+		_percentile(sorted, 0.5), _percentile(sorted, 0.99), over_33, OS.get_static_memory_usage() / 1048576.0, slow]

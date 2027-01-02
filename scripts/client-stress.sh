@@ -71,6 +71,7 @@ floor_verdict() {
 
 # O piso do cenário em FLOORS, sem o nome ("50:-:-"); "-:-:-" se não tem.
 floor_spec() {
+  if [ "$1" = city ] && [ -n "${LW_CITY_PROFILE:-}" ]; then printf '%s' '-:-:-'; return; fi
   local entry
   for entry in $FLOORS; do [ "${entry%%:*}" = "$1" ] && { printf '%s' "${entry#*:}"; return; }; done
   printf -- '-:-:-'
@@ -208,8 +209,12 @@ ARMS=cur
 if [ "$COMPARE" = 1 ]; then
   BASE_WT="$WORK/base"
   git worktree add --detach "$BASE_WT" "$REF" >/dev/null 2>&1 || { echo "não consegui criar o worktree de $REF" >&2; BASE_WT=""; exit 2; }
+  if [ -n "${LW_CITY_PROFILE:-}" ]; then
+    # O medidor é idêntico nos dois lados. Nenhum código de jogo da referência é substituído.
+    cp "$PROJECT/Scenes/frame_meter.gd" "$BASE_WT/client/godot/Scenes/frame_meter.gd"
+  fi
   REFSHA="$(git rev-parse --short "$REF")"
-  engine_changed "$REF" && ARMS="cur base"
+  if engine_changed "$REF" || [ -n "${LW_CITY_PROFILE:-}" ]; then ARMS="cur base"; fi
 fi
 
 # API própria: a cidade e a casa criam mundos, e a API do jogador (api.state, LW_API_URL) nunca é tocada.
@@ -231,6 +236,7 @@ for arm in $ARMS; do
   ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/data-$arm/stress.db")" TICK_LOOP_ENABLED=true \
     dotnet "$dir/LivingWorld.Api.dll" --urls "$url" >"$WORK/api-$arm.log" 2>&1 &
   API_PIDS="$API_PIDS $!"
+  eval "API_PID_$arm=\$!"
   eval "API_$arm=\$url"
 done
 for arm in $ARMS; do
@@ -257,10 +263,17 @@ open_world() {
 }
 create_world() { # create_world <período> <api>
   curl -fs "$2/periods/$1" | python3 -c '
-import json, sys
+import json, os, sys
 body = json.loads(sys.stdin.buffer.read().decode("utf-8")) # UTF-8 também no Windows (cp1252 por padrão)
 scenario = body["periodDefinition"]
 if isinstance(scenario, str): scenario = json.loads(scenario)
+if sys.argv[1] == "cidade-media" and os.environ.get("LW_CITY_PROFILE") == "free":
+    scenario["Width"] = max(scenario["Width"], 180)
+    scenario["Height"] = max(scenario["Height"], 180)
+    scenario["Settlements"] += [
+        {"Name": "Povoado Norte", "X": 130, "Y": 30},
+        {"Name": "Povoado Sul", "X": 130, "Y": 130},
+    ]
 print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.argv[1], "periodId": sys.argv[1]}))' "$1" |
     curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$2/worlds/create" >/dev/null ||
     { echo "não consegui criar o mundo $1 na API própria ($2)" >&2; exit 3; }
@@ -329,13 +342,46 @@ limited() {
 }
 for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
 
-# run_one <projeto> <cenário> <braço> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
+# Diagnóstico de viagens com banco privado. A cena parada do comparador continua sendo o padrão.
+city_profile_steps() {
+  local arm="$1" api period
+  if [ "$LW_CITY_PROFILE" = hero ]; then period=campina-do-poente; else period=cidade-media; fi
+  fresh_world "$arm" "$period" || return 1
+  api="$(of API "$arm")"
+  admin_post "$arm" simulation/tick-delta '{"deltaMs":50}' || return 1
+  admin_post "$arm" simulation/speed '{"ticksPerSecond":20}' || return 1
+  admin_post "$arm" simulation/resume || return 1
+  curl -fs "$api/visual/subscribe?scope=World&refId=&mode=Spectator&map=rows" | python3 scripts/city-travel-steps.py
+}
+
+city_profile_trace() {
+  local arm="$1" trace="$2" pid ws
+  cp "$WORK/out" "$trace"
+  pid="$(of API_PID "$arm")"
+  if command -v cygpath >/dev/null; then
+    pid="$(ps -p "$pid" | awk 'NR == 2 {print $4}')"
+    if [ -n "$pid" ]; then
+      ws="$(powershell.exe -NoProfile -Command "(Get-Process -Id $pid).WorkingSet64" 2>/dev/null | tr -d '\r')"
+      printf 'api-memory: working_set_bytes=%s\n' "${ws:--}" >>"$trace"
+    fi
+  else
+    ws="$(ps -o rss= -p "$pid" 2>/dev/null)"
+    printf 'api-memory: rss_kib=%s\n' "${ws:--}" >>"$trace"
+  fi
+}
+
+
+# run_one <projeto> <cenário> <braço> <rodada> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local steps out code arm="$3" scene="" problem mount freer=""
+  local steps out code arm="$3" scene="" problem mount freer="" travel=0
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
   [ "$ARMS" = cur ] && arm=cur
+  if [ "$2" = city ] && [ -n "${LW_CITY_PROFILE:-}" ]; then
+    travel=1
+    steps="$(city_profile_steps "$arm")" || { echo "não consegui preparar os percursos" >&2; echo "- - - - -"; return; }
+  fi
   [ "$2" = house ] && { fresh_house "$arm" || { echo "- - - - -"; return; }; }
   : >"$WORK/out"
   if [ "$2" = praca ]; then
@@ -344,6 +390,10 @@ run_one() {
   fi
   LW_API_URL="$(of API "$3")" limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" >"$WORK/out" 2>&1; code=$?
   out="$(cat "$WORK/out")"
+  if [ "$travel" = 1 ]; then
+    city_profile_trace "$arm" "$LW_CITY_TRACE_DIR/city-$3-$4.log"
+    admin_post "$arm" simulation/pause
+  fi
   [ -n "$freer" ] && { kill "$freer" 2>/dev/null; wait "$freer" 2>/dev/null; admin_post "$arm" simulation/pause; }
   # a cena da casa e a da praça é a da 1ª rodada de cada motor; com a casa andando (HOUSE_TPS de quem joga) ela muda sozinha e só é impressa
   if [ "$2" = house ] || [ "$2" = praca ]; then
@@ -382,12 +432,12 @@ run_pairs() {
       if [ $((r % 2)) -eq 1 ]; then first=base; else first=cur; fi
       for arm in "$first" $([ "$first" = base ] && echo cur || echo base); do
         proj="$CUR"; [ "$arm" = base ] && proj="$BASE"
-        read -r f p p5 w d < <(run_one "$proj" "$sc" "$arm")
+        read -r f p p5 w d < <(run_one "$proj" "$sc" "$arm" "$r")
         if [ "$arm" = base ]; then record B "$sc" "$f" "$p" "$p5" "$w" "$d"; else record C "$sc" "$f" "$p" "$p5" "$w" "$d"; fi
         echo "$sc par $r/$3 $arm: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
       done
     else
-      read -r f p p5 w d < <(run_one "$CUR" "$sc" cur)
+      read -r f p p5 w d < <(run_one "$CUR" "$sc" cur "$r")
       record C "$sc" "$f" "$p" "$p5" "$w" "$d"
       echo "$sc rodada $r/$3: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
     fi
@@ -399,7 +449,7 @@ regressed() {
   p1_gated "$1" && is_regression "$(stress_verdict "$(val "BP_$1")" "$(val "CP_$1")" "$P1TOL")"
 }
 for sc in "${scenarios[@]}"; do
-  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca | house) WORLD="" ;; esac # a praça e a casa criam o mundo delas a cada rodada
+  case "$sc" in stress | village) open_world cidade-media ;; city) [ -n "${LW_CITY_PROFILE:-}" ] || open_world grande-metropole ;; praca | house) WORLD="" ;; esac # a praça e a casa criam o mundo delas a cada rodada
   run_pairs "$sc" 1 "$ROUNDS"
   # Máquina dividida: um processo alheio derruba 3 de 5 pares de um lado só. Queda vista é confirmada com outros N pares e o
   # veredito sai dos 2N; a queda real fica, o ruído se dilui.

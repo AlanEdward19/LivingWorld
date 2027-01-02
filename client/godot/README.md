@@ -53,6 +53,7 @@ jogar com a pessoa escolhida; segurar: tudo o que dá) · **Tab**: quem você é
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
+| Travadas durante movimento e trocas de cidade (#1597) | [Perfil de viagens](../../docs/domain/city-travel-performance.md) |
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
 | Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
 | Medições por entrega, continuação (#615 em diante) | [docs/desempenho-por-pr-4.md](docs/desempenho-por-pr-4.md) |

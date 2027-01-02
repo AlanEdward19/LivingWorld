@@ -74,6 +74,7 @@ var _weather_poll := 0.0
 var lod := "city" ## "world" | "city" | "near" (o app calcula pelo zoom e pelo escopo)
 const NEAR_ZOOM := 7.5 ## abaixo deste tamanho de zoom, os NPCs perto do centro mostram ferramenta, objeto e rosto
 
+var build_ahead := Vector3.ZERO ## prioridade de desenho na direção em que o jogador realmente avança
 var view_center := Vector3(15, 0, 15) ## o app informa o ponto de vista
 var view_radius := 40.0 ## raio (em células) dentro do qual NPCs animam por inteiro
 var bubble_zoom := false ## mapa-múndi muito afastado: NPCs viram bolhas
@@ -302,7 +303,7 @@ func _on_reloaded(kind: String) -> void:
 	if staged and not await _next_stage(generation):
 		return
 	started = Time.get_ticks_usec()
-	buildings.rebuild(store, view_center) # diferença por prédio (o que falta entra por fatias, do mais perto)
+	buildings.rebuild(store, view_center + build_ahead) # diferença por prédio (o que falta entra por fatias, do mais perto)
 	FrameCost.add("reload.buildings", started)
 	if staged and not await _next_stage(generation):
 		return

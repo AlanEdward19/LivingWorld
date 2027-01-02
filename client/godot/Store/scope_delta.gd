@@ -80,6 +80,7 @@ static func apply_roads(store, delta: Dictionary) -> void:
 	if not result.finished.is_empty():
 		store.finished_works = result.finished
 	if result.changed:
+		store.bridge_candidates = null
 		store.burst.tell(store, &"roads_changed")
 
 

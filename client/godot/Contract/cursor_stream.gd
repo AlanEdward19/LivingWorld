@@ -100,8 +100,45 @@ func _on_transport_progress(path: String, phase: String, bytes: int, total: int)
 ## entre o snapshot e o canal é coberta pelo replay, como sempre.
 ## #1371: `with` é o corpo com que se vai olhar (na entrada ele ainda não é o `viewer`): sem ele, viria o que ele não acha, e a resposta não serviria.
 func prefetch(kind: String, id: String = "", with: int = -1) -> void:
-	var query := _seen_by(_query_of(kind, id), with)
-	var slot := {"done": false, "response": {}, "at": 0}
+	await _prefetch(_seen_by(_query_of(kind, id), with), kind)
+
+
+## O viajante mantém no máximo uma resposta especulativa e um pedido em andamento.
+## O mesmo escopo e o mesmo observador usam a resposta enquanto ainda está fresca.
+func prefetch_travel(kind: String, id: String) -> void:
+	var query := _seen_by(_query_of(kind, id), viewer)
+	if _travel_busy or query == _scope_query():
+		return
+	var existing = _prefetched.get(query)
+	if existing != null:
+		var keep_ms := PREFETCH_TTL_MS if existing.response.get("status") == 200 else 1500
+		if not existing.done or Time.get_ticks_msec() - int(existing.at) <= keep_ms:
+			return
+	var previous = _prefetched.get(_travel_query)
+	if previous != null:
+		_prefetched.erase(_travel_query)
+		LateFree.drop(previous.response)
+	_travel_query = query
+	_travel_busy = true
+	await _prefetch(query, kind, true)
+	_travel_busy = false
+	if _tree != null and _prefetched.has(query):
+		_tree.create_timer(PREFETCH_TTL_MS / 1000.0).timeout.connect(_prune_travel.bind(query), Object.CONNECT_ONE_SHOT)
+
+
+func _prune_travel(query: String) -> void:
+	var slot = _prefetched.get(query)
+	if slot != null and slot.get("travel", false) and slot.done and Time.get_ticks_msec() - int(slot.at) >= PREFETCH_TTL_MS:
+		_prefetched.erase(query)
+		LateFree.drop(slot.response)
+
+
+var _travel_busy := false
+var _travel_query := ""
+
+
+func _prefetch(query: String, kind: String, travel := false) -> void:
+	var slot := {"done": false, "response": {}, "at": 0, "travel": travel}
 	_prefetched[query] = slot
 	var response: Dictionary = await transport.request("GET", "/visual/subscribe?" + query)
 	if transport.get("closing") != true and _needs_off_frame_check(response): # o jogo fechando: nada a conferir
@@ -134,20 +171,64 @@ func adopt(kind: String, id: String, slot: Dictionary) -> void:
 
 const PREFETCH_TTL_MS := 15000
 var _prefetched: Dictionary = {} ## consulta do escopo -> {done, response, at}
+const RECENT_CITY_CHARS := 512_000
+const RECENT_CITY_COUNT := 2
+var _recent_cities: Dictionary = {} ## consulta com observador -> resposta e idade original
+
+
+func _remember_city(response: Dictionary, at: int) -> void:
+	if scope_kind != "City":
+		return
+	var query := _scope_query()
+	var previous = _recent_cities.get(query)
+	if previous != null and is_same(response, previous.response):
+		return
+	var chars := String(response.get("text", "")).length()
+	if chars <= 0 or chars > RECENT_CITY_CHARS:
+		return
+	if previous != null:
+		LateFree.drop(previous)
+	elif _recent_cities.size() >= RECENT_CITY_COUNT:
+		var oldest := query
+		for key in _recent_cities:
+			if oldest == query or int(_recent_cities[key].at) < int(_recent_cities[oldest].at):
+				oldest = key
+		LateFree.drop(_recent_cities[oldest])
+		_recent_cities.erase(oldest)
+	_recent_cities[query] = {"response": response, "at": at}
+	if _tree != null:
+		var keep := maxi(0, PREFETCH_TTL_MS - (Time.get_ticks_msec() - at))
+		_tree.create_timer(keep / 1000.0).timeout.connect(_expire_recent_city.bind(query, at), Object.CONNECT_ONE_SHOT)
+
+
+func _expire_recent_city(query: String, at: int) -> void:
+	var entry = _recent_cities.get(query)
+	if entry != null and int(entry.at) == at:
+		LateFree.drop(entry)
+		_recent_cities.erase(query)
+
+
+func _recent_for(query: String) -> Dictionary:
+	var entry = _recent_cities.get(query)
+	if entry != null and Time.get_ticks_msec() - int(entry.at) <= PREFETCH_TTL_MS:
+		return entry.response
+	return {}
 
 
 ## A resposta pedida antes para o escopo de agora (esperando ela terminar), ou {} se não há (ou já venceu).
 func _take_prefetched(generation: int) -> Dictionary:
 	var slot = _prefetched.get(_scope_query())
 	if slot == null:
-		return {}
+		return _recent_for(_scope_query())
 	_prefetched.erase(_scope_query())
 	while not slot.done and generation == _generation:
 		await _tree.process_frame
-	if generation != _generation or Time.get_ticks_msec() - int(slot.at) > PREFETCH_TTL_MS:
+	if generation != _generation or Time.get_ticks_msec() - int(slot.at) > PREFETCH_TTL_MS or (slot.get("travel", false) and slot.response.get("status") != 200):
 		LateFree.drop(slot.response) # #536: o JSON que ninguém usou também é solto fora do fio principal
 		return {}
-	return slot.response
+	var response: Dictionary = slot.response.duplicate()
+	response["prefetched_at"] = slot.at
+	return response
 
 
 func subscribe(kind: String, id: String = "") -> void:
@@ -204,6 +285,7 @@ func _connect(generation: int) -> void:
 	var early: Dictionary = await _take_prefetched(generation) # #563
 	while generation == _generation:
 		var response: Dictionary = early if not early.is_empty() else await transport.request("GET", "/visual/subscribe?" + _scope_query())
+		var received_at := int(response.get("prefetched_at", Time.get_ticks_msec()))
 		early = {}
 		if generation != _generation:
 			return
@@ -226,6 +308,7 @@ func _connect(generation: int) -> void:
 			LateFree.drop(response) # #536: o JSON do retrato é solto fora do fio principal
 			if not accepted:
 				return
+			_remember_city(response, received_at)
 			if _channel == null:
 				_open_channel(generation)
 			_set_state("online")

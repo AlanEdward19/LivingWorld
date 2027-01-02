@@ -73,22 +73,11 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_pending.clear()
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
+	var city_id := String(store.city.get("id", "")) if store.kind == "City" else ""
+	if city_id != _city_id or store.kind != "City":
+		_retire_city()
+	_city_id = city_id
 	if store.kind != "City":
-		for id in _floors.keys():
-			_drop_floor(id)
-		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
-			if is_instance_valid(node) and node.is_inside_tree():
-				_hiding.append(node)
-			elif is_instance_valid(node):
-				node.free()
-		nodes.clear()
-		_piece_cache.clear()
-		revision += 1
-		_info_signature.clear()
-		batches.clear()
-		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
-		for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]: # #845
-			known.clear()
 		return
 	for id in nodes.keys():
 		if not store.buildings.has(id):
@@ -107,6 +96,31 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	if Cost.unbounded_slices:
 		step(SLICE_MS * 1.5)
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
+
+
+var _city_id := ""
+
+
+## Ao saltar de uma cidade para outra, também aposenta a cidade anterior por fatias.
+## Nenhuma planta, poste, lote de malha ou estado de fachada anterior participa do desenho novo.
+func _retire_city() -> void:
+	for id in _floors.keys():
+		_drop_floor(id)
+	for node in nodes.values():
+		if is_instance_valid(node) and node.is_inside_tree():
+			_hiding.append(node)
+		elif is_instance_valid(node):
+			node.free()
+	nodes.clear()
+	dressed.clear()
+	faded.clear()
+	_piece_cache.clear()
+	revision += 1
+	_info_signature.clear()
+	batches.clear()
+	posts.clear()
+	for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]:
+		known.clear()
 
 
 ## #1504: a cara dos bairros chegou depois dos prédios: todos entram outra vez na fila, do mais perto.
@@ -150,6 +164,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 		if _store.buildings.has(id):
 			_restage(_lots.put(int(id), _store.buildings[id]))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+			Cost.add("building_step", started)
 			return
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
@@ -159,6 +174,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 			break
 	if _pending.is_empty():
 		all_drawn.emit()
+	Cost.add("building_step", started)
 
 
 func _process(_delta: float) -> void:
@@ -885,14 +901,18 @@ var _hiding: Array = []
 
 
 func _hide_step() -> void:
+	if _hiding.is_empty():
+		return
 	var started := Time.get_ticks_usec()
+	var budget := Cost.slice_ms(HIDE_MS)
 	while not _hiding.is_empty():
 		var node = _hiding.pop_back()
 		if is_instance_valid(node):
 			(node as Node3D).visible = false
 			_dying.append(node)
-		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= HIDE_MS:
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget:
 			break
+	Cost.add("building_hide", started)
 
 
 ## Prédios da cidade de antes ainda à vista (saindo aos poucos), testável.
@@ -904,7 +924,7 @@ func _reap() -> void:
 	_hide_step()
 	var count := 0
 	while not _dying.is_empty() and count < REAP_PER_FRAME:
-		var node = _dying.pop_front()
+		var node = _dying.pop_back()
 		if is_instance_valid(node):
 			node.queue_free()
 		count += 1

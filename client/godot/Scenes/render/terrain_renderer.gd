@@ -58,11 +58,10 @@ var _drawn_signature := "" ## #249: o que o chão desenhado representa (terreno,
 func rebuild(p_store) -> void:
 	store = p_store
 	Bridges.learn(store) # #1369
-	var rivers: Dictionary = Bridges.water_of(store.rivers)
 	var rects_now: Array = []
 	for id in store.cities:
 		rects_now.append(store.cities[id].bounds)
-	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), rivers.size(), relief_version]
+	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), Bridges.revision, relief_version]
 	if signature == _drawn_signature:
 		return # troca de escopo (mundo, cidade, reenvio do canal): o terreno é o mesmo, fica como está
 	_drawn_signature = signature
@@ -70,7 +69,7 @@ func rebuild(p_store) -> void:
 	if store.terrain.is_empty():
 		_drop_root()
 		return
-	var job := _job(store.terrain, rivers, rects_now)
+	var job := _job(store.terrain, store.rivers, rects_now, Bridges.water_under)
 	if FrameCost.unbounded_slices or not is_inside_tree() or not FrameCost.render_off_thread(): # sem placa: nós e malhas só no fio principal
 		_attach(job.call())
 		return
@@ -167,7 +166,7 @@ func _exit_tree() -> void:
 
 ## O trabalho do terreno (qualquer fio): só lê o que recebe (o motor troca o dicionário do terreno inteiro, nunca o muda no lugar) e
 ## monta os nós FORA da árvore de cena. Devolve {root, ground, data, material, water, scenery}.
-func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
+func _job(cells: Dictionary, river_cells: Dictionary, rects: Array, water_under: Dictionary = {}) -> Callable:
 	var zones: Array = clear_zones
 	var trees: Array = trees_state
 	var hills := Grid.hills # #308: vazio no mundo plano
@@ -178,6 +177,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 	var ocean := Grid.sea # #1427: vazio sem mar
 	var ocean_level := Grid.sea_level
 	return func() -> Dictionary:
+		var rivers: Dictionary = Bridges.water_of(river_cells, water_under)
 		var root := Node3D.new()
 		root.name = "Terrain"
 		var sweet := rivers # #1427: o mar tem folha própria (`sea_renderer.gd`); o leito dele é o chão do motor, não margem de rio

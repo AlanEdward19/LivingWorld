@@ -126,8 +126,10 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	if size >= PROGRESS_MIN_BYTES:
 		progress.emit(path, "reading", size, size)
 	var started := Time.get_ticks_usec()
+	var read_frame := Engine.get_process_frames()
 	var read: Array = await _read(done[1], size)
-	Cost.add("parse_http", started)
+	var in_frame := read_frame == Engine.get_process_frames()
+	Cost.add("parse_http" if in_frame else "parse_http_wait", started, in_frame)
 	return {"status": int(done[0]), "body": read[1], "text": read[0]}
 
 

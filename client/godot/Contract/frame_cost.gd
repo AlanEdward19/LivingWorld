@@ -16,10 +16,12 @@ static func render_off_thread() -> bool:
 	return DisplayServer.get_name() != "headless"
 
 
-static func add(stage: String, since_usec: int) -> void:
+static func add(stage: String, since_usec: int, in_frame := true) -> void:
 	var spent := Time.get_ticks_usec() - since_usec
 	usec[stage] = int(usec.get(stage, 0)) + spent
 	count[stage] = int(count.get(stage, 0)) + 1
+	if not in_frame:
+		return
 	var frame := Engine.get_process_frames()
 	if frame != _frame:
 		_frame = frame
