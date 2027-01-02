@@ -250,9 +250,11 @@ public static class MoodMechanic
     }
 
     /// <summary>#267: a nota de humor acompanha a emoção dominante: cada emoção pode pedir uma faixa (<c>scoreMin</c>/<c>scoreMax</c>), então "Irritado" não convive com "Radiante 100".</summary>
-    public static double Band(WorldState world, Npc npc, long ms, double score)
+    public static double Band(WorldState world, Npc npc, long ms, double score) => Band(EmotionOf(world, npc, ms), score);
+
+    internal static double Band(MoodEmotion? emotion, double score)
     {
-        if (CatalogOf(world) is null || EmotionOf(world, npc, ms) is not { } emotion) return score;
+        if (emotion is null) return score;
         if (emotion.ScoreMax is { } max) score = Math.Min(score, max);
         if (emotion.ScoreMin is { } min) score = Math.Max(score, min);
         return score;
@@ -574,6 +576,8 @@ public static class MoodMechanic
     {
         if (CatalogOf(world) is not { } catalog) return null;
         var emotion = EmotionOf(world, npc, ms);
+        var shaken = SocialInteractions.Shaken(world, npc, ms);
+        var look = shaken is null ? null : world.ObjectCatalog?.Social?.Mood?.StruckLook;
         int score;
         string? label = null;
         if (world.ObjectCatalog?.Social is { } social) (score, label) = SocialInteractions.Mood(world, social, npc, ms);
@@ -583,8 +587,9 @@ public static class MoodMechanic
         var next = aspiration?.Milestones.Where(m => m.Points > points).OrderBy(m => m.Points).FirstOrDefault();
         var moments = Moments(world, npc, ms);
         // #534: a emoção, os momentos, o marco e os desejos no gênero da pessoa, pelo dado ("Tranquila", "Sábia da casa")
-        return new MoodView(score, label, emotion?.Id ?? "", emotion?.NameFor(npc.Sex) ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
-            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [], ReasonOf(world, catalog, npc, emotion, score, moments, ms));
+        return new MoodView(score, shaken?.LabelFor(npc.Sex) ?? label, emotion?.Id ?? "", shaken?.LabelFor(npc.Sex) ?? emotion?.NameFor(npc.Sex) ?? "", look?.Icon ?? emotion?.Icon ?? "", look?.Face ?? emotion?.Face, look?.Color ?? emotion?.Color, moments,
+            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [],
+            shaken is null ? ReasonOf(world, catalog, npc, emotion, score, moments, ms) : null); // #1426: o golpe é a causa: a fome não explica quem acabou de apanhar
     }
 
     /// <summary>#273: a causa principal do humor, lida do motor (o cliente não a inventa): o momento mais pesado da emoção dominante; senão o mais pesado do lado da nota (ruim: negativo); senão a necessidade mais baixa

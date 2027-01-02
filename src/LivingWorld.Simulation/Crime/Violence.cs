@@ -92,11 +92,16 @@ internal static class Violence
         double spread = 1 + rules.HarmSpread * (2 * rng.NextDouble() - 1);
         // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
-        strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes * held;
+        double gift = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor);
+        strength *= gift * passes * held;
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
+        if (gift > 1.5 && harm > rules.HarmMean && LivingWorld.Simulation.Players.Mercy.Measured(world, aggressor, victim, harm, rules.HarmMean) is var measured && measured < harm)
+            (harm, strength) = (measured, strength / gift); // #1426: quem conhece a própria força mede o golpe, se não quer matar
+        bool vowed = LivingWorld.Simulation.Players.Mercy.Vowed(world, aggressor); // #1426: quem prometeu não matar segura o braço
+        if (vowed) harm = LivingWorld.Simulation.Players.Mercy.Checked(world, aggressor, victim, harm);
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
-        bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        bool lethal = rng.NextDouble() < rules.LethalChance * strength && !vowed || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense, victimKnows);
         if (world.Players.Impact is not null) // #1191: o golpe também empurra
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
@@ -106,6 +111,8 @@ internal static class Violence
             LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds); // o abalo mede-se pela dor
             LivingWorld.Simulation.Players.PlayerCombat.React(world, ctx, victim, aggressor, world.CurrentDate.TotalMilliseconds, answers: !defense);
         }
+        else if (!lethal && world.Players.CombatOn && world.FineTime && aggressor.ControllerId is null && victim.ControllerId is not null) // #1426: o corpo do jogador também sente o golpe do morador
+            LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds);
         return (harm, lethal);
     }
 

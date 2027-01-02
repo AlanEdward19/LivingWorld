@@ -12,7 +12,7 @@ static func parse(raw: Variant) -> Dictionary:
 	for leg in raw.legs:
 		legs.append({"kind": String(leg.get("kind", "slide")), "end": float(leg.get("endMs", 0)), "x": float(leg.get("x", 0)), "y": float(leg.get("y", 0)),
 			"h": float(leg.get("h", 0)), "apex": float(leg.get("apex", 0)), "wall": bool(leg.get("wall", false))})
-	return {"how": String(raw.get("how", "fall")), "cause": String(raw.get("cause", "")), "start": float(raw.get("startMs", 0)), "land": float(raw.get("landMs", 0)),
+	return {"how": String(raw.get("how", "fall")), "cause": String(raw.get("cause", "")), "said": String(raw.get("said", "")), "color": String(raw.get("color", "")), "start": float(raw.get("startMs", 0)), "land": float(raw.get("landMs", 0)),
 		"up": float(raw.get("upMs", 0)), "way": Vector2(float(raw.get("wayX", 0)), float(raw.get("wayY", 0))), "speed": float(raw.get("speed", 0)),
 		"x": float(raw.get("x", 0)), "y": float(raw.get("y", 0)), "h": float(raw.get("h", 0)), "legs": legs, "out": bool(raw.get("out", false))}
 

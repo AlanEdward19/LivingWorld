@@ -65,7 +65,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalkView? Talk = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Barred = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Barred = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Stuck = false); // #1426: preso no gelo: o passo só o força
 
 /// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
 public sealed record InArmsView(long By, string Name, bool Asked);
@@ -477,6 +478,7 @@ public sealed partial class PlayerCommandGateway(
         var fine = PlayerWalk.FineOf(world, bearer ?? npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
         double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = bearer is null && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
         var hold = HighSpeed.HoldOf(world, npc);
+        bool iced = LivingWorld.Simulation.Extraordinary.Realtime.PowerElements.IsIced(world, npc);
         bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
             playerId,
@@ -513,7 +515,7 @@ public sealed partial class PlayerCommandGateway(
             HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
             bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null),
             Talks.ViewOf(world, npc), // #1450: a conversa do corpo, ou como ela acabou
-            bearer is null ? PlayerGround.Barrier(world, npc) : null); // #1448
+            iced ? "Preso no gelo: continue andando para se soltar" : bearer is null ? PlayerGround.Barrier(world, npc) : null, iced); // #1448
     }
 
     /// <summary>#1450: o mundo ainda tem <paramref name="npcId"/> em conversa com o corpo deste jogador.</summary>

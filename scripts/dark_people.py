@@ -47,6 +47,11 @@ def mask(name, side="outlaw"):
     return {"Side": side, "Name": name}
 
 
+def owl(name):
+    """A família do Corujão prometeu não matar (#1426)."""
+    return mask(name, "vigilant") | {"Spares": True}
+
+
 def rogue(name, sex, age, known_as, job=None, tool=None, traits=None, look=None, **more):
     """Quem já vive fora da lei: o segundo nome e, às vezes, a ferramenta. O `?` diz que ela só existe com o pacote ligado."""
     if tool:
@@ -61,12 +66,12 @@ def couple(a, b, *children):
 GOOD = {"Altruism": 90, "Conscientiousness": 90, "RiskAversion": 20, "Loyalty": 88}
 MANSION = [  # na mansão, longe da cidade
     person("Breno Uéine", M, 34, "fundacao-goteira", 2, traits=GOOD | {"Extroversion": 30, "EmotionalStability": 62, "Openness": 70, "Agreeableness": 42}, look={"SkinTone": 24, "HairTone": 10, "HairCurl": 12, "Build": 62, "BodyFrame": 60},
-           Holds=["cinto-do-corujao?"]),
+           Persona=owl("o Corujão"), Holds=["cinto-do-corujao?"]),
     person("Alfredo Pena", M, 66, "fundacao-goteira", 0, traits={"Loyalty": 96, "Conscientiousness": 94, "EmotionalStability": 90}, look={"SkinTone": 20, "HairTone": 80, "Build": 40}),
-    person("Tito Dracco", M, 18, "ueine-goteira", 0, traits=GOOD | {"Openness": 90, "Extroversion": 58}, look={"SkinTone": 26, "HairTone": 12, "Build": 42}, Holds=["cinto-do-tico-tico?"]),
+    person("Tito Dracco", M, 18, "ueine-goteira", 0, traits=GOOD | {"Openness": 90, "Extroversion": 58}, look={"SkinTone": 26, "HairTone": 12, "Build": 42}, Persona=owl("o Tico-Tico"), Holds=["cinto-do-tico-tico?"]),
 ]
 goteira = [
-    [person("Jaime Jordão", M, 55, "policia-goteira", 2, {"Conscientiousness": 94, "Loyalty": 88, "Altruism": 82}, {"HairTone": 70}), person("Bárbara Jordão", F, 23, "prefeitura-goteira", 0, GOOD | {"Openness": 92}, {"HairTone": 46, "Build": 46}, Father=0, Holds=["cinto-da-corujinha?"])],
+    [person("Jaime Jordão", M, 55, "policia-goteira", 2, {"Conscientiousness": 94, "Loyalty": 88, "Altruism": 82}, {"HairTone": 70}), person("Bárbara Jordão", F, 23, "prefeitura-goteira", 0, GOOD | {"Openness": 92}, {"HairTone": 46, "Build": 46}, Father=0, Persona=owl("a Corujinha"), Holds=["cinto-da-corujinha?"])],
     [person("Hélio Boaventura", M, 46, "policia-goteira", 1, {"Conscientiousness": 34, "Altruism": 46, "Agreeableness": 30}, {"Build": 70})],
     [person("Renata Montoia", F, 32, "policia-goteira", 1, {"Conscientiousness": 84, "Altruism": 76})],
     [person("Vando Flores", M, 41, "policia-goteira", 0, {"Conscientiousness": 22, "Altruism": 20, "Ambition": 80})],
@@ -99,7 +104,7 @@ goteira = [
     [person("Alexandre Nocaute", M, 38, "gazeta-goteira", 0, {"Openness": 78, "Extroversion": 70, "Ambition": 76, "Agreeableness": 62, "RiskAversion": 30})],
 ]
 blefaven = [
-    [person("Ricardo Graúna", M, 25, "policia-blefaven", 0, GOOD | {"Extroversion": 84, "Agreeableness": 80}, {"HairTone": 10, "Build": 56}, Holds=["bastoes-do-grauna?"])],
+    [person("Ricardo Graúna", M, 25, "policia-blefaven", 0, GOOD | {"Extroversion": 84, "Agreeableness": 80}, {"HairTone": 10, "Build": 56}, Persona=owl("o Graúna"), Holds=["bastoes-do-grauna?"])],
     [person("Rolando Demonte", M, 44, None, 0, ROGUE | {"Conscientiousness": 82, "Ambition": 96}, {"Build": 65, "BodyFrame": 65}, Persona=mask("o Arrasa-Quarteirão"), Powers=["corpo-de-tanque?"])],
     [person("Dadá Redondo", M, 50, "policia-blefaven", 1, {"Conscientiousness": 16, "Altruism": 18, "Ambition": 88})],
     [person("Gílson Roldão", M, 33, "cassino-blefaven", 0, ROGUE)], [person("Nádia Vesga", F, 30, "cassino-blefaven", 0, ROGUE)],

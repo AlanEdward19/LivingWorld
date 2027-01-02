@@ -141,3 +141,23 @@ func test_a_balloon_behind_the_hud_card_lifts_above_it_and_one_clear_of_it_stays
 	eq(actor._mood_tag.offset, Vector2(0, 80.0 + actor.THOUGHT_BASE_PX), "a linha do humor sobe")
 	eq(actor._thought.offset, Vector2(0, 80.0 + actor.THOUGHT_BASE_PX + 26.0), "e a da ação segue logo acima")
 	view.queue_free()
+
+
+class Tagged extends Node3D:
+	var mood_text := ""
+
+
+## #1426: a etiqueta já diz «Abalado» e o painel ainda diz «Tranquilo»: a ficha é lida sem esperar a vez dela.
+func test_the_panel_reads_again_when_the_tag_over_the_head_says_another_mood() -> void:
+	var hud := PlayerHud.new()
+	var figure := Tagged.new()
+	hud.npc_id = 7
+	hud.actor_of = func(id: int) -> Node3D: return figure if id == 7 else null
+	hud._mood_read = "Tranquilo"
+	check(not hud._mood_behind(), "sem etiqueta não há o que comparar")
+	figure.mood_text = "Abalado"
+	check(hud._mood_behind())
+	hud._mood_read = "Abalado"
+	check(not hud._mood_behind())
+	hud.free()
+	figure.free()
