@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -18,7 +19,6 @@ public static class PowerConduct
 {
     private const int GuardCells = 40;
     private const int DesperateHealth = 40;
-    private const int MercyHealth = 30;
 
     /// <summary>As oportunidades de poder deste corpo mudam sem que a decisão perceba (recarga, forma, quem está olhando)?</summary>
     internal static bool Shifts(WorldState world, Npc npc) =>
@@ -92,13 +92,34 @@ public static class PowerConduct
     {
         if (Study.SpellCasting.Duel(world, ctx, npc, target)) return true; // #1371
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !Armed(world, carrier)) return false;
-        if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
+        if (Shy(world, npc, target)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         Defends(world, npc, target, now);
         var loved = defends > 0 ? world.FindNpc(new NpcId(defends)) : null; // #1158: por quem ele vai
         Transform(world, ctx, npc, loved);
-        return npc.IsAlive && Choose(world, ctx, npc, target, loved) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
+        return npc.IsAlive && Choose(world, ctx, npc, target, loved, out _, out _) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
+
+    /// <summary>#1426: com o que porta e pode usar agora contra <paramref name="target"/>, a quantos braços iguais aos dele equivale (1 = nada a mais): a força e a resistência que o
+    /// poder já dá e, somado a elas, o melhor ataque que alcança, medido pelo soco comum e descontado do que falha. O que está em recarga, sem energia, sem a peça, enfraquecido, ou que ele não quer
+    /// mostrar a quem olha, não conta. Só lê.</summary>
+    internal static double Backing(WorldState world, TickContext ctx, Npc npc, Npc target)
+    {
+        double body = 1 / Math.Max(0.1, PowerCombat.Passes(world, npc, ResistMechanic.Impact));
+        if (Study.SpellCasting.Dueling(world, ctx, npc, target) is > 0 and var lands) return body + Held * lands;
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return body;
+        body *= Math.Max(1, AttributeMechanic.StrengthMultiplier(world, npc));
+        if (!Armed(world, carrier) || Shy(world, npc, target)) return body;
+        if (Form(world, ctx, npc, null) is not null) return body + Held;
+        if (Choose(world, ctx, npc, target, null, out double worth, out bool binds) is not { } best) return body;
+        double blow = binds ? Held : worth / Math.Max(1, world.CrimeRules!.Violence.HarmMean);
+        return body + blow * (1 - Math.Clamp(PowerOpportunity.EstimateRisk(PowerEffects.Find(world, best)!), 0, 1));
+    }
+
+    private const double Held = 1.5, Hold = 1000; // prender, empurrar ou trocar de forma leva ao braço mais forte que a conta da briga conhece
+
+    /// <summary>Prefere apanhar a mostrar o que é: esconde, está de cara limpa, alguém veria, e a vida ainda não está em jogo. De máscara, quem olha não sabe quem ele é.</summary>
+    private static bool Shy(WorldState world, Npc npc, Npc target) => npc.Health > DesperateHealth && !DoubleLife.Masked(world, npc) && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id);
 
     /// <summary>O que fizer a <paramref name="target"/> agora é defesa, e não agressão; quem começou não se defende de quem devolveu.</summary>
     internal static void Defends(WorldState world, Npc npc, Npc target, long now)
@@ -110,6 +131,11 @@ public static class PowerConduct
     /// <summary>A melhor forma que sabe e pode assumir agora: a de mais reserva e tamanho; sem ganho, fica como está.</summary>
     private static void Transform(WorldState world, TickContext ctx, Npc npc, Npc? loved)
     {
+        if (Form(world, ctx, npc, loved) is { } chosen) PowerForms.Switch(world, ctx, npc, chosen);
+    }
+
+    private static string? Form(WorldState world, TickContext ctx, Npc npc, Npc? loved)
+    {
         var carrier = world.CarrierOf(npc.Id)!;
         // #1361: correr muito, desacelerar o mundo e deixar rastro não ganham briga: a forma que só faz isso não serve aqui
         static double Worth(PowerFormDescriptor? form) => form is null ? 1 : form.EnergyFactor * form.Scale + form.Powers.Count + form.Effects.Count(e => !e.StartsWith("movement.sprint:", StringComparison.Ordinal)
@@ -118,24 +144,26 @@ public static class PowerConduct
         string? chosen = null;
         foreach (var (power, form) in PowerForms.All(world, carrier))
             if (Worth(form) > best && PowerForms.Refusal(world, ctx, npc, form.Id) is null && PowerToll.Accepts(world, ctx, npc, power, form.Costs, loved) > 0) (best, chosen) = (Worth(form), form.Id);
-        if (chosen is not null) PowerForms.Switch(world, ctx, npc, chosen);
+        return chosen;
     }
 
-    /// <summary>O poder para este alvo: quem tem dó prende em vez de ferir; senão o de mais dano que alcança, sem explosão com gente perto.</summary>
-    private static string? Choose(WorldState world, TickContext ctx, Npc npc, Npc target, Npc? loved)
+    /// <summary>O poder para este alvo: quem tem dó, ou já o poupa (<see cref="Mercy"/>), prende em vez de ferir; senão o de mais dano que alcança, sem explosão com gente perto.</summary>
+    private static string? Choose(WorldState world, TickContext ctx, Npc npc, Npc target, Npc? loved, out double most, out bool binds)
     {
-        bool gentle = npc.Personality.Agreeableness >= 60 || target.Health <= MercyHealth;
+        bool spares = Mercy.Spares(world, npc, target), gentle = spares || npc.Personality.Agreeableness >= 60;
         string? best = null;
-        double most = 0;
+        most = 0;
+        binds = false;
         var carrier = world.CarrierOf(npc.Id)!;
         foreach (var power in PowerEffects.Powers(world, carrier))
         {
             if (!Fights(power) || PowerCommands.UseRefusal(world, ctx, npc, power.Id) is not null || PowerToll.Accepts(world, ctx, npc, power, power.Costs, loved) is not (> 0 and var worthIt)) continue;
             double worth = 0;
+            bool grabs = false;
             foreach (string effect in PowerEffects.Effects(world, carrier, power, power.Effects))
             {
                 if (GrabMechanic.Grab.TryParse(effect, out var grab))
-                    worth = PowerCombat.GrabRefusal(world, npc, target, grab) is null && !PowerCombat.IsHeld(world, target) ? Math.Max(worth, gentle ? 1000 : 1) : -1;
+                    (grabs, worth) = (true, PowerCombat.GrabRefusal(world, npc, target, grab) is null && !PowerCombat.IsHeld(world, target) ? Math.Max(worth, gentle ? Hold : 1) : -1);
                 else if (PowerShots.TryRead(effect, out var shot))
                     worth = PowerShots.Refusal(world, npc, target, null, shot) is null && !(shot.Kind == PowerShotKind.Burst && Bystanders(world, npc, target, shot.RadiusM))
                         && PowerShots.WouldStrike(world, npc, target, null, shot) is [var only] && only.Id == target.Id // a parede ou outra pessoa no caminho: não atira
@@ -146,7 +174,7 @@ public static class PowerConduct
                 if (worth < 0) break;
             }
             worth *= worthIt; // #1158: entre dois que servem, o que cobra menos do corpo
-            if (worth > most && (worth >= 1000 * worthIt || target.Health > MercyHealth)) (most, best) = (worth, power.Id);
+            if (worth > most && (worth >= Hold * worthIt || !spares)) (most, best, binds) = (worth, power.Id, grabs);
 
             // #1155: contra a fraqueza que ele acredita que o alvo tem, o mesmo dano vale o dobro (o que uma vulnerabilidade de costume dá)
             int Edge(string type) => PowerWeakness.Exploits(world, npc, target, power, type) ? 2 : 1;

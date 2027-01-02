@@ -33,6 +33,14 @@ func test_only_what_takes_strength_bends_the_body() -> void:
 	check(weak.body.x > 0.5, "o tronco cai para a frente")
 
 
+func test_what_is_not_a_stone_has_the_colour_of_the_element() -> void:
+	Stones.kinds = Stones.parse(RAW)
+	eq(WeakView.kind_of({"type": "frio", "strength": 60, "color": "9fe3ff"}).light, Color("9fe3ff"))
+	eq(WeakView.kind_of({"type": "verde", "strength": 60, "color": "ffffff"}), Stones.kinds.verde)
+	check(WeakView.kind_of({"type": "outro", "strength": 60, "color": null}).is_empty())
+	Stones.kinds = {}
+
+
 func test_the_engine_says_who_is_weak_and_who_is_masked() -> void:
 	eq(Parse.power({"manifested": true, "weak": {"type": "verde", "strength": 55}}).weak.strength, 55)
 	check(Parse.power({"manifested": true}).weak.is_empty())

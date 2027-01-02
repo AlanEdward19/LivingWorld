@@ -1,6 +1,8 @@
+using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Fire;
@@ -79,6 +81,147 @@ public class PowerElementsTests
         Assert.True(a.Other.Health < 100);
         long until = a.Other.Combat!.HeldUntilMs, now = a.World.CurrentDate.TotalMilliseconds;
         Assert.InRange(until - now, 500, 10_000);
+    }
+
+    private static long Left(PowerArena a, Npc who) => Math.Max(0, (who.Combat?.HeldUntilMs ?? 0) - a.World.CurrentDate.TotalMilliseconds);
+
+    private static readonly PowerShot Ray = new(PowerShotKind.Beam, "frio", 30, 14, 0, 29);
+
+    /// <summary>Alguém que outro jogador conduz, de corpo comum (mais <paramref name="muscle"/> de força), preso num jato de 29 pontos.</summary>
+    private static PowerArena Iced(double muscle = 23, string powers = "", string? own = null)
+    {
+        var a = Scene(powers.Length > 0 ? Chill + ", " + powers : Chill, "gelada", apart: 3);
+        a.Other.SetBody(1.75, 70, muscle);
+        if (own is not null) Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, own).IsSuccess);
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+        a.Fast(0);
+        PowerElements.Body(a.World, a.Ctx, a.Hero, a.Other, Ray, 29, "gelada");
+        Assert.Equal(10_150, Left(a, a.Other));
+        return a;
+    }
+
+    /// <summary>Anda contra o gelo por <paramref name="ms"/>, renovando o passo como a tela faz.</summary>
+    private static void Push(PowerArena a, int ms)
+    {
+        for (int i = 0; i <= ms; i += 100)
+        {
+            Assert.True(a.Service.Walk(a.World, "bia", 1000, 0).IsSuccess);
+            if (i < ms) a.Fast(100);
+        }
+    }
+
+    /// <summary>#1426: andar preso força o gelo: cansa, e a força de quem está preso diz quanto encurta; parado, só espera.</summary>
+    [Fact]
+    public void Walking_against_the_ice_tires_and_breaks_it_sooner_by_the_strength_of_the_body()
+    {
+        var still = Iced();
+        still.Fast(2_000);
+        Assert.Equal(8_150, Left(still, still.Other));
+
+        var common = Iced();
+        var at = PlayerGround.PoseOf(common.World, common.Other);
+        double rest = common.Other.SleepNeed.ValueAtMs(common.World.CurrentDate.TotalMilliseconds), idle = still.Other.SleepNeed.ValueAtMs(still.World.CurrentDate.TotalMilliseconds);
+        Push(common, 2_000);
+        Assert.Equal(6_150, Left(common, common.Other)); // dois segundos de relógio e dois de esforço
+        Assert.Equal(at, PlayerGround.PoseOf(common.World, common.Other));
+        Assert.True(common.Other.SleepNeed.ValueAtMs(common.World.CurrentDate.TotalMilliseconds) < Math.Min(rest, idle));
+
+        var strong = Iced(muscle: 51);
+        Push(strong, 2_000);
+        Assert.Equal(4_150, Left(strong, strong.Other));
+        Push(strong, 1_400);
+        Assert.False(PowerCombat.IsHeld(strong.World, strong.Other));
+        Assert.True(strong.Service.Walk(strong.World, "bia", 1000, 0).IsSuccess);
+        Assert.Equal(1000, strong.Other.Fine!.HeadingX); // solto, o mesmo passo já anda
+    }
+
+    [Fact]
+    public void Without_strength_or_rest_the_ice_only_waits()
+    {
+        var a = Iced();
+        a.Other.SetHealth(20);
+        Push(a, 1_000);
+        Assert.Equal(9_150, Left(a, a.Other));
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        Assert.True(PowerElements.IsIced(back, back.FindNpc(a.Other.Id)!));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(back));
+    }
+
+    /// <summary>#1426: preso e de pé, apara; não esquiva. Caído, nem uma coisa nem outra.</summary>
+    [Fact]
+    public void Held_and_standing_one_can_block_but_not_dodge()
+    {
+        var a = Iced();
+        Assert.False(a.Service.Guard(a.World, "bia", CombatGuard.Dodge).IsSuccess);
+        Assert.True(a.Service.Guard(a.World, "bia", CombatGuard.Block).IsSuccess);
+        Assert.Equal(CombatGuard.Block, a.Other.Combat!.Guard);
+
+        var down = Iced();
+        down.World.UsePlayers(down.World.Players with { Impact = new BodyImpactRules() });
+        Impacts.Struck(down.World, down.Ctx, down.Hero, down.Other, 900, Impacts.Shot, false);
+        Assert.NotNull(down.Other.Combat!.Thrown);
+        Assert.False(down.Service.Guard(down.World, "bia", CombatGuard.Block).IsSuccess);
+    }
+
+    [Fact]
+    public void Ones_own_heat_melts_the_ice_that_holds()
+    {
+        var a = Iced(powers: Power("brasa", "\"combat.beam:calor:26:20\""), own: "brasa");
+        Assert.True(a.Service.UsePower(a.World, "bia", "brasa", a.Hero.Id.Value, null, null).Value!.Applied);
+        Assert.Equal(3_150, Left(a, a.Other)); // 20 pontos de calor tiram o que 20 de frio dariam
+    }
+
+    /// <summary>#1426: a mesma conta para quem ninguém joga: força desde o começo, com a força, o cansaço e o calor que tem.</summary>
+    [Fact]
+    public void Who_nobody_plays_fights_the_ice_by_the_same_rule()
+    {
+        PowerArena Caught(double muscle, string? own = null, int health = 100)
+        {
+            var a = Scene(Chill + ", " + Power("brasa", "\"combat.beam:calor:26:20\""), "gelada", apart: 3);
+            a.Other.SetBody(1.75, 70, muscle);
+            a.Other.SetHealth(health);
+            if (own is not null) Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, own).IsSuccess);
+            a.Fast(0);
+            PowerElements.Body(a.World, a.Ctx, a.Hero, a.Other, Ray, 29, "gelada");
+            return a;
+        }
+        Assert.Equal(10_150, Left(Caught(23, health: 20), Caught(23, health: 20).Other));
+        var common = Caught(23);
+        Assert.Equal(5_075, Left(common, common.Other));
+        var strong = Caught(51);
+        Assert.Equal(3_383, Left(strong, strong.Other));
+        var warm = Caught(23, "brasa");
+        Assert.Equal(1_575, Left(warm, warm.Other));
+        common.Fast(5_100);
+        Assert.False(PowerCombat.IsHeld(common.World, common.Other));
+    }
+
+    /// <summary>#1426: a tela recebe quanto falta, e o número encurta com o esforço.</summary>
+    [Fact]
+    public void The_screen_is_told_how_long_the_ice_still_holds()
+    {
+        var a = Iced();
+        var seen = ThrownVisual.Of(a.World, a.Other)!;
+        Assert.Equal(("hold", "gelo", 10_150L, "9fe3ff"), (seen.How, seen.Cause, seen.UpMs - seen.StartMs, seen.Color));
+        Assert.Same(seen, ThrownVisual.Of(a.World, a.Other, seen));
+        Push(a, 1_000);
+        var later = ThrownVisual.Of(a.World, a.Other, seen)!;
+        Assert.Equal((seen.StartMs, seen.UpMs - 1_000), (later.StartMs, later.UpMs));
+        a.Fast(8_200);
+        Assert.Null(ThrownVisual.Of(a.World, a.Other, later));
+    }
+
+    /// <summary>#1426: o que o anel e a borda da tela dizem vem do tipo do dano, por dado.</summary>
+    [Fact]
+    public void What_hit_the_body_is_said_by_its_kind()
+    {
+        var a = Scene(Chill, "gelada", apart: 3);
+        Assert.Equal(("Levou gelo", "9fe3ff"), (ThrownVisual.LookOf(a.World, "frio")!.Said, ThrownVisual.LookOf(a.World, "frio")!.Color));
+        Assert.Null(ThrownVisual.LookOf(a.World, "impacto"));
+        a.World.UsePlayers(a.World.Players with { Impact = new BodyImpactRules() });
+        a.Fast(0);
+        Impacts.Struck(a.World, a.Ctx, a.Hero, a.Other, 60, Impacts.Shot, false, element: "frio");
+        Assert.Equal("Levou gelo", ThrownVisual.Of(a.World, a.Other)!.Said);
     }
 
     [Fact]
