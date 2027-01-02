@@ -127,6 +127,12 @@ internal static class TransitBuses
         return null;
     }
 
+    internal static TransitLine? LineOf(WorldState world, ReadOnlySpan<char> id)
+    {
+        foreach (var line in world.TransitRules?.Lines ?? []) if (id.SequenceEqual(line.Id)) return line;
+        return null;
+    }
+
     /// <summary>A célula do ônibus no mapa agora; nula fora dele.</summary>
     internal static CellCoord? SpotOf(WorldState world, TransitRun run, long nowMs) =>
         LineOf(world, run.Line) is { } line && world.Transit!.RouteOf(run.Line, run.City) is { } route && nowMs >= run.OutMs && nowMs < run.HomeMs

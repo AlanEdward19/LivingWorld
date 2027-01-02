@@ -50,19 +50,19 @@ public sealed record TransitLedger
 
     public TransitSeat? Of(long who)
     {
-        foreach (var seat in Seats) if (seat.Who == who) return seat;
+        for (int i = 0; i < Seats.Count; i++) if (Seats[i].Who == who) return Seats[i];
         return null;
     }
 
     public TransitRoute? RouteOf(string line, Guid city)
     {
-        foreach (var route in Routes) if (route.City == city && route.Line == line) return route;
+        for (int i = 0; i < Routes.Count; i++) if (Routes[i].City == city && Routes[i].Line == line) return Routes[i];
         return null;
     }
 
     public TransitRun? RunOf(string line, Guid city)
     {
-        foreach (var run in Runs) if (run.City == city && run.Line == line) return run;
+        for (int i = 0; i < Runs.Count; i++) if (Runs[i].City == city && Runs[i].Line == line) return Runs[i];
         return null;
     }
 
