@@ -128,8 +128,8 @@ public sealed class MigrationSystem : ISimulationSystem
 
             // Sem casa e sem chão para fazer uma em lugar nenhum, só uma casa vazia muda a vida dela: se a cidade não tem nenhuma e outra tem
             // (além das que esperam quem já está a caminho), ela vai para lá. Sem casa vazia no mapa, compara as cidades como as outras.
-            // #1426: quem tem trabalho aqui, ou veio pela vaga que ainda está aberta, não larga a cidade por um teto: a casa que deixou vazia ao vir o chamava de volta no dia seguinte.
-            bool roofElsewhere = landScarce && !HasLivingHere(world, head) && !HasRoof(currentCity, household) && activeCities.Any(c => c.Id != currentCity && HasRoof(c.Id, household));
+            // #1426: quem tem trabalho aqui, ou veio há pouco pela vaga que ainda está aberta, não larga a cidade por um teto: a casa que deixou vazia ao vir o chamava de volta no dia seguinte.
+            bool roofElsewhere = landScarce && !HasLivingHere(world, rules, household, head) && !HasRoof(currentCity, household) && activeCities.Any(c => c.Id != currentCity && HasRoof(c.Id, household));
 
             City? bestCity = null;
             var safety = safetyCache ??= new SafetyCache();
@@ -250,11 +250,17 @@ public sealed class MigrationSystem : ISimulationSystem
         return world.EconomyRules.FoodIn(household.Stock) < aliveMembers * (1.0 - rules.FoodShortageThreshold / 100.0);
     }
 
-    private static bool HasLivingHere(WorldState world, Npc head)
+    /// <summary>#1426: um adulto da casa tem trabalho na cidade em que ela está, ou a vaga do chefe segue aberta ali e ele espera por ela há menos que o prazo
+    /// (<see cref="CityRules.MigrationOpeningWaitDays"/>): a que nunca contrata não o segura sem teto para sempre.</summary>
+    private static bool HasLivingHere(WorldState world, CityRules rules, Household household, Npc head)
     {
-        if ((head.Employer?.Value ?? world.Careers?.JobOf(head.Id.Value)?.Employer) is { } employer)
-            return world.FindWorkplace(new WorkplaceId(employer)) is not { } place || place.City == head.City;
-        return world.EconomyRules.Enabled && HasVacancyFor(world, head, head.City);
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true } member && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) is not LifeStage.Child
+                && (member.Employer?.Value ?? world.Careers?.JobOf(id.Value)?.Employer) is { } employer
+                && (world.FindWorkplace(new WorkplaceId(employer)) is not { } place || place.City == head.City)) return true;
+        if (!world.EconomyRules.Enabled || world.HasWork(head) || (household.ArrivedRooflessAtTick ?? household.EvictedAtTick) is not { } since) return false;
+        return world.CurrentDate.TotalHours - since < (rules.MigrationOpeningWaitDays ?? CityRules.DefaultOpeningWaitDays) * (long)world.Calendar.HoursPerDay
+            && HasVacancyFor(world, head, head.City);
     }
 
     private static bool HasVacancyFor(WorldState world, Npc npc, CityId cityId)

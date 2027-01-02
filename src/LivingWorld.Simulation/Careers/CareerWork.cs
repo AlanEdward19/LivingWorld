@@ -1538,6 +1538,45 @@ public static class CareerWork
         return true;
     }
 
+    /// <summary>#1426: a família mudou de cidade e deixou a moradia: o aluguel em aberto se paga ao locador com o que ela tem na carteira, e o que faltar ele perde, sabendo (aviso <c>rent-lost</c>).
+    /// Depois a casa sai do livro de inquilinos e as contas do imóvel saem com ela, como no despejo.</summary>
+    internal static void CloseHouse(WorldState world, Household household, CityId? town)
+    {
+        long hid = household.Id.Value;
+        if (world.Careers is not { } ledger || !ledger.HasAccount(hid) && ledger.TenancyOf(hid) is null) return;
+        if (CatalogOf(world) is { } catalog && catalog.Bills.FirstOrDefault(b => b.TenantsOnly) is { } rent && ledger.TenancyOf(hid) is { } tenancy && ledger.BillOf(hid, rent.Id) is { Open: > 0 } open)
+        {
+            long total = open.Open + open.Fee, left = total;
+            foreach (var payer in household.Members.OrderBy(m => m != household.Head).ThenBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive))
+            {
+                long take = Math.Min(left, payer.Wallet.Amount);
+                if (take > 0 && payer.TryDebitWallet(new Money(take)).IsSuccess) left -= take;
+                if (left == 0) break;
+            }
+
+            long paid = total - left, nowMs = world.CurrentDate.TotalMilliseconds;
+            var landlord = world.FindNpc(new NpcId(tenancy.Landlord)) is { IsAlive: true } owner ? owner : null;
+            if (landlord is not null) landlord.CreditWallet(new Money(paid));
+            else if (paid > 0 && (town is { } id ? world.FindCity(id) : null) is { } city)
+            {
+                city.CreditTreasury(new Money(paid));
+                world.RecordTreasury(city.Id, world.CurrentDate.TotalHours, revenue: paid, spending: 0);
+            }
+
+            var head = world.FindNpc(household.Head);
+            if (paid > 0 && head is not null) Notify(world, ledger, catalog, nowMs, head, "bill-paid", $"{rent.Name} acertado na mudança: {paid} saíram da carteira.", paid, null);
+            if (landlord is not null)
+                Notify(world, ledger, catalog, nowMs, landlord, left > 0 ? "rent-lost" : "rent-settled", left > 0
+                    ? $"{head?.Name ?? "A família"} mudou de cidade: pagou {paid} de {rent.Name.ToLowerInvariant()} e ficou devendo {left}. A casa está vazia."
+                    : $"{head?.Name ?? "A família"} mudou de cidade e acertou {paid} de {rent.Name.ToLowerInvariant()}. A casa está vazia.", left > 0 ? left : paid, null);
+        }
+
+        ledger.Tenancies?.RemoveAll(t => t.Household == hid);
+        if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
+        ledger.Bills.RemoveAll(b => b.Household == hid);
+        world.CareersChanged();
+    }
+
     /// <summary>#355: outra casa que mora na mesma moradia (a família despejada que foi para a casa do parente) já paga esta conta do imóvel: a luz e a água são uma só.</summary>
     private static bool BilledToHousemates(WorldState world, CareerLedger? ledger, long household, string bill)
     {

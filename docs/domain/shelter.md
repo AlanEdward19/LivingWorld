@@ -29,8 +29,13 @@ Quem ficou assim por outro caminho (ou num mundo salvo antes) é achado à meia-
 a geada daquela noite sem chance. Antes a vontade de comprar virava cama, e morria de sede em quatro dias com dinheiro no bolso. Ninguém volta
 de favor à casa do ex. Em qualquer lar, quem já descansou não fica na cama por ter fome.
 
-**Quem muda de cidade deixa a casa vazia (#1426)**, em qualquer época: o dono vende ou aluga, o aluguel dela acaba e a família procura outra onde
-chegou. Com o mapa cheio, quem tem trabalho ou vaga onde está não volta só porque a casa antiga ficou vazia.
+**Quem muda de cidade deixa a casa vazia (#1426)**, em qualquer época: o dono vende ou aluga, e a família procura outra onde chegou. O aluguel em
+aberto se paga com o que há na carteira; o que faltar o locador perde, avisado (`rent-lost`), e todas as contas da casa saem do nome dela
+(`CareerWork.CloseHouse`). Com o mapa cheio, quem está sem casa não volta só porque a antiga ficou vazia se algum adulto da família tem trabalho onde
+está, ou enquanto a vaga do chefe segue aberta ali, por até `MigrationOpeningWaitDays` dias desde a chegada (60, duas voltas do mês de quem contrata).
+
+**Quem constrói sem ter teto (#1426)** segue procurando casa: se uma vaga na cidade, entra nela e larga a obra, que sozinho e sem dinheiro leva meses.
+Quem muda de cidade larga a obra da antiga. A que um jogador encomendou fica até ele decidir.
 
 **Quem chega de fora sem casa** entra na mesma regra quando tem domicílio próprio e sem teto, o que o PR #925 faz na primeira
 necessidade urgente. Até lá, a pessoa sem domicílio nenhum não é coberta.

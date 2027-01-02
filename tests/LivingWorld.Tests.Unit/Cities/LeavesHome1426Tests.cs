@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
+using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Phones;
@@ -194,17 +195,85 @@ public sealed class LeavesHome1426Tests
         Assert.DoesNotContain(world.Careers.Bills, b => b.Household == home.Id.Value && RentalWork.IsRent(world, b.Bill));
     }
 
-    /// <summary>Vai e volta: a casa que deixou vazia está lá, e é nela que entra.</summary>
+    /// <summary>O aluguel em aberto não some calado: o locador recebe o que há na carteira e fica sabendo do que perdeu.</summary>
+    [Theory]
+    [InlineData(1000, 300, 0, "rent-settled")]
+    [InlineData(100, 100, 200, "rent-lost")]
+    [InlineData(0, 0, 300, "rent-lost")]
+    public void Who_moves_away_settles_the_rent_with_what_it_has(long purse, long paid, long lost, string notice)
+    {
+        var (world, _, home, _) = Housed();
+        var landlord = world.Npcs.First(n => n.IsAlive && n.Household != home.Id);
+        Assert.True(CareerWork.Rent(world, home.Id.Value, landlord, world.CurrentDate.TotalMilliseconds).IsSuccess);
+        if (!world.Careers!.Bills.Any(b => b.Household == home.Id.Value && RentalWork.IsRent(world, b.Bill)))
+            world.Careers.AddBill(new BillState { Household = home.Id.Value, Bill = CareerWork.CatalogOf(world)!.Bills.First(b => b.TenantsOnly).Id, NextIssueDay = 99 });
+        var rent = world.Careers.Bills.First(b => b.Household == home.Id.Value && RentalWork.IsRent(world, b.Bill));
+        (rent.Open, rent.Fee) = (280, 20);
+        var members = home.Members.Select(m => world.FindNpc(m)!).ToList();
+        foreach (var n in members) Assert.True(n.TryDebitWallet(n.Wallet).IsSuccess);
+        members[^1].CreditWallet(new Money(purse)); // quem tem o dinheiro não é o chefe
+        long had = landlord.Wallet.Amount;
+
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+
+        Assert.Equal(had + paid, landlord.Wallet.Amount);
+        Assert.Equal(purse - paid, members.Sum(n => n.Wallet.Amount));
+        Assert.Equal(lost > 0 ? lost : paid, Assert.Single(world.Careers.Notices, n => n.Npc == landlord.Id.Value && n.Kind == notice).Amount);
+    }
+
+    /// <summary>A luz da casa deixada não segue no nome de quem já foi, pague ele aluguel ou não.</summary>
     [Fact]
-    public void The_family_that_comes_back_returns_to_its_own_empty_house()
+    public void Who_moves_away_leaves_every_bill_of_the_old_house()
+    {
+        var (world, _, home, _) = Housed();
+        string light = CareerWork.CatalogOf(world)!.Bills.First(b => b.AllHouses).Id;
+        if (world.Careers!.BillOf(home.Id.Value, light) is null) world.Careers.AddBill(new BillState { Household = home.Id.Value, Bill = light, NextIssueDay = 99 });
+        Assert.Null(world.Careers.TenancyOf(home.Id.Value));
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+        Assert.DoesNotContain(world.Careers.Bills, b => b.Household == home.Id.Value);
+    }
+
+    private static BuildWork Site(WorldState world, Household home)
+    {
+        var work = new BuildWork { Id = 9_000, City = home.City.Value, Kind = BuildKind.House, Building = -1, Household = home.Id.Value, Owner = home.Head.Value, HoursTotal = 100_000, HoursLeft = 100_000, LastProgressTick = world.CurrentDate.TotalHours };
+        world.Ground!.Builds.Add(work);
+        return work;
+    }
+
+    /// <summary>Quem está sem teto e constrói sozinho leva meses: se uma casa vaga na cidade, entra nela e larga a obra.</summary>
+    [Fact]
+    public void Who_is_building_alone_without_a_roof_takes_the_house_that_falls_empty()
+    {
+        var (world, clock, home, _) = Housed();
+        foreach (var n in home.Members.Select(m => world.FindNpc(m)!)) Assert.True(n.TryDebitWallet(n.Wallet).IsSuccess); // sem com que alugar: quem aluga segue com a obra
+        home.Evict(world.CurrentDate.TotalHours, onItsOwn: true);
+        var work = Site(world, home);
+        for (int day = 0; day < 15 && home.Dwelling is null; day++) clock.Run(world, 24);
+        Assert.NotNull(home.Dwelling);
+        Assert.DoesNotContain(work, world.Ground!.Builds);
+    }
+
+    /// <summary>A obra da cidade de antes não segue no nome de quem se mudou: com ela, a família não procurava casa nem construía na nova.</summary>
+    [Fact]
+    public void Who_moves_away_leaves_the_unfinished_house_behind()
+    {
+        var (world, _, home, _) = Housed();
+        var work = Site(world, home);
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+        Assert.DoesNotContain(work, world.Ground!.Builds);
+    }
+
+    /// <summary>Vai e volta: a casa que deixou está entre as vagas da cidade, e a família acha onde morar ao voltar.</summary>
+    [Fact]
+    public void The_house_left_behind_can_be_taken_and_who_comes_back_finds_a_home()
     {
         var (world, clock, home, house) = Housed();
         var town = world.FindCity(home.City)!;
         MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
-        Assert.Empty(world.HouseholdsIn(house));
+        Assert.Contains(BuildWorks.VacantHouses(world, town), b => b.Id == house);
         MoveTo(world, home, town);
         for (int day = 0; day < 15 && home.Dwelling is null; day++) clock.Run(world, 24);
-        Assert.Equal(house, home.Dwelling);
+        Assert.NotNull(home.Dwelling);
     }
 
     [Fact]

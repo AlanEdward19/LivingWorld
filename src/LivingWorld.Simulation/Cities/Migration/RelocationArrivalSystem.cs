@@ -65,14 +65,15 @@ public sealed class RelocationArrivalSystem : ISimulationSystem
     /// entrava, e ela não procurava outra.</summary>
     private static void LeaveOldHome(WorldState world, TickContext ctx, LivingWorld.Domain.Population.Family.Household household)
     {
-        if (household.Dwelling is { } old && world.FindBuilding(old)?.City != household.City)
+        if (household.Dwelling is { } old && world.FindBuilding(old) is var house && house?.City != household.City)
         {
+            LivingWorld.Simulation.Careers.CareerWork.CloseHouse(world, household, house?.City); // as contas da casa seguiam a cobrar quem já não mora nela
             household.LeaveDwelling();
-            if (world.Careers?.TenancyOf(household.Id.Value) is not null)
-            {
-                LivingWorld.Simulation.Phones.RentalWork.Drop(world, household.Id.Value); // o contrato autorado não diz o prédio: seguia a cobrar por uma casa que já não é dela
-                world.CareersChanged();
-            }
+        }
+        if (household.Dwelling is null)
+        {
+            household.ArrivedRooflessAtTick = ctx.CurrentTick;
+            LivingWorld.Simulation.Cities.Works.BuildWorks.LeaveSites(world, ctx, household, household.City); // a obra da cidade de antes impedia-a de procurar casa, ou de construir, na nova
         }
         if (household is { Dwelling: null, LostHome: false } && LivingWorld.Simulation.Objects.Groceries.NeedsDwelling(world)) household.Evict(ctx.CurrentTick);
     }
