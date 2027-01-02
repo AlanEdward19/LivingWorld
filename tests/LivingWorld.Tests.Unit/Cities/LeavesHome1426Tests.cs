@@ -221,6 +221,21 @@ public sealed class LeavesHome1426Tests
         Assert.Equal(lost > 0 ? lost : paid, Assert.Single(world.Careers.Notices, n => n.Npc == landlord.Id.Value && n.Kind == notice).Amount);
     }
 
+    /// <summary>Sem locador vivo nem cidade que receba, ninguém paga: o dinheiro não some da carteira.</summary>
+    [Fact]
+    public void Rent_that_nobody_can_receive_is_not_charged()
+    {
+        var (world, _, home, _) = Housed();
+        var ledger = world.Careers!;
+        ledger.SetTenancy(home.Id.Value, long.MaxValue);
+        ledger.AddBill(new BillState { Household = home.Id.Value, Bill = CareerWork.CatalogOf(world)!.Bills.First(b => b.TenantsOnly).Id, NextIssueDay = 99, Open = 280 });
+        world.FindNpc(home.Head)!.CreditWallet(new Money(1000));
+        long had = home.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount);
+        CareerWork.CloseHouse(world, home, null);
+        Assert.Equal(had, home.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount));
+        Assert.Null(ledger.TenancyOf(home.Id.Value));
+    }
+
     /// <summary>A luz da casa deixada não segue no nome de quem já foi, pague ele aluguel ou não.</summary>
     [Fact]
     public void Who_moves_away_leaves_every_bill_of_the_old_house()

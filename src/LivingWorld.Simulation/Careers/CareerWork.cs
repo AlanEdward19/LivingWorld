@@ -1547,7 +1547,9 @@ public static class CareerWork
         if (CatalogOf(world) is { } catalog && catalog.Bills.FirstOrDefault(b => b.TenantsOnly) is { } rent && ledger.TenancyOf(hid) is { } tenancy && ledger.BillOf(hid, rent.Id) is { Open: > 0 } open)
         {
             long total = open.Open + open.Fee, left = total;
-            foreach (var payer in household.Members.OrderBy(m => m != household.Head).ThenBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive))
+            var landlord = world.FindNpc(new NpcId(tenancy.Landlord)) is { IsAlive: true } owner ? owner : null;
+            var heir = landlord is null && town is { } id ? world.FindCity(id) : null; // sem locador vivo, a cidade da casa recebe, como no pagamento de sempre; sem ninguém, nada se cobra
+            foreach (var payer in household.Members.OrderBy(m => m != household.Head).ThenBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && (landlord is not null || heir is not null)))
             {
                 long take = Math.Min(left, payer.Wallet.Amount);
                 if (take > 0 && payer.TryDebitWallet(new Money(take)).IsSuccess) left -= take;
@@ -1555,9 +1557,8 @@ public static class CareerWork
             }
 
             long paid = total - left, nowMs = world.CurrentDate.TotalMilliseconds;
-            var landlord = world.FindNpc(new NpcId(tenancy.Landlord)) is { IsAlive: true } owner ? owner : null;
             if (landlord is not null) landlord.CreditWallet(new Money(paid));
-            else if (paid > 0 && (town is { } id ? world.FindCity(id) : null) is { } city)
+            else if (paid > 0 && heir is { } city)
             {
                 city.CreditTreasury(new Money(paid));
                 world.RecordTreasury(city.Id, world.CurrentDate.TotalHours, revenue: paid, spending: 0);

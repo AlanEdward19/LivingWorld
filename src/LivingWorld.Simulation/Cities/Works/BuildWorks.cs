@@ -240,11 +240,13 @@ public static class BuildWorks
         }
     }
 
-    /// <summary>#1426: a família larga as casas que construía: todas, porque já tem onde morar, ou só as de <paramref name="outside"/> da cidade para onde se mudou.</summary>
+    /// <summary>#1426: a família larga as casas que construía: todas, porque já tem onde morar, ou só as que ficaram fora de <paramref name="outside"/>, a cidade para onde se mudou.
+    /// A casa alugada que o fogo levou e que outra família espera de volta continua.</summary>
     internal static void LeaveSites(WorldState world, TickContext ctx, Household household, CityId? outside = null)
     {
         if (world.Ground is null || LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) return; // a obra que um jogador encomendou é ele quem larga
-        foreach (var work in world.Ground.Builds.Where(w => w.Kind == BuildKind.House && w.Household == household.Id.Value && w.City != outside?.Value).ToList())
+        foreach (var work in world.Ground.Builds.Where(w => w.Kind == BuildKind.House && w.Household == household.Id.Value && w.City != outside?.Value
+            && world.Fire?.Displaced.Exists(d => d.Building == w.Building && d.Household != household.Id.Value) != true).ToList())
             Abandon(world, ctx, work, "mudou-se");
     }
 
