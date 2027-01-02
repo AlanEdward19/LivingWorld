@@ -3,6 +3,7 @@ extends Node3D
 ## O chão de cada um é desenhado inteiro; árvore, banco, poste e vaso são peças repetidas numa malha só por pedaço da cidade. Medidas em metros.
 
 const Kit := preload("res://Scenes/render/country_kit.gd")
+const NightMarks := preload("res://Scenes/render/night_marks.gd") ## #1504
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -433,5 +434,7 @@ static func _prop(name: String) -> Array:
 	var made: Array = []
 	for key: Array in kit._parts:
 		made.append([kit.Forms._mesh(kit._parts[key][0], kit._parts[key][1]), Solid.of(key[0], key[1])])
+	if name == "lamp":
+		made.append_array(NightMarks.street_lamp())
 	_props[name] = made
 	return made

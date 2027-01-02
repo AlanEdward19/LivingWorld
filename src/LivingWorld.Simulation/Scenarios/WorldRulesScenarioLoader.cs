@@ -208,6 +208,8 @@ public static class WorldRulesScenarioLoader
         if (rules.RoughSleepContagion is { } rough && !(rough is >= 1 and <= 20)) return "RoughSleepContagion: fora de [1,20]";
         if (rules.IndoorContagionPerC is { } indoors && !(indoors is >= 0 and <= 0.5)) return "IndoorContagionPerC: fora de [0,0.5]";
         if (rules.SeasonDeathPerC is { } season && !(season is >= 0 and <= 0.1)) return "SeasonDeathPerC: fora de [0,0.1]";
+        for (int i = 0; i < (rules.Places?.Count ?? 0); i++)
+            if (rules.Places![i].Validate() is { } placeError) return $"Places[{i}].{placeError}";
         if (rules.Planet is not { } planet) return null;
         if (LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError) return $"Planet.{planetError}";
         if (planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)

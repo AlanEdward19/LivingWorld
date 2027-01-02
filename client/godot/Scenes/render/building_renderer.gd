@@ -14,6 +14,7 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const NightMarks := preload("res://Scenes/render/night_marks.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
@@ -360,6 +361,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
 	Arcane.dress(node, info)
+	NightMarks.dress(node, info, String(Dress.body_of(state).name)) # #1504: o farol e o esconderijo, de noite
 	return node
 
 
@@ -1056,6 +1058,10 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		wall_materials[key] = _shared_flat(form.country.wall, form.country.matter) if not form.country.is_empty() else _shared_flat(wall_color_of(form, key, "", int(info.id)), wall_kind(key, "", int(form.wall_craft)))
 		if home and form.country.is_empty() and not made.is_empty():
 			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)), wall_kind(key, made.finish, int(form.wall_craft)))
+	if String(form.urban.get("kind", "")) == "gazette": # #1504: o térreo é da mesma pedra escura, seja qual for o material da parede
+		trim = Urban.Gazette.stone(_shared_flat, -0.2)
+		for key in wall_materials:
+			wall_materials[key] = Urban.Gazette.stone(_shared_flat)
 	var windows: Array = []
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
@@ -1303,6 +1309,10 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, high, 0) + face.abs() * 0.04,
 				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine(form))
 			glass.name = "ShopWindow"
+			continue
+		if tall and String(form.get("urban", {}).get("kind", "")) == "gazette": # #1504: os arcos no lugar da vitrine
+			if not shared:
+				Urban.Gazette.arches(root, center + face * thickness / 2.0, face, size.x + size.z - thickness, wall_top - 0.15, _shared_flat)
 			continue
 		if not form.get("country", {}).is_empty(): # #1369: as janelas são as de `country_front.gd`
 			continue

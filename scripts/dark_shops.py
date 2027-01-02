@@ -5,12 +5,12 @@ from dark_people import F, M, couple, person
 GOTEIRA, BLEFAVEN = 0, 1
 # a fachada que sai: (cidade, tipo, x, y) -> (tipo do lugar, vagas, caixa, estoque, quem atende). A loja é mais rasa que a fachada: encosta na mesma calçada.
 FRONTS = [
-    (GOTEIRA, 237, 1724, 428, 310, 3, 300000, {"47": 90}, {"Ambrósio": "moda"}),
-    (GOTEIRA, 237, 1884, 296, 311, 2, 400000, {"47": 60}, {"Jerônimo": "butique"}),
-    (GOTEIRA, 239, 1808, 517, 312, 2, 90000, {"47": 70}, {"Romualdo": "brecho"}),
-    (GOTEIRA, 239, 1716, 381, 315, 3, 200000, {"120": 70, "121": 30}, {"Narciso": "bar"}),
-    (BLEFAVEN, 284, 1196, 512, 310, 2, 90000, {"47": 90}, {"Zuleide Ramalho": "moda"}),
-    (BLEFAVEN, 283, 1294, 512, 315, 3, 200000, {"120": 70, "121": 30}, {"Genaro": "bar"}),
+    (GOTEIRA, 237, 1732, 458, 310, 3, 300000, {"47": 90}, {"Ambrósio": "moda"}),
+    (GOTEIRA, 237, 1892, 326, 311, 2, 400000, {"47": 60}, {"Jerônimo": "butique"}),
+    (GOTEIRA, 239, 1816, 547, 312, 2, 90000, {"47": 70}, {"Romualdo": "brecho"}),
+    (GOTEIRA, 239, 1724, 411, 315, 3, 200000, {"120": 70, "121": 30}, {"Narciso": "bar"}),
+    (BLEFAVEN, 284, 1196, 542, 310, 2, 90000, {"47": 90}, {"Zuleide Ramalho": "moda"}),
+    (BLEFAVEN, 283, 1294, 542, 315, 3, 200000, {"120": 70, "121": 30}, {"Genaro": "bar"}),
 ]
 GARAGES = {GOTEIRA: {"Ubaldo Bonfim": "onibus", "Úrsula Bonfim": "onibus-tarde"}, BLEFAVEN: {"Zeferino Ramalho": "onibus"}}
 # quem chega para atender: (cidade, a família); mora numa fachada de moradia
@@ -20,9 +20,9 @@ NEWCOMERS = [
 ]
 # #1367: a polícia passa menos e a calçada é menos cuidada onde a renda é baixa; no bairro rico tudo custa mais. Vale a primeira área que contém o lugar.
 AREAS = [
-    {"Name": "Cidade Alta", "X": 1706, "Y": 218, "Width": 278, "Depth": 114, "Patrol": 1, "Prices": 1.25, "Upkeep": 1},
-    {"Name": "Cidade Velha", "X": 1700, "Y": 484, "Width": 252, "Depth": 120, "Patrol": 0.4, "Prices": 0.85, "Upkeep": 0.5},
-    {"Name": "Blefaven", "X": 1140, "Y": 462, "Width": 340, "Depth": 148, "Patrol": 0.5, "Prices": 0.9, "Upkeep": 0.6},
+    {"Name": "Cidade Alta", "X": 1714, "Y": 248, "Width": 278, "Depth": 114, "Patrol": 1, "Prices": 1.25, "Upkeep": 1},
+    {"Name": "Cidade Velha", "X": 1708, "Y": 514, "Width": 252, "Depth": 120, "Patrol": 0.4, "Prices": 0.85, "Upkeep": 0.5},
+    {"Name": "Blefaven", "X": 1140, "Y": 492, "Width": 340, "Depth": 148, "Patrol": 0.5, "Prices": 0.9, "Upkeep": 0.6},
 ]
 
 
@@ -45,7 +45,7 @@ def put_in_the_world(d, first_city, kinds, slugs):
     known = {m["Name"] for h in d["AuthoredHouseholds"] for m in h["Members"]}
     for city, family in NEWCOMERS:
         assert not known & {m["Name"] for m in family}, [m["Name"] for m in family]
-        kind, at = (240, {"X": 1850, "Y": 517}) if city == GOTEIRA else (288, {})  # o hotel barato da cidade velha vira cortiço; em Blefaven, um edifício
+        kind, at = (240, {"X": 1858, "Y": 547}) if city == GOTEIRA else (288, {})  # o hotel barato da cidade velha vira cortiço; em Blefaven, um edifício
         home = leave(kind, city, **at)
         _, wide, deep, _, _ = kinds[kind]
         d["AuthoredHouseholds"].append({"Settlement": slugs[city], "Members": family, "Home": {"X": home["X"], "Y": home["Y"], "Orientation": home["Orientation"], "Width": wide, "Depth": deep, "Floors": 3}})

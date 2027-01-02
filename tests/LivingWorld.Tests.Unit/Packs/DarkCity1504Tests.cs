@@ -21,6 +21,20 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
 
     private Npc Who(string name) => seen.World.Npcs.Single(n => n.Name == name);
 
+    /// <summary>A garoa é de Goteira: cai em toda casa e loja das ilhas e em nenhuma outra cidade. Se as ilhas andarem no mapa e o retângulo não, isto falha.</summary>
+    [Fact]
+    public void It_rains_more_over_all_of_goteira_and_over_no_other_city()
+    {
+        bool Rainy(CellCoord at) => LivingWorld.Simulation.Climate.WeatherNow.PlaceOf(seen.World, new() { Region = seen.World.Map.Regions.First(r => r.Cells.Contains(at)).Id.Value }) is { WetDays: > 1, Rain: > 1 };
+        foreach (var city in seen.World.ActiveCities())
+        {
+            bool goteira = city.Name == "Goteira City";
+            Assert.True(Rainy(city.Location) == goteira, city.Name);
+            var wrong = seen.World.Buildings.Where(b => b.City == city.Id && Rainy(b.Position!.Value) != goteira).Select(b => $"{b.BuildingTypeId} em {b.Position}").ToList();
+            Assert.True(wrong.Count == 0, $"{city.Name}: {wrong.Count} com o tempo errado: {string.Join("; ", wrong.Take(8))}");
+        }
+    }
+
     /// <summary>A quadra, a praça e o pátio ficam fora da área que a gente da cidade ocupa, e nem assim o mato nasce neles.</summary>
     [Fact]
     public void No_wild_tree_grows_in_a_court_a_square_or_a_yard()
@@ -54,9 +68,9 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
             if (LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)) is not null) grown.Add($"{what} {x},{y}");
         }
         for (int x = 1348; x <= 1540; x++)
-            for (int y = 418; y <= 444; y++)
-                if (y <= 424 && y >= 419 || y >= 435) Look("pista", x, y);
-        for (int x = 1596; x < 1640; x++) for (int y = 480; y < 510; y++) Look("mansão", x, y);
+            for (int y = 448; y <= 474; y++)
+                if (y <= 454 && y >= 449 || y >= 465) Look("pista", x, y);
+        for (int x = 1596; x < 1640; x++) for (int y = 510; y < 540; y++) Look("mansão", x, y);
         foreach (var city in seen.World.ActiveCities())
             if (city.Name is "Goteira City" or "Blefaven") foreach (var street in seen.World.Map.Settlements.Single(s => s.Cell == city.Location).Streets!) Look("calçada", street.X, street.Y);
         Assert.Empty(grown);

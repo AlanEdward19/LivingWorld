@@ -1,5 +1,5 @@
 extends Node
-## Transporte real: HTTP (HTTPRequest) e WebSocket (WebSocketPeer sondado em _process).
+## Transporte real: HTTP (DroppableRequest) e WebSocket (WebSocketPeer sondado em _process).
 ## Único ponto do cliente que conhece URL, sockets e bytes.
 
 const Channel := preload("res://Contract/channel.gd")
@@ -9,7 +9,10 @@ const CursorStream := preload("res://Contract/cursor_stream.gd")
 const PacketQueue := preload("res://Contract/packet_queue.gd")
 const DroppableRequest := preload("res://Contract/droppable_request.gd")
 
-const DROPPABLE_PATHS := ["/worlds/preview"] ## #106: conta longa que o jogador pode largar no meio (`cancel`)
+## #548: quantos pedidos correm ao mesmo tempo. As leituras (GET) têm um teto menor: sobra sempre vaga para o comando do jogador e para
+## a sonda do relógio, que passam na frente da fila.
+const MAX_RUNNING := 6
+const MAX_READS := 4
 
 var base_url := OS.get_environment("LW_API_URL") if OS.get_environment("LW_API_URL") != "" else "http://localhost:5214" ## LW_API_URL: medida de FPS numa porta própria
 
@@ -20,8 +23,7 @@ const PROBE_TIMEOUT_S := 3.0
 var probe_timeout_s := PROBE_TIMEOUT_S ## #530: as tentativas seguintes são mais curtas para a espera total caber em 10 s
 
 var _channels: Array = []
-var _downloads: Array = [] ## #548: [HTTPRequest, caminho, bytes já anunciados] das requisições em andamento
-var _droppable: Array = [] ## #106: os pedidos de DROPPABLE_PATHS em andamento
+var _calls: Array = [] ## #548: os DroppableRequest em andamento e os que esperam vaga, na ordem em que foram pedidos
 var _tasks: Array[int] = [] ## #542: leituras em segundo plano (WorkerThreadPool) ainda não unidas
 var closing := false ## #542: saindo da árvore (o jogo fechou ou voltou ao menu): quem perde o canal não tenta reconectar
 
@@ -97,46 +99,78 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 signal progress(path: String, phase: String, bytes: int, total: int)
 
 const PROGRESS_MIN_BYTES := 65536 ## resposta menor que isto não anuncia andamento (chega no quadro seguinte)
-const DOWNLOAD_CHUNK_BYTES := 1 << 20 ## #548: bloco lido de uma vez de um corpo com Content-Length (o padrão de 64 KB são 64 voltas para 4 MB)
 
 
 func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 	var verbs := {"GET": HTTPClient.METHOD_GET, "POST": HTTPClient.METHOD_POST, "PUT": HTTPClient.METHOD_PUT, "DELETE": HTTPClient.METHOD_DELETE}
 	var headers := build_headers(extra_headers)
 	var payload := "" if body == null else JSON.stringify(body)
-	if path in DROPPABLE_PATHS:
-		return await _droppable_request(verbs[method], path, headers, payload)
-	var http := HTTPRequest.new()
-	if method == "GET" and path == PROBE_PATH:
-		http.timeout = probe_timeout_s
-	else:
-		# #548: o HTTPRequest no fio principal lê UM pedaço por quadro: escrito aos poucos pelo Kestrel (Transfer-Encoding: chunked,
-		# ~4 KB) o mundo da metrópole (4 MB) levava ~1000 quadros (> 17 s) e a cidade média 3 s. Numa thread o download corre fora do
-		# quadro; e o snapshot agora vem com Content-Length, lido em blocos de até 1 MB. A sonda segue no quadro (o limite dela, #432).
-		http.use_threads = not _is_loose(path)
-		http.download_chunk_size = DOWNLOAD_CHUNK_BYTES
-	add_child(http)
-	if http.request(base_url + path, headers, verbs[method], payload) != OK:
-		http.queue_free()
+	var call = _waiting_twin(verbs[method], path, headers)
+	if call == null:
+		if closing:
+			return {"status": 0, "body": null}
+		call = DroppableRequest.new()
+		call.setup(path, verbs[method], headers, payload)
+		if method == "GET" and path == PROBE_PATH:
+			call.timeout_s = probe_timeout_s
+		_calls.append(call)
+		call.finished.connect(_on_finished.bind(call))
+		add_child(call)
+		_pump()
+	var done: Array = await call.finished
+	if done[0] == 0:
 		return {"status": 0, "body": null}
-	var watch := [http, path, 0] # #548: `_process` anuncia os bytes que já chegaram (`progress`)
-	_downloads.append(watch)
-	var done: Array = await http.request_completed
-	_downloads.erase(watch)
-	http.queue_free()
-	if done[0] != HTTPRequest.RESULT_SUCCESS:
-		return {"status": 0, "body": null}
-	var bytes: PackedByteArray = done[3]
-	if bytes.size() >= PROGRESS_MIN_BYTES:
-		progress.emit(path, "reading", bytes.size(), bytes.size())
+	var size := 0
+	for piece in done[1]:
+		size += piece.size()
+	if size >= PROGRESS_MIN_BYTES:
+		progress.emit(path, "reading", size, size)
 	var started := Time.get_ticks_usec()
-	var read: Array = await _read(bytes)
+	var read: Array = await _read(done[1], size)
 	Cost.add("parse_http", started)
-	return {"status": int(done[1]), "body": read[1], "text": read[0]}
+	return {"status": int(done[0]), "body": read[1], "text": read[0]}
 
 
-## #575: caminhos (começo) que quem pede pode largar no meio (`drop_loose`). Correm sem thread: com ela, `cancel_request` espera o
-## servidor responder antes de voltar; sem ela, fecha a conexão na hora.
+## #548: a mesma leitura já espera vaga (ninguém a mandou ainda): quem pede de novo fica com a resposta dela. Um relógio que pede de
+## segundo em segundo a um servidor lento tem no máximo uma leitura no ar e uma na fila, em vez de uma por segundo.
+func _waiting_twin(verb: HTTPClient.Method, path: String, headers: PackedStringArray):
+	if verb == HTTPClient.METHOD_GET:
+		for call in _calls:
+			if not call.running and call.verb == verb and call.path == path and call.headers == headers:
+				return call
+	return null
+
+
+## Manda o que couber: primeiro os comandos e a sonda do relógio, depois as leituras, cada grupo na ordem em que foi pedido. A mesma
+## leitura nunca corre duas vezes ao mesmo tempo.
+func _pump() -> void:
+	for urgent in [true, false]:
+		for call in _calls.duplicate():
+			if call.running or _is_urgent(call) != urgent:
+				continue
+			var running := _calls.filter(func(c) -> bool: return c.running)
+			if running.size() >= MAX_RUNNING:
+				return
+			if call.verb == HTTPClient.METHOD_GET and running.any(func(c) -> bool: return c.verb == call.verb and c.path == call.path and c.headers == call.headers):
+				continue
+			if not urgent and running.filter(func(c) -> bool: return not _is_urgent(c)).size() >= MAX_READS:
+				return
+			call.start(base_url)
+
+
+func _is_urgent(call) -> bool:
+	return call.verb != HTTPClient.METHOD_GET or call.path == PROBE_PATH
+
+
+func _on_finished(_status: int, _pieces: Array, call) -> void:
+	_calls.erase(call)
+	call.queue_free()
+	if not closing:
+		_pump()
+
+
+## #575: caminhos (começo) que quem pede pode largar no meio (`drop_loose`). A conexão
+## fecha na hora.
 var loose_paths: Array = []
 
 
@@ -146,46 +180,29 @@ func _is_loose(path: String) -> bool:
 
 ## Larga os pedidos soltos em andamento: quem os esperava recebe status 0 na hora. Daqui em diante nenhum caminho é solto.
 func drop_loose() -> void:
-	for watch in _downloads.duplicate():
-		if not watch[0].use_threads and _is_loose(watch[1]):
-			watch[0].cancel_request()
-			watch[0].request_completed.emit(HTTPRequest.RESULT_REQUEST_FAILED, 0, PackedStringArray(), PackedByteArray())
+	for call in _calls.duplicate():
+		if _is_loose(call.path):
+			call.give_up()
 	loose_paths = []
 
 
 const THREAD_PARSE_BYTES := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro
 
 
-func _droppable_request(verb: HTTPClient.Method, path: String, headers: PackedStringArray, payload: String) -> Dictionary:
-	var call := DroppableRequest.new()
-	if not call.start(base_url, path, verb, headers, payload):
-		call.free()
-		return {"status": 0, "body": null}
-	add_child(call)
-	_droppable.append(call)
-	var done: Array = await call.finished
-	_droppable.erase(call)
-	call.queue_free()
-	if done[0] == 0:
-		return {"status": 0, "body": null}
-	var read: Array = await _read(done[1])
-	return {"status": done[0], "body": read[1], "text": read[0]}
-
-
-## #106: desiste dos pedidos em andamento de `path` (só os de DROPPABLE_PATHS): a conexão fecha na hora, o servidor para a conta, e quem esperava recebe status 0.
+## #106: desiste dos pedidos em andamento de `path`: a conexão fecha na hora, o servidor para a conta, e quem esperava recebe status 0.
 func cancel(path: String) -> void:
-	for call in _droppable.duplicate():
+	for call in _calls.duplicate():
 		if call.path == path:
 			call.give_up()
 
 
 ## [texto, JSON] da resposta. Os grandes (snapshots: ~170 ms o mundo da cidade média no fio principal) são decodificados e lidos numa
 ## tarefa em segundo plano e o quadro segue (#548: o texto de 4 MB também saiu do quadro); o resultado é o mesmo de `JSON.parse_string`.
-func _read(bytes: PackedByteArray) -> Array:
-	if bytes.size() < THREAD_PARSE_BYTES or not is_inside_tree():
-		return _decode(bytes)
+func _read(pieces: Array, size: int) -> Array:
+	if size < THREAD_PARSE_BYTES or not is_inside_tree():
+		return _decode(pieces)
 	var box: Array = []
-	var task := WorkerThreadPool.add_task(func() -> void: box.append_array(_decode(bytes)))
+	var task := WorkerThreadPool.add_task(func() -> void: box.append_array(_decode(pieces)))
 	_tasks.append(task)
 	while _tasks.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
@@ -196,7 +213,10 @@ func _read(bytes: PackedByteArray) -> Array:
 	return box
 
 
-static func _decode(bytes: PackedByteArray) -> Array:
+static func _decode(pieces: Array) -> Array:
+	var bytes := PackedByteArray()
+	for piece in pieces:
+		bytes.append_array(piece)
 	var text := bytes.get_string_from_utf8()
 	return [text, JSON.parse_string(text) if text != "" else null]
 
@@ -218,16 +238,13 @@ func open_channel(path: String, extra_headers: Dictionary = {}):
 	return channel
 
 
-## #542: ao sair da árvore (fechar o jogo ou voltar ao menu), nada de rede fica vivo: cada download em thread é cancelado e a thread
-## unida (#548), cada leitura em segundo plano termina e é unida, e cada WebSocket fecha avisando quem o guarda (`closed`), que solta a
+## #542: ao sair da árvore (fechar o jogo ou voltar ao menu), nada de rede fica vivo: cada pedido fecha a conexão na hora (#548), cada leitura em segundo plano termina e é unida, e cada WebSocket fecha avisando quem o guarda (`closed`), que solta a
 ## referência e o que esperava. Sem isto o Godot acusava objetos vazados e "resources still in use" ao sair.
 func _exit_tree() -> void:
 	closing = true
-	for watch in _downloads:
-		(watch[0] as HTTPRequest).cancel_request() # com use_threads, une a thread do download
-	_downloads.clear()
-	for call in _droppable.duplicate():
-		call.give_up()
+	for call in _calls:
+		call.hush()
+	_calls.clear()
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
@@ -239,11 +256,11 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	for watch in _downloads.duplicate() if not _downloads.is_empty() else []:
-		var got: int = (watch[0] as HTTPRequest).get_downloaded_bytes()
-		if got >= PROGRESS_MIN_BYTES and got != int(watch[2]):
-			watch[2] = got
-			progress.emit(watch[1], "receiving", got, (watch[0] as HTTPRequest).get_body_size())
+	for call in _calls:
+		var got: int = call.got_bytes()
+		if got >= PROGRESS_MIN_BYTES and got != call.announced:
+			call.announced = got
+			progress.emit(call.path, "receiving", got, call.total_bytes())
 	for channel in _channels.duplicate():
 		channel.poll()
 		if channel._announced_close:

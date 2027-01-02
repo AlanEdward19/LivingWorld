@@ -15,7 +15,8 @@ import twin_cities as twin
 from twin_cities import BASE, OLD, ROOT, fold, span, unfold
 
 SEED = 1504
-W, TOP, SOUTH, BOTTOM = 2000, 196, twin.DY + twin.H, 610  # o pedaço novo começa onde o mapa das gêmeas acabava
+W, TOP, SOUTH, BOTTOM = 2016, 220, twin.DY + twin.H, 640  # o pedaço novo começa onde o mapa das gêmeas acabava
+EASTWARD, DOWN = 8, 30  # #214: quanto as ilhas andaram para o leste (com a rua de Megalópolis de onde sai a ponte) e a região toda para o sul, com as avenidas; a costa e as ruas têm o mesmo desenho
 # a régua das ruas: (pista, calçada de cada lado), em células de 1,5 m
 WIDTHS = {"avenue": (8, 2), "street": (4, 1), "alley": (2, 0)}
 AVENUE, STREET, ALLEY = WIDTHS["avenue"], WIDTHS["street"], WIDTHS["alley"]
@@ -90,9 +91,10 @@ class Island:
         land.update(c for c in span(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8) if self.holds(*c))
 
     def holds(self, x, y, less=0):
+        wave = (x - EASTWARD) * .11 + (y - DOWN) * .07, (x - EASTWARD) * .31 - (y - DOWN) * .23
         a, b = self.a - less, self.b - less
         u, v = (x + .5 - self.cx) / a, (y + .5 - self.cy) / b
-        edge = 1 + (self.rough * (math.sin(x * .11 + y * .07) + .5 * math.sin(x * .31 - y * .23)) / max(a, b) if not less else 0)
+        edge = 1 + (self.rough * (math.sin(wave[0]) + .5 * math.sin(wave[1])) / max(a, b) if not less else 0)
         return abs(u) ** self.power + abs(v) ** self.power < edge ** self.power
 
     def ring(self, less):
@@ -106,14 +108,15 @@ class Island:
         return out
 
 
-HIGH = Island("Cidade Alta", 1712, 222, 1978, 326)
-MID = Island("Centro", 1690, 354, 1990, 462)
-OLDTOWN = Island("Cidade Velha", 1706, 490, 1948, 598)
-ASYLUM = Island("Ilha Arcana", 1662, 248, 1704, 312, 3.5, 1.5)
-JAIL = Island("Ilha da Tranca", 1954, 520, 1997, 582, 3.5, 1.5)
+HIGH = Island("Cidade Alta", 1720, 252, 1986, 356)
+MID = Island("Centro", 1698, 384, 1998, 492)
+OLDTOWN = Island("Cidade Velha", 1714, 520, 1956, 628)
+ASYLUM = Island("Ilha Arcana", 1670, 278, 1712, 342, 3.5, 1.5)
+JAIL = Island("Ilha da Tranca", 1962, 550, 2005, 612, 3.5, 1.5)
 BIG = (HIGH, MID, OLDTOWN)
-coast = lambda y: 1648 + 7 * math.sin(y * .06) + 3 * math.sin(y * .19)
-shore = lambda x: 604 + 3 * math.sin(x * .07) if x < 1150 else 586 + 3 * math.sin(x * .11) if x < 1452 else 540 + 6 * math.sin(x * .08)
+ISLES = BIG + (ASYLUM, JAIL)  # Goteira inteira
+coast = lambda y: 1648 + 7 * math.sin((y - DOWN) * .06) + 3 * math.sin((y - DOWN) * .19)
+shore = lambda x: DOWN + 604 + 3 * math.sin(x * .07) if x < 1150 else DOWN + 586 + 3 * math.sin(x * .11) if x < 1452 else DOWN + 540 + 6 * math.sin(x * .08)
 for y in range(SOUTH, BOTTOM):
     land.update((x, y) for x in range(W) if x < coast(y) and y < shore(x))
 brook = lambda y: twin.wide(y - twin.DY)  # o rio largo atravessa Blefaven e chega ao mar
@@ -137,12 +140,12 @@ def grid(start, blocks, first):
     return lines, gaps
 
 
-COLS, COL_GAPS = grid(1680, [18, 18, 20, 22, 18, 20, 22, 20, 18, 22, 18], 1)
+COLS, COL_GAPS = grid(1688, [18, 18, 20, 22, 18, 20, 22, 20, 18, 22, 18], 1)
 CROSS = {}  # por ilha: as ruas de leste a oeste e o vão entre elas
 for isle, rows in ((HIGH, [20, 20, 20]), (MID, [20, 20, 20]), (OLDTOWN, [20, 20, 20])):
     lines, gaps = grid(isle.box[1] + 10, rows, 1)
     CROSS[isle.name] = lines, gaps
-CENTRAL = next(x for x, k in COLS if k == "avenue" and 1770 < x < 1830)
+CENTRAL = next(x for x, k in COLS if k == "avenue" and 1778 < x < 1838)
 
 
 def clip(isle, axis, at, width):
@@ -169,15 +172,15 @@ for x in avenues:
     for a, b in ((HIGH, MID), (MID, OLDTOWN)):
         if all(i.box[0] + 16 < x < i.box[2] - 20 for i in (a, b)):
             street(0, {"X": x, "Y": a.box[3] - 10, "Width": 8, "Depth": b.box[1] + 10 - a.box[3] + 10})
-BAY_X = 1790  # a avenida que continua a rua de Megalópolis
-street(0, {"X": BAY_X, "Y": 168, "Width": 8, "Depth": HIGH.box[1] + 10 - 168})
+BAY_X = 1798  # a avenida que continua a rua de Megalópolis
+street(0, {"X": BAY_X, "Y": 192, "Width": 8, "Depth": HIGH.box[1] + 10 - 192})
 MAINLAND_Y = CROSS["Centro"][0][1][0]  # a avenida do Centro atravessa para o continente
-MAIN_ROAD = [[1502, 308]] + [[round(1502 + 60 * math.sin(a), 2), round(368 - 60 * math.cos(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1562, MAINLAND_Y - 40]] + \
-    [[round(1602 - 40 * math.cos(a), 2), round(MAINLAND_Y - 40 + 44 * math.sin(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1704, MAINLAND_Y + 4]]
+MAIN_ROAD = [[1502, 332]] + [[round(1502 + 60 * math.sin(a), 2), round(392 - 60 * math.cos(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1562, MAINLAND_Y - 40]] + \
+    [[round(1602 - 40 * math.cos(a), 2), round(MAINLAND_Y - 40 + 44 * math.sin(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1712, MAINLAND_Y + 4]]
 street(0, {"Path": MAIN_ROAD, "Width": 8})
-street(0, {"X": 1696, "Y": 282, "Width": 26, "Depth": 4})  # a ponte do asilo
-street(0, {"X": 1672, "Y": 282, "Width": 26, "Depth": 4})
-street(0, {"X": 1938, "Y": 550, "Width": 28, "Depth": 4})  # a do presídio
+street(0, {"X": 1704, "Y": 312, "Width": 26, "Depth": 4})  # a ponte do asilo
+street(0, {"X": 1680, "Y": 312, "Width": 26, "Depth": 4})
+street(0, {"X": 1946, "Y": 580, "Width": 28, "Depth": 4})  # a do presídio
 
 
 # ---------- pôr prédio no chão
@@ -289,25 +292,25 @@ for key, q in Q.items():
         q.rows(fill(q.w, SHOPS + [234, 241, 240]), first + fill(q.w, SHOPS + [235, 240]))
 assert not CORNERS, CORNERS
 
-must(214, 1672, 262, 0)  # o asilo, sozinho na ilha dele
-must(215, 1964, 530, 0)
-for x, y in ((1964, 558), (1984, 558)):
+must(214, 1680, 292, 0)  # o asilo, sozinho na ilha dele
+must(215, 1972, 560, 0)
+for x, y in ((1972, 588), (1992, 588)):
     must(263, x, y)
 
 # ---------- a mansão, longe da cidade
-MANOR = (1596, 482)
-MANOR_ROAD = [[1562, MAINLAND_Y - 20]] + [[round(1562 + 5 * math.sin(k * .5), 2), MAINLAND_Y - 20 + k * 8] for k in range(1, int((500 - MAINLAND_Y + 20) / 8) + 1)] + [[1576, 508], [MANOR[0] + 12, 508]]
+MANOR = (1596, 512)
+MANOR_ROAD = [[1562, MAINLAND_Y - 20]] + [[round(1562 + 5 * math.sin(k * .5), 2), MAINLAND_Y - 20 + k * 8] for k in range(1, int((530 - MAINLAND_Y + 20) / 8) + 1)] + [[1576, 538], [MANOR[0] + 12, 538]]
 street(0, {"Path": MANOR_ROAD, "Width": 4})
 must(270, *MANOR, 0)
 must(272, MANOR[0] - 15, MANOR[1] + 12, 0)
 must(271, MANOR[0] + 28, MANOR[1] + 4, 0)
 must(273, MANOR[0] + 32, MANOR[1] + 18, 180)
-must(264, 1634, 462)
+must(264, 1634, 492)
 
 # ---------- Blefaven: o porto dos dois lados do rio
 B_COLS, B_GAPS = grid(1288, [18, 20, 18, 20, 18], 1)
 B_LEFT, L_GAPS = grid(1150, [20, 18], 1)
-B_ROWS, B_DOWN = grid(474, [20, 18, 20], 1)
+B_ROWS, B_DOWN = grid(504, [20, 18, 20], 1)
 B_X, B_END, B_BOTTOM = B_LEFT[0][0], B_COLS[-1][0] + 12, B_ROWS[-1][0] + 4
 for x, kind in B_COLS + B_LEFT:
     wide, side = WIDTHS[kind]
@@ -324,7 +327,7 @@ for i, (y, kind) in enumerate(B_ROWS):
 for s in (-1, 1):
     street(1, {"Path": [[round(brook(y) + s * 14, 2), y] for y in range(B_ROWS[0][0], B_BOTTOM + 1, 4)], "Width": 4})
 B_LINK_Y = B_ROWS[1][0] + 4
-LINK = [[B_COLS[-1][0] + 2, B_LINK_Y], [1470, B_LINK_Y]] + twin.ease(1470, B_LINK_Y, 1566, 452)
+LINK = [[B_COLS[-1][0] + 2, B_LINK_Y], [1470, B_LINK_Y]] + twin.ease(1470, B_LINK_Y, 1566, 482)
 street(1, {"Path": LINK, "Width": 8})
 for k, (x, w) in enumerate([*L_GAPS, *B_GAPS]):
     for r, (y, d) in enumerate(B_DOWN):
@@ -341,14 +344,14 @@ for key, q in Q.items():
     else:
         q.rows(fill(q.w, BLEF), ([222] if (c, r) == (4, 0) else [226] if (c, r) == (3, 0) else [227] if (c, r) == (2, 1) else [228] if (c, r) == (0, 1) else []) + fill(q.w, BLEF))
 assert put(223, 1302, B_BOTTOM + 3, 180, 1) or put(223, 1330, B_BOTTOM + 3, 180, 1), "o estaleiro não cabe"
-put(286, 1300, 460, 0, 1)
+put(286, 1300, 490, 0, 1)
 put(287, 1476, B_LINK_Y + 8, 180, 1)
 
 # ---------- o aeródromo e o dirigível, no continente
-field_ = {(x, y) for x in range(1340, 1646) for y in range(330, SOUTH)}
+field_ = {(x, y) for x in range(1340, 1646) for y in range(360, SOUTH)}
 ours = {(x, y + twin.DY) for x, y in twin.taken | twin.water | twin.paved}
 land |= {c for c in field_ if c not in ours}
-AIR_Y = 440
+AIR_Y = 470
 RUNWAY = [[1348, AIR_Y], [1540, AIR_Y]]
 TAXI = [[1348, AIR_Y - 18], [1540, AIR_Y - 18]]
 for path, wide in ((RUNWAY, 10), (TAXI, 6), ([[1352, AIR_Y - 18], [1352, AIR_Y]], 6), ([[1536, AIR_Y - 18], [1536, AIR_Y]], 6)):
@@ -381,13 +384,13 @@ shut = lambda c: c in kerb or c in taken or c in paved or c not in land
 for key, q in Q.items():
     for i, (x, y, w, d) in enumerate(twin.leftovers(q.x, q.y, q.x + q.w, q.y + q.d, 4, shut)):
         plots.append({"kind": "garden" if key in PARK else use(key, w, d, key[1] * 3 + key[2] * 5 + i), "x": x, "y": y, "width": w, "depth": d})
-for x, y, w, d in ((MANOR[0], MANOR[1] + 17, 26, 7), (MANOR[0] - 14, MANOR[1] - 2, 12, 12), (1670, 290, 24, 14)):
+for x, y, w, d in ((MANOR[0], MANOR[1] + 17, 26, 7), (MANOR[0] - 14, MANOR[1] - 2, 12, 12), (1678, 320, 24, 14)):
     plots.append({"kind": "garden", "x": x, "y": y, "width": w, "depth": d})
 
 # ---------- mato e lavoura no continente novo
 keep = {(x + a, y + b) for x, y in taken | paved for a in range(-3, 4) for b in range(-3, 4)}
-open_ = lambda c: c in land and c not in keep and not (B_X - 6 < c[0] < B_END + 4 and 464 < c[1]) and not any(p["x"] <= c[0] < p["x"] + p["width"] and p["y"] <= c[1] < p["y"] + p["depth"] for p in plots[-3:])
-for y0 in range(SOUTH + 6, 590, 24):
+open_ = lambda c: c in land and c not in keep and not (B_X - 6 < c[0] < B_END + 4 and 494 < c[1]) and not any(p["x"] <= c[0] < p["x"] + p["width"] and p["y"] <= c[1] < p["y"] + p["depth"] for p in plots[-3:])
+for y0 in range(SOUTH + 6, 620, 24):
     for x0 in range(20, 1130, 46):
         w, d = rng.randint(22, 40), rng.randint(14, 20)
         if rng.random() < .55 and all(open_(c) for c in span(x0, y0, w, d)):
@@ -395,7 +398,7 @@ for y0 in range(SOUTH + 6, 590, 24):
 sown = {c for f in fields for c in span(f["x"], f["y"], f["width"], f["depth"])}
 wood = set()
 for k in range(150):
-    x, y, r = (rng.randrange(1446, 1640), rng.randrange(SOUTH, 536), rng.randint(4, 9)) if k < 40 else (rng.randrange(1150), rng.randrange(SOUTH, BOTTOM), rng.randint(4, 12))
+    x, y, r = (rng.randrange(1446, 1640), rng.randrange(SOUTH, 566), rng.randint(4, 9)) if k < 40 else (rng.randrange(1150), rng.randrange(SOUTH, BOTTOM), rng.randint(4, 12))
     wood |= {c for c in span(x - r, y - r, 2 * r, 2 * r) if (c[0] - x) ** 2 + ((c[1] - y) * 1.3) ** 2 < r * r and c[1] >= SOUTH and open_(c) and c not in sown}
 
 # ---------- quem mora
@@ -403,7 +406,7 @@ SLUGS = [t[1] for t in TOWNS]
 households = []
 
 
-CURVE = {(1910, 238), (1934, 238)}  # a porta dá para a curva da via da ilha: sem meio-fio reto, o carro da casa não teria onde parar
+CURVE = {(1918, 268), (1942, 268)}  # a porta dá para a curva da via da ilha: sem meio-fio reto, o carro da casa não teria onde parar
 
 
 def homes(city, families):
@@ -495,17 +498,17 @@ def district(ident, box, walls, glass, grime, gargoyles):
 
 # a cara de cada bairro: o rico é de pedra clara e lavada; o centro, escuro; a cidade velha, tomada de fuligem; Blefaven, de tijolo e tinta desbotada
 DISTRICTS = [
-    district("cidade-alta", (1706, 218, 1984, 332), "8b8778 777b80 9a9382 6c6a66 7f8a8c", "2a3a44", 0.15, True),
-    district("centro", (1684, 348, 1996, 468), "4c4f53 5d564d 3e4246 675f57 53595c 494440", "27323a", 0.4, True),
-    district("cidade-velha", (1700, 484, 1952, 604), "4a3f39 3b3a38 5a4638 443c3a 4f4a40", "2a2c2a", 0.85, True),
-    district("ilha-arcana", (1656, 242, 1708, 316), "56595a 484c4b", "2c3a36", 0.7, True),
-    district("tranca-dupla", (1950, 516, 1999, 588), "3c3e40 4b4b48", "20262a", 0.7, False),
+    district("cidade-alta", (1714, 248, 1992, 362), "8b8778 777b80 9a9382 6c6a66 7f8a8c", "2a3a44", 0.15, True),
+    district("centro", (1692, 378, 2004, 498), "4c4f53 5d564d 3e4246 675f57 53595c 494440", "27323a", 0.4, True),
+    district("cidade-velha", (1708, 514, 1960, 634), "4a3f39 3b3a38 5a4638 443c3a 4f4a40", "2a2c2a", 0.85, True),
+    district("ilha-arcana", (1664, 272, 1716, 346), "56595a 484c4b", "2c3a36", 0.7, True),
+    district("tranca-dupla", (1958, 546, 2007, 618), "3c3e40 4b4b48", "20262a", 0.7, False),
     district("blefaven", (min(q.x for k, q in Q.items() if k[0] == "Blefaven") - 12, B_ROWS[0][0] - 12, 1480, B_BOTTOM + 8), "8a5a48 7b6a58 9c8a6c 5f6f74 86705f 6d4d46 a08f7c", "33424a", 0.45, False),
 ]
 FLIGHTS = [
-    {"Id": "dirigivel-de-goteira", "Name": "O dirigível de Goteira", "From": [1500, 430], "To": [1900, 470], "HeightM": 130, "Mps": 3, "Hours": [7, 11, 15, 18, 21], "Aboard": 9, "ServicePrice": 40, "ServiceDays": 60, "Workshop": 207, "MassKg": 9000, "Craft": "airship"},
-    {"Id": "dirigivel-de-volta", "Name": "O dirigível da volta", "From": [1900, 300], "To": [1500, 430], "HeightM": 130, "Mps": 3, "Hours": [9, 13, 17, 20, 23], "Aboard": 9, "ServicePrice": 40, "ServiceDays": 60, "Workshop": 207, "MassKg": 9000, "Craft": "airship"},
-    {"Id": "ponte-da-garoa", "Name": "O avião de Goteira", "From": [RUNWAY[0][0], AIR_Y], "To": [1960, 60], "HeightM": 180, "Mps": 70, "Hours": [7, 12, 20], "Aboard": 40, "ServicePrice": 40, "ServiceDays": 45, "Workshop": 207, "MassKg": 18000},
+    {"Id": "dirigivel-de-goteira", "Name": "O dirigível de Goteira", "From": [1500, 460], "To": [1908, 500], "HeightM": 130, "Mps": 3, "Hours": [7, 11, 15, 18, 21], "Aboard": 9, "ServicePrice": 40, "ServiceDays": 60, "Workshop": 207, "MassKg": 9000, "Craft": "airship"},
+    {"Id": "dirigivel-de-volta", "Name": "O dirigível da volta", "From": [1908, 330], "To": [1500, 460], "HeightM": 130, "Mps": 3, "Hours": [9, 13, 17, 20, 23], "Aboard": 9, "ServicePrice": 40, "ServiceDays": 60, "Workshop": 207, "MassKg": 9000, "Craft": "airship"},
+    {"Id": "ponte-da-garoa", "Name": "O avião de Goteira", "From": [RUNWAY[0][0], AIR_Y], "To": [1976, 70], "HeightM": 180, "Mps": 70, "Hours": [7, 12, 20], "Aboard": 40, "ServicePrice": 40, "ServiceDays": 45, "Workshop": 207, "MassKg": 18000},
 ]
 
 
@@ -531,11 +534,20 @@ def clear(d):
     jobs["publicServices"] = [c for c in jobs["publicServices"] if str(c["employerType"]) not in ids]
     d.pop("Organizations", None)
     d.pop("Owners", None)
+    d["Climate"]["Weather"].pop("Places", None)
     d["Crime"]["Court"].pop("GuardPlaces", None)
     d["Presentation"].pop("districts", None)
     d["Packs"] = [k for k in d["Packs"] if k != PACK]
     d["Presentation"]["Lives"] = [v for v in d["Presentation"]["Lives"] if v["Id"] not in {k["Id"] for k in LIVES}]
     d["Emergencies"]["Flights"] = [f for f in d["Emergencies"]["Flights"] if f["Id"] not in {k["Id"] for k in FLIGHTS}]
+
+
+def rain():
+    """Goteira é a cidade da garoa: chove nela mais do que no resto do mapa. O retângulo cobre as ilhas e o que é dela em terra firme (a mansão), e anda com a cidade."""
+    houses = [(b["X"], b["Y"]) for b in buildings if b["CityIndex"] == 0]
+    edges = [i.box[:2] for i in ISLES] + [i.box[2:] for i in ISLES] + [(x - 16, y - 16) for x, y in houses] + [(x + 16, y + 16) for x, y in houses]
+    (x0, x1), (y0, y1) = ((min(e[k] for e in edges), max(e[k] for e in edges)) for k in (0, 1))
+    return {"X": x0, "Y": y0, "Width": x1 - x0, "Depth": y1 - y0, "WetDays": 1.6, "Rain": 1.9}
 
 
 def put_in_the_world(d):
@@ -632,10 +644,11 @@ def put_in_the_world(d):
     d["Presentation"]["plots"] += plots
     if "Press" in d:  # #1566: cada cidade da noite tem o seu jornal: o de Goteira é sério e mal pago, o de Blefaven vive de escândalo
         d["Press"]["Outlets"] = [o for o in d["Press"]["Outlets"] if o["Id"] not in ("gazeta-goteira", "diario-blefe")] + [
-            {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80},
-            {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110}]
+            {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Style": "somber", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80, "Look": {"Paper": {"Back": "b4b2ab", "Ink": "14120f", "Name": "080706"}, "Screen": {"Back": "17171a", "Ink": "d9d5cc", "Name": "efe9da"}, "Serif": True, "Heavy": True, "Rule": "double", "Motto": "O que a noite esconde, a manhã conta", "MottoEn": "What the night hides, the morning tells"}},
+            {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110, "Look": {"Paper": {"Back": "efd98f", "Ink": "33240b", "Name": "8a1c12"}, "Screen": {"Back": "f3e2a6", "Ink": "33240b", "Name": "8a1c12"}, "Heavy": True, "Motto": "Uma moeda, todos os escândalos", "MottoEn": "One coin, every scandal"}}]
     d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
+    d["Climate"]["Weather"]["Places"] = [rain()]
     d["Presentation"]["highways"] += highways
     shops.put_in_the_world(d, first_city, KINDS, SLUGS)
 

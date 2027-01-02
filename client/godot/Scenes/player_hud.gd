@@ -372,11 +372,16 @@ func _scale_text(scale: float) -> String:
 	return str(int(scale)) if is_equal_approx(scale, roundf(scale)) else preload("res://Scenes/num_text.gd").decimal(scale, 2) # #534: vírgula
 
 
+var _asking_time := false
+
+
 ## Pede ao motor o tempo do jogador (o app chama junto com o relógio); inativo, não pede nada.
 func refresh_time() -> void:
-	if not is_active or _busy:
+	if not is_active or _busy or _asking_time:
 		return
+	_asking_time = true # #548: um por vez, por mais que o servidor demore
 	var response: Dictionary = await api.player_time(player_id)
+	_asking_time = false
 	if response.status == 401 and is_active and has_session:
 		server_forgot()
 		return

@@ -8,13 +8,13 @@ const Detail := preload("res://Scenes/render/material_detail.gd")
 
 ## palavras do nome (todas têm de estar nele) -> peça. A primeira que serve vale.
 const NAMES := [
-	["torre de controle", "control"], ["torre de vigia", "watch"], ["penitenciária", "prison"], ["presídio", "prison"], ["terminal", "terminal"], ["hangar", "hangar"],
+	["torre de controle", "control"], ["torre do aeródromo", "control"], ["farol da", "lighthouse"], ["torre de vigia", "watch"], ["penitenciária", "prison"], ["presídio", "prison"], ["terminal", "terminal"], ["hangar", "hangar"],
 	["instituto", "lab"], ["laboratório", "lab"], ["museu do", "museum"], ["estádio", "stadium"], ["estação das", "station"], ["estação central", "station"],
 	["tribunal", "court"], ["siderúrgica", "steel"], ["usina", "power"], ["montadora", "works"], ["fábrica de espelhos", "mirrors"], ["câmara fria", "cold"],
 	["depósito de trens", "depot"], ["quiosque", "kiosk"], ["mirante", "lookout"], ["clube de remo", "boats"], ["centro de treino", "training"], ["observatório", "weather"],
 	["brinquedos", "toys"], ["central de polícia", "police"], ["polícia", "police"], ["igreja do relógio", "steeple"], ["igreja", "steeple"],
 ]
-const KINDS := ["control", "watch", "prison", "terminal", "hangar", "lab", "museum", "stadium", "station", "court", "steel", "power", "works", "mirrors", "cold", "depot", "kiosk", "lookout", "boats",
+const KINDS := ["control", "lighthouse", "watch", "prison", "terminal", "hangar", "lab", "museum", "stadium", "station", "court", "steel", "power", "works", "mirrors", "cold", "depot", "kiosk", "lookout", "boats",
 	"training", "weather", "toys", "police", "steeple"]
 const WHITE := Color("e9ecec")
 const STONE := Color("cfc6b2")
@@ -39,6 +39,7 @@ static func draw(kit: Kit, it: Dictionary) -> void:
 	kit.plot()
 	match String(it.kind):
 		"control": _control(kit)
+		"lighthouse": _lighthouse(kit)
 		"watch": _watch(kit)
 		"prison": _prison(kit, it.name)
 		"terminal": _terminal(kit, it.name)
@@ -210,6 +211,21 @@ static func _control(kit: Kit) -> void:
 	kit.box(Vector3(2.2, 0.5, 0.2), Vector3(0, h + 3.1, 0), RED) # o radar
 	for x: float in [-0.9, 0.9]:
 		kit.box(Vector3(0.06, 2.6, 0.06), Vector3(x, h + 3.5, 0.5), DARK)
+
+
+## #1504: o farol: a torre afinada em faixas brancas e vermelhas, a varanda e a sala de vidro da lanterna (a luz e o facho são de `night_marks.gd`).
+static func _lighthouse(kit: Kit) -> void:
+	var r := minf(kit.wide, kit.deep) / 2.0
+	var h := kit.high
+	kit.box(Vector3(kit.wide, 0.5, kit.deep), Vector3(0, 0.25, 0), STONE)
+	_door(kit, r * 0.72)
+	for i in 5:
+		kit.tube(r * (0.72 - i * 0.06), r * (0.72 - (i + 1) * 0.06), h / 5.0, Vector3(0, h / 5.0 * (i + 0.5), 0), WHITE if i % 2 == 0 else RED, 0, 20)
+	kit.tube(r * 0.65, r * 0.65, 0.25, Vector3(0, h + 0.1, 0), DARK, 0, 20)
+	for i in 8:
+		var a := TAU * i / 8
+		kit.box(Vector3(0.09, 2.0, 0.09), Vector3(cos(a) * r * 0.36, h + 1.2, sin(a) * r * 0.36), DARK)
+	kit.tube(r * 0.52, 0.0, 1.2, Vector3(0, h + 2.8, 0), RED, 0, 20)
 
 
 static func _watch(kit: Kit) -> void:
