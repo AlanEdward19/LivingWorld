@@ -280,14 +280,19 @@ public class SocialCalendar149Tests
         {
             var (world, clock) = MenuWorlds.Load("cidade-media", town, root => root["Rhythm"]!["Calendar"]!["Days"]![0]!["Builders"] = builders);
             int rest = 0, common = 0, works = 0;
+            var ownPeople = new HashSet<(long House, long Person)>(); // #1428: quem é da casa ajuda como dela, também depois de casar e se mudar no meio da semana: não é vizinho
             clock.Run(world, 12 + 440 * 24); // as primeiras casas novas começam no segundo ano
             for (int d = 0; d < 240; d++, clock.Run(world, 24))
+            {
                 foreach (var work in world.Ground!.Builds)
                 {
                     works++;
-                    int guests = work.Helpers.Count(h => world.FindNpc(new NpcId(h))?.Household?.Value != work.Household);
+                    int guests = work.Helpers.Count(h => !ownPeople.Contains((work.Household, h)) && world.FindNpc(new NpcId(h))?.Household?.Value != work.Household);
                     if (world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6) rest = Math.Max(rest, guests); else common = Math.Max(common, guests);
                 }
+                ownPeople.RemoveWhere(own => !world.Ground!.Builds.Any(b => b.Household == own.House)); // enquanto a obra dura, e a véspera dela: quem se mudou no dia em que ela começou ainda ajuda como da casa
+                foreach (var house in world.Households) foreach (var member in house.Members) ownPeople.Add((house.Id.Value, member.Value));
+            }
             Assert.True(works > 0, "a cena não tem obra");
             return (rest, common);
         }

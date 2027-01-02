@@ -553,6 +553,9 @@ func _climb(state: Dictionary, delta: float, now_ms: float) -> void:
 	state.rising = goal > body.lift + 0.001
 	if goal == body.lift:
 		return
+	if goal > 0.0 and air.kind == "rail": # #1505: no vagão, de pé no piso dele
+		body.lift = goal
+		return
 	if goal > 0.0 and air.kind != "flight": # o arco já vem liso do relógio
 		body.lift = lerpf(body.lift, goal, 1.0 - exp(-24.0 * delta))
 		state.fell = maxf(state.fell, body.lift)
@@ -606,6 +609,8 @@ func _pose_of(state: Dictionary) -> String:
 	if state.change != 0 or power.charge > 0.0 or state.wind > 0.0:
 		return "charge"
 	if maxf(state.body.lift, state.body.high) > 0.02 and not (climb != null and (climb.treading() or power.air.is_empty())): # quem acaba de largar a parede não paira
+		if power.air.get("kind") == "rail":
+			return ""
 		if power.air.get("kind") == "tether":
 			return "swing"
 		if power.air.get("kind") == "leap":

@@ -4,7 +4,7 @@ extends "res://tests/test_base.gd"
 const Book := preload("res://Scenes/film/film_book.gd")
 const FilmSet := preload("res://Scenes/film/film_set.gd")
 const FilmStage := preload("res://Scenes/film/film_stage.gd")
-const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json"]
+const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json", "packs/noite-do-raio/pack.json"]
 
 
 func _json(path: String) -> Dictionary:
@@ -32,9 +32,18 @@ func test_wrong_fields_become_the_default_and_never_break() -> void:
 	eq(Book.parse(null).size(), 0)
 
 
+func test_each_hero_sees_only_the_own_origin() -> void:
+	var seen := func(called: String, powers: Array) -> Array: return _films().filter(func(f): return Book.belongs(f, called, powers)).map(func(f): return f.id)
+	eq(seen.call("Elias", ["corpo-de-outro-sol"]), ["o-fim-do-poente", "dezoito-anos-depois"])
+	eq(seen.call("Alzira", []), ["dezoito-anos-depois"])
+	eq(seen.call("Beto Alencar", ["pe-de-raio"]), ["a-noite-do-raio"])
+	eq(seen.call("Leonardo Neves", ["jato-de-geada"]), [])
+	check(Book.belongs(Book.parse({"films": [{"id": "a", "shots": [{}]}]})[0], "Inês", []), "sem dono, passa para todos")
+
+
 func test_every_shot_of_the_game_builds_and_moves() -> void:
 	var films := _films()
-	eq(films.size(), 2)
+	eq(films.size(), 3)
 	for film in films:
 		check(Book.seconds_of(film) <= 90.0, "%s: abertura curta" % film.id)
 		for shot in film.shots:
@@ -136,6 +145,18 @@ func test_a_child_alone_sleeps_where_it_was_put() -> void:
 	stage.free()
 
 
+func test_an_adult_lies_whole_on_the_mattress() -> void:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 24, "pose": "lie", "at": [0, 0.74, 0]}]}]}]})[0].shots[0])
+	for t in [0.0, 1.0, 2.5]:
+		stage.at(t)
+		var rig = _who(stage, "lie").fig.rig
+		for i in rig.JAW: # os ossos do corpo; os do rosto vão com a cabeça
+			check(rig.at[i].y > 0.02 and rig.at[i].y < 0.24, "a junta %d fica a %.2f m do colchão" % [i, rig.at[i].y])
+	stage.free()
+
+
 func test_who_says_goodbye_leans_and_reaches_for_the_sleeping_child() -> void:
 	var stage := FilmSet.new()
 	tree.root.add_child(stage)
@@ -154,8 +175,9 @@ func test_the_line_breaks_in_two_near_a_full_stop_and_gives_time_to_read() -> vo
 	eq(FilmStage.lines("Na nave só cabia um. Nenhum dos dois hesitou, nem por um instante.", font, 36, 1180.0).split("\n")[0], "Na nave só cabia um.")
 	eq(FilmStage.wait_of("x".repeat(160), 3.0), 0.0, "o plano curto de outro mundo não perde a frase")
 	var english: Dictionary = _json("../client/godot/lang/en_US/worlds.json")
-	for pair in _json(FILES[0]).texts.en_US:
-		english[pair[0]] = pair[1]
+	for pack in [FILES[0], FILES[2]]:
+		for pair in _json(pack).texts.en_US:
+			english[pair[0]] = pair[1]
 	for film in _films():
 		for shot in film.shots:
 			for said: String in [shot.text, english.get(shot.text, "")]:

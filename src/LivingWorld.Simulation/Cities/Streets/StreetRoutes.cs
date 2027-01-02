@@ -43,12 +43,13 @@ internal sealed class RouteGround
 }
 
 /// <summary>AD-187: tabela de endereço aberto (sondagem linear) de rota por chave (origem &lt;&lt; 32 | destino, nunca negativa), em
-/// vetores planos que dobram a 50% de ocupação. Só memória volátil: a ordem interna não sai daqui.</summary>
+/// vetores planos que dobram a 50% de ocupação, e a 75% quando já são grandes (#1428: cada dobra ali custa meio mega de uma vez). Só memória volátil: a ordem interna não sai daqui.</summary>
 internal sealed class RouteTable
 {
     private long[] _keys = Fill(new long[1024]);
     private StreetRoute?[] _values = new StreetRoute?[1024];
     private int _mask = 1023;
+    private const int Large = 1 << 14;
 
     public int Count { get; private set; }
 
@@ -71,7 +72,7 @@ internal sealed class RouteTable
     {
         set
         {
-            if ((Count + 1) * 2 > _keys.Length) Grow();
+            if (Count + 1 > (_keys.Length < Large ? _keys.Length / 2 : _keys.Length / 4 * 3)) Grow();
             for (int i = Slot(key); ; i = (i + 1) & _mask)
             {
                 long k = _keys[i];

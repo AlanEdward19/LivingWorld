@@ -118,6 +118,56 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
         Assert.True(on.Work < off.Work, $"horas no outro ofício {on.Work} e {off.Work}");
     }
 
+    /// <summary>#1428: o chamado da guarda, uma hora antes do turno, não apaga a chegada de quem está a segundos do fim de uma ida; ele é acordado de novo quando o turno começa.</summary>
+    [Fact]
+    public void The_call_to_the_shift_leaves_an_earlier_wake_alone_and_comes_again_at_the_hour()
+    {
+        var (world, clock, city, _) = Village(3, new PatrolRules());
+        clock.Run(world, 24); // os chamados do dia são marcados à meia-noite, com a guarda já contratada
+        while (world.CurrentDate.Hour != 12) clock.Run(world, 1);
+        clock.Run(world, 1, 2000); // passo fino
+        var guard = Guards(world, city)[0]; // o primeiro posto começa às 14h: o chamado é às 13h
+        long called = WorldMillis.FromHours(world.CurrentDate.TotalHours + 1), starts = WorldMillis.FromHours(world.CurrentDate.TotalHours + 2);
+        while (world.CurrentDate.TotalMilliseconds < called - 2000) clock.Run(world, 1, 2000);
+        world.ReplaceNpcWakeAtMs(guard.Id.Value, called + 30_000);
+        while (world.CurrentDate.TotalMilliseconds < called + 2000) clock.Run(world, 1, 2000);
+        Assert.Equal(called + 30_000, world.PendingWakeMsOf(guard.Id.Value));
+
+        while (world.CurrentDate.TotalMilliseconds < starts - 2000) clock.Run(world, 1, 2000);
+        world.ReplaceNpcWakeAtMs(guard.Id.Value, starts + 3 * WorldMillis.PerHour); // ocupado com outra coisa por horas
+        while (world.CurrentDate.TotalMilliseconds < starts) clock.Run(world, 1, 2000);
+        Assert.InRange(world.PendingWakeMsOf(guard.Id.Value)!.Value, starts, starts + 2000);
+    }
+
+    /// <summary>#1428: o guarda com um poder, só com falta de gente, segue a ronda: nem a conversa nem o poder o tiram do caminho.</summary>
+    [Fact]
+    public void A_lonely_guard_with_a_power_keeps_walking_the_round()
+    {
+        var extraordinary = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load("""
+            { "Extraordinary": { "Enabled": true, "Descriptors": [ { "Id": "p", "Source": "s", "Effects": ["soul.see-spirits"], "Mode": "Triggered", "Reliability": "Guaranteed" } ] } }
+            """).Value!;
+        var (world, _) = ScenarioRunner.Create(3, extraordinary: extraordinary, crimeRules: CrimeRules.Default with { Court = Court(new PatrolRules { ShiftHours = 24 }) });
+        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary)).Run(world, 82);
+        var city = world.FindActiveCity(world.Npcs.First(n => n.IsAlive).City)!;
+        city.CreditTreasury(new Money(1_000_000));
+        CityWatch.Review(world, Ctx(world));
+        long now = world.CurrentDate.TotalHours;
+        var guards = Guards(world, city).Where(g => CivicDuty.Now(world, g, now, finished: false) == ActionType.Travel).ToList();
+        Assert.NotEmpty(guards);
+        foreach (var guard in guards)
+        {
+            guard.SetHunger(100, now);
+            guard.SetThirst(100, now);
+            guard.SetSleep(100, now);
+            guard.SetSocial(18, now);
+            guard.ImprintPersonality(guard.Personality with { Conscientiousness = 100, Impulsivity = 0 }); // a falta de gente espera o turno
+            world.UpsertExtraordinaryCarrier(new(guard.Id, ["p"], true, "active", new(1, "", ""), null, 1));
+        }
+        LivingWorld.Tests.Shared.SimulationWakeTestHelper.WakeAllAlive(world);
+        new LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem().Tick(world, Ctx(world));
+        Assert.All(guards, g => Assert.Equal(ActionType.Travel, g.CurrentAction));
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_court_sits_at_its_hour_with_the_judge_the_accused_and_the_accuser_there()

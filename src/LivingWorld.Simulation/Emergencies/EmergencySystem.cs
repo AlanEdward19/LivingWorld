@@ -3,6 +3,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Emergencies;
@@ -13,7 +14,7 @@ namespace LivingWorld.Simulation.Emergencies;
 public sealed class EmergencySystem : ISimulationSystem
 {
     public const string SystemName = "emergency";
-    internal const string Go = "go", Arrive = "at", Beat = "beat", Help = "help", Plane = "plane";
+    internal const string Go = "go", Arrive = "at", Beat = "beat", Help = "help", Plane = "plane", Unmask = "unmask";
 
     /// <summary>Até quanto o aperto, o corpo e o temperamento podem multiplicar a chance: acima disso o sorteio já decidiu.</summary>
     private const double Ceiling = 12;
@@ -36,7 +37,7 @@ public sealed class EmergencySystem : ISimulationSystem
             if (u >= crime && v >= shaken || npc.ControllerId is not null || npc.AgeYears(world.CurrentDate) < 18 || world.IsHeld(npc.Id)) continue;
             if (u < crime && Need(world, npc, now, npc.City is { } home ? means.GetValueOrDefault(home.Value) * rules.FarBelowMean : 0) is var (press, cause) && press > 0)
             {
-                bool debt = cause == Debt;
+                bool debt = cause is Debt or Trade;
                 double yearly = (debt && Holdups.Till(world, rules, npc) is not null ? rules.RobberyPerYear : rules.HoldupPerYear) * press
                     * Hard(npc) * Violence.Propensity(world, world.CrimeRules!.Violence, npc, now) * Math.Max(0, 1 - CrimeSystem.DeterrenceOf(world, npc, now));
                 if (u < yearly / days)
@@ -55,7 +56,7 @@ public sealed class EmergencySystem : ISimulationSystem
         Flights.Daily(world, ctx, rules);
     }
 
-    internal const string Hunger = "a fome em casa", Debt = "a dívida que não conseguiu pagar", Poor = "a falta de dinheiro", Grief = "um luto que não passa";
+    internal const string Hunger = "a fome em casa", Trade = "a vida fora da lei que escolheu", Debt = "a dívida que não conseguiu pagar", Poor = "a falta de dinheiro", Grief = "um luto que não passa";
 
     /// <summary>O quanto a pessoa se importa pouco com os outros: de quase nada (altruísta) a uma vez e meia.</summary>
     private static double Hard(Npc npc) => Math.Max(0.05, 1.5 - npc.Personality.Altruism / 66.0);
@@ -66,6 +67,7 @@ public sealed class EmergencySystem : ISimulationSystem
     {
         if (CrimeSystem.FamilyHunger(world, npc, now) > 0) return (3, Hunger);
         if (world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is not null) return (2.5, Debt);
+        if (world.DoubleLives is not null && world.DoubleLifeOf(npc.Id.Value) is { Side: HiddenLife.Outlaw }) return (4, Trade); // #1505: o assalto é o ofício do mascarado
         return CrimeSystem.IsPoor(world, npc) ? (1, Poor) : npc.Wallet.Amount < far && npc.Employer is null ? (0.6, Poor) : (0, "");
     }
 
@@ -104,6 +106,10 @@ public sealed class EmergencySystem : ISimulationSystem
                 break;
             case Help when p.Length == 3 && world.Emergencies!.Find(long.Parse(p[1])) is { } scene && world.FindNpc(new NpcId(long.Parse(p[2]))) is { IsAlive: true } helper:
                 Helpers.Arrived(world, ctx, rules, scene, helper, now);
+                break;
+            case Unmask when world.FindNpc(new NpcId(long.Parse(p[1]))) is { IsAlive: true } robber && DoubleLife.Masked(world, robber):
+                if (robber.ControllerId is null) DoubleLife.Disguise(world, ctx, robber, false);
+                if (DoubleLife.Masked(world, robber)) ctx.ScheduleEventAtMs(now + Holdups.MaskedMs, SystemName, $"{Unmask}|{robber.Id.Value}"); // conduzido, ou preso à forma: tenta de novo depois
                 break;
             case Plane:
                 Flights.TakeOff(world, ctx, rules, p[1], now);
