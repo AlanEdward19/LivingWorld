@@ -20,6 +20,7 @@ const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd") ## #1371: os lu
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
 const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
 const SenseView := preload("res://Scenes/power/sense_view.gd")
+const FormFeel := preload("res://Scenes/power/form_feel.gd")
 const HighwayLayer := preload("res://Scenes/render/highway_layer.gd")
 const FieldLayer := preload("res://Scenes/render/field_layer.gd")
 const StoneLayer := preload("res://Scenes/render/stone_layer.gd")
@@ -163,6 +164,7 @@ static func _player_panel(app, has: bool) -> void:
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
+	FormFeel.attach(app, play) # #1370: o relógio no pulso, a batida e o aviso do fim
 
 
 ## #1368: alguém ganhou (ou nasceu com) um poder que este mundo não tinha: a aparência dele chegou ao mundo depois de a tela ler o bloco. Um efeito ou

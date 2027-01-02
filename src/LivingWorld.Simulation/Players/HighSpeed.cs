@@ -605,7 +605,7 @@ public static partial class HighSpeed
     {
         if (world.Players.Fast is not { StiffBelowC: { } from, StiffSpanC: > 0 and var span } fast || FeltC(world, npc, leaves) is not { } feels) return 1;
         double lost = Math.Clamp((from - feels) / span, 0, 1);
-        return lost <= 0 ? 1 : 1 - lost * (fast.ColdDamage is { } cold ? PowerCombat.Passes(world, npc, cold) : 1);
+        return lost <= 0 ? 1 : Math.Clamp(1 - lost * (fast.ColdDamage is { } cold ? PowerCombat.Passes(world, npc, cold) : 1), 0, 1); // #1370: quem é fraco ao frio trava de vez, não passa disso
     }
 
     /// <summary>O frio no corpo de quem corre, em °C; nulo onde não há o que sentir (sem clima, ou dentro de casa aquecida).</summary>

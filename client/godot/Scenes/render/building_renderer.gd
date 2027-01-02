@@ -14,6 +14,7 @@ const Merge := preload("res://Scenes/render/building_mesh.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const NightMarks := preload("res://Scenes/render/night_marks.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
@@ -360,6 +361,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
 	Arcane.dress(node, info)
+	NightMarks.dress(node, info, String(Dress.body_of(state).name)) # #1504: o farol e o esconderijo, de noite
 	return node
 
 

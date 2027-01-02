@@ -283,6 +283,7 @@ public class PowerWeaknessTests
     [Theory]
     [InlineData("combat.beam:luz:40:20", "combat.beam:luz:40:10")]
     [InlineData("combat.resist:fogo:80", "combat.resist:fogo:40")]
+    [InlineData("combat.weak:fogo:80", "combat.weak:fogo:40")]
     [InlineData("movement.flight:5", "movement.flight:3")]
     [InlineData("npc.health:-30", "npc.health:-15")]
     [InlineData("transfer.health:10:from-target", "transfer.health:5:from-target")]

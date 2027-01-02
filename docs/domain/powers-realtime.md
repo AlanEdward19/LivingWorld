@@ -33,6 +33,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
 | `combat.resist:<tipo ou all>:<%>` | segura parte do dano (o soco é `impact`) |
+| `combat.weak:<tipo ou all>:<%>` | aquele dano fere tanto por cento a mais; numa forma, vem e vai com ela |
 | `combat.danger-sense:<m>` | acordado, sente o ataque e já se esquiva |
 | `perception.see-through:<m>` | vê através de parede até essa distância: reage ao poder, é olhar de que o portador se esconde e testemunha o crime |
 
@@ -91,7 +92,6 @@ está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou 
 
 `aloft` em `use` só vale para quem já voa pelo poder; sem `z`, fica na altura de agora. `GET /players/{id}/powers` (`charges`: sabe concentrar energia; `breath`: o fôlego, de 0 a 1; `sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100, e `type` e `name` (o nome de tela) se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo, `needsTarget` e `manner` (`hold` age enquanto se segura, `charge` carrega; ausente = um toque); a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?, held?}` (`held`: verdadeiro repete o uso enquanto se segura, falso ao soltar, #1452), `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
-
 `air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da
 parede); o arco que pousa num telhado traz `toHeight`.
 
