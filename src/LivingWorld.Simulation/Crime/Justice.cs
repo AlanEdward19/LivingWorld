@@ -415,8 +415,18 @@ internal static class Justice
         if (!world.CrimeOn || world.CrimeRules!.Justice is not { Enabled: true } rules || rules.Authority == JusticeAuthority.None) return false;
         var crime = new CrimeCase
         {
-            Id = world.Crime!.NextCaseId++, Kind = kind, Offender = offender.Id.Value, Victim = victim.Id.Value, Tick = ctx.CurrentTick, City = victim.City.Value, Value = value, Good = "moeda", Motive = KindName(kind),
-            Accused = offender.Id.Value, Witnesses = 1, Knowers = [new CaseKnower { Npc = victim.Id.Value, Accused = offender.Id.Value, Value = value }],
+            Id = world.Crime!.NextCaseId++,
+            Kind = kind,
+            Offender = offender.Id.Value,
+            Victim = victim.Id.Value,
+            Tick = ctx.CurrentTick,
+            City = victim.City.Value,
+            Value = value,
+            Good = "moeda",
+            Motive = KindName(kind),
+            Accused = offender.Id.Value,
+            Witnesses = 1,
+            Knowers = [new CaseKnower { Npc = victim.Id.Value, Accused = offender.Id.Value, Value = value }],
         };
         world.Crime.Cases.Add(crime);
         AddInfamy(world, offender.Id.Value, rules.InfamyPerCrime, false, ctx.CurrentTick);

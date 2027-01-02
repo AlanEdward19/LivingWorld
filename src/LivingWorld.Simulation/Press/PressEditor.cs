@@ -1,5 +1,4 @@
 using System.Globalization;
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Press;
 using LivingWorld.Domain.Shared;
@@ -88,13 +87,34 @@ internal static class PressEditor
         if (child && level > PressLevel.Face) level = PressLevel.Face; // menor não tem o nome publicado
         var article = new PressArticle
         {
-            Id = press.NextId++, Topic = lead.Topic, Ms = lead.Ms, City = lead.City, X = lead.X, Y = lead.Y, Level = level, Actor = lead.Actor, Victim = lead.Victim,
+            Id = press.NextId++,
+            Topic = lead.Topic,
+            Ms = lead.Ms,
+            City = lead.City,
+            X = lead.X,
+            Y = lead.Y,
+            Level = level,
+            Actor = lead.Actor,
+            Victim = lead.Victim,
             Who = actor is not null && level == PressLevel.Name ? actor.Name : null,
             Persona = actor is not null && (reveals || level == PressLevel.Suit) ? DoubleLife.NameOf(world, actor) : null,
             Whom = victim is not null && !lead.Child && Named(lead.Topic) ? victim.Name : null,
-            Woman = actor?.Sex == Sex.Female, Age = actor?.AgeYears(world.CurrentDate) ?? 0, Child = lead.Child, First = lead.Power && story is null && actor is not null, Dead = lead.Dead, Count = lead.Count,
-            Thing = lead.Thing, Seers = lead.Seers.Count(s => s.Npc >= 0) + lead.Crowd, Score = score, Reporter = reporter?.Id.Value ?? -1, Byline = reporter?.Name,
-            There = known.There, Wild = known.Wild, Doubt = known.Doubt, Hushed = known.Hushed, Claimed = known.Claimed && !reveals,
+            Woman = actor?.Sex == Sex.Female,
+            Age = actor?.AgeYears(world.CurrentDate) ?? 0,
+            Child = lead.Child,
+            First = lead.Power && story is null && actor is not null,
+            Dead = lead.Dead,
+            Count = lead.Count,
+            Thing = lead.Thing,
+            Seers = lead.Seers.Count(s => s.Npc >= 0) + lead.Crowd,
+            Score = score,
+            Reporter = reporter?.Id.Value ?? -1,
+            Byline = reporter?.Name,
+            There = known.There,
+            Wild = known.Wild,
+            Doubt = known.Doubt,
+            Hushed = known.Hushed,
+            Claimed = known.Claimed && !reveals,
         };
         known.Stage = PressKnown.Printed;
         if (actor is null || !(lead.Power || lead.Masked || reveals || lead.Topic.StartsWith("rescue", StringComparison.Ordinal) || story is not null)) return article;

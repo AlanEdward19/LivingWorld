@@ -4,7 +4,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Press;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning;

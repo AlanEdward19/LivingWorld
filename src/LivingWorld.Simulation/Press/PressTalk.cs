@@ -7,7 +7,6 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Emergencies;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Press;
@@ -55,7 +54,8 @@ internal static class PressTalk
     }
 
     /// <summary>De 0 a 1: o aperto de dinheiro (fome em casa, parcela atrasada, bolso vazio).</summary>
-    internal static double Need(WorldState world, Npc who) => Math.Min(1, EmergencySystem.Need(world, who, world.CurrentDate.TotalHours).Press / 2.5);
+    internal static double Need(WorldState world, Npc who) =>
+        Math.Max(who.Wallet.Amount < world.TheftRules.PoorBelowCoin ? 0.35 : 0, Math.Min(1, EmergencySystem.Need(world, who, world.CurrentDate.TotalHours).Press / 2.5));
 
     /// <summary>O que esta pessoa responde sobre um mascarado que ela sabe quem é.</summary>
     internal static PressAnswer AboutSecret(WorldState world, PressVoices w, Npc who, Npc hero, bool pays, WorldRng rng)

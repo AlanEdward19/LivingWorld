@@ -1,14 +1,11 @@
-using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Press;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Press;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -104,8 +101,7 @@ public class Press1566Tests
         Assert.Equal(PressLevel.Blur, Assert.Single(lead.Seers, s => s.Npc == a.Other.Id.Value).Level);
         Article(lead, PressLevel.Blur);
 
-        a.Clock.Run(a.World, 2);
-        Place(a.World, a.Other, new CellCoord(start.X + 22, start.Y + 4));
+        a.Fast(Fine);
         Place(a.World, a.Hero, new CellCoord(start.X + 24, start.Y));
         HighSpeed.Stop(a.World, a.Ctx, a.Hero, 1, 0, 55);
         var second = a.World.Press.Leads[^1];
@@ -113,7 +109,6 @@ public class Press1566Tests
         Assert.Contains(second.Seers, s => s.Npc == a.Other.Id.Value && s.Level == PressLevel.Suit);
         Article(second, PressLevel.Suit);
 
-        a.Clock.Run(a.World, 2);
         PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, new PressDeal { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value }, a.Other, a.Hero, PressDeal.Publish);
         Close(a, desk);
 
@@ -162,8 +157,15 @@ public class Press1566Tests
     {
         var a = Arena();
         var desk = Desk(a);
-        double Score(PressLevel level, int seers, double sensation = 0.4) => PressEditor.Score(a.World, a.World.PressRules!, Gazette with { Sensation = sensation }, desk, new PressLead { Topic = "power", Actor = a.Hero.Id.Value, City = desk.City, Power = true, Ms = a.Ctx.CurrentMs,
-            Seers = [.. Enumerable.Range(0, seers).Select(i => new PressSeer(1000 + i, level))] }, new PressKnown { Level = level }, a.Ctx.CurrentMs);
+        double Score(PressLevel level, int seers, double sensation = 0.4) => PressEditor.Score(a.World, a.World.PressRules!, Gazette with { Sensation = sensation }, desk, new PressLead
+        {
+            Topic = "power",
+            Actor = a.Hero.Id.Value,
+            City = desk.City,
+            Power = true,
+            Ms = a.Ctx.CurrentMs,
+            Seers = [.. Enumerable.Range(0, seers).Select(i => new PressSeer(1000 + i, level))]
+        }, new PressKnown { Level = level }, a.Ctx.CurrentMs);
         double face = Score(PressLevel.Face, 10);
         Assert.True(face > Score(PressLevel.Blur, 1) + 15);
         Assert.True(Score(PressLevel.Face, 10, 1) > Score(PressLevel.Face, 10, 0));
@@ -266,14 +268,20 @@ public class Press1566Tests
         a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
         Is(a.Other, loyal: 20, honest: 30, kind: 30, outgoing: 20, rash: 20);
         a.Other.TryDebitWallet(a.Other.Wallet);
+        var debt = Owe(a);
         Assert.True(PressTalk.Need(a.World, a.Other) > 0.3, "sem dinheiro");
         int poor = Told(PressAnswer.Sells), rich;
         a.Other.CreditWallet(new Money(100_000));
+        debt.Balance = 0;
         rich = Told(PressAnswer.Sells);
         Assert.True(poor >= 60 && rich == 0, $"endividada {poor} {rich}");
 
         int Told(PressAnswer what) => Enumerable.Range(0, 200).Count(i => PressTalk.AboutSecret(a.World, new PressVoices(), a.Other, a.Hero, pays: true, new WorldRng((ulong)(i * 7919 + 1))) == what);
     }
+
+    /// <summary>Deve, e a parcela já venceu.</summary>
+    private static LivingWorld.Simulation.Economy.Credit.Loan Owe(PowerArena a) =>
+        a.World.CreditBook.Add(new() { Lender = a.Hero.Id.Value, Borrower = a.Other.Id.Value, Principal = 300, Balance = 300, Installment = 30, Missed = 2 });
 
     private static void Tie(PowerArena a, Npc from, Npc to, double affection)
     {
@@ -310,11 +318,13 @@ public class Press1566Tests
         Assert.Equal((0, 0), (upright.Blackmail, upright.Sale));
 
         a.Other.TryDebitWallet(a.Other.Wallet);
+        var debt = Owe(a);
         Is(a.Other, honest: 20, kind: 20, ambitious: 40, fears: 20);
         var broke = PressSecrets.Of(a.World, w, a.Other, a.Hero, buyer: false);
         Assert.True(broke.Blackmail > broke.Guard && broke.Blackmail > 0.5, $"{broke}");
 
         a.Other.CreditWallet(new Money(100_000));
+        debt.Balance = 0;
         Is(a.Other, honest: 5, kind: 5, ambitious: 95, fears: 80);
         var greedy = PressSecrets.Of(a.World, w, a.Other, a.Hero, buyer: true);
         Assert.True(greedy.Sale > greedy.Blackmail && greedy.Blackmail > 0, $"{greedy}");
@@ -458,7 +468,7 @@ public class Press1566Tests
         var (a, b) = (Arena(), Arena());
         foreach (var x in new[] { a, b })
         {
-            PressIntake.Shown(x.World, x.Ctx, x.Hero);
+            Lead(x, "fire", null, PressLevel.None, 0, dead: 2).Known.Clear();
             Assert.NotNull(NextEdition(x));
         }
         Assert.Equal(a.Hash(), b.Hash());

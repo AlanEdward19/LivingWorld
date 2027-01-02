@@ -115,7 +115,13 @@ internal static class PressIntake
     {
         var lead = new PressLead
         {
-            Topic = topic, Actor = actor.Id.Value, Victim = victim?.Id.Value ?? -1, Child = victim is not null && Child(world, victim), Official = official, Dead = dead, Count = count,
+            Topic = topic,
+            Actor = actor.Id.Value,
+            Victim = victim?.Id.Value ?? -1,
+            Child = victim is not null && Child(world, victim),
+            Official = official,
+            Dead = dead,
+            Count = count,
             Seers = Watchers(world, actor),
         };
         if (victim is { IsAlive: true }) See(world, lead, victim, actor);
@@ -148,7 +154,10 @@ internal static class PressIntake
         var victim = robbed ? scene.Held is [var held, ..] ? held : -1 : scene.Aircraft ? -1 : scene.Who;
         var lead = new PressLead
         {
-            Topic = topic, Actor = actor?.Id.Value ?? -1, Victim = victim, Official = scene.Aircraft || topic == "fall",
+            Topic = topic,
+            Actor = actor?.Id.Value ?? -1,
+            Victim = victim,
+            Official = scene.Aircraft || topic == "fall",
             Dead = topic == "fall" && world.FindNpc(new NpcId(scene.Who)) is not { IsAlive: true } ? 1 : 0,
             Thing = scene.Aircraft ? world.EmergencyRules?.Flights?.FirstOrDefault(f => f.Id == scene.Line)?.Name : null,
             Crowd = scene.Aircraft ? world.EmergencyRules?.Flights?.FirstOrDefault(f => f.Id == scene.Line)?.Aboard ?? 0 : 0,
@@ -171,7 +180,7 @@ internal static class PressIntake
         if (!Fresh(world, ctx, npc, best)) return;
         var lead = new PressLead { Topic = "runner", Actor = npc.Id.Value, Power = true };
         foreach (var (who, followed) in seen)
-            if (lead.Seers.Count < MaxSeers && who.Household != npc.Household) lead.Seers.Add(new PressSeer(who.Id.Value, followed ? LevelOf(world, who, npc) : PressLevel.Blur));
+            if (lead.Seers.Count < MaxSeers && who.Household != npc.Household) lead.Seers.Add(new PressSeer(who.Id.Value, followed ? LevelOf(world, who, npc, followed: true) : PressLevel.Blur));
         Put(world, ctx, lead, npc.City, PlayerGround.PoseOf(world, npc));
     }
 
@@ -212,9 +221,10 @@ internal static class PressIntake
     }
 
     /// <summary>Quanto esta pessoa percebe de quem fez, agora: o rastro, a máscara, um rosto que não conhece, ou quem é.</summary>
-    internal static PressLevel LevelOf(WorldState world, Npc observer, Npc actor)
+    /// <param name="followed">O olho dele já o acompanhou: freou ali, mesmo que o corpo ainda deslize.</param>
+    internal static PressLevel LevelOf(WorldState world, Npc observer, Npc actor, bool followed = false)
     {
-        if (!HighSpeed.Recognizes(world, observer, actor)) return PressLevel.Blur;
+        if (!followed && !HighSpeed.Recognizes(world, observer, actor)) return PressLevel.Blur;
         if (DoubleLife.Masked(world, actor)) return DoubleLife.Knows(world, actor, observer) ? PressLevel.Name : PressLevel.Suit;
         return observer.Household is { } home && home == actor.Household || world.Relationships.ContainsKey(new RelationshipKey(observer.Id, actor.Id)) || Famous(world, actor.Id.Value)
             ? PressLevel.Name : PressLevel.Face;

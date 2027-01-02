@@ -4,7 +4,6 @@ using LivingWorld.Domain.Press;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Phones;
 using LivingWorld.Simulation.Players;
