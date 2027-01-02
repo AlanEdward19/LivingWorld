@@ -35,15 +35,16 @@ O tesouro de um negócio é tudo o que ele tem, e quase tudo está no banco. Um 
 
 Quem rouba por dívida ou por ofício pesa o que imagina levar contra o risco e o que tem a perder. O saldo ninguém vê.
 
-- **Risco**: cada pessoa que trabalha ali (`StaffRisk`), a vigilância (`Risk`), um posto da guarda a até `GuardCells` (`GuardRisk`) e o alerta de quem foi roubado há pouco
+- **Risco**: cada pessoa que trabalha ali (`StaffRisk`), a vigilância (`Risk`), um posto da guarda a até `GuardCells` (`GuardRisk`) e o alerta de quem foi roubado, ou impediu um roubo, há pouco
   (`AlertRisk`, que some em `AlertDays`). Risco 1 é ser pego metade das vezes.
-- **A perder**: a pena vale `StakeDays` dias de um salário comum (3) para qualquer um, outro tanto para quem tem emprego e outro para quem tem família em casa. Por isso
+- **A perder**: a pena vale `StakeDays` dias de um salário comum da cidade (3) para qualquer um, outro tanto para quem tem emprego e outro para quem tem família em casa. Por isso
   a loja roubada há pouco, de gaveta vazia e alerta, fica uns meses sem compensar.
 - **O caixa ou a rua**: um sorteio entre o melhor caixa e a rua à noite (sete décimos do bolso mediano da cidade, com `StreetRisk`), na proporção do que sobra de cada um. Se
-  nada compensa, hoje ele não rouba. Entre os caixas com gente dentro naquela hora, outro sorteio igual; abaixo de `RobberyTill` não vale, nem o negócio dele, nem o lugar onde trabalha.
+  nada compensa, hoje ele não rouba; a conta vale também onde não há caixa nenhum. Entre os caixas que ele tem por abertos (de perto, vê se há gente; de longe, só sabe o
+  horário), outro sorteio igual; abaixo de `RobberyTill` não vale, nem o negócio dele, nem o lugar onde trabalha.
 
 Nos mundos de herói, `StreetRisk` é 1: quase metade dos assaltos de rua lá acaba com alguém acudindo. Quem rouba por fome ou falta de dinheiro segue só na rua. `RobberyPerYear`
-lá é 30: com 80, três de cada quatro saídas davam em porta fechada; agora ele vê da rua quem está aberto, e a mesma conta de crimes pede menos saídas.
+lá é 30: com 80, três de cada quatro saídas davam em porta fechada; agora ele sabe quem abre naquela hora, e a mesma conta de crimes pede menos saídas.
 
 ## A cena
 
