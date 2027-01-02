@@ -1,6 +1,7 @@
 extends RefCounted
 ## Estado local do cliente: espelho do que o servidor projeta, reconstruível por snapshot + replay.
 ## Nenhuma regra de simulação aqui; só aplicar snapshot/deltas e avisar a cena.
+const Bridges := preload("res://Scenes/render/bridges.gd")
 const MapRows := preload("res://Store/map_rows.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 const Lang := preload("res://lang/lang.gd")
@@ -45,6 +46,7 @@ const Cars := preload("res://Store/car_book.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
 var kind := ""
+var bridge_candidates: Variant = null ## montado com as ruas do snapshot, fora do quadro
 var terrain_rev := 0 ## #249: sobe quando o terreno ou os rios mudam de verdade (o desenho do chão só refaz nesse caso)
 var map_size := Vector2i.ZERO
 var rivers: Dictionary = {} ## Vector2i -> true
@@ -193,6 +195,7 @@ func _adopt(draft, scope: String) -> void:
 	last_tick = draft.last_tick
 	names.merge(draft.names, true)
 	roads = draft.roads
+	bridge_candidates = draft.bridge_candidates
 	roads_live = draft.roads_live
 	finished_works = draft.finished_works
 	npcs = draft.npcs
@@ -245,10 +248,14 @@ func _load_world(payload: Dictionary) -> void:
 			fresh_rivers = MapRows.wet(river_layer.rows)
 		for entry in river_layer.payload:
 			fresh_rivers[cell_of(entry)] = true
-	if fresh_terrain != terrain or fresh_rivers != rivers:
+	var land_changed := fresh_terrain != terrain
+	var water_changed := fresh_rivers != rivers
+	if land_changed or water_changed:
 		terrain_rev += 1
-	terrain = fresh_terrain
-	rivers = fresh_rivers
+	if land_changed:
+		terrain = fresh_terrain
+	if water_changed:
+		rivers = fresh_rivers
 	_load_roads(payload.get("livingState"), payload.get("layers", {}).get("Roads"))
 	var climate_layer = payload.get("layers", {}).get("Climate")
 	climate_regions = Parse.climate_regions(climate_layer.payload.get("regions", [])) if climate_layer is Dictionary \
@@ -367,6 +374,7 @@ func _load_observable(state: Dictionary) -> void:
 func _load_roads(state: Variant, layer: Variant = null) -> void:
 	var loaded := Roads.from_snapshot(state, layer)
 	roads = loaded.roads
+	bridge_candidates = Bridges.find(roads, rivers)
 	roads_live = loaded.live
 	finished_works = {}
 
@@ -377,6 +385,7 @@ func refresh_roads(layer: Variant, notify := true) -> bool:
 	if parsed == roads:
 		return false
 	roads = parsed
+	bridge_candidates = null
 	if notify:
 		roads_changed.emit()
 	return true

@@ -795,6 +795,8 @@ func _process(delta: float) -> void:
 			sky_watch.look()
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
+		var lead: Vector2 = player_hud.body.velocity.limit_length(36.0) * 0.45 if player_hud != null and player_hud.is_active else Vector2.ZERO
+		world_view.build_ahead = Vector3(lead.x, 0, lead.y)
 		world_view.view_radius = rig.zoom_size * 1.5
 		world_view.zoom_size = rig.zoom_size
 		world_view.far_zoom = rig.zoom_size > 16.0
@@ -2532,8 +2534,15 @@ func player_actor() -> Node3D:
 
 ## #237: o corpo cruzou a borda da cidade (ou entrou nela): pede já o escopo certo, sem esperar o boneco sumir. Não mexe dentro de casa.
 func _follow_body_scope() -> void:
-	if _inside_by_body < 0:
-		await ask_scope(player_hud.fine)
+	if _inside_by_body >= 0 or not player_hud.is_active or (stage != null and stage.active):
+		body_scope.preview(Time.get_ticks_msec(), "", Vector2.INF, {}, {}, 0)
+		return
+	var fine: Vector2 = player_hud.fine
+	if not _seeking_body and not _inside_busy and store.kind in ["City", "World"]:
+		var next: Array = body_scope.preview(Time.get_ticks_msec(), store.kind, fine, store.city, store.cities, store.body_reach)
+		if not next.is_empty():
+			stream.prefetch_travel(String(next[0]), String(next[1]))
+	await ask_scope(fine)
 
 
 ## O escopo que esta posição pede: a do corpo do jogador ou, #1467, a de quem se segue.

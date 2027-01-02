@@ -76,6 +76,16 @@ func test_a_street_over_a_river_is_a_bridge_and_beside_it_is_not() -> void:
 	eq(Bridges.find(roads, {}).size(), 0)
 
 
+func test_water_is_added_under_the_bridge_without_mutating_the_input_or_replacing_river_metadata() -> void:
+	var first := Vector2i(1, 1)
+	var added := Vector2i(1, 2)
+	var original := {first: {"depth": 2}}
+	var grid := Bridges.water_of(original, {first: true, added: true})
+	eq(grid[first], original[first], "o rio que já existia preserva seu dado")
+	check(grid.has(added) and not original.has(added), "a água nova existe só na malha")
+	check(is_same(original, Bridges.water_of(original, {})), "sem ponte, o fio de desenho pode reaproveitar os dados")
+
+
 const WAY := {"name": "Rodovia", "width": 10, "from": 4, "path": [[0, 20], [60, 20], [90, 35], [140, 35]], "signs": [{"at": 30, "kind": "guide", "text": ["Prumo  2 km"], "arrow": "right"},
 	{"at": 40, "kind": "gantry", "toward": "start", "text": ["Centro"], "arrow": "ahead"}, {"at": 50, "kind": "speed"}, {"at": 55, "kind": "warning", "arrow": "curve-left"}, {"at": 70, "kind": "billboard", "text": ["FEIRA"]}]}
 

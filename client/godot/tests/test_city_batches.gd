@@ -177,3 +177,22 @@ func test_a_building_hidden_by_the_house_in_focus_leaves_the_lot() -> void:
 	renderer.batches.flush()
 	eq(renderer.batches.batched_count(), 2, "volta ao sair da casa")
 	renderer.queue_free()
+
+
+func test_switching_directly_between_cities_retires_the_old_buildings_in_slices() -> void:
+	var first := _store(5)
+	first.city = {"id": "a"}
+	var renderer := _renderer(first)
+	var old: Node3D = renderer.nodes[1]
+	var second := _store(1)
+	second.city = {"id": "b"}
+	renderer.rebuild(second)
+	eq(renderer.nodes.size(), 1, "só o prédio da cidade atual é consultável")
+	check(renderer.nodes[1] != old, "um id repetido não reaproveita o prédio da cidade anterior")
+	check(renderer._lots.plan_of(5).is_empty(), "a planta anterior já saiu do índice de vizinhos")
+	eq(renderer.hiding_count(), 5, "a retirada não gasta o quadro da chegada")
+	check(old.visible, "ainda não gastou a fatia de esconder")
+	renderer._hide_step()
+	eq(renderer.hiding_count(), 0)
+	check(not old.visible, "passou para a fila de liberar")
+	renderer.queue_free()

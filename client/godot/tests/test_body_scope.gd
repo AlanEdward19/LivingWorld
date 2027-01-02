@@ -34,6 +34,25 @@ func test_asking_is_throttled() -> void:
 	check(scope.may_ask(10000 + BodyScope.ASK_EVERY_MS), "e passa de novo depois do intervalo")
 
 
+func test_travel_prepares_only_the_scope_ahead() -> void:
+	var scope := BodyScope.new()
+	var cities := {"city-a": CITY, "city-b": {"bounds": Rect2i(27, 10, 12, 12)}}
+	eq(scope.preview(1000, "City", Vector2(19, 15), CITY, cities, 0), [], "a primeira pose não define rumo")
+	eq(scope.preview(1250, "City", Vector2(20, 15), CITY, cities, 0), ["World", ""], "saída pedida antes da borda")
+	eq(BodyScope.wanted("City", Vector2(20, 15), CITY, cities), [], "antecipar não troca a vista")
+	eq(scope.preview(1500, "City", Vector2(19, 15), CITY, cities, 0), [], "virando para dentro não pede o mundo")
+	eq(scope.preview(1750, "City", Vector2(19, 15), CITY, cities, 0), [], "parado não antecipa")
+	eq(BodyScope.ahead("World", Vector2(25, 15), Vector2(6, 0), {}, cities, 0), ["City", "city-b"], "entrada prevista")
+	eq(BodyScope.ahead("City", Vector2(21, 15), Vector2(10, 0), CITY, cities, 8), ["City", "city-b"], "passagem direta à próxima")
+
+
+func test_the_late_pose_does_not_assume_a_trip() -> void:
+	var scope := BodyScope.new()
+	var cities := {"city-a": CITY}
+	scope.preview(1000, "World", Vector2(0, 15), {}, cities, 0)
+	eq(scope.preview(2300, "World", Vector2(9, 15), {}, cities, 0), [], "uma pose antiga não é velocidade")
+
+
 func _interior() -> Dictionary:
 	return Fx.snapshot(0, {"id": {"value": 4}, "city": {"value": "city-a"}, "buildingTypeId": -1, "occupancyModeled": true,
 		"layout": {"floors": 1, "floorLayouts": []}, "occupants": []}, "Interior")

@@ -13,6 +13,9 @@ static var _paint: StandardMaterial3D
 static var _light: StandardMaterial3D
 static var _known: Dictionary = {} ## as pontes já achadas neste mundo: a cidade em foco só conhece as ruas dela
 static var _world = null
+static var revision := 0
+static var water_under: Dictionary = {}
+static var _terrain_revision := -1
 
 var _drawn := -1
 
@@ -81,34 +84,48 @@ static func rise_of(span: Dictionary) -> float:
 
 ## Acha as pontes do escopo, soma às já conhecidas do mundo e diz à grade a altura delas.
 static func learn(store) -> void:
-	var world = [store.map_size, store.rivers.size(), store.rivers.keys().slice(0, 1)]
-	if world != _world:
+	var first: Variant = null
+	for cell in store.rivers:
+		first = cell
+		break
+	var world = [store.map_size, store.rivers.size(), first]
+	var changed: bool = world != _world
+	if changed:
 		_world = world
 		_known = {}
 	var roads = store.get("roads") # o chão desenhado sem ruas não tem ponte
-	for span in find(roads if roads != null else {}, store.rivers):
+	var prepared = store.get("bridge_candidates")
+	for span in prepared if prepared is Array else find(roads if roads != null else {}, store.rivers):
 		var key := [span.axis, span.wet_from, span.low]
-		if not _known.has(key) or _size(span) > _size(_known[key]): # a cidade em foco pode só conhecer a metade dela: o mundo já disse inteira, e o terreno não é refeito
+		if not _known.has(key) or _size(span) > _size(_known[key]): # a cidade em foco pode só conhecer metade da ponte
 			_known[key] = span
+			changed = true
+	if not changed and _terrain_revision == store.terrain_rev:
+		return
+	_terrain_revision = store.terrain_rev
 	var spans := {}
+	var wet := {}
 	for span in _known.values():
 		var entry := [int(span.axis), float(span.from), float(span.to), rise_of(span), span]
 		for along in range(span.from, span.to):
 			for across in range(span.low, span.high):
-				spans[Vector2i(along, across) if span.axis == 0 else Vector2i(across, along)] = entry
+				var cell := Vector2i(along, across) if span.axis == 0 else Vector2i(across, along)
+				spans[cell] = entry
+				if along >= span.wet_from and along < span.wet_to and not store.rivers.has(cell):
+					var side := Vector2i(along, span.low - 1) if span.axis == 0 else Vector2i(span.low - 1, along)
+					wet[cell] = store.rivers.get(side, true)
 	Grid.spans = spans
+	if wet != water_under:
+		water_under = wet
+		revision += 1
 
 
 ## Os rios como se veem: a água também passa por baixo da ponte.
-static func water_of(rivers: Dictionary) -> Dictionary:
-	if Grid.spans.is_empty():
+static func water_of(rivers: Dictionary, wet: Dictionary) -> Dictionary:
+	if wet.is_empty():
 		return rivers
 	var out := rivers.duplicate()
-	for cell: Vector2i in Grid.spans:
-		var span: Dictionary = Grid.spans[cell][4]
-		if cell[span.axis] >= span.wet_from and cell[span.axis] < span.wet_to and not out.has(cell):
-			var side := Vector2i(cell.x, span.low - 1) if span.axis == 0 else Vector2i(span.low - 1, cell.y)
-			out[cell] = rivers.get(side, true)
+	out.merge(wet)
 	return out
 
 

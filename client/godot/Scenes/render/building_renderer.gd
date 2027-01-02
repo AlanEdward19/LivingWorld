@@ -73,22 +73,11 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_pending.clear()
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
+	var city_id := String(store.city.get("id", "")) if store.kind == "City" else ""
+	if city_id != _city_id or store.kind != "City":
+		_retire_city()
+	_city_id = city_id
 	if store.kind != "City":
-		for id in _floors.keys():
-			_drop_floor(id)
-		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
-			if is_instance_valid(node) and node.is_inside_tree():
-				_hiding.append(node)
-			elif is_instance_valid(node):
-				node.free()
-		nodes.clear()
-		_piece_cache.clear()
-		revision += 1
-		_info_signature.clear()
-		batches.clear()
-		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
-		for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]: # #845
-			known.clear()
 		return
 	for id in nodes.keys():
 		if not store.buildings.has(id):
@@ -107,6 +96,31 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	if Cost.unbounded_slices:
 		step(SLICE_MS * 1.5)
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
+
+
+var _city_id := ""
+
+
+## Ao saltar de uma cidade para outra, também aposenta a cidade anterior por fatias.
+## Nenhuma planta, poste, lote de malha ou estado de fachada anterior participa do desenho novo.
+func _retire_city() -> void:
+	for id in _floors.keys():
+		_drop_floor(id)
+	for node in nodes.values():
+		if is_instance_valid(node) and node.is_inside_tree():
+			_hiding.append(node)
+		elif is_instance_valid(node):
+			node.free()
+	nodes.clear()
+	dressed.clear()
+	faded.clear()
+	_piece_cache.clear()
+	revision += 1
+	_info_signature.clear()
+	batches.clear()
+	posts.clear()
+	for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]:
+		known.clear()
 
 
 ## #1504: a cara dos bairros chegou depois dos prédios: todos entram outra vez na fila, do mais perto.
@@ -150,15 +164,17 @@ func step(budget_ms: float = SLICE_MS) -> void:
 		if _store.buildings.has(id):
 			_restage(_lots.put(int(id), _store.buildings[id]))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+			Cost.add("building_step", started)
 			return
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
 		if _store.buildings.has(id) and _needs_drawing(_store, id):
-			upsert(_store.buildings[id], _store.building_states.get(id, {}))
+			upsert(_store.buildings[id], _store.building_states.get(id, {}), false)
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
 	if _pending.is_empty():
 		all_drawn.emit()
+	Cost.add("building_step", started)
 
 
 func _process(_delta: float) -> void:
@@ -310,14 +326,14 @@ func lit_count(id: int) -> int:
 	return (node.get_meta("windows", []) as Array).filter(func(w): return is_instance_valid(w) and w.material_override == window_material).size()
 
 
-func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
+func upsert(info: Dictionary, state: Dictionary = {}, count_in_frame := true) -> Node3D:
 	var was_faded := faded.has(int(info.id)) # AD-197s: redesenhar (a pessoa nova mudou o estado do prédio) não pode apagar a translucidez
 	_restage(_lots.put(int(info.id), info))
 	_restand(info, state)
 	_erase(int(info.id))
 	if was_faded:
 		faded[int(info.id)] = true
-	var node := _draw(info, state)
+	var node := _draw(info, state, count_in_frame)
 	if xray or was_faded or opened.has(int(info.id)):
 		_fade(int(info.id), FADE if was_faded else 0.0)
 		veiled.emit(int(info.id))
@@ -325,7 +341,7 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	return node
 
 
-func _draw(info: Dictionary, state: Dictionary) -> Node3D:
+func _draw(info: Dictionary, state: Dictionary, count_in_frame := true) -> Node3D:
 	var work: Dictionary = work_of.call(int(info.id))
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
@@ -348,10 +364,10 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 			drawn.footprint.append({"cell": cell, "material": MATERIAL_DOOR if cell == Vector2i.ZERO else MATERIAL_WALL_WOOD})
 	var started := Time.get_ticks_usec()
 	var node := make_building(drawn, state)
-	Cost.add("building_make", started)
+	Cost.add("building_make", started, count_in_frame)
 	started = Time.get_ticks_usec()
 	var parts := _merge(node, drawn, state)
-	Cost.add("building_merge", started)
+	Cost.add("building_merge", started, count_in_frame)
 	add_child(node)
 	Damage.dress(node, info, WALL_COLORS)
 	nodes[int(info.id)] = node
@@ -885,14 +901,18 @@ var _hiding: Array = []
 
 
 func _hide_step() -> void:
+	if _hiding.is_empty():
+		return
 	var started := Time.get_ticks_usec()
+	var budget := Cost.slice_ms(HIDE_MS)
 	while not _hiding.is_empty():
 		var node = _hiding.pop_back()
 		if is_instance_valid(node):
 			(node as Node3D).visible = false
 			_dying.append(node)
-		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= HIDE_MS:
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget:
 			break
+	Cost.add("building_hide", started)
 
 
 ## Prédios da cidade de antes ainda à vista (saindo aos poucos), testável.
@@ -904,7 +924,7 @@ func _reap() -> void:
 	_hide_step()
 	var count := 0
 	while not _dying.is_empty() and count < REAP_PER_FRAME:
-		var node = _dying.pop_front()
+		var node = _dying.pop_back()
 		if is_instance_valid(node):
 			node.queue_free()
 		count += 1

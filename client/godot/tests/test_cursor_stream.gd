@@ -70,6 +70,20 @@ func test_gap_triggers_replay_and_the_early_delta_waits_its_turn() -> void:
 	eq(int(stream.cursor.sequence), 3)
 
 
+func test_city_recovery_fetches_a_fresh_snapshot_when_the_replay_cannot_fill_a_gap() -> void:
+	var transport := FakeTransport.new()
+	var stream = _stream(transport)[0]
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(0, null, "City"), "text": "small"})
+	transport.on("GET /visual/replay", {"status": 200, "body": []})
+	await stream.subscribe("City", "a")
+	check(stream._recent_cities.has(stream._scope_query()), "há um retrato recente que não serve para recuperar a lacuna")
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(2, null, "City"), "text": "small"})
+	transport.channels[0].push(Fx.delta(2, 3))
+	await tree.process_frame
+	eq(transport.count_calls("GET /visual/subscribe"), 2)
+	eq(int(stream.cursor.sequence), 3, "o novo retrato permite aplicar o delta que revelou a lacuna")
+
+
 func test_channel_drop_reconnects_and_replays() -> void:
 	var setup := _online()
 	var transport = setup[0]
@@ -179,3 +193,60 @@ func test_a_prefetched_snapshot_serves_the_next_subscription_of_that_scope_only(
 	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=c-2"), 2, "o pedido de antes falhou: pede de novo")
 	eq(delays, [1.0], "como uma tentativa que falhou (servidor fora): a espera de reconexão de sempre")
 	eq(stream.state, "online")
+
+func test_travel_stores_only_one_snapshot_and_reuses_it_for_the_same_viewer() -> void:
+	var setup := _online()
+	var transport = setup[0]
+	var stream = setup[1]
+	stream.viewer = 7
+	await stream.prefetch_travel("City", "a")
+	await stream.prefetch_travel("City", "a")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=a"), 1, "o mesmo rumo reutiliza a resposta")
+	await stream.prefetch_travel("City", "b")
+	eq(stream._prefetched.size(), 1, "uma resposta especulativa")
+	await stream.subscribe("City", "b")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=b"), 1, "a travessia usa o retrato adiantado")
+	await stream.prefetch_travel("City", "a")
+	stream.viewer = 8
+	await stream.subscribe("City", "a")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=a"), 3, "outro observador faz a própria leitura")
+
+
+func test_expired_or_failed_travel_reads_do_not_replace_a_live_subscription() -> void:
+	var setup := _online()
+	var transport = setup[0]
+	var stream = setup[1]
+	await stream.prefetch_travel("City", "a")
+	stream._prefetched[stream._travel_query].at = Time.get_ticks_msec() - CursorStream.PREFETCH_TTL_MS - 1
+	await stream.subscribe("City", "a")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=a"), 2, "a resposta vencida não entra")
+	transport.routes.clear()
+	transport.on("GET /visual/subscribe", {"status": 403, "body": null})
+	await stream.prefetch_travel("World", "")
+	transport.routes.clear()
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot()})
+	await stream.subscribe("World")
+	eq(transport.count_calls("GET /visual/subscribe?scope=World"), 2, "a negativa antecipada não vale para a assinatura")
+	eq(stream.state, "online")
+
+
+func test_returning_to_a_recent_small_city_keeps_the_original_snapshot_age() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(), "text": "medida"})
+	var stream = _stream(transport)[0]
+	stream.viewer = 7
+	await stream.subscribe("City", "a")
+	var query: String = stream._scope_query()
+	var original: int = stream._recent_cities[query].at
+	await stream.subscribe("World")
+	await stream.subscribe("City", "a")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=a"), 1, "a ida ao mundo não descarta a última cidade pequena")
+	eq(stream._recent_cities[query].at, original, "reler não prolonga a validade do retrato")
+	await stream.subscribe("World")
+	stream._recent_cities[query].at = Time.get_ticks_msec() - CursorStream.PREFETCH_TTL_MS - 1
+	await stream.subscribe("City", "a")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=a"), 2, "a volta tardia pede outro retrato")
+	await stream.subscribe("City", "b")
+	await stream.subscribe("City", "c")
+	eq(stream._recent_cities.size(), 2, "visitar três cidades só guarda duas")
+	check(not stream._recent_cities.has(query), "a mais antiga sai primeiro")

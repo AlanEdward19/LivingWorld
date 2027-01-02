@@ -11,6 +11,8 @@ const HANDOVER_CELLS := 0.35 ## o boneco novo só recebe a câmera quando está 
 const ASK_EVERY_MS := 1500 ## o mesmo pedido de escopo não se repete antes disto
 
 var _asked_ms := -10000
+var _sample_at := -1
+var _sample_fine := Vector2.INF
 var anchor: Node3D = null ## o ponto de apoio da câmera (nulo enquanto o boneco do corpo existe)
 
 
@@ -40,13 +42,42 @@ static func wanted(kind: String, fine: Vector2, city: Dictionary, cities: Dictio
 
 ## A cidade cujo limite, alargado em `grow` e recuado da margem de entrada, contém a célula ("" = nenhuma).
 static func _city_at(cell: Vector2i, cities: Dictionary, grow: int) -> String:
-	var ids: Array = cities.keys()
-	ids.sort()
-	for id in ids:
+	var first := ""
+	for id in cities:
 		var bounds = cities[id].get("bounds")
 		if bounds is Rect2i and bounds.size != Vector2i.ZERO and bounds.grow(grow - ENTER_MARGIN).has_point(cell):
-			return String(id)
-	return ""
+			if first == "" or String(id) < first:
+				first = String(id)
+	return first
+
+
+## Amostra a posição realmente desenhada. Assim também prevê no voo e quando outro corpo transporta o jogador.
+func preview(now: int, kind: String, fine: Vector2, city: Dictionary, cities: Dictionary, reach: int) -> Array:
+	if fine == Vector2.INF:
+		_sample_at = -1
+		_sample_fine = Vector2.INF
+		return []
+	if _sample_at >= 0 and now - _sample_at < 250:
+		return []
+	var elapsed := now - _sample_at
+	var move := fine - _sample_fine
+	_sample_at = now
+	_sample_fine = fine
+	if elapsed > 1000 or not move.is_finite() or move.length_squared() < 0.0025:
+		return []
+	return ahead(kind, fine, (move * (1250.0 / elapsed)).limit_length(64.0), city, cities, reach)
+
+
+static func ahead(kind: String, fine: Vector2, motion: Vector2, city: Dictionary, cities: Dictionary, reach: int) -> Array:
+	if motion == Vector2.ZERO:
+		return []
+	# No máximo oito pontos. Amostrar em ordem evita pedir o mundo além de uma cidade já no caminho.
+	var steps := clampi(ceili(motion.length() / 8.0), 1, 8)
+	for step in range(1, steps + 1):
+		var next := wanted(kind, fine + motion * (float(step) / steps), city, cities, reach)
+		if not next.is_empty():
+			return next
+	return []
 
 
 ## Já pode pedir o escopo? (um pedido por ASK_EVERY_MS; marca o instante quando devolve true)
