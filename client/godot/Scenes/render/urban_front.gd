@@ -8,6 +8,7 @@ const REACH := 3 ## a quantas células da planta a calçada ainda é a do prédi
 
 ## palavras do nome -> [jeito, cor do letreiro, cor do toldo ("" = sem toldo)]
 const LOOKS := [
+	[["catedral"], "cathedral", "", ""], [["cassino"], "hotel", "8c1c2b", "8c1c2b"],
 	[["corporação", "indústrias", "conglomerado"], "corp", "", ""], [["diário", "jornal", "gazeta"], "press", "1d2b3a", ""],
 	[["casa", "vila", "sobrado", "celeiro", "sítio", "capela", "igreja"], "home", "", ""],
 	[["mercado", "venda", "feira"], "shop", "b3392f", "c9463a"], [["padaria", "confeitaria"], "shop", "8a4f22", "d8963e"],
@@ -61,7 +62,11 @@ static func look(info: Dictionary, name: String) -> Dictionary:
 	for entry in LOOKS:
 		for word in entry[0]:
 			if word in said:
-				return {} if entry[1] == "home" and int(info.floors) < 4 else {"kind": entry[1], "sign": entry[2], "awning": entry[3], "name": name}
+				if entry[1] == "home" and int(info.floors) < 4:
+					return {}
+				if entry[1] in ["corp", "press"] and District.at(info.cell) >= 0: # #1504: no bairro com cara própria, torre da pedra de lá com o letreiro: a cunha verde e o globo têm dono
+					return {"kind": "stone", "sign": "2a2d31", "awning": "", "name": name}
+				return {"kind": entry[1], "sign": entry[2], "awning": entry[3], "name": name}
 	return {"kind": "block", "sign": "", "awning": "", "name": name} if beside == "c" else {}
 
 
@@ -136,7 +141,7 @@ static func wall_of(info: Dictionary, form: Dictionary) -> Variant:
 
 
 static func sells(form: Dictionary) -> bool:
-	return String(form.get("urban", {}).get("kind", "")) in ["shop", "hotel", "marquee", "press", "bank"]
+	return String(form.get("urban", {}).get("kind", "")) in ["shop", "hotel", "marquee", "press", "stone", "bank"]
 
 
 ## A altura do térreo desenhado (unidades).

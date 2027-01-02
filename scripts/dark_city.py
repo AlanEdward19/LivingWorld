@@ -293,7 +293,7 @@ must(215, 1964, 530, 0)
 for x, y in ((1964, 558), (1984, 558)):
     must(263, x, y)
 
-# ---------- a mansão, no alto da falésia, longe da cidade
+# ---------- a mansão, longe da cidade
 MANOR = (1596, 482)
 MANOR_ROAD = [[1562, MAINLAND_Y - 20]] + [[round(1562 + 5 * math.sin(k * .5), 2), MAINLAND_Y - 20 + k * 8] for k in range(1, int((500 - MAINLAND_Y + 20) / 8) + 1)] + [[1576, 508], [MANOR[0] + 12, 508]]
 street(0, {"Path": MANOR_ROAD, "Width": 4})
@@ -353,10 +353,11 @@ TAXI = [[1348, AIR_Y - 18], [1540, AIR_Y - 18]]
 for path, wide in ((RUNWAY, 10), (TAXI, 6), ([[1352, AIR_Y - 18], [1352, AIR_Y]], 6), ([[1536, AIR_Y - 18], [1536, AIR_Y]], 6)):
     street(0, {"Path": path, "Width": wide})
 street(0, {"X": 1420, "Y": AIR_Y - 50, "Width": 144, "Depth": 4})  # da avenida da baía até o terminal
-must(262, 1362, AIR_Y - 38, 0)
-must(262, 1390, AIR_Y - 38, 0)
-must(265, 1430, AIR_Y - 45, 180)
-must(266, 1460, AIR_Y - 42, 0)
+# o terminal e os hangares são de Blefaven, a cidade ao lado: a área de uma cidade não atravessa a de outra, e as duas sumiriam da tela
+must(262, 1362, AIR_Y - 38, 0, 1)
+must(262, 1390, AIR_Y - 38, 0, 1)
+must(265, 1430, AIR_Y - 45, 180, 1)
+must(266, 1460, AIR_Y - 42, 0, 1)
 
 # ---------- os terrenos sem prédio
 kerb = {(x + a, y + b) for x, y in road for a in (-1, 0, 1) for b in (-1, 0, 1)}
@@ -382,7 +383,7 @@ for key, q in Q.items():
 for x, y, w, d in ((MANOR[0], MANOR[1] + 17, 26, 7), (MANOR[0] - 14, MANOR[1] - 2, 12, 12), (1670, 290, 24, 14)):
     plots.append({"kind": "garden", "x": x, "y": y, "width": w, "depth": d})
 
-# ---------- mato, lavoura e falésia no continente novo
+# ---------- mato e lavoura no continente novo
 keep = {(x + a, y + b) for x, y in taken | paved for a in range(-3, 4) for b in range(-3, 4)}
 open_ = lambda c: c in land and c not in keep and not (B_X - 6 < c[0] < B_END + 4 and 464 < c[1]) and not any(p["x"] <= c[0] < p["x"] + p["width"] and p["y"] <= c[1] < p["y"] + p["depth"] for p in plots[-3:])
 for y0 in range(SOUTH + 6, 590, 24):
@@ -441,9 +442,29 @@ highways = [
 ]
 
 # ---------- juntar ao mundo
-TABLE = {200: 20, 201: 20, 202: 20, 203: 16, 204: 10, 205: 8, 206: 14, 207: 30, 208: 8, 209: 12, 210: 30, 211: 20, 212: 8, 213: 20, 214: 16, 215: 16, 220: 14, 221: 12, 222: 8, 223: 30, 224: 12, 225: 6, 227: 8, 228: 6, 216: 4, 226: 4, 271: 4}  # vagas de cada lugar
+TABLE = {200: 20, 201: 8, 202: 8, 203: 6, 204: 10, 205: 8, 206: 14, 207: 30, 208: 8, 209: 12, 210: 30, 211: 20, 212: 8, 213: 20, 214: 16, 215: 4, 220: 14, 221: 5, 222: 8, 223: 30, 224: 12, 225: 6, 227: 8, 228: 3, 216: 4, 226: 4, 271: 4}  # vagas de cada lugar; as do serviço público são o teto do que a cidade paga (#1426)
 MARKETS, MEALS = (204, 205, 222), (208, 212)
 OPENS = {"goteira": (Q["Centro", 4, 1].x - 4, Q["Centro", 4, 1].y - 4), "blefaven": (Q["Blefaven", 3, 0].x + 18, Q["Blefaven", 3, 0].y + 9)}
+
+
+def no_wild():
+    """Onde o mato não nasce além dos terrenos: a pista, a calçada, o cais e o gramado da mansão. Cada um [x, y, largura, fundo], com as linhas iguais juntas."""
+    grounds = {(x, y) for y in range(MANOR[1] - 8, MANOR[1] + 34) for x in range(MANOR[0] - 24, MANOR[0] + 50)}
+    runs, done = {}, []
+    cells = (paved | grounds) & land
+    for y in sorted({c[1] for c in cells}):
+        row, now = sorted(x for x, at in cells if at == y), {}
+        for x in row:
+            if now and last[0] + last[1] == x:
+                last[1] += 1
+            else:
+                last = now[x] = [x, 1]
+        now = {(x, n): runs.pop((x, n), [x, y, n, 0]) for x, n in now.values()}
+        done += runs.values()
+        runs = now
+        for area in runs.values():
+            area[3] += 1
+    return sorted(done + list(runs.values()), key=lambda a: (a[1], a[0]))
 
 
 def workplaces():
@@ -453,6 +474,7 @@ def workplaces():
     return [{"LocationTypeId": 30 if k in FIRE else k, **works[k], "MaxVacancies": TABLE[k], "Treasury": shop(k)[0], "Stock": shop(k)[1], "Prices": shop(k)[2]} for k in sorted(TABLE)]
 
 
+FARMS_EAST = 1122  # o que era de Pedra-Chave daqui para leste
 PACK = "noite-de-goteira"
 # o esconderijo: atrás das bancadas da garagem da mansão, sem placa (o motor ainda não tem andar debaixo da terra)
 HIDEOUT = {"": (["oficina", "base-oculta"], ["workbench", "tool-shelf", "tool-shelf", "hero-console", "hero-table", "city-board", "suit-spare", "suit-spare", "suit-spare", "med-pod", "servers", "servers", "armor"])}
@@ -549,6 +571,9 @@ def put_in_the_world(d):
         d["Cities"].append({"Name": name, "X": x, "Y": y, "FoundedAtTick": 0, "Treasury": 4000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}})
     d["Workplaces"] += workplaces()
     d["Buildings"] += [b | {"CityIndex": b["CityIndex"] + first_city} for b in buildings if b["BuildingTypeId"] != 270]
+    for b in d["Buildings"]:  # os sítios e a penitenciária da estrada do leste ficam acima de Blefaven: são dela, ou a área das duas cidades se cruza e metade some da tela
+        if b["CityIndex"] == first_city - 1 and b["X"] >= FARMS_EAST:
+            b["CityIndex"] = first_city + 1
 
     known = {c["id"]: c for c in json.loads((ROOT / "catalog" / "careers.json").read_text(encoding="utf-8"))["Careers"]["careers"]} | {c["id"]: c for c in d["Careers"]["careers"]}
     jobs, ladder = d["Careers"], {}
@@ -608,7 +633,7 @@ def put_in_the_world(d):
     lost = [f for f in d["Presentation"]["fields"] if f["y"] >= OLD and any(c in hit for c in span(f["x"], f["y"], f["width"], f["depth"]))]
     d["Presentation"]["fields"] = [f for f in d["Presentation"]["fields"] if f not in lost] + fields
     d["Presentation"]["plots"] += plots
-    d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]]  # o mato não nasce na quadra
+    d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
     d["Presentation"]["highways"] += highways
 

@@ -32,6 +32,36 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
                 for (int x = a[0]; x < a[0] + a[2]; x++) Assert.Null(LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)));
     }
 
+    /// <summary>O que o cliente recebe de uma cidade é o que cabe na área dela, e a área de uma não entra na da outra: prédio de uma cidade colado na vizinha encolhe as duas, e metade some da tela.</summary>
+    [Fact]
+    public void Every_building_of_every_city_reaches_the_screen()
+    {
+        foreach (var city in seen.World.ActiveCities())
+        {
+            var shown = LivingWorld.Api.Visual.Projection.CityProjector.Build(seen.World, city.Id).Value!.Buildings.Select(b => b.Id).ToHashSet();
+            var lost = seen.World.Buildings.Where(b => b.City == city.Id && !shown.Contains(b.Id)).Select(b => $"{b.BuildingTypeId} em {b.Position}").ToList();
+            Assert.True(lost.Count == 0, $"{city.Name}: {lost.Count} fora da tela: {string.Join("; ", lost.Take(8))}");
+        }
+    }
+
+    /// <summary>A pista do aeródromo, a calçada do cais e o gramado da mansão também não são mato.</summary>
+    [Fact]
+    public void No_wild_tree_grows_on_a_runway_a_sidewalk_or_a_lot()
+    {
+        var grown = new List<string>();
+        void Look(string what, int x, int y)
+        {
+            if (LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)) is not null) grown.Add($"{what} {x},{y}");
+        }
+        for (int x = 1348; x <= 1540; x++)
+            for (int y = 418; y <= 444; y++)
+                if (y <= 424 && y >= 419 || y >= 435) Look("pista", x, y);
+        for (int x = 1596; x < 1640; x++) for (int y = 480; y < 510; y++) Look("mansão", x, y);
+        foreach (var city in seen.World.ActiveCities())
+            if (city.Name is "Goteira City" or "Blefaven") foreach (var street in seen.World.Map.Settlements.Single(s => s.Cell == city.Location).Streets!) Look("calçada", street.X, street.Y);
+        Assert.Empty(grown);
+    }
+
     /// <summary>O motor só conhece a rua que se liga ao centro da cidade: com o centro dentro de uma quadra, a cidade fica sem rua, e o carro, sem vaga. O resto são tabuleiros de ponte e pedaços além da água, em que não se constrói.</summary>
     [Fact]
     public void Each_city_of_the_scenario_knows_its_own_streets()

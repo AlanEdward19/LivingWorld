@@ -18,6 +18,7 @@ const Palette := preload("res://Scenes/render/palette.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 
+const District := preload("res://Scenes/render/urban_district.gd")
 const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não muda)
 const NARROW_BED := 0.11 ## #611: o fundo no centro da célula com terra dos dois lados (o rio de uma célula): meio leito, a mesma inclinação da margem
 const QUOIN := 0.09 ## #611: quanto baixa a quina de terra entre duas células de água (o chanfro da água, `Water.CHAMFER`, fica à vista)
@@ -202,7 +203,7 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array, rocks:
 		var raw: Color = BED_COLOR if wet else rocks.get(cell, colors[(int(terrain[cell]) - 1) % colors.size()])
 		if not tones.has(raw):
 			tones[raw] = Palette.earthy(raw) # #452: chão da paleta
-		var color: Color = tones[raw]
+		var color: Color = tones[raw] if wet or District.all.is_empty() else District.soot(tones[raw], cell) # #1504
 		var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
 		var dry := 0.0 if wet else 1.0
 		for corner in 4:

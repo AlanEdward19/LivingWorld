@@ -41,6 +41,22 @@ static func at(cell: Vector2i) -> int:
 	return -1
 
 
+## O verde e o chão do bairro: a fuligem tira a cor e a luz deles. Fora de bairro, a cor de sempre.
+static func soot(color: Color, cell: Vector2i) -> Color:
+	var found := at(cell) if not all.is_empty() else -1
+	if found < 0:
+		return color
+	var grime: float = all[found].grime
+	var grey := Color(color.v, color.v, color.v, color.a).lerp(Color(0.5, 0.5, 0.52, color.a), 0.4)
+	var dull := color.lerp(grey, 0.25 + 0.45 * grime).darkened(0.12 + 0.3 * grime)
+	return Color(dull.r, dull.g, dull.b, color.a)
+
+
+static func grime_at(cell: Vector2i) -> float:
+	var found := at(cell) if not all.is_empty() else -1
+	return 0.0 if found < 0 else float(all[found].grime)
+
+
 ## A fachada sorteada pelo id, entre as do bairro; -1 fora de bairro.
 static func face_of(info: Dictionary) -> int:
 	var found := at(info.cell)
