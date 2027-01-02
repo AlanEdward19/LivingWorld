@@ -181,7 +181,7 @@ def round_(cx, cy, r, a, b):
 
 RAIL = [[215, 96], [245, 96]] + ease(245, 96, 365, LINE_Y) + [[1020, LINE_Y]] + ease(1020, LINE_Y, 1130, 178) + [[TURN - 70, 178]] + round_(TURN - 70, 108, 70, 90, 0) + [[TURN, INTO + NORTH]] + \
     round_(TURN + INTO, INTO + NORTH, INTO, 180, 270) + [[1882, NORTH]]
-STOPS = [("Aeroporto", 250, 94, 6.4), ("Centrolândia", 676, LINE_Y + 2, 6.4), ("Pedra-Chave", 896, LINE_Y + 2, 6.4), ("Megalópolis", 1866, NORTH + 5, 7.6)]
+STOPS = [("Aeroporto", 250, 94, 6.4), ("Centrolândia", 676, LINE_Y + 2, 6.4), ("Pedra-Chave", 896, LINE_Y + 2, 6.4), ("Megalópolis", 1866, NORTH + 5, 8.2)]
 under = {c for _, x, y, _ in STOPS[1:3] for c in span(x - 29, y - 7, 58, 10)}
 taken |= under  # a plataforma passa por cima: ali não há fachada
 
