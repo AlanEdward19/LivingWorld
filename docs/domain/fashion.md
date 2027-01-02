@@ -12,7 +12,7 @@ Mundo sem ele (aldeia, pré-história) fica idêntico, e save antigo abre igual 
 - `stores`: tipo de lugar → `priceFactor`, `tags`, `used` (brechó). `newShoes`: a chance de levar também um par novo. São lojas do mapa: tipos 210 (popular), 211 (butique),
   212 (brechó), 213 (calçados), 214 (esportes), com atendente no balcão (`Careers.moda`…, `onSite`; `places[].staffed`: só vende com ele lá;
   `ownerServes`: sem empregado nenhum, o dono atende), horário, móveis e estoque que o fornecedor repõe.
-- `uniforms`: carreira → peças e cores (enfermagem, polícia, cozinha, obra, entrega, bombeiro, balcão…).
+- `uniforms`: `careers[]` (os ofícios que o usam) → `pieces[]` (peça e cor) (enfermagem, polícia, cozinha, obra, entrega, bombeiro, balcão…).
 - `effects`: `formalInterview` (formalidade na entrevista), `niceBond`/`niceFrom`/`niceUntil` (boa impressão de quem ainda mal se conhece), `hotAboveC`
   (a sensação, com o calor das peças, em que a roupa incomoda).
 

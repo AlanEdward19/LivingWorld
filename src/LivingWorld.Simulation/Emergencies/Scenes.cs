@@ -28,7 +28,7 @@ internal static class Scenes
     internal static bool Free(WorldState world, Npc npc) =>
         npc is { IsAlive: true, ControllerId: null, BodyTask: null, CarriedBy: null, Arms: null, Health: > 40 } && npc.CurrentAction != ActionType.Sleep && !world.IsHeld(npc.Id)
         && !Impacts.Down(world, npc) && !PowerCombat.IsHeld(world, npc) && Aftershock.Of(world, npc) is null && !Burials.Serves(world, npc.Id.Value) // #1460, #1461: abalado, ou levando um morto
-        && world.Emergencies!.Scenes.All(s => s.Who != npc.Id.Value && s.Held?.Contains(npc.Id.Value) != true);
+        && world.Emergencies?.Scenes.Any(s => s.Who == npc.Id.Value || s.Held?.Contains(npc.Id.Value) == true) != true;
 
     /// <summary>Fora de combate: caído, preso por alguém, nos braços de alguém, detido ou morto.</summary>
     internal static bool Stopped(WorldState world, Npc? npc) =>
@@ -41,14 +41,14 @@ internal static class Scenes
     }
 
     /// <summary>Sai de onde está e vai a pé até lá, pela porta e pela rua. Devolve quando chega.</summary>
-    internal static long Send(WorldState world, TickContext ctx, Npc npc, string use, long scene, CellCoord to, long now, bool runs = false)
+    internal static long Send(WorldState world, TickContext ctx, Npc npc, string use, long scene, CellCoord to, long now, bool runs = false, string action = Action)
     {
         var from = PlayerGround.PoseOf(world, npc);
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.SetFine(null);
         npc.MoveTo(from, ctx.CurrentTick);
         long arrives = now + 1 + (from == to ? 0 : (long)(Cities.Streets.Escape.Steps(world, FireExit.Path(world, npc, from, to)) * WorldScale.CellMeters / (runs ? RunMps : WalkMps) * 1000));
-        Keep(npc, use, scene, to, ctx.CurrentMs, arrives + 6 * WorldMillis.PerHour);
+        Keep(npc, use, scene, to, ctx.CurrentMs, arrives + 6 * WorldMillis.PerHour, action);
         if (from != to)
         {
             npc.SetCurrentActionAtMs(ActionType.Travel, ctx.CurrentMs);
@@ -57,9 +57,9 @@ internal static class Scenes
         return arrives;
     }
 
-    internal static void Keep(Npc npc, string use, long scene, CellCoord at, long now, long until)
+    internal static void Keep(Npc npc, string use, long scene, CellCoord at, long now, long until, string action = Action)
     {
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use, Units = scene, CellX = at.X, CellY = at.Y });
+        npc.SetBodyTask(new BodyTask(action, now, until) { Use = use, Units = scene, CellX = at.X, CellY = at.Y });
         npc.Step(until, 0, now);
     }
 

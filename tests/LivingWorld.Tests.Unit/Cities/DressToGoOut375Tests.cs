@@ -68,7 +68,7 @@ public class DressToGoOut375Tests
 
             var state = who.Wardrobe!;
             if (!indoors) { Assert.Equal("sleep", state.WornGarment!.Kind); continue; } // controle: sem a flag, vai de pijama (e o pijama não leva agasalho)
-            Assert.Equal("work", state.WornGarment!.Kind); // o turno perto: a roupa do turno, não o pijama
+            Assert.Equal(body ? "uniform" : "work", state.WornGarment!.Kind); // o turno perto: a roupa do turno, não o pijama (#1534: a Marina dá aula, e a escola tem uniforme)
             Assert.Equal("cold", state.OverGarment?.Kind);
         }
     }
@@ -239,8 +239,8 @@ public class DressToGoOut375Tests
         // #378: e sem a desistência do largo vazio (Social.rules.outing), que muda a agenda de quem sai; AD-322: e com o gesto da luz gastando o despertar (a semente 99 sai sem agasalho 10 vezes contra 3 do controle);
         // #289: e com o dado de antes de #289 (com ele, neste mundo sem a #378, a agenda da semente 99 muda e a Marina fica 2 h parada no largo de roupa de casa enquanto o meio-dia esfria)
         // #1234: e sem a pia nova do vizinho (com ela a semente 277 espera o turno 50 vezes, e a amostra pede mais de 50)
-        // #1534: e sem as lojas novas (com elas a semente 277 espera o turno no frio 36 vezes, e a amostra pede mais de 50)
-        static JsonObject World382(JsonObject root) { var w = SandboxFixtures.WithoutNewShops(SandboxFixtures.WithoutEssentials1234(root)); w = BedCuddle369Tests.WithoutBedtime(SandboxFixtures.WithoutMissedNight(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root)))); SocialOuting378Tests.WithoutOuting(w); LightSwitch322Tests.WithoutGoOn(w); SmallRealisms289Tests.Before(w); return w; }
+        // #1534: e sem a roupa em peças nem as lojas novas (com elas a semente 277 espera o turno no frio 47 vezes, e a amostra pede mais de 50)
+        static JsonObject World382(JsonObject root) { var w = SandboxFixtures.WithoutFashion(SandboxFixtures.WithoutEssentials1234(root)); w = BedCuddle369Tests.WithoutBedtime(SandboxFixtures.WithoutMissedNight(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root)))); SocialOuting378Tests.WithoutOuting(w); LightSwitch322Tests.WithoutGoOn(w); SmallRealisms289Tests.Before(w); return w; }
         var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => World382(root)), Before: Measure(seed, root => NoIndoors(World382(root))))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
         // o controle do achado (sem a flag, gente de pijama na rua) é por construção: o teste do Seu Joaquim posto de pijama em casa, acima. Aqui, a agenda de cada semente decide quem sai da cama

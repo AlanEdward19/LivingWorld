@@ -188,8 +188,13 @@ public class Transit1367Tests
         int depots = world.Workplaces.Count(w => w.LocationType.Id == Garage);
         Assert.True(depots > 0);
         Assert.Equal(depots, world.Transit!.Routes.Count(r => r.Stops.Count >= 2));
+        int reach = world.TransitRules!.Lines.Single().ReachCells; // no mapa de várias cidades ligadas por rodovia, a linha de cada uma não atravessa para a vizinha
         foreach (var route in world.Transit.Routes)
+        {
             Assert.All(route.Stops, s => Assert.True(world.Map.TryGetCell(s.Cell, out _)));
+            var at = world.ActiveCities().Single(c => c.Id.Value == route.City).Location;
+            Assert.All(route.Points, p => Assert.True(Math.Max(Math.Abs(p.X / 2 - at.X), Math.Abs(p.Y / 2 - at.Y)) <= reach, $"{p.X / 2},{p.Y / 2} fora do alcance de {at}"));
+        }
     }
 
     [Theory]
@@ -198,6 +203,7 @@ public class Transit1367Tests
     [InlineData("Vehicle", "\"nave\"", "'nave'")]
     [InlineData("AwayMin", "3", "AwayMin")]
     [InlineData("Color", "\"azul\"", "Color")]
+    [InlineData("ReachCells", "20", "ReachCells")]
     public void Wrong_data_is_refused_with_the_field(string field, string value, string says)
     {
         var line = JsonNode.Parse("""{"Id": "a", "Name": "Linha", "Toward": "Centro", "EmployerType": 216, "Vehicle": "bus"}""")!.AsObject();

@@ -156,7 +156,10 @@ public sealed class SimulationHost(WorldHost host)
         HeldForCare = true;
     }
 
-    public void SetManualDelta(int? deltaMs) => ManualDeltaMs = deltaMs;
+    public void SetManualDelta(int? deltaMs, bool followRun = false) => (ManualDeltaMs, _followRun) = (deltaMs, followRun && deltaMs is not null);
+
+    /// <summary>#1505: com o Δ fixado, o mundo ainda desacelera para quem corre: a gravação mostra a corrida como o jogo a mostra.</summary>
+    private bool _followRun;
 
     /// <summary>#535 (AD-391): o degrau do pulo na régua do tempo (a tecla depois da última velocidade): o mundo corre em horas por segundo.</summary>
     public const int SkipRung = -1;
@@ -202,7 +205,7 @@ public sealed class SimulationHost(WorldHost host)
     /// uma sessão de teste sobrevivia ao mundo novo e o jogador via o relógio correr mesmo em tempo real.</summary>
     public void ResetRhythmOverrides()
     {
-        ManualDeltaMs = null;
+        SetManualDelta(null);
         SetAccelerated(false);
         PlayerSpeed = 1;
         ObserverSpeed = null;
@@ -212,7 +215,7 @@ public sealed class SimulationHost(WorldHost host)
 
     /// <summary>#1163: quanto do tempo de todos (0 a 1) o mundo anda agora porque quem joga corre; nulo = o de sempre. Para a tela.</summary>
     public double? WorldScale(WorldState world, PlayerService players) =>
-        AutoRhythm && ManualDeltaMs is null && !Accelerated && players.Skip is null && EffectiveSpeed(world) == 1 && world.Players.Time.FineDecisions
+        AutoRhythm && (ManualDeltaMs is null || _followRun) && !Accelerated && players.Skip is null && EffectiveSpeed(world) == 1 && world.Players.Time.FineDecisions
         && HighSpeed.ScalePercent(world) is < 100 and var percent ? percent / 100 : null;
 
     /// <summary>O ritmo agora (ADR-0050, decisão 3): Δ fixado pelo admin; acelerado (admin, ou o pulo de quem joga sozinho): uma
@@ -225,6 +228,11 @@ public sealed class SimulationHost(WorldHost host)
         bool body = PlayerService.PlayersPresent(world) > 0 || LivingWorld.Simulation.Objects.HomeLife.Catalog(world) is not null; // #274/#275: com corpo conduzido, ou numa casa com vida (necessidades do catálogo), o passo acelerado não passa do dado: o de uma hora fazia o casal morrer de descuido
         if (ManualDeltaMs is { } manual)
         {
+            if (WorldScale(world, players) is { } slow)
+            {
+                var (runStep, runTicks) = time.SlowPlan(slow * 100);
+                return new RhythmPlan(RhythmMode.Manual, runStep, runTicks * TicksPerSecond * manual / (1000 * time.TimeScale)); // o mesmo ritmo fixado, vezes a escala
+            }
             var (manualStep, manualTicks) = body ? time.CapStep(manual) : (manual, 1);
             return new RhythmPlan(RhythmMode.Manual, manualStep, TicksPerSecond * manualTicks);
         }

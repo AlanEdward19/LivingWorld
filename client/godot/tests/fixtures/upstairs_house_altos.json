@@ -4380,6 +4380,33 @@
         "variationSeed": 0,
         "usePoints": [],
         "name": "Cacto",
+        "uses": [
+          {
+            "id": "water",
+            "name": "Cuidar das plantas",
+            "durationMin": 15,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 24
+              }
+            ],
+            "pose": "water",
+            "slot": [
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "practice": [
+              {
+                "skill": 9,
+                "perHour": 2
+              }
+            ]
+          }
+        ],
         "footprint": [
           1,
           1
@@ -4421,6 +4448,33 @@
         "variationSeed": 0,
         "usePoints": [],
         "name": "Palmeira",
+        "uses": [
+          {
+            "id": "water",
+            "name": "Cuidar das plantas",
+            "durationMin": 15,
+            "effects": [
+              {
+                "need": "fun",
+                "perHour": 24
+              }
+            ],
+            "pose": "water",
+            "slot": [
+              0,
+              0.45
+            ],
+            "facing": 180,
+            "occupies": true,
+            "poseFallback": "idle",
+            "practice": [
+              {
+                "skill": 9,
+                "perHour": 2
+              }
+            ]
+          }
+        ],
         "footprint": [
           1,
           1
@@ -8795,6 +8849,65 @@
         },
         "facing": 270
       }
+    ],
+    "styles": [
+      {
+        "wood": "c9ad80",
+        "computer.desk": "c9ad80",
+        "sofa.fabric": "2f8fa0",
+        "armchair.fabric": "2f8fa0",
+        "sofa.accent": "f2e3c0",
+        "armchair.accent": "f2e3c0",
+        "chair.fabric": "f2e3c0",
+        "painting.accent": "f2e3c0",
+        "bed.accent": "7cc4cf",
+        "bookshelf.accent": "7cc4cf",
+        "rug.fabric": "e8d9ae",
+        "rug.accent": "2f8fa0",
+        "fridge.metal": "bfe3e6",
+        "stove.metal": "bfe3e6",
+        "freezer.metal": "bfe3e6",
+        "washer.metal": "bfe3e6",
+        "ceramic": "f4f8f7"
+      },
+      {
+        "wood": "c9ad80",
+        "computer.desk": "c9ad80",
+        "sofa.fabric": "2f8fa0",
+        "armchair.fabric": "2f8fa0",
+        "sofa.accent": "f2e3c0",
+        "armchair.accent": "f2e3c0",
+        "chair.fabric": "f2e3c0",
+        "painting.accent": "f2e3c0",
+        "bed.accent": "7cc4cf",
+        "bookshelf.accent": "7cc4cf",
+        "rug.fabric": "e8d9ae",
+        "rug.accent": "2f8fa0",
+        "fridge.metal": "bfe3e6",
+        "stove.metal": "bfe3e6",
+        "freezer.metal": "bfe3e6",
+        "washer.metal": "bfe3e6",
+        "ceramic": "f4f8f7"
+      },
+      {
+        "wood": "c9ad80",
+        "computer.desk": "c9ad80",
+        "sofa.fabric": "2f8fa0",
+        "armchair.fabric": "2f8fa0",
+        "sofa.accent": "f2e3c0",
+        "armchair.accent": "f2e3c0",
+        "chair.fabric": "f2e3c0",
+        "painting.accent": "f2e3c0",
+        "bed.accent": "7cc4cf",
+        "bookshelf.accent": "7cc4cf",
+        "rug.fabric": "e8d9ae",
+        "rug.accent": "2f8fa0",
+        "fridge.metal": "bfe3e6",
+        "stove.metal": "bfe3e6",
+        "freezer.metal": "bfe3e6",
+        "washer.metal": "bfe3e6",
+        "ceramic": "f4f8f7"
+      }
     ]
   },
   "rooms": [
@@ -8851,7 +8964,12 @@
               "x": 6,
               "y": 5
             }
-          ]
+          ],
+          "floor": {
+            "kind": "tiles",
+            "color": "e6d6b4"
+          },
+          "wall": "d9eef0"
         },
         {
           "kind": "cozinha",
@@ -8904,7 +9022,12 @@
               "x": 6,
               "y": 2
             }
-          ]
+          ],
+          "floor": {
+            "kind": "tiles",
+            "color": "bfe0e0"
+          },
+          "wall": "f7f4e8"
         },
         {
           "kind": "quarto",
@@ -8957,7 +9080,12 @@
               "x": 2,
               "y": 3
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "cfb488"
+          },
+          "wall": "f3e8cf"
         },
         {
           "kind": "banheiro",
@@ -8986,7 +9114,12 @@
               "x": 2,
               "y": 5
             }
-          ]
+          ],
+          "floor": {
+            "kind": "tiles",
+            "color": "79bcc4"
+          },
+          "wall": "cfe8ea"
         }
       ],
       "walls": [
@@ -9310,7 +9443,12 @@
               "x": 6,
               "y": 5
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "cfb488"
+          },
+          "wall": "f3e8cf"
         }
       ],
       "walls": [],
@@ -9489,7 +9627,12 @@
               "x": 6,
               "y": 5
             }
-          ]
+          ],
+          "floor": {
+            "kind": "planks",
+            "color": "cfb488"
+          },
+          "wall": "f3e8cf"
         }
       ],
       "walls": [],

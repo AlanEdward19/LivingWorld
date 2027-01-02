@@ -3276,7 +3276,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			var social := SocialMenu.main_entry(offer, title)
 			if not social.is_empty():
 				entries.append(social)
-	return entries + leave + LifeMenu.root_entries(from)
+	return LifeMenu.here_entries(from) + entries + leave + LifeMenu.root_entries(from)
 
 
 const PASSAGE_KIND := "crossing"

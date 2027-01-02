@@ -537,7 +537,7 @@ static func _pace(app: Node, arg: String) -> void:
 	if not pacer.paced:
 		pacer.base_tps = float(status.get("ticksPerSecond", 1.0))
 	pacer.paced = true
-	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(status.tickDeltaMs)})
+	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(status.tickDeltaMs), "followRun": true}) # #1505: quem corre por poder vê o mundo devagar também no vídeo
 	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(status.loopTicksPerSecond) * pace})
 	await resume(app)
 	await app.clock_panel.refresh()
@@ -585,7 +585,7 @@ static func _to_hour(app: Node, arg: String) -> void:
 		await app.get_tree().create_timer(0.05).timeout
 		var now: Variant = (await api.request("GET", "/simulation/status")).body
 		at = float(now.get("atMs", at)) if now is Dictionary else at # uma leitura perdida: a próxima volta lê de novo
-	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(before.tickDeltaMs) if paced else 0})
+	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(before.tickDeltaMs) if paced else 0, "followRun": paced})
 	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(before.ticksPerSecond)})
 	if paced:
 		pacer.budget_us = budget

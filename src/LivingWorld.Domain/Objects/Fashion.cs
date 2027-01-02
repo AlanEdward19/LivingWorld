@@ -17,6 +17,9 @@ public sealed record FashionStore(int LocationType, double PriceFactor = 1, IRea
 /// <summary>#1534: uma peça do uniforme de um ofício, na cor dele.</summary>
 public sealed record UniformPart(string Piece, string Color);
 
+/// <summary>#1534: o uniforme de um ou mais ofícios (os ids de <c>Careers</c>).</summary>
+public sealed record TradeUniform(IReadOnlyList<string> Careers, IReadOnlyList<UniformPart> Pieces);
+
 /// <summary>#1534: o que a roupa escolhida faz. <c>FormalInterview</c>: quanto a roupa arrumada soma à chance da entrevista (e a de praia tira). <c>NiceBond</c>: a boa impressão numa conversa de quem está limpo e
 /// bem-vestido (formalidade acima de <c>NiceFrom</c>, conservação acima de 60).
 /// <c>NiceUntil</c>: só na primeira impressão, enquanto quem ouve gosta menos do que isso de quem fala. <c>HotAboveC</c>: a sensação, com o calor das peças somado, acima da qual a roupa incomoda; nula, o calor não conta.</summary>
@@ -26,7 +29,7 @@ public sealed record FashionEffects(double FormalInterview = 0, double NiceBond 
 /// <c>WeeklyMeans</c>: a renda por semana e por pessoa da casa em que a loja de preço 1 é a dela. <c>ReturnDays</c>: o prazo de devolver a peça sem uso. <c>NewShoes</c>: a chance (0 a 1) de levar também um par novo quando já há calçado que serve. Ausente, a roupa é só um tipo e uma cor, como antes.</summary>
 public sealed record FashionRules(
     IReadOnlyList<FashionPiece> Pieces, [property: JsonPropertyName("stores")] IReadOnlyList<FashionStore> Stores, IReadOnlyList<string> AdultSizes,
-    IReadOnlyList<ChildSize>? ChildSizes = null, IReadOnlyDictionary<string, IReadOnlyList<UniformPart>>? Uniforms = null, FashionEffects? Effects = null,
+    IReadOnlyList<ChildSize>? ChildSizes = null, IReadOnlyList<TradeUniform>? Uniforms = null, FashionEffects? Effects = null,
     double WeeklyMeans = 300, int RackDays = 7, int ReturnDays = 7, double NewShoes = 0)
 {
     public FashionPiece? Find(string id)
@@ -40,6 +43,13 @@ public sealed record FashionRules(
     {
         for (int i = 0; i < Stores.Count; i++)
             if (Stores[i].LocationType == locationType) return Stores[i];
+        return null;
+    }
+
+    public TradeUniform? UniformOf(string career)
+    {
+        for (int i = 0; i < (Uniforms?.Count ?? 0); i++)
+            if (Uniforms![i].Careers.Contains(career)) return Uniforms[i];
         return null;
     }
 }

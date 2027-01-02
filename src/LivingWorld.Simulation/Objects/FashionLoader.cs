@@ -39,9 +39,14 @@ public static partial class FashionLoader
             if (s.Used is { } used && (used.Count != 2 || used[0] < clothes.WornOutBelow || used[1] < used[0] || used[1] > 100)) return $"{Root}.stores[{i}].used: a conservação [mínima, máxima], de wornOutBelow a 100";
         }
 
-        foreach (var (career, parts) in r.Uniforms ?? new Dictionary<string, IReadOnlyList<UniformPart>>())
-            foreach (var part in parts)
-                if (r.Find(part.Piece) is null || !Hex().IsMatch(part.Color)) return $"{Root}.uniforms.{career}: {{piece de pieces, color de 6 dígitos}}";
+        for (int i = 0; i < (r.Uniforms?.Count ?? 0); i++)
+        {
+            var (trades, parts) = r.Uniforms![i];
+            if (trades is not { Count: > 0 } || parts is not { Count: > 0 } || parts.Any(p => p.Piece is null || p.Color is null || r.Find(p.Piece) is null || !Hex().IsMatch(p.Color)))
+                return $"{Root}.uniforms[{i}]: {{careers: [id…], pieces: [{{piece de pieces, color de 6 dígitos}}]}}";
+            if (trades.FirstOrDefault(c => r.UniformOf(c) != r.Uniforms[i]) is { } twice) return $"{Root}.uniforms[{i}]: '{twice}' já tem uniforme";
+        }
+
         if (!double.IsFinite(r.WeeklyMeans) || r.WeeklyMeans <= 0) return $"{Root}.weeklyMeans: acima de 0";
         if (r.RackDays is < 1 or > 365 || r.ReturnDays is < 0 or > 365 || r.NewShoes is not (>= 0 and <= 1)) return $"{Root}: rackDays 1-365, returnDays 0-365, newShoes 0-1";
         return null;

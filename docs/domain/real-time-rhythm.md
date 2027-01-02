@@ -15,7 +15,7 @@ Dados de cenário por mundo, `{"Players": {"Time": {...}}}` (`TimeRules`), sem n
 | `FineDecisions` | true | `LW_AD197C=off`: o Δ fino só anda o relógio (AD-197b) |
 | `CriticalNeedDeficit`, `BurnTemperatureC`, `CallerAffection` | 80, 50 °C, 30 | o que acorda quem dorme acelerado |
 
-Ordem do plano: Δ fixado pelo admin (`POST /simulation/tick-delta`; `0` volta ao automático) → acelerado (admin
+Ordem do plano: Δ fixado pelo admin (`POST /simulation/tick-delta`; `0` volta ao automático; com `followRun`, o mundo ainda desacelera para quem corre, como na gravação #1505) → acelerado (admin
 `POST /simulation/accelerate`, ou o pulo de quem joga sozinho) → tempo real (há jogador) → `IdleRhythm`. Cada troca de Δ vai para
 o registro do jogador (`TickDelta`), como na AD-197b. `/simulation/status` traz `rhythm`, `loopTicksPerSecond`, `timeScale`,
 `playersPresent`, `accelerated`. Depois do pulo vêm os ritmos longos (#1466): [long-time](long-time.md). No tempo real a projeção sai até ~5 vezes por segundo real e sempre na hora cheia.

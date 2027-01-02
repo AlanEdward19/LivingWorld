@@ -7,7 +7,7 @@ já têm a linha (`scenarios/catalog/transit.json`); nas épocas sem motor não 
 ## O que precisa existir
 
 - `Transit.Lines[]`: `Id`, `Name`, `Toward` (aonde vai), `EmployerType` (o tipo de lugar da garagem), `Vehicle` (modelo do catálogo de veículos), `Price`,
-  `FromHour`/`FromMin`/`EveryMin`/`ToHour` (a tabela), `RideMin` (da borda do mapa ao centro), `AwayMin` (quanto fica fora), `StopEveryCells`, `DwellSec`,
+  `FromHour`/`FromMin`/`EveryMin`/`ToHour` (a tabela), `RideMin` (da borda do mapa ao centro), `AwayMin` (quanto fica fora), `StopEveryCells`, `ReachCells` (num mapa com várias cidades, até onde a linha vai a partir do meio da dela; 0: até a borda do mapa), `DwellSec`,
   `Crowd`/`Rush`/`RushHours` (os lugares que gente de outros bairros já ocupa), `FareShare` e `Breakdown` (a chance de quebrar num dia de serviço: dali até a noite não sai mais).
 - Uma garagem na cidade: um `Workplaces[]` do tipo de `EmployerType`. Com `NoBuilding` e `OffMap`, ela fica fora do mapa e mesmo assim emprega (só cargo
   que não é `onSite`). O mesmo par serve para o escritório do centro, aonde se vai de ônibus.

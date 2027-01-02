@@ -60,18 +60,21 @@ internal static class TransitRoutes
     {
         var net = CityStreets.Of(world, city);
         int w = world.Map.Width, h = world.Map.Height;
-        return Between(CarRoad.Exits(net, w, h)) ?? Between(Mouths(net, w, h)) ?? new TransitRoute(line.Id, city.Id.Value, [], []);
+        var (x, y, reach) = (city.Location.X, city.Location.Y, line.ReachCells);
+        var box = reach == 0 ? (0, 0, w - 1, h - 1) : (Math.Max(0, x - reach), Math.Max(0, y - reach), Math.Min(w - 1, x + reach), Math.Min(h - 1, y + reach));
+        if (box != (0, 0, w - 1, h - 1)) return Between(Mouths(net, box, reach / 2), new Outside(box), middle: true) ?? new TransitRoute(line.Id, city.Id.Value, [], []);
+        return Between(CarRoad.Exits(net, w, h), NoCars) ?? Between(Mouths(net, box, 0), NoCars) ?? new TransitRoute(line.Id, city.Id.Value, [], []);
 
-        TransitRoute? Between(IReadOnlyList<CellCoord> ends)
+        TransitRoute? Between(IReadOnlyList<CellCoord> ends, IReadOnlySet<CellCoord> closed, bool middle = false) // middle: entre ruas do mesmo tamanho, a que passa mais perto do meio da cidade
         {
             foreach (var (a, b) in (from a in ends
                                     from b in ends
                                     where a != b
-                                    orderby Far(a, b) descending, a.Y, a.X, b.Y, b.X
+                                    orderby Far(a, b) descending, middle ? Math.Abs(a.X + b.X - 2 * x) + Math.Abs(a.Y + b.Y - 2 * y) : 0, a.Y, a.X, b.Y, b.X
                                     select (a, b)).Take(Tries).ToList())
             {
                 List<CellCoord>? points;
-                lock (lot.Gate) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, NoCars);
+                lock (lot.Gate) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, closed);
                 if (points is null || points.Count < 4) continue;
                 var route = new TransitRoute(line.Id, city.Id.Value, points, []);
                 var stops = StopsOn(world, line, net, lot, body, route);
@@ -82,15 +85,27 @@ internal static class TransitRoutes
         }
     }
 
-    /// <summary>Onde a rua corre colada à borda do mapa, a saída dos carros é o meio dela, e o ônibus pode não chegar lá. Estas são as bocas: onde uma rua vem de dentro direto até a borda.</summary>
-    private static List<CellCoord> Mouths(StreetNetwork net, int w, int h)
+    /// <summary>Onde a rua corre colada à borda do mapa, a saída dos carros é o meio dela, e o ônibus pode não chegar lá. Estas são as bocas: onde uma rua vem de dentro direto até a borda.
+    /// Num mapa maior que a cidade a borda é a do alcance da linha, e cada lado entra até <paramref name="inward"/> células à procura de rua.</summary>
+    private static List<CellCoord> Mouths(StreetNetwork net, (int Left, int Top, int Right, int Bottom) box, int inward)
     {
         var mouths = new List<CellCoord>();
-        Side(h, i => new CellCoord(0, i), 1, 0);
-        Side(h, i => new CellCoord(w - 1, i), -1, 0);
-        Side(w, i => new CellCoord(i, 0), 0, 1);
-        Side(w, i => new CellCoord(i, h - 1), 0, -1);
+        var (w, h) = (box.Right - box.Left + 1, box.Bottom - box.Top + 1);
+        Reach(h, i => new CellCoord(box.Left, box.Top + i), 1, 0);
+        Reach(h, i => new CellCoord(box.Right, box.Top + i), -1, 0);
+        Reach(w, i => new CellCoord(box.Left + i, box.Top), 0, 1);
+        Reach(w, i => new CellCoord(box.Left + i, box.Bottom), 0, -1);
         return mouths;
+
+        void Reach(int length, Func<int, CellCoord> at, int dx, int dy)
+        {
+            int had = mouths.Count;
+            for (int d = 0; d <= inward && mouths.Count == had; d++)
+            {
+                int step = d;
+                Side(length, i => new CellCoord(at(i).X + dx * step, at(i).Y + dy * step), dx, dy);
+            }
+        }
 
         void Side(int length, Func<int, CellCoord> at, int dx, int dy)
         {
@@ -106,6 +121,21 @@ internal static class TransitRoutes
     }
 
     private static readonly IReadOnlySet<CellCoord> NoCars = new HashSet<CellCoord>();
+
+    /// <summary>Fora do alcance da linha: por ali o trajeto não passa, e a busca não olha as cidades vizinhas quando um par de bocas não tem caminho (no mapa de quatro cidades isso custava 50 s na abertura).</summary>
+    private sealed class Outside((int Left, int Top, int Right, int Bottom) box) : IReadOnlySet<CellCoord>
+    {
+        public bool Contains(CellCoord c) => c.X < box.Left || c.Y < box.Top || c.X > box.Right || c.Y > box.Bottom;
+        public int Count => throw new NotSupportedException();
+        public IEnumerator<CellCoord> GetEnumerator() => throw new NotSupportedException();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        public bool IsProperSubsetOf(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+        public bool IsProperSupersetOf(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+        public bool IsSubsetOf(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+        public bool IsSupersetOf(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+        public bool Overlaps(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+        public bool SetEquals(IEnumerable<CellCoord> other) => throw new NotSupportedException();
+    }
 
     private static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 

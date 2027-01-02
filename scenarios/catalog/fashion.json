@@ -71,28 +71,21 @@
       "rackDays": 7,
       "returnDays": 7,
       "newShoes": 0.3,
-      "uniforms": {
-        "enfermagem": [{"piece": "jaleco", "color": "9cc7c4"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "tenis", "color": "f2f0ea"}],
-        "seguranca-publica": [{"piece": "farda", "color": "2c3a52"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "bota", "color": "2b2420"}, {"piece": "quepe", "color": "2c3a52"}],
-        "vigia": [{"piece": "farda", "color": "2c3a52"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "bota", "color": "2b2420"}],
-        "cozinha": [{"piece": "doma", "color": "f7f8f8"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "sapato-social", "color": "2b2420"}, {"piece": "touca", "color": "f7f8f8"}],
-        "lanchonete": [{"piece": "avental", "color": "7a2f33"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}],
-        "supermercado": [{"piece": "avental", "color": "2f5d50"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}],
-        "comercio": [{"piece": "avental", "color": "31527a"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}],
-        "caixa": [{"piece": "avental", "color": "31527a"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}],
-        "marcenaria": [{"piece": "colete", "color": "e08a2e"}, {"piece": "calca-sarja", "color": "5b5f45"}, {"piece": "bota", "color": "4b2f22"}, {"piece": "capacete-obra", "color": "e0b62e"}],
-        "reparos": [{"piece": "colete", "color": "e08a2e"}, {"piece": "calca-sarja", "color": "5b5f45"}, {"piece": "bota", "color": "4b2f22"}, {"piece": "capacete-obra", "color": "e0b62e"}],
-        "motorista": [{"piece": "camisa-polo", "color": "31527a"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "sapato-social", "color": "2b2420"}],
-        "onibus": [{"piece": "camisa-social", "color": "8fb0cf"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "sapato-social", "color": "2b2420"}],
-        "onibus-tarde": [{"piece": "camisa-social", "color": "8fb0cf"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "sapato-social", "color": "2b2420"}],
-        "ensino": [{"piece": "camisa-polo", "color": "2f5d50"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "tenis", "color": "2b2d33"}],
-        "entregas": [{"piece": "colete", "color": "c9d13a"}, {"piece": "calca-jeans", "color": "2f4a70"}, {"piece": "tenis", "color": "2b2d33"}, {"piece": "bone", "color": "31527a"}],
-        "bar": [{"piece": "avental", "color": "2f5d50"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}],
-        "bombeiro-dia-a": [{"piece": "roupa-aproximacao", "color": "4a4232"}, {"piece": "bota", "color": "2b2420"}],
-        "bombeiro-dia-b": [{"piece": "roupa-aproximacao", "color": "4a4232"}, {"piece": "bota", "color": "2b2420"}],
-        "bombeiro-noite-a": [{"piece": "roupa-aproximacao", "color": "4a4232"}, {"piece": "bota", "color": "2b2420"}],
-        "bombeiro-noite-b": [{"piece": "roupa-aproximacao", "color": "4a4232"}, {"piece": "bota", "color": "2b2420"}]
-      }
+      "uniforms": [
+        {"careers": ["enfermagem", "enfermagem-margens"], "pieces": [{"piece": "jaleco", "color": "9cc7c4"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "tenis", "color": "f2f0ea"}]},
+        {"careers": ["seguranca-publica", "seguranca-publica-margens", "delegacia-pedra"], "pieces": [{"piece": "farda", "color": "2c3a52"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "bota", "color": "2b2420"}, {"piece": "quepe", "color": "2c3a52"}]},
+        {"careers": ["vigia", "vigia-margens"], "pieces": [{"piece": "farda", "color": "2c3a52"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "bota", "color": "2b2420"}]},
+        {"careers": ["cozinha", "cozinha-margens"], "pieces": [{"piece": "doma", "color": "f7f8f8"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "sapato-social", "color": "2b2420"}, {"piece": "touca", "color": "f7f8f8"}]},
+        {"careers": ["lanchonete", "lanchonete-margens"], "pieces": [{"piece": "avental", "color": "7a2f33"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}]},
+        {"careers": ["supermercado", "mercado-pedra", "bar", "bar-pedra"], "pieces": [{"piece": "avental", "color": "2f5d50"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}]},
+        {"careers": ["comercio", "comercio-margens", "caixa-margens", "caixa"], "pieces": [{"piece": "avental", "color": "31527a"}, {"piece": "calca-jeans", "color": "1f2a3d"}, {"piece": "tenis", "color": "2b2d33"}]},
+        {"careers": ["marcenaria", "marcenaria-margens", "montadora-pedra", "siderurgia-pedra", "vidraria-pedra", "reparos", "reparos-margens"], "pieces": [{"piece": "colete", "color": "e08a2e"}, {"piece": "calca-sarja", "color": "5b5f45"}, {"piece": "bota", "color": "4b2f22"}, {"piece": "capacete-obra", "color": "e0b62e"}]},
+        {"careers": ["motorista"], "pieces": [{"piece": "camisa-polo", "color": "31527a"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "sapato-social", "color": "2b2420"}]},
+        {"careers": ["onibus", "onibus-tarde"], "pieces": [{"piece": "camisa-social", "color": "8fb0cf"}, {"piece": "calca-social", "color": "23262e"}, {"piece": "sapato-social", "color": "2b2420"}]},
+        {"careers": ["ensino", "ensino-margens"], "pieces": [{"piece": "camisa-polo", "color": "2f5d50"}, {"piece": "calca-sarja", "color": "3a3f4b"}, {"piece": "tenis", "color": "2b2d33"}]},
+        {"careers": ["entregas"], "pieces": [{"piece": "colete", "color": "c9d13a"}, {"piece": "calca-jeans", "color": "2f4a70"}, {"piece": "tenis", "color": "2b2d33"}, {"piece": "bone", "color": "31527a"}]},
+        {"careers": ["bombeiro-dia-a", "bombeiro-dia-b", "bombeiro-noite-a", "bombeiro-noite-b"], "pieces": [{"piece": "roupa-aproximacao", "color": "4a4232"}, {"piece": "bota", "color": "2b2420"}]}
+      ]
     }
   },
   "Careers": {

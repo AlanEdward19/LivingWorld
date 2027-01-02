@@ -91,7 +91,7 @@ internal static class BuildingRooms
 
             var cells = layout.FloorLayouts[level].Cells;
             var all = cells.Select(c => c.Cell).ToArray();
-            var (plan, like) = catalog?.PlanOf(building.BuildingTypeId, level, floors.Length) ?? ([], level);
+            var (plan, like) = catalog?.PlanOf(building.BuildingTypeId, level, floors.Length, ObjectCatalog.CellsOf(building)) ?? ([], level);
             var start = FurniturePlanner.StartOf(cells.ToDictionary(c => c.Cell, c => c.Material), level);
             floors[level] = plan.Count < 1 || start is not { } entry
                 ? FloorRooms.Single(all)

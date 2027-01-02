@@ -2512,7 +2512,7 @@ func _keep_the_body() -> void:
 		if body_scope.anchor != null:
 			# o boneco voltou ao desenho, mas nasce no centro da célula e só depois chega à posição fina: a câmera fica no ponto de apoio
 			# até os dois coincidirem e então passa para o corpo no mesmo ponto (sem salto)
-			if player_hud.fine != Vector2.INF and Vector2(own.position.x, own.position.z).distance_to(player_hud.fine) > BodyScope.HANDOVER_CELLS:
+			if player_hud.fine != Vector2.INF and not own.has_meta("aboard") and Vector2(own.position.x, own.position.z).distance_to(player_hud.fine) > BodyScope.HANDOVER_CELLS:
 				var held_on: Node3D = body_scope.hold_at(self, player_hud.fine, _last_body_height, _last_body_scale)
 				if rig.following != held_on:
 					rig.follow(held_on)

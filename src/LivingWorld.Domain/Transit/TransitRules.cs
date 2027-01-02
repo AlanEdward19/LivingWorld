@@ -24,6 +24,9 @@ public sealed record TransitLine(string Id, string Name, string Toward, int Empl
 
     /// <summary>De quantas em quantas células há uma parada, e quantos segundos o ônibus espera em cada uma.</summary>
     public int StopEveryCells { get; init; } = 24;
+
+    /// <summary>Até quantas células do meio da cidade a linha vai, num mapa maior que ela (várias cidades). 0: até a borda do mapa.</summary>
+    public int ReachCells { get; init; }
     public int DwellSec { get; init; } = 15;
 
     /// <summary>A parte dos lugares que a gente dos outros bairros já ocupa, na hora comum e na do movimento.</summary>
@@ -95,6 +98,7 @@ public sealed record TransitRules
         if (l.RideMin is < 1 or > 240) return "RideMin: de 1 a 240";
         if (l.AwayMin < 2 * l.RideMin || l.AwayMin > 600) return "AwayMin: ao menos duas vezes RideMin, até 600";
         if (l.StopEveryCells is < 6 or > 400) return "StopEveryCells: de 6 a 400";
+        if (l.ReachCells is not 0 and (< 40 or > 2000)) return "ReachCells: 0 (até a borda do mapa) ou de 40 a 2000";
         if (l.DwellSec is < 3 or > 300) return "DwellSec: de 3 a 300";
         if (Wrong(l.Breakdown) || Wrong(l.Crowd) || Wrong(l.Rush) || Wrong(l.FareShare)) return "Breakdown/Crowd/Rush/FareShare: de 0 a 1";
         return l.RushHours.Any(h => h is < 0 or > 23) ? "RushHours: horas de 0 a 23" : null;

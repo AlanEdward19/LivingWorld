@@ -28,7 +28,7 @@ public class HeroPacksTests
 {
     private const int Fine = 50;
 
-    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente"];
+    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente", "noite-do-raio"];
 
     public static TheoryData<string> Packs => new(Ids);
 
@@ -59,7 +59,7 @@ public class HeroPacksTests
         Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
 
         // e já tem braço para o avião da ponte aérea daquele mundo
-        var plane = world.EmergencyRules!.Flights!.Single();
+        var plane = world.EmergencyRules!.Flights!.Single(f => f.Id == "ponte-aerea");
         Assert.True(CarLift.MostKg(world, first) >= plane.MassKg * 0.15, $"ergue {CarLift.MostKg(world, first):0} kg, o avião pesa {plane.MassKg}");
     }
 
@@ -86,7 +86,7 @@ public class HeroPacksTests
             Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Sink);
             Clock.Run(world, hours);
             Ctx = new TickContext(world, world.Rng, world.Scheduler, Sink);
-            Hero = world.FindNpc(new NpcId(Assert.Single(world.PowerOrigins!.Artifacts).BearerId))!;
+            Hero = world.FindNpc(new NpcId(Assert.Single(world.PowerOrigins!.Artifacts.Where(a => a.BearerId >= 0).Select(a => a.BearerId).Distinct())))!;
             Other = world.Npcs.First(n => n.IsAlive && n.City == Hero.City && n.Household != Hero.Household && n.AgeYears(world.CurrentDate) >= 18
                 && world.CarrierOf(n.Id) is null);
             Start = OpenRun(world, Hero, 7);
@@ -147,10 +147,10 @@ public class HeroPacksTests
         var card = PeriodCards.From(period, "", text);
         Assert.NotEmpty(card.Name);
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
-        Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
+        Assert.Equal(period == "campina-do-poente" ? [id, "noite-do-raio"] : [id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        bool big = period == "campina-do-poente"; // #1369: este mundo tem duas cidades, a da roça e a grande
-        Assert.InRange(card.InitialPopulation, 60, big ? 140 : 80);
+        bool big = period == "campina-do-poente"; // #1369, #1505: este mundo tem quatro cidades e a parada da estrada, toda a gente delas declarada
+        Assert.InRange(card.InitialPopulation, 60, big ? 240 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -162,10 +162,10 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 17 : 5, staffed.Count(w => w.LocationType.Id < 210)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426
+        Assert.Equal(big ? 37 : 5, staffed.Count(w => w.LocationType.Id < 210)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 e os de Centrolândia e Pedra-Chave (#1505)
         Assert.Contains(staffed, w => w.LocationType.Id == 210); // loja de roupa
         Assert.Contains(staffed, w => w.LocationType.Id == 215); // bar
-        Assert.Equal(big ? 2 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
+        Assert.Equal(big ? 3 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
         Assert.All(staffed.Where(w => w.LocationType.Id != 216), w => Assert.NotNull(w.Building)); // #1367: a garagem de ônibus fica fora do mapa
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
@@ -317,8 +317,8 @@ public class HeroPacksTests
         var scene = new Scene(id, hours: 2);
         var oldest = scene.World.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).First();
         Assert.Equal(oldest.Id, scene.Hero.Household);
-        var worn = Assert.Single(scene.World.PowerOrigins!.Artifacts);
-        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Single(a => a.Id == worn.ArtifactId).Powers.Order(StringComparer.Ordinal), scene.State.PowerIds);
+        var worn = scene.World.PowerOrigins!.Artifacts.Where(a => a.BearerId >= 0).Select(a => a.ArtifactId).ToHashSet();
+        Assert.Equal(scene.World.Extraordinary.Origins!.Artifacts.Where(a => worn.Contains(a.Id)).SelectMany(a => a.Powers).Distinct().Order(StringComparer.Ordinal), scene.State.PowerIds);
         Assert.True(scene.State.IsManifested);
         Assert.Null(scene.State.Runtime?.WeakenedBy);
     }
@@ -643,6 +643,9 @@ public class HeroPacksTests
         Assert.True(world.FineTime);
         Sky(scene, -5, 0);
         hero.SetBuiltinNeedAtMs("hunger", world.Players.Fast!.WeakHunger * 0.7, world.CurrentDate.TotalMilliseconds);
+        var house = hero.CurrentLocation; // quem joga o deixou longe de casa: a primeira ida é a volta, e não depende de ele ter vontade de sair
+        Place(world, hero, world.Buildings.Where(b => b.City == hero.City).Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>()
+            .First(c => Math.Abs(c.X - house.X) + Math.Abs(c.Y - house.Y) is > 25 and < 90 && PlayerGround.Walkable(world, c)));
         Assert.True(new PlayerService(scene.Sink).Logout(world, "alan").IsSuccess); // daqui em diante ele vive sozinho
         int trips = 0, runs = 0;
         (long Started, CellCoord To, long End)? leg = null;
@@ -1033,6 +1036,20 @@ public class HeroPacksTests
                 break;
             case "movement.tether":
                 Swing(s, power);
+                break;
+            case "movement.climb": // #1505: encostado numa casa, sobe por fora
+                var (wall, street) = world.Buildings.Where(b => b.Position is not null).SelectMany(b => BuildingFootprintGenerator.Generate(b).Select(c => (b, At: new CellCoord(b.Position!.Value.X + c.Cell.X, b.Position.Value.Y + c.Cell.Y))))
+                    .Select(c => (c.At, Street: new CellCoord(c.At.X - 1, c.At.Y))).First(c => PlayerGround.Walkable(world, c.Street) && PlayerGround.BuildingIdAt(world, c.Street) is null && PlayerGround.BuildingIdAt(world, c.At) is not null);
+                Place(world, hero, street);
+                Go(null, wall, 2);
+                s.Fast(3000);
+                Assert.True(PowerMobility.HeightM(world, hero) > 1, $"{power.Id}: {PowerMobility.HeightM(world, hero)} m");
+                break;
+            case "npc.teleport":
+                var there = new CellCoord(s.Start.X + 4, s.Start.Y);
+                Go(null, there);
+                s.Fast((int)((power.Cast?.WindupMs ?? 0) + 500));
+                Assert.Equal(there, hero.CurrentLocation);
                 break;
             case "npc.health":
                 hero.SetHealth(40);

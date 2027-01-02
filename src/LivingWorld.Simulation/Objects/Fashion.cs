@@ -251,7 +251,7 @@ public static class Fashion
     /// <summary>O uniforme do ofício da pessoa, ou nulo se ela não tem ofício com uniforme.</summary>
     public static IReadOnlyList<GarmentPart>? Uniform(WorldState world, Npc npc, FashionRules rules)
     {
-        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || rules.Uniforms?.GetValueOrDefault(job.Career) is not { } worn) return null;
+        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || rules.UniformOf(job.Career)?.Pieces is not { } worn) return null;
         string size = SizeOf(rules, npc, npc.AgeYears(world.CurrentDate));
         return [.. worn.Select(u => new GarmentPart(u.Piece, u.Color, size))];
     }
