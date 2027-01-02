@@ -34,7 +34,11 @@ Consertar só o posto segura o emprego, mas seca a bolsa: no ano 6 em uma cidade
   serviço público ou volta a pagar. A conta da casa diz quanto dela é imposto sobre a poupança.
 
 A reserva de `noite-do-berco` é de seis anos de gasto, perto do cofre com que a cidade grande abre: o imposto começa cedo e fica baixo. Com dois
-anos, a bolsa caía sem parar até a metade antes de alguém pagar.
+anos, a bolsa caía sem parar até a metade antes de alguém pagar. Em `campina-do-poente` são quatro anos, com teto de 12% e passo de 100: as
+cidades gêmeas têm serviço público maior, e o imposto de 6% não o cobria.
+
+O quadro do serviço público também é dado: `MaxVacancies` é o teto, e quem procura emprego o enche. O hospital que atende sessenta moradores
+abria com três pessoas, chegava a vinte no primeiro ano e custava mais que tudo o que a cidade recebia. Hoje são dez; a delegacia de Pedra-Chave, sete.
 
 ## A empresa rica
 A corporação tem seis milhões e vende pouco para fora: paga dez ou seis salários, o imposto e a maior parte do próprio prejuízo. É esteio, e não
@@ -50,9 +54,19 @@ ralo: se fecha, a cidade perde os salários e o imposto dela. A regra olha o cai
 | Repasse dos bombeiros, por morador e semana | 26 | 36 | um dos quartéis quebrava |
 
 ## Medido
-@@TABELA@@
+Dez anos de `noite-do-berco`, bolsa das cidades em milhões (abre com 4,04) e empregos (abre com 71):
+
+| Semente | Bolsa antes: anos 1, 5, 10 | Agora | Empregos antes, ano 10 | Agora | Casas pobres, ano 10 |
+|---|---|---|---|---|---|
+| 6944 | 3,41 · 1,35 · 0,61 | 3,86 · 3,65 · 3,67 | 21 | 71 | 56% → 18% |
+| 301 | 3,37 · 1,61 · 1,15 | 3,87 · 3,60 · 3,34 | 17 | 71 | 69% → 24% |
+
+Mortes de fome e sede em dez anos: 7 → 0 na 6944 e 0 → 0 na 301. A soma de toda a moeda é a mesma no primeiro e no último dia.
+
+Cinco anos de `campina-do-poente`: a medida final ainda está rodando.
 
 ## Limites
 - A delegacia, o hospital e a corporação só empregam: fechar uma delas tira salário e imposto, mas não muda o crime nem a saúde do bairro.
+- Na semente 301 a bolsa de `noite-do-berco` ainda cai devagar: 3,70 no ano 3, 3,34 no ano 10.
 - Os outros mundos modernos ainda têm o posto único: o dado ainda não foi ligado neles.
 - O teste longo é `HeroCityPurseTests` (um ano por noite; dez com `LW_PURSE_MONTHS=120`).
