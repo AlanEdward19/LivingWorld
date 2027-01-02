@@ -3,6 +3,9 @@
 Um assalto, um roubo a caixa, alguém no alto de um prédio, um avião em pane: cenas em que alguém pode ajudar. Bloco opcional `Emergencies` do cenário (ou de um
 pacote); ausente ou com `Enabled: false`, nada muda no mundo nem no hash. Vale em qualquer mundo, com ou sem poderes, para jogador e NPC (o avião, só o jogador segura por enquanto).
 
+Quem vive fora da lei (`Persona` de lado `outlaw`, [double-life.md](double-life.md)) também assalta e rouba caixa por ofício. Ele põe a máscara, ou veste a forma
+de poder que traz o outro nome, e volta a ser quem é uns 20 minutos depois.
+
 Nenhuma nasce do nada. A causa é um estado que o motor já simula, e a frase do fim a diz.
 
 | Cena | De onde vem | Se ninguém ajuda |
@@ -46,5 +49,5 @@ os últimos 12 desfechos) entra no snapshot e no hash só com o bloco ligado.
 
 ## O que falta
 
-- A máscara não esconde ainda quem assalta por sorteio; os bandos ([organizations.md](organizations.md)) não planejam roubos.
+- Os bandos ([organizations.md](organizations.md)) não planejam roubos juntos: cada um decide o seu.
 - Os que estão a bordo do avião são gente de fora do mapa: não viram pessoas do mundo.

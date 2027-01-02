@@ -23,26 +23,37 @@ uma referência fraca sem trocar de thread. Antes falhava e agora passa.
 
 ## 2. Seleção de parâmetros e aprendizagem social
 
-Rode `bash scripts/evolve-brain.sh 360 5` para cinco gerações avaliadas por 360 dias.
-O arquivo `artifacts/brain-evolution.json` traz o candidato e o bloco `Rules.Brain`
-para mesclar às regras de um novo cenário. O jogo não lê o relatório automaticamente.
+Rode `bash scripts/evolve-brain.sh 360 16 10 101` para treinar por 16 gerações.
+Cada avaliação começa com uma vila nova por 360 dias. As seeds 101–110 são de
+treino e 111–120 ficam reservadas até o fim. Guarde o relatório antes de repetir.
 
-O cérebro existente já ajusta o peso de cada motivo pela surpresa da ação concluída.
-Necessidades, humor, sustento, idade e convivência entram nesse processo. O sandbox
-cruza dois pais e cria três descendentes por rodada, com mutação semeada de taxa de
-aprendizado, janela de expectativa, influência dos cuidadores e taxa mínima adulta.
-Reutiliza avaliações iguais e preserva o vencedor em caso de empate. Cada avaliação
-começa numa vila nova. Transfere parâmetros de aprendizado, sem copiar memórias.
+```bash
+cp artifacts/brain-evolution.json artifacts/primeiro.json
+LW_EVOLVE_FROM=artifacts/primeiro.json bash scripts/evolve-brain.sh 360 32 16 301
+```
+
+O candidato aprovado anterior disputa com o padrão. Use intervalos inéditos.
+O script detecta sobreposição com o relatório imediatamente anterior. Cada geração
+cruza dois pais e cria três filhos, alterando a taxa de aprendizado, a janela da
+expectativa, a influência dos cuidadores, o piso adulto e a revisão adaptativa.
+Após três gerações sem avanço, um dos filhos explora variações maiores, até 4×.
+O sandbox reutiliza avaliações iguais. Só os parâmetros passam entre gerações.
 
 A pontuação soma as quatro necessidades e o humor deslocado para 0 a 200 ao fim
 de cada dia da coorte inicial. Mortos deixam de somar. É uma hipótese de bem-estar
-que privilegia sobrevivência e satisfação. Não mede realismo ou diversidade cultural.
-Nenhuma ação específica recebe prêmio. Seleção nas seeds 42 e 43, validação na 44.
-Só há troca do bloco sugerido quando ambas as comparações melhoram estritamente.
+que privilegia sobrevivência e satisfação. Nenhuma ação específica recebe prêmio.
+Para sugerir um bloco `Rules.Brain`, exigimos ganho total no treino e na validação,
+vitória na maioria das vilas reservadas, nenhum par com menos sobreviventes e
+erro absoluto médio de previsão igual ou menor nas ações já conhecidas.
+O arquivo `artifacts/brain-evolution.json` registra a curva, as amostras e a sugestão.
+O jogo não a aplica automaticamente. Veja [resultados e limites](npc-autonomy.md).
 
-No ensaio de 360 dias o treino passou de 27.751.573 para 27.842.302 e a validação
-empatou em 14.383.281. O bloco recomendado permaneceu o original. Uma única seed
-reservada não dá evidência suficiente para generalizar ou ajustar o padrão do jogo.
+## Revisão após surpresa
+
+Com `"AdaptiveExpectations": true`, o NPC revisa a previsão mais depressa quando
+o erro supera a magnitude esperada. A escala mínima é MeanStep. O multiplicador
+é limitado por 4 e pela janela. O reforço dos motivos usa o erro original.
+A primeira experiência segue a regra do cenário. O padrão mantém a opção desligada.
 
 ## Ativar o ensino em casa
 
@@ -54,7 +65,7 @@ Na rotina diária de ensino, crianças acordadas em casa podem formar uma expect
 para a atividade atual dos adultos da casa presentes. A média ignora desconhecimento,
 preserva expectativas anteriores e permite que o próprio resultado depois contrarie
 o ensinamento. A presença é uma aproximação da comunicação entre os dois.
-O braço separado do sandbox usa essa mesma opção na seed 44. Em 360 dias houve
+O ensaio inicial (#1546) usou essa opção na seed 44. Em 360 dias houve
 32 expectativas novas e empate na pontuação, por isso a ativação segue opcional.
 
 Com `LW_AFTER_ENV=LW_MEASURE_BRAIN=caregivers` contra a mesma base e três pares

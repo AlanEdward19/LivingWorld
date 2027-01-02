@@ -18,8 +18,9 @@ public sealed partial class BehaviorDecisionSystem
         var rules = world.NeedsRules;
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var index = MarketIndex.BuildForTick(world);
-        bool urgent = HasUrgentNeedForDecision(npc, rules, now);
-        var routine = RoutineWithCommuteLead(world, npc, world.ActionCatalog, stage);
+        ActionType? routineNow = null;
+        bool urgent = HasUrgentNeedForDecision(npc, rules, now) && !CompanyWaits(world, npc, rules, world.ActionCatalog, stage, now, ref routineNow);
+        var routine = routineNow ?? RoutineWithCommuteLead(world, npc, world.ActionCatalog, stage);
         if (urgent && SelfCare.OnlyLonelyTooYoung(world, npc, rules, now)) urgent = false; // #978
         bool restock = NeedsRestocking(world, npc, index, ask: true);
         var eligibility = EligibilityOf(world, npc);

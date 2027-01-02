@@ -61,13 +61,14 @@ public static class WakeEffectRatchet
                ?? throw new InvalidOperationException($"{Field} ausente para {initialPopulation} em scale-sensor.json");
     }
 
-    /// <summary>Grava as frações medidas, mantendo os outros campos do baseline.</summary>
+    /// <summary>Grava as frações medidas, mantendo os outros campos do baseline. O número serve à vila de código e aos mundos do menu (#147): vale a maior das duas.</summary>
     public static void Record(params int[] populations)
     {
         string path = BaselinePath();
         var baseline = JsonNode.Parse(File.ReadAllText(path))!;
         foreach (int population in populations)
-            baseline[population.ToString(CultureInfo.InvariantCulture)]![Field] = Measure(population);
+            baseline[population.ToString(CultureInfo.InvariantCulture)]![Field] = Math.Max(Measure(population),
+                Count(population, LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultNeedsRules)).WithoutEffect);
         File.WriteAllText(path, baseline.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 

@@ -4058,6 +4058,38 @@
         ],
         "type": "object"
       },
+      "PresentationHouseStyle": {
+        "properties": {
+          "floors": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RoomFloor"
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pieces": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "walls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "pieces",
+          "floors",
+          "walls"
+        ],
+        "type": "object"
+      },
       "PresentationPlace": {
         "properties": {
           "fall": {
@@ -4095,6 +4127,59 @@
         "required": [
           "type",
           "kind"
+        ],
+        "type": "object"
+      },
+      "PresentationPlot": {
+        "properties": {
+          "depth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "x": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "y": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "width",
+          "depth"
         ],
         "type": "object"
       },
@@ -4388,6 +4473,153 @@
         ],
         "type": "object"
       },
+      "RailLine": {
+        "properties": {
+          "accel": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dwellSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "heightM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mps": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "pillars": {
+            "items": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "price": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "reachCells": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RailStop"
+            },
+            "type": "array"
+          },
+          "trains": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path",
+          "stops"
+        ],
+        "type": "object"
+      },
+      "RailStop": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "edgeM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "at"
+        ],
+        "type": "object"
+      },
       "ReadyPowerResponse": {
         "properties": {
           "block": {
@@ -4436,6 +4668,21 @@
       },
       "ResolutionResult": {
         "type": "integer"
+      },
+      "RoomFloor": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "color"
+        ],
+        "type": "object"
       },
       "SandboxNeedsDto": {
         "properties": {
@@ -4559,6 +4806,10 @@
               "integer",
               "string"
             ]
+          },
+          "followRun": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
@@ -4808,9 +5059,27 @@
               "array"
             ]
           },
+          "houseStyles": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationHouseStyle"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "places": {
             "items": {
               "$ref": "#/components/schemas/PresentationPlace"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "plots": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationPlot"
             },
             "type": [
               "null",
@@ -4838,6 +5107,15 @@
           "stones": {
             "items": {
               "$ref": "#/components/schemas/PresentationStone"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "trains": {
+            "items": {
+              "$ref": "#/components/schemas/RailLine"
             },
             "type": [
               "null",

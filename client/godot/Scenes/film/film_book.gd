@@ -26,9 +26,15 @@ static func parse(raw: Variant, errors: Array[String] = []) -> Array:
 		for shot in _list(film.get("shots"), SHOTS_MAX):
 			shots.append(_shot(shot))
 		if not shots.is_empty():
-			out.append({"id": film.id, "title": _text(film, "title"), "order": number(film, "order", 0.0, 0.0, 99.0), "shots": shots})
+			out.append({"id": film.id, "title": _text(film, "title"), "order": number(film, "order", 0.0, 0.0, 99.0), "shots": shots,
+				"power": _text(film, "power"), "people": film.get("people") if film.get("people") is Array else []})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order if a.order != b.order else a.id < b.id)
 	return out
+
+
+## O filme é de quem se joga? Sem `power` nem `people`, é de todos; com um deles, de quem tem o poder ou o nome.
+static func belongs(film: Dictionary, called: String, powers: Array) -> bool:
+	return (film.power == "" and film.people.is_empty()) or powers.has(film.power) or film.people.has(called)
 
 
 static func seconds_of(film: Dictionary) -> float:

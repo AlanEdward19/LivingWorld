@@ -19,6 +19,7 @@ namespace LivingWorld.Simulation.Emergencies;
 internal static class Holdups
 {
     private const double SightCells = 60, TouchCells = 3, LostCells = 8;
+    internal const long MaskedMs = 20 * 60_000;
 
     /// <summary>O caixa mais cheio da cidade que não é dele nem de onde trabalha.</summary>
     internal static Workplace? Till(WorldState world, EmergencyRules rules, Npc npc)
@@ -95,6 +96,12 @@ internal static class Holdups
         }
         long end = now + (scene.Kind == EmergencyScene.Robbery ? rules.RobberyMinutes * 60_000L : rules.HoldupSeconds * 1000L);
         Scenes.Keep(npc, Scenes.Author, scene.Id, at, now, end + WorldMillis.PerHour);
+        if (npc.ControllerId is null && world.DoubleLives is not null && world.DoubleLifeOf(npc.Id.Value) is not null && !DoubleLife.Masked(world, npc)) // #1505: quem tem uma máscara assalta com ela, e a tira longe dali
+        {
+            DoubleLife.Disguise(world, ctx, npc, true);
+            ctx.ScheduleEventAtMs(end + MaskedMs, EmergencySystem.SystemName, $"{EmergencySystem.Unmask}|{npc.Id.Value}");
+        }
+
         foreach (var other in held)
         {
             PsycheMechanic.Experience(world, other, LifeEventKind.Violence, npc.Id.Value, ctx.CurrentTick, 0.6);

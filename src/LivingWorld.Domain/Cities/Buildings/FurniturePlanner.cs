@@ -57,7 +57,7 @@ public static partial class FurniturePlanner
             var (w, d) = sizes is not null && i < sizes.Count ? sizes[i] : (1, 1);
             if (places?[i] is { } place)
             {
-                foreach (var body in Arranged(place, only ?? floorCells, w, d, walls, from, heads))
+                foreach (var body in Arranged(place, only ?? floorCells, w, d, walls, from, heads, taken))
                     if (FurniturePlacement.Refusal(body, floorCells, taken, doorways, walls, walkable, needWall: place == ObjectPlaces.Head) is null && Settle(i, body)) break;
                 continue;
             }

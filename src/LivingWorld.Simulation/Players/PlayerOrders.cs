@@ -44,6 +44,7 @@ public static class PlayerOrders
     public static Result<long> SellHouse(WorldState world, TickContext ctx, Npc seller, Household home, Building house)
     {
         if (home.Dwelling != house.Id) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa não é dela");
+        if (LivingWorld.Simulation.Fire.Fires.WhyUninhabitable(world, house) is { } shut) return Result<long>.Fail($"{PlayerCommands.Conflict} {shut}"); // #1434
         if (LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, seller, house.Id.Value)) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é alugada: só o dono vende"); // #1366
         var title = world.TenureOn ? world.Titles?.HomeOf(house.Id.Value) : null; // #171: só o dono vende, e quem compra fica dono
         if (title is not null && LivingWorld.Simulation.Economy.Tenure.Deeds.TieOf(world, title.Owner, home) != "propria")
@@ -107,16 +108,19 @@ public static class PlayerOrders
         PossessionWitness.OnOrder(world, ctx, npc, weight);
     }
 
+    /// <summary>O preço que o cenário dá à casa, pela parte dela que está de pé (#1434); 0 se ele não dá preço.</summary>
+    internal static long ListedPrice(WorldState world, Building house, LivingWorld.Domain.Cities.BuildingRecipe? recipe) =>
+        recipe?.Pricing is not null && world.FindCity(house.City) is { } city && BuildingValuation.ValueOf(new ValuationContext(world, city), house, recipe) is > 0 and var whole
+            ? Math.Max(1, (long)Math.Round(whole * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house))) : 0; // casa com preço nunca cai na conta da carteira
+
     /// <summary>A casa da mesma cidade, sem teto próprio, que pode pagar o preço; a de chefe mais rico, depois a de menor id.</summary>
     private static Household? BuyerFor(WorldState world, Household seller, Building house, out long price)
     {
-        long listed = 0;
-        if (world.FindCity(house.City) is { } city
-            && world.CityCatalog.BuildingRecipes.TryGetValue(house.BuildingTypeId, out var recipe) && recipe.Pricing is not null)
-            listed = BuildingValuation.ValueOf(new ValuationContext(world, city), house, recipe);
+        long listed = ListedPrice(world, house, world.CityCatalog.BuildingRecipes.GetValueOrDefault(house.BuildingTypeId));
         if (world.TenureOn) // #171: o preço do mundo (obra, tamanho, estado e procura), o mesmo de quem não é jogador
             listed = LivingWorld.Simulation.Economy.Tenure.HousePricing.Of(world, house,
                 LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, house.City, LivingWorld.Simulation.Economy.Tenure.HousePricing.Tenants(world)));
+        double share = world.Players.Possession.OfferShare * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house); // sem preço, a carteira de quem compra, pela parte de pé
         Household? best = null;
         long bestWallet = 0;
         price = 0;
@@ -125,7 +129,7 @@ public static class PlayerOrders
             if (candidate.Id == seller.Id || candidate.City != seller.City || candidate.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, candidate)) continue;
             if (candidate.Dwelling is { } d && !Rented(world, d)) continue;
             if (world.FindNpc(candidate.Head) is not { IsAlive: true } head) continue;
-            long offer = listed > 0 ? listed : (long)(head.Wallet.Amount * world.Players.Possession.OfferShare);
+            long offer = listed > 0 ? listed : (long)(head.Wallet.Amount * share);
             if (offer <= 0 || head.Wallet.Amount < offer || head.Wallet.Amount <= bestWallet) continue;
             best = candidate;
             bestWallet = head.Wallet.Amount;

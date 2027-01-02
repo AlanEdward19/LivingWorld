@@ -286,7 +286,11 @@ func _act(person: Dictionary, t: float, u: float) -> void:
 			else:
 				Poses.stand(r, fig.form, 0.4, breath)
 		"lie":
-			Poses.baby_lie(r, fig.form, breath)
+			if data.age < 2.0:
+				Poses.baby_lie(r, fig.form, breath)
+			else:
+				Poses.lie_flat(r, fig.form, breath)
+				r.face.blink = 1.0
 		"hold":
 			Poses.stand(r, fig.form, 0.3, breath)
 			Poses.hold(r, fig.form, Vector3(0, float(fig.form.size.tall) * 0.62, float(fig.form.size.tall) * 0.20), 0.22)
