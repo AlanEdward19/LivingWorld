@@ -152,6 +152,7 @@ public static class PowerWitness
     {
         if (power.Manifestations.Count > 0) DoubleLife.Seen(world, ctx, npc, power: power); // #1369
         Study.StudySecrets.Seen(world, ctx, npc, power.Id); // #1371
+        if (world.Press is not null && power.Manifestations.Count > 0) LivingWorld.Simulation.Press.PressIntake.Shown(world, ctx, npc); // #1566
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
         var runtime = carrier.Runtime ?? new PowerRuntime();

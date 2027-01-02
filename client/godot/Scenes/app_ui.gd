@@ -521,6 +521,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
 	app.player_frame.f6_pressed.connect(func(): Shortcuts.tell_timelines(app))
 	app.phone_button = preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
+	app.press_button = preload("res://Scenes/press/press_button.gd").attach(app, ui) # #1566: o jornal do mundo
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra

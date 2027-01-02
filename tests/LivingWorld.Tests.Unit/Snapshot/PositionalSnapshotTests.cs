@@ -213,6 +213,7 @@ public class PositionalSnapshotTests
         world.UseNeighborhoods(new LivingWorld.Domain.Cities.NeighborhoodRules { Areas = [new("Vila", 0, 0, 4, 4) { Patrol = 0.5 }] }); // #1367: sem bairros some do snapshot
         world.UseTransit(new LivingWorld.Domain.Transit.TransitRules(), new LivingWorld.Simulation.Transit.TransitLedger { Made = 3 }); // #1367: sem linha de ônibus some do snapshot
         world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules()); // #1369: emergências desligadas somem do snapshot
+        world.UsePress(new LivingWorld.Domain.Press.PressRules { Outlets = [new("folha", "Folha") { Voice = true }] }); // #1566: sem jornal somem do snapshot
         world.UseRailways(new LivingWorld.Domain.Railways.RailRules { Lines = [new("linha", "Linha", [[0.0, 0.0], [50.0, 0.0]], [new("A", [1, 1]), new("B", [49, 1])])] }); // #1505: sem trem somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 

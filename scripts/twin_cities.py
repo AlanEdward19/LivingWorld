@@ -708,8 +708,8 @@ def workplaces():
     stock = {"1": 2400, "2": 2400, "4": 480, "47": 80, "60": 160, "62": 40}
     prices = {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}
     table = {5: (12, 90000, stock, prices), 27: (6, 60000, stock, prices), 28: (6, 60000, stock, prices), 2: (30, 3600000, {}, {}), 3: (16, 1400000, {}, {}), 26: (16, 1200000, {}, {}), 25: (24, 6000000, {}, {}),
-             30: (10, 900000, {}, {}), 31: (16, 1700000, {}, {}), 33: (20, 3200000, {}, {}), 8: (6, 300000, {"3": 60}, {"3": 9}), 9: (8, 450000, {"3": 60}, {"3": 15}),
-             140: (40, 5000000, {}, {}), 141: (40, 5000000, {}, {}), 150: (20, 2000000, {}, {}), 148: (16, 1600000, {}, {}), 149: (10, 900000, {}, {}), 146: (8, 300000, {"3": 60}, {"3": 9}), 151: (4, 200000, {}, {}),
+             30: (10, 900000, {}, {}), 31: (8, 1700000, {}, {}), 33: (10, 3200000, {}, {}), 8: (6, 300000, {"3": 60}, {"3": 9}), 9: (8, 450000, {"3": 60}, {"3": 15}),
+             140: (40, 5000000, {}, {}), 141: (40, 5000000, {}, {}), 150: (20, 2000000, {}, {}), 148: (16, 1600000, {}, {}), 149: (7, 900000, {}, {}), 146: (8, 300000, {"3": 60}, {"3": 9}), 151: (4, 200000, {}, {}),
              4: (10, 600000, {str(k): 3 for k in range(20, 51) if k not in (40, 47)} | {"40": 200, "61": 20}, {})}
     return [{"LocationTypeId": NUMBER[k], **down(works[k]), "MaxVacancies": table[k][0], "Treasury": table[k][1], "Stock": table[k][2], "Prices": table[k][3]} for k in ORDER]
 
@@ -854,7 +854,8 @@ def put_in_the_world(d):
             continue
         jobs["careers"].append(known[career] | {"id": career + TAG, "name": TITLES[career], "employerType": NUMBER[kind]})
         if career in sells:
-            jobs["outsideSales"].append(sells[career] | {"career": career + TAG})
+            # o hospital abre com anos de folha no caixa: a nota de fora paga metade das horas, e o resto sai do caixa dele, não da bolsa da cidade (#1426)
+            jobs["outsideSales"].append(sells[career] | {"career": career + TAG} | ({"markup": 0.5} if career == CARE[0] else {}))
     for career, (base, kind, name, titles, markup) in EAST_JOBS.items():
         job = json.loads(ONE(known[base])) | {"id": career + EAST_TAG, "name": name, "employerType": NUMBER[kind]}
         if titles:
@@ -874,7 +875,7 @@ def put_in_the_world(d):
     jobs["careers"].append(police | {"id": "pericia" + TAG, "name": "Perícia de Centrolândia", "employerType": NUMBER[31], "levels": [
         police["levels"][0] | {"id": "perito", "title": "Perito criminal", "titleFemale": "Perita criminal", "wagePerHour": 17, "startHour": 11, "days": [0, 1, 2, 3, 4], "promoteAt": 101, "demoteBelow": 0}]})
     for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (149, 60, (0, 150)), (33, 30, (0, 150))):
-        jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
+        jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     d["CareerStart"] += [c | {"Career": own(c["Career"]), "Employer": c["Employer"] + first_job} for c in careers]
     open_real_shops(d, first_city)
     for k in (5, 27, 28):

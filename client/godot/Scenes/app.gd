@@ -142,6 +142,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var press_button ## #1566: o botão do jornal (Scenes/press/press_button.gd)
 var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)

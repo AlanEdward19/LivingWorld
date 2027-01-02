@@ -77,6 +77,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
         .. Group(WorldRulesScenarioLoader.LoadNeighborhoods, "Neighborhoods"), // #1367
         .. Group(WorldRulesScenarioLoader.LoadTransit, "Transit"), // #1367: linha de ônibus nova soma por Id
+        .. Group(WorldRulesScenarioLoader.LoadPress, "Press"), // #1566: jornal novo soma por Id
         .. Group(WorldRulesScenarioLoader.LoadRailways, "Railways"), // #1505: linha de trem nova soma por Id
         .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: true, Value: { } economy } ? WildlifeScenarioLoader.Load(json, economy) // #1427: bicho e planta por pacote
             : Result<WildlifeScenario?>.Fail(EconomyScenarioLoader.Load(json).Error!), "Wildlife"),

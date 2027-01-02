@@ -295,6 +295,8 @@ func _rebuild() -> void:
 		for bill in bills:
 			var tail := " · cortada" if bool(bill.get("cut", false)) else (" · atrasada" if bool(bill.get("late", false)) else "")
 			Cards.text(owed, "%s: %d%s · vence %s" % [String(bill.name), int(bill.open) + int(bill.get("fee", 0)), tail, String(bill.get("dueText", ""))], 15, Cards.BAD if tail != "" else Color.WHITE)
+			if int(bill.get("savingsTax", 0)) > 0:
+				Cards.text(owed, "Inclui %d de imposto sobre a poupança da casa: o cofre da cidade está abaixo da reserva." % int(bill.savingsTax), 13, Cards.SOFT)
 	Cards.notes(home, "Casa e compras", pantry_lines(career) + home_lines(career))
 	Cards.notes(home, "Saúde e comida da casa", health_lines(career))
 

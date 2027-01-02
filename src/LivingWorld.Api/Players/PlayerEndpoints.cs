@@ -208,6 +208,7 @@ public static class PlayerEndpoints
 
         app.MapPlayerHomeEndpoints(gateway, tokens, policy); // #264: modo comprar e construir (leitura)
         app.MapPlayerHotbarEndpoints(gateway, tokens, policy); // #1452: a barra de atalhos e a mão
+        app.MapPlayerPressEndpoints(gateway, tokens, policy); // #1566: jornal (leitura)
         app.MapPlayerPhoneEndpoints(gateway, tokens, policy); // #1366: celular (leitura)
         app.MapPlayerPowerEndpoints(gateway, tokens, policy); // ADR-0073: poderes, energia e formas
         app.MapPlayerGoalsEndpoints(gateway, tokens, policy); // #235: metas, habilidades e diário (só leitura)

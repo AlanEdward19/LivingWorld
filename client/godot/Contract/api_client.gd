@@ -496,6 +496,12 @@ func player_phone(player_id: String) -> Dictionary:
 	return _checked("/players/phone", {"status": response.status, "body": response.body}, "")
 
 
+## #1566: os jornais que esta pessoa pode ler agora, as edições guardadas e as decisões que esperam por ela. Só leitura; tudo se faz por `interact {kind:"press"}`.
+func player_press(player_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/press" % player_id.uri_encode(), null, _player_headers())
+	return _checked("/players/press", {"status": response.status, "body": response.body}, "")
+
+
 ## #264: o motor diz se o verbo de casa (`buy:objeto:andar:x:y:giro`, `wall:...`) vale agora e por quê, sem mudar nada (o fantasma verde ou vermelho).
 func player_home_check(player_id: String, verb: String) -> Dictionary:
 	var response: Dictionary = await transport.request("GET", "/players/%s/home/check?verb=%s" % [player_id.uri_encode(), verb.uri_encode()], null, _player_headers())

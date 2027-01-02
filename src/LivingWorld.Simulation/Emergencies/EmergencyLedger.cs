@@ -26,6 +26,9 @@ public sealed record EmergencyScene(long Id, string Kind, long Who, int X, int Y
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HelperPlus { get; init; }
     [JsonIgnore] public long Helper => HelperPlus - 1;
 
+    /// <summary>#1566: as moedas que o assalto levou; só vale para quem conta o fim da cena.</summary>
+    [JsonIgnore] public long Taken { get; init; }
+
     [JsonIgnore] public bool Aircraft => Kind is Plane or Flight;
 
     /// <summary>Onde (células) e a que altura (m) a cena está agora.</summary>

@@ -1,4 +1,9 @@
 {
+  "Press": {
+    "Outlets": [
+      {"Id": "mural", "Name": "Mural da praça", "Style": "crier", "Voice": true, "Channels": ["crier", "board"], "Hour": 10, "Slots": 3, "PerStaff": 3, "Readers": 0.45, "Sensation": 0.5, "VoicePay": 1, "TipPay": 0}
+    ]
+  },
   "Emergencies": {"Enabled": true},
   "Crime": { "Court": { "JailVisits": {}, "Patrol": {} } },
   "Fire": { "Enabled": true },
