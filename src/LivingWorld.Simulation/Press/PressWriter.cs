@@ -18,8 +18,8 @@ public static partial class PressWriter
         var topic = words.Topics[a.Topic];
         var style = words.Styles[outlet.Style];
         var open = style.Open;
-        int way = a.Way % (topic.Also.Count + 1);
-        var (title, body) = way == 0 ? (topic.Title, topic.Body) : (topic.Also[way - 1].Title, topic.Also[way - 1].Body);
+        var ways = words.Ways(outlet, a.Topic);
+        var (title, body) = ways[a.Way % ways.Count];
         string Say(bool en, PressText text) => Fill(world, words, a, en ? text.En : text.Pt, en, place);
         string Body(bool en)
         {
@@ -37,7 +37,7 @@ public static partial class PressWriter
         if (a.Whom is not null && a.Topic is ("holdup" or "theft" or "rescue-holdup")) yield return "victim-said";
         if (a.Dead > 0 && a.Topic is not ("murder" or "fall" or "obituary")) yield return a.Dead == 1 ? "dead-one" : "dead";
         if (a.First) yield return a.Earlier == 0 ? "first" : "another";
-        if (a.BeforeMs > 0 && !(a.Level == PressLevel.Face && a.Age < 18)) // de um menor não se dá nem o rastro
+        if (a.BeforeMs > 0)
             yield return a.BeforeLevel == PressLevel.Blur && a.Level == PressLevel.Suit ? "blur-suit" : a.BeforeLevel == PressLevel.Blur && a.Level == PressLevel.Face ? "blur-face"
                 : a.Level == PressLevel.Name && a.BeforeLevel < PressLevel.Name ? "to-name" : "again";
         if (a.Seers > 0 && a.Actor >= 0 && a.Level != PressLevel.None) yield return a.Seers == 1 ? "seen-one" : "seen";
