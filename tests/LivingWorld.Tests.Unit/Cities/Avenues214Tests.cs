@@ -49,12 +49,13 @@ public sealed class Avenues214Tests
 
     [Theory]
     [InlineData("noite-do-berco")]
+    [InlineData("campina-do-poente")]
     public void The_avenues_of_the_big_city_have_the_real_width_and_no_building_on_them(string period)
     {
         var world = Town(period);
         var places = world.Map.Settlements.Where(s => s.Avenues is not null).ToList();
         var lanes = places.SelectMany(s => s.Avenues!).ToHashSet();
-        var streets = places.SelectMany(s => s.Streets).ToHashSet();
+        var streets = places.SelectMany(s => s.Streets.Except(s.Walks ?? [])).ToHashSet(); // o calçadão da quadra passa por baixo do prédio dela
         Assert.NotEmpty(lanes);
         int walk = 0, sides = 0;
         foreach (var building in world.Buildings)
