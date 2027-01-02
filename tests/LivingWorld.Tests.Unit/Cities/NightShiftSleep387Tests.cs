@@ -121,10 +121,11 @@ public class NightShiftSleep387Tests
         // #410 (#380: soma de sementes, como Layers361): o controle das sementes do teste acima juntas, com o mesmo limite (3 h acordado, em média). O passatempo da manhã é da agenda de cada semente (a TV
         // cansa mais que o sofá): sem o dado o vigia fica 2,8 a 3,8 h de pé nas sementes 280/275/11/5/4/276 (na 280, 5,1 h antes da #410 e 2,9 h depois); com o dado, 0,2 a 0,4 h em todas
         ulong[] seeds = [280, 275, 11];
-        var now = seeds.Select(s => AwakeAfterArrival(r => SandboxFixtures.WithoutTradesman(r), s)).ToList(); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
+        // #1534: e sem a roupa em peças (com ela o controle dá 2,4 a 3,2 h nas seis sementes; sem ela, 2,5 a 4,4): o que se mede é a regra do sono
+        var now = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutFashion(r); SandboxFixtures.WithoutTradesman(r); }, s)).ToList(); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         // #468: o par é no mesmo mapa, o bairro antigo (a diferença é só a regra); o limite vale também no bairro de hoje
-        var with = seeds.Select(s => AwakeAfterArrival(r => { SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); }, s)).ToList();
-        var before = seeds.Select(s => AwakeAfterArrival(r => { SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
+        var with = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutFashion(r); SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); }, s)).ToList();
+        var before = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutFashion(r); SmallMaps.OldNeighborhood(r); SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
         Assert.All(now.Concat(with), h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar (hoje {string.Join(", ", now.Select(x => x.ToString("F2")))}; bairro antigo {string.Join(", ", with.Select(x => x.ToString("F2")))})"));
         Assert.True(before.Average() >= 3, $"sem o dado o vigia ficava acordado {string.Join(", ", before.Select(x => x.ToString("F2")))} h (com o dado {string.Join(", ", with.Select(x => x.ToString("F2")))} h)");
     }
@@ -190,10 +191,11 @@ public class NightShiftSleep387Tests
     [Trait("Speed", "Slow")]
     public void Control_by_construction_without_the_data_who_goes_to_bed_due_a_shower_puts_the_pajama_on_twice()
     {
-        var now = DressesBeforeBed(_ => { });
+        // #1534: sem a roupa em peças; com ela, nesta manhã, a esposa elogia o vigia no meio da troca e ele recomeça (o pijama só entra uma vez, mas a conta é de trocas começadas)
+        var now = DressesBeforeBed(r => SandboxFixtures.WithoutFashion(r));
         // #468: o achado é da casa antiga, onde o vigia já estava à cama quando o banho vagava: o par é nela, nos dois lados, e o limite vale também na de hoje
-        var with = DressesBeforeBed(r => SmallMaps.OldNeighborhood(r));
-        var before = DressesBeforeBed(r => { SmallMaps.OldNeighborhood(r); NoShowerFirst(r); });
+        var with = DressesBeforeBed(r => { SandboxFixtures.WithoutFashion(r); SmallMaps.OldNeighborhood(r); });
+        var before = DressesBeforeBed(r => { SandboxFixtures.WithoutFashion(r); SmallMaps.OldNeighborhood(r); NoShowerFirst(r); });
         Assert.True(now.Showered && now.Dresses == 1, $"com o dado: banho {now.Showered}, trocas {now.Dresses}");
         Assert.True(with.Showered && with.Dresses == 1, $"com o dado, no bairro antigo: banho {with.Showered}, trocas {with.Dresses}");
         Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {with.Dresses})");
