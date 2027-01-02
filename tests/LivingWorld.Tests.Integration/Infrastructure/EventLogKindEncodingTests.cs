@@ -91,6 +91,29 @@ public class EventLogKindEncodingTests
             loaded.Select(e => (e.Payload, e.Kind)).ToArray());
     }
 
+    /// <summary>Um acontecimento de um tick anterior ao último gravado: entra no tick dele, e nem ele nem os já gravados (nem os de depois) trocam de tipo na releitura,
+    /// com o repositório que gravou ou com outro.</summary>
+    [Theory]
+    [InlineData(1)] // tick que já tem acontecimentos: o número dele batia com um deles
+    [InlineData(2)] // tick vazio: entrava, e deslocava os tipos de todos os seguintes
+    public void An_event_older_than_the_last_one_on_disk_is_kept_and_no_kind_changes(long tick)
+    {
+        using var context = OpenDb();
+        var repository = new SqliteWorldRepository(context);
+        void Save(long at, params WorldEvent[] events) => repository.SaveSnapshotWithEvents(BranchId.Root, at, "{}", "c", "v", events);
+        Save(3, new(1, WorldEventKind.Birth, "a", EventId: 1), new(3, WorldEventKind.Death, "b", EventId: 2), new(3, WorldEventKind.Birth, "c", EventId: 3));
+        Save(4, new(tick, WorldEventKind.Marriage, "atrasado", EventId: 4), new(tick, WorldEventKind.Death, "atrasado 2", EventId: 5), new(4, WorldEventKind.Trade, "d", EventId: 6));
+        repository = new SqliteWorldRepository(context);
+        Save(5, new(5, WorldEventKind.Marriage, "e", EventId: 7), new(5, WorldEventKind.Trade, "f", EventId: 8));
+
+        (long, string, string)[] expected =
+        [
+            (1, "a", "Birth"), (tick, "atrasado", "Marriage"), (tick, "atrasado 2", "Death"), (3, "b", "Death"), (3, "c", "Birth"), (4, "d", "Trade"), (5, "e", "Marriage"), (5, "f", "Trade"),
+        ];
+        Assert.Equal(expected, repository.LoadEvents(BranchId.Root).Select(e => (e.Tick, e.Payload, e.Kind)));
+        Assert.Equal(expected.Where(e => e.Item3 == "Marriage"), repository.LoadEventsWithCauses(BranchId.Root, ["Marriage"], 0).Select(e => (e.Tick, e.Payload, e.Kind)));
+    }
+
     [Fact]
     public void Repository_round_trip_interns_repeated_kinds_on_disk()
     {
