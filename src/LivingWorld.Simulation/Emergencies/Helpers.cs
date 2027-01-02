@@ -36,7 +36,7 @@ internal static class Helpers
             else
             {
                 bool gifted = world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { IsManifested: true };
-                if (far > (gifted ? PowerEarCells : rules.HelpCells)) continue;
+                if (far > (gifted ? PowerEarCells : rules.HelpCells) || Unmoved(world, npc, scene)) continue;
                 double brave = (npc.Personality.Altruism + 100 - npc.Personality.RiskAversion) / 200.0;
                 if (ctx.OneShot($"emergency-help-{scene.Id}-{npc.Id.Value}").NextDouble() >= brave * (gifted ? 0.9 : 0.35)) continue;
                 worth = (gifted ? 3 : 1) * brave / (1 + far / 20);
@@ -49,6 +49,15 @@ internal static class Helpers
         long arrives = Scenes.Send(world, ctx, best, Scenes.Helper, scene.Id, at, now, runs: true);
         if (scene.Kind == EmergencyScene.Ledge) arrives += (long)(scene.HeightM * 1500); // a escada
         ctx.ScheduleEventAtMs(arrives, EmergencySystem.SystemName, $"{EmergencySystem.Help}|{scene.Id}|{best.Id.Value}");
+    }
+
+    /// <summary>#1566: quem escolheu viver fora da lei não acode um estranho num assalto; só quem ele quer bem.</summary>
+    private static bool Unmoved(WorldState world, Npc npc, EmergencyScene scene)
+    {
+        if (world.DoubleLives is null || world.DoubleLifeOf(npc.Id.Value) is not { Side: HiddenLife.Outlaw }) return false;
+        foreach (long id in scene.Held ?? [])
+            if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, new NpcId(id)), out var tie) && tie.Affection >= 20) return false;
+        return true;
     }
 
     internal static void Arrived(WorldState world, TickContext ctx, EmergencyRules rules, EmergencyScene scene, Npc npc, long now)

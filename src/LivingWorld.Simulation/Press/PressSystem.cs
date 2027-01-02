@@ -18,7 +18,7 @@ namespace LivingWorld.Simulation.Press;
 public sealed class PressSystem : ISimulationSystem
 {
     public const string SystemName = "press";
-    internal const string Edition = "edition", Trip = "trip", There = "there", Back = "back";
+    internal const string Edition = "edition", Trip = "trip", There = "there", Back = "back", Reading = "reading";
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
@@ -27,6 +27,7 @@ public sealed class PressSystem : ISimulationSystem
     {
         if (world.PressRules is not { } rules || world.Press is not { } press) return;
         long now = ctx.CurrentMs, dayMs = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour, day = now / dayMs;
+        PressAgenda.Daily(world, ctx, day);
         foreach (var outlet in rules.Outlets)
         {
             var staff = Staff(world, outlet);
@@ -50,10 +51,13 @@ public sealed class PressSystem : ISimulationSystem
             case Edition:
                 PressEditor.Close(world, ctx, rules, outlet, desk, Staff(world, outlet));
                 break;
+            case Reading when p.Length == 3 && desk.Editions.Find(e => e.No == Id(p[2])) is { } edition:
+                PressReaders.Spread(world, ctx, rules, outlet, desk, edition);
+                break;
             case Trip or There or Back when p.Length == 4 && press.LeadOf(Id(p[2])) is { } lead && world.FindNpc(new NpcId(Id(p[3]))) is { IsAlive: true } npc:
                 PressTrips.Step(world, ctx, rules, outlet, lead, npc, p[0], evt.TargetMs);
                 break;
-            case Back when p.Length == 4 && world.FindNpc(new NpcId(Id(p[3]))) is { IsAlive: true } late: // a pista venceu com ele na rua
+            case There or Back when p.Length == 4 && world.FindNpc(new NpcId(Id(p[3]))) is { IsAlive: true } late: // a pista venceu com ele na rua
                 PressTrips.Release(world, late);
                 break;
         }
@@ -131,7 +135,7 @@ public sealed class PressSystem : ISimulationSystem
                 if (lead.City != desk.City) chance *= 0.3 + weight / 120.0; // de longe só chega o que é grande
                 var draw = ctx.OneShot($"press-learn-{lead.Id}-{outlet.Id}-{day}");
                 if (draw.NextDouble() >= Math.Min(0.97, chance)) continue;
-                known = new PressKnown { Outlet = outlet.Id, Reporter = Assign(desk, lead, staff, busy, draw).Id.Value };
+                known = new PressKnown { Outlet = outlet.Id, Reporter = Assign(world, desk, lead, staff, busy, draw).Id.Value };
                 lead.Known.Add(known);
             }
             if (known.Stage != PressKnown.Heard || world.FindNpc(new NpcId(known.Reporter)) is not { IsAlive: true } reporter) continue;
@@ -147,11 +151,11 @@ public sealed class PressSystem : ISimulationSystem
         lead.Official || lead.Seers.Exists(s => s.Npc >= 0 && world.FindNpc(new NpcId(s.Npc)) is { } who && Folk(world, who)) || world.FindNpc(new NpcId(lead.Actor)) is { } actor && Folk(world, actor);
 
     /// <summary>Quem já acompanha a pessoa fica com a história; senão, quem tem menos na mão. O chefe da redação só pega o que sobra.</summary>
-    private static Npc Assign(PressDesk desk, PressLead lead, List<Npc> staff, Dictionary<long, int> busy, WorldRng rng)
+    private static Npc Assign(WorldState world, PressDesk desk, PressLead lead, List<Npc> staff, Dictionary<long, int> busy, WorldRng rng)
     {
         Npc? best = null;
         double most = double.MinValue;
-        long follows = desk.StoryOf(lead.Actor)?.Reporter ?? -1;
+        long follows = PressEditor.StoryOf(world, desk, lead)?.Reporter ?? -1;
         foreach (var npc in staff)
         {
             double worth = (npc.Id.Value == follows ? 5 : 0) - busy.GetValueOrDefault(npc.Id.Value) + npc.Personality.Openness / 200.0 + rng.NextDouble();

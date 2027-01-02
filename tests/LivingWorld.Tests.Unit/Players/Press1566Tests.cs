@@ -59,7 +59,13 @@ public class Press1566Tests
         return lead;
     }
 
-    private static void Close(PowerArena a, PressDesk desk) => PressEditor.Close(a.World, a.Ctx, a.World.PressRules!, a.World.PressRules!.Outlets[0], desk, []);
+    /// <summary>Fecha a edição, e quem lê a lê (no mundo, ao longo da manhã).</summary>
+    private static void Close(PowerArena a, PressDesk desk)
+    {
+        var (rules, outlet, no) = (a.World.PressRules!, a.World.PressRules!.Outlets[0], desk.No);
+        PressEditor.Close(a.World, a.Ctx, rules, outlet, desk, []);
+        if (desk.No > no) PressReaders.Spread(a.World, a.Ctx, rules, outlet, desk, desk.Editions[^1]);
+    }
 
     private static void Is(Npc npc, int loyal = 50, int honest = 50, int kind = 50, int ambitious = 50, int fears = 50, int rash = 50, int outgoing = 50) =>
         npc.ImprintPersonality(npc.Personality with { Loyalty = loyal, Conscientiousness = honest, Altruism = kind, Agreeableness = kind, Ambition = ambitious, RiskAversion = fears, Impulsivity = rash, Extroversion = outgoing });
@@ -146,7 +152,7 @@ public class Press1566Tests
         Lead(a, "rescue-holdup", a.Hero, PressLevel.Name, 4, power: true);
         Close(a, desk);
         var (suit, face) = (desk.Editions[0].Articles[0], desk.Editions[1].Articles[0]);
-        Assert.Equal((a.Hero.Name, 0L, false), (face.Who, face.Before, face.First)); // salvou de cara limpa: é notícia, mas ninguém sabe que é o mesmo
+        Assert.Equal((null, PressLevel.Face, 0L, false), (face.Who, face.Level, face.Before, face.First)); // salvou de cara limpa: é notícia, mas ninguém sabe que é o mesmo
         Assert.Equal((suit.Id, PressLevel.Suit), (Assert.Single(desk.Stories).Article, desk.Stories[0].LastLevel));
         Assert.False(a.World.Press!.Exposed(a.Hero.Id.Value));
     }
@@ -344,12 +350,224 @@ public class Press1566Tests
         var a = Arena();
         Mask(a);
         Assert.False(DoubleLife.Knows(a.World, a.Hero, a.Other));
-        PressSecrets.Clue(a.World, a.Ctx, Gazette, a.Other, a.Hero, 55, 900);
+        var (one, two, rumor) = (Apart(a, 0), Apart(a, 1), Apart(a, 2));
+        foreach (var eye in new[] { one, two }) DoubleLife.Clue(a.World, a.Ctx, a.Hero, eye, 100, null);
+        DoubleLife.Clue(a.World, a.Ctx, a.Hero, rumor, 100, one.Id.Value); // só ouviu dizer
+        var rules = a.World.PressRules!;
+        for (int i = 0; i < 3; i++) PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: true, one.Id.Value); // a mesma boca, três vezes
+        PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: true, rumor.Id.Value);
+        Assert.Equal([one.Id.Value], a.World.Press!.ProbeOf(Gazette.Id, a.Hero.Id.Value)!.Sources);
         Assert.Empty(a.World.Press!.Deals);
-        PressSecrets.Clue(a.World, a.Ctx, Gazette, a.Other, a.Hero, 55, 901);
+        PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: true, two.Id.Value);
         Assert.True(DoubleLife.Knows(a.World, a.Hero, a.Other));
         Assert.Equal(PressDeal.Decide, Assert.Single(a.World.Press.Deals).Kind);
-        Assert.Equal([901L], PressSecrets.Chain(DoubleLife.Knowers(a.World, a.Hero), a.Other.Id.Value));
+        Assert.Equal([two.Id.Value], PressSecrets.Chain(DoubleLife.Knowers(a.World, a.Hero), a.Other.Id.Value));
+    }
+
+    /// <summary>O enésimo adulto que não é da casa do herói, do repórter nem dos outros.</summary>
+    private static Npc Apart(PowerArena a, int at) =>
+        a.World.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.AgeYears(a.World.CurrentDate) >= 18 && n.Household is not null && n.Household != a.Hero.Household && n.Household != a.Other.Household).DistinctBy(n => n.Household!.Value.Value).ElementAt(at);
+
+    [Fact]
+    public void Nobody_is_paid_or_counted_twice_for_the_same_secret()
+    {
+        var a = Arena();
+        Mask(a);
+        var who = Apart(a, 0);
+        DoubleLife.Clue(a.World, a.Ctx, a.Hero, who, 100, null);
+        Assert.True(PressSecrets.Asks(a.World, Gazette.Id, a.Hero, who));
+        Assert.False(PressSecrets.Asks(a.World, Gazette.Id, a.Hero, who));
+        int clues = a.World.Press!.ProbeOf(Gazette.Id, a.Hero.Id.Value)!.Sources.Count;
+        Is(who, loyal: 0, honest: 0, kind: 0, ambitious: 100, outgoing: 100, rash: 100);
+        for (int i = 0; i < 20; i++) PressTalk.Ask(a.World, a.Ctx, a.World.PressRules!, Gazette, null, a.Other, who, a.Hero);
+        Assert.Equal(clues, a.World.Press.ProbeOf(Gazette.Id, a.Hero.Id.Value)!.Sources.Count);
+    }
+
+    [Fact]
+    public void Weeks_of_work_reach_the_name_without_any_witness()
+    {
+        var a = Arena();
+        Mask(a);
+        var rules = a.World.PressRules!;
+        int slips = 0;
+        while (a.World.Press!.Deals.Count == 0 && slips < 99)
+        {
+            PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: false, Apart(a, 0).Id.Value);
+            slips++;
+        }
+        Assert.InRange(slips, 8, 20);
+        Assert.True(DoubleLife.Knows(a.World, a.Hero, a.Other));
+    }
+
+    [Fact]
+    public void The_secret_of_a_child_is_never_found_charged_sold_or_printed()
+    {
+        var a = Arena();
+        Mask(a);
+        var desk = Desk(a);
+        Young(a.World, a.Hero, 15);
+        var rules = a.World.PressRules!;
+        foreach (int i in new[] { 0, 1 })
+        {
+            DoubleLife.Clue(a.World, a.Ctx, a.Hero, Apart(a, i), 100, null);
+            PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: true, Apart(a, i).Id.Value);
+        }
+        Assert.Empty(a.World.Press!.Deals);
+        Assert.False(DoubleLife.Knows(a.World, a.Hero, a.Other));
+        a.Hero.CreditWallet(new Money(1000));
+        foreach (string path in new[] { PressDeal.Publish, PressDeal.Blackmail, PressDeal.Sale })
+        {
+            var deal = new PressDeal { Id = 77, Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value };
+            PressSecrets.Choose(a.World, a.Ctx, rules, deal, a.Other, a.Hero, path);
+            Assert.Equal((PressDeal.Guard, 0L), (deal.Kind, (long)deal.Amount));
+        }
+        Lead(a, "identity", a.Hero, PressLevel.Name, 0);
+        Lead(a, "fire", null, PressLevel.None, 0, dead: 2);
+        Close(a, desk);
+        Assert.Equal(["fire"], desk.Editions[^1].Articles.Select(x => x.Topic));
+        Assert.False(a.World.Press.Exposed(a.Hero.Id.Value));
+    }
+
+    private static void Young(WorldState world, Npc npc, int years) =>
+        typeof(Npc).GetProperty(nameof(Npc.BirthDate))!.SetValue(npc, world.CurrentDate.AddYears(-years));
+
+    // ---------------- de que se trata, onde e quem ----------------
+
+    [Fact]
+    public void A_theft_names_only_who_somebody_points_to()
+    {
+        var a = Arena();
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        var (victim, eye, wrong) = (Apart(a, 0), Apart(a, 1), Apart(a, 2));
+        string Told(long id) => $"{a.Hero.Id.Value}|{victim.Id.Value}|pessoa|fome|moeda|50|50|levou|1|{id}";
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.TheftCommitted, Told(-1), "crime");
+        var unseen = Assert.Single(a.World.Press!.Leads);
+        Assert.Equal((-1L, victim.Id.Value, 50L), (unseen.Actor, unseen.Victim, unseen.Count)); // ninguém viu: a vítima só sabe o que sumiu
+        Assert.Equal((victim.Id.Value, PressLevel.None), (Assert.Single(unseen.Seers).Npc, unseen.Seers[0].Level));
+
+        a.World.Press.Leads.Clear();
+        var book = a.World.Crime!;
+        var open = new CrimeCase { Id = 5, Kind = CrimeKind.Theft, Accused = wrong.Id.Value, Victim = victim.Id.Value };
+        open.Knowers.Add(new CaseKnower { Npc = eye.Id.Value, Accused = wrong.Id.Value });
+        book.Cases.Add(open);
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.TheftCommitted, Told(5), "crime");
+        Assert.Equal(wrong.Id.Value, Assert.Single(a.World.Press.Leads).Actor); // o apontado, e não quem foi
+    }
+
+    [Fact]
+    public void The_story_belongs_to_the_city_where_it_happened()
+    {
+        var a = Arena();
+        var start = a.Hero.CurrentLocation;
+        Place(a.World, a.Other, new CellCoord(start.X + 2, start.Y));
+        var home = a.Hero.City;
+        var away = new LivingWorld.Domain.Cities.City(a.World.NextCityId(), new CellCoord(start.X + 1, start.Y), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        a.World.AddCity(away);
+        PressIntake.Shown(a.World, a.Ctx, a.Hero);
+        Assert.NotEqual(home, away.Id);
+        Assert.Equal(away.Id.Value, Assert.Single(a.World.Press!.Leads).City);
+    }
+
+    [Fact]
+    public void A_kidnapping_nobody_saw_is_a_disappearance_and_only_if_somebody_misses_the_person()
+    {
+        var a = Arena();
+        var taken = a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) >= 18 && n.Household is { } h && a.World.FindHousehold(h)!.Members.Any(m => m != n.Id && a.World.FindNpc(m) is { IsAlive: true } k && k.AgeYears(a.World.CurrentDate) >= 18));
+        void Take(string why, int seen) => PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Kidnapped, $"{a.Hero.Id.Value}|{taken.Id.Value}|{why}|adulto|10|{seen}|1", "crime");
+        Take("resgate", 0);
+        Assert.Equal("missing", Assert.Single(a.World.Press!.Leads).Topic);
+        a.World.Press.Leads.Clear();
+        Take("posse", 2);
+        var lead = Assert.Single(a.World.Press.Leads);
+        Assert.True(lead is { Topic: "kidnap", Nameless: true });
+        lead.Known.Add(new PressKnown { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Stage = PressKnown.Reported, There = true });
+        var desk = Desk(a);
+        Close(a, desk);
+        Assert.Null(Assert.Single(desk.Editions[0].Articles).Whom);
+    }
+
+    [Fact]
+    public void A_wedding_with_a_minor_is_no_news()
+    {
+        var a = Arena();
+        var (one, two) = (Apart(a, 0), Apart(a, 1));
+        Young(a.World, two, 16);
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Marriage, $"{one.Id.Value}|{two.Id.Value}", "family");
+        Assert.Empty(a.World.Press!.Leads);
+    }
+
+    [Fact]
+    public void Who_is_held_or_asleep_reads_nothing_and_a_paper_by_a_resident_pays_the_town()
+    {
+        var a = Arena(Gazette with { Price = 2, Channels = [PressOutlet.Paper] });
+        var desk = Desk(a);
+        foreach (var npc in a.World.Npcs.Where(n => n.IsAlive)) npc.CreditWallet(new Money(100));
+        var sleeper = Apart(a, 0);
+        foreach (var npc in a.World.Npcs.Where(n => n.Household == sleeper.Household)) npc.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Sleep, a.Ctx.CurrentMs);
+        var town = a.World.FindCity(a.Hero.City)!;
+        long all = town.Treasury.Amount + a.World.Npcs.Sum(n => n.Wallet.Amount), till = town.Treasury.Amount;
+        Lead(a, "fire", null, PressLevel.None, 0, dead: 2);
+        Close(a, desk);
+        Assert.DoesNotContain(sleeper.Psyche?.Heard ?? [], h => h.What == WorldEventKind.NewsPublished);
+        Assert.Contains(a.World.Npcs, n => n.Psyche?.Heard?.Any(h => h.What == WorldEventKind.NewsPublished) == true);
+        Assert.True(town.Treasury.Amount > till);
+        Assert.Equal(all, town.Treasury.Amount + a.World.Npcs.Sum(n => n.Wallet.Amount));
+    }
+
+    [Fact]
+    public void A_printed_secret_is_a_mark_and_not_a_list_of_everybody()
+    {
+        var a = Arena();
+        Mask(a);
+        DoubleLife.Publish(a.World, a.Hero);
+        var life = a.World.DoubleLifeOf(a.Hero.Id.Value)!;
+        Assert.True(life.Public);
+        Assert.Empty(life.Knowers ?? []);
+        Assert.True(DoubleLife.Knows(a.World, a.Hero, a.Other));
+    }
+
+    [Fact]
+    public void The_player_who_saw_it_tells_the_paper_only_if_he_wants_to()
+    {
+        var a = Arena(player: true);
+        Desk(a);
+        var lead = Lead(a, "power", a.Other, PressLevel.Face, 0, power: true);
+        lead.Known.Clear();
+        lead.Seers.Add(new PressSeer(a.Hero.Id.Value, PressLevel.Face));
+        var known = new PressKnown { Outlet = Gazette.Id, Reporter = a.Other.Id.Value };
+        lead.Known.Add(known);
+        var reporter = Apart(a, 0);
+        PressTalk.Interview(a.World, a.Ctx, a.World.PressRules!, Gazette, lead, known, reporter, there: true);
+        Assert.Equal(PressLevel.None, known.Level);
+        a.World.Press!.Desks[0].Voice = reporter.Id.Value;
+        Place(a.World, reporter, new CellCoord(a.Hero.CurrentLocation.X + 1, a.Hero.CurrentLocation.Y));
+        Assert.True(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, lead.Id, $"{PressTips.TellScene}:{Gazette.Id}").IsSuccess);
+        Assert.Equal(PressLevel.Face, known.Level);
+        Assert.False(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, lead.Id, $"{PressTips.TellScene}:{Gazette.Id}").IsSuccess);
+    }
+
+    [Fact]
+    public void A_holdup_says_when_where_what_was_taken_and_who_told_it_and_the_wording_changes()
+    {
+        var a = Arena();
+        var article = new PressArticle { Topic = "holdup", Actor = -1, Whom = "Rui Alves", City = a.Hero.City.Value, Count = 1, Spot = "near", SpotOf = 7, Ms = 21L * 3_600_000, Recent = true };
+        string Text(bool en) => PressWriter.Of(a.World, Gazette, article, _ => "Padaria Central") is var p && en ? p.Title.En + " " + p.Body.En : PressWriter.Of(a.World, Gazette, article, _ => "Padaria Central").Title.Pt + " " + PressWriter.Of(a.World, Gazette, article, _ => "Padaria Central").Body.Pt;
+        foreach (string part in new[] { "21h", "perto da Padaria Central", "Levaram 1 moeda.", "Rui Alves contou" }) Assert.Contains(part, Text(false));
+        foreach (string part in new[] { "9 pm", "near Padaria Central", "Rui Alves told" }) Assert.Contains(part, Text(true));
+        article.Persona = "o Capitão Geada";
+        (article.Actor, article.Level, article.Topic, article.Whom, article.Count) = (a.Hero.Id.Value, PressLevel.Suit, "rescue-plane", null, 0);
+        article.Way = 1;
+        Assert.Contains("graças ao Capitão Geada", Text(false));
+
+        var desk = Desk(a);
+        var ways = new List<int>();
+        for (int i = 0; i < 4; i++)
+        {
+            Lead(a, "fire", null, PressLevel.None, 0);
+            Close(a, desk);
+            ways.Add(desk.Editions[^1].Articles[0].Way % 3);
+        }
+        for (int i = 1; i < 4; i++) Assert.NotEqual(ways[i - 1], ways[i]);
     }
 
     // ---------------- o que o repórter faz ----------------
@@ -495,7 +713,7 @@ public class Press1566Tests
         var deal = new PressDeal { Id = 77, Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value };
         a.World.Press!.Deals.Add(deal);
         PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, deal, a.Other, a.Hero, PressDeal.Blackmail);
-        var offer = Assert.Single(PlayerInteractions.Offers(a.World, a.Hero), o => o.Kind == PressViews.Kind);
+        var offer = Assert.Single(PlayerInteractions.Offers(a.World, a.Hero), o => o.Kind == PressViews.Kind && o.Id == deal.Id);
         Assert.Equal(5, offer.Verbs.Count);
         long before = a.Hero.Wallet.Amount, asked = deal.Amount;
         Assert.True(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, offer.Kind, offer.Id, PressSecrets.Pay).IsSuccess);
@@ -510,7 +728,7 @@ public class Press1566Tests
         var a = Arena();
         var desk = Desk(a);
         var child = a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) < 14);
-        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Kidnapped, $"{a.Hero.Id.Value}|{child.Id.Value}|resgate|crianca|10|0|1", "crime");
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Kidnapped, $"{a.Hero.Id.Value}|{child.Id.Value}|resgate|crianca|10|1|1", "crime");
         PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Verdict, $"{a.Hero.Id.Value}|{a.Other.Id.Value}|4|violencia_sexual|culpado|cadeia|0|1", "crime");
         PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.SexualAssault, $"{a.Hero.Id.Value}|{a.Other.Id.Value}|adulto", "crime");
         Assert.Equal(["kidnap", "verdict"], a.World.Press!.Leads.Select(l => l.Topic));
@@ -560,8 +778,8 @@ public class Press1566Tests
         Assert.DoesNotContain("jornal", said, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("reportagem", said, StringComparison.OrdinalIgnoreCase);
         var titles = new HashSet<string>();
-        for (article.Id = 3; article.Id < 9; article.Id++) titles.Add(PressWriter.Of(a.World, Gazette, article).Title.En);
-        Assert.Equal(3, titles.Count);
+        for (article.Way = 0; article.Way < 8; article.Way++) titles.Add(PressWriter.Of(a.World, Gazette, article).Title.En);
+        Assert.Equal(4, titles.Count);
     }
 
     [Fact]

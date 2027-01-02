@@ -12,7 +12,7 @@ public sealed partial class PlayerCommandGateway
         {
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
-            return PressViews.Of(world, npc) is { } view
+            return PressViews.Of(world, npc, Names is { } names ? names.For(world).LocationType : null) is { } view
                 ? new PlayerReply(StatusCodes.Status200OK, view, null)
                 : new PlayerReply(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} sem jornal neste mundo");
         }

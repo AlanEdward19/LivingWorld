@@ -151,7 +151,7 @@ public static class EventInvolvementReader
             WorldEventKind.VehicleMended => new(HouseholdId: L(0)),
             WorldEventKind.NewsPublished => new(SubjectId: L(3) is >= 0 and var named ? named : null, OtherId: L(4) is >= 0 and var whom ? whom : null, CityId: S(9)), // #1566
             WorldEventKind.SecretBlackmailed => new(SubjectId: L(1), AuthorId: L(0), Outcome: S(3)),
-            WorldEventKind.SecretSold => new(SubjectId: L(2), AuthorId: L(0), OtherId: L(1)),
+            WorldEventKind.SecretSold => new(SubjectId: L(0), OtherId: L(1)), // #1566: a venda é às escondidas: de quem é o segredo não se diz
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
     }

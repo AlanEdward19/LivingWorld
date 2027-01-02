@@ -34,13 +34,15 @@ internal static class PressIntake
                     Crime(world, ctx, p[4] == "morto" ? "murder" : "assault", hitter, hurt, official: p[4] == "morto", dead: p[4] == "morto" ? 1 : 0);
                 break;
             case WorldEventKind.Homicide when Person(world, p, 0) is { } dead:
-                Put(world, ctx, new PressLead { Topic = "murder", Victim = dead.Id.Value, Child = Child(world, dead), Official = true, Dead = 1 }, dead.City, dead.CurrentLocation);
+                Put(world, ctx, new PressLead { Topic = "murder", Victim = dead.Id.Value, Child = Child(world, dead), Official = true, Dead = 1 }, Nearest(world, dead.CurrentLocation), dead.CurrentLocation);
                 break;
             case WorldEventKind.TheftCommitted when p[7] == "levou" && Person(world, p, 0) is { } thief:
-                Crime(world, ctx, "theft", thief, Person(world, p, 1), official: Long(p, 6) >= 200, count: Long(p, 6));
+                Theft(world, ctx, thief, Person(world, p, 1), Long(p, 6), Long(p, 9));
                 break;
             case WorldEventKind.Kidnapped when Person(world, p, 1) is { } taken:
-                Put(world, ctx, new PressLead { Topic = "kidnap", Victim = taken.Id.Value, Child = p[3] == "crianca" || Child(world, taken), Official = true }, taken.City, taken.CurrentLocation);
+                bool seen = Long(p, 5) > 0;
+                if (!seen && !Missed(world, taken)) break; // ninguém viu e ninguém deu falta
+                Put(world, ctx, new PressLead { Topic = seen ? "kidnap" : "missing", Victim = taken.Id.Value, Child = p[3] == "crianca" || Child(world, taken), Nameless = p[2] == "posse", Official = true }, taken.City, taken.CurrentLocation);
                 break;
             case WorldEventKind.KidnappingEnded when p[2] is "resgate" or "soltura" or "fuga" or "achada" && Person(world, p, 0) is { IsAlive: true } free:
                 Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Official = true }, free.City, free.CurrentLocation);
@@ -77,13 +79,28 @@ internal static class PressIntake
             case WorldEventKind.BuildWorkStarted when p.Length > 5 && p[5] == "cidade" && Guid.TryParse(p[1], out var builder) && world.FindCity(new CityId(builder)) is { } works: // a obra pública
                 Put(world, ctx, new PressLead { Topic = "works", Official = true }, works.Id, new CellCoord((int)Long(p, 3), (int)Long(p, 4)));
                 break;
+            case WorldEventKind.BuildWorkDone when Guid.TryParse(p[1], out var owner) && world.FindCity(new CityId(owner)) is { } grown:
+                Put(world, ctx, new PressLead { Topic = "built", Count = Long(p, 9), Official = true }, grown.Id, new CellCoord((int)Long(p, 3), (int)Long(p, 4)));
+                break;
+            case WorldEventKind.WorkplaceBankrupt when world.FindWorkplace(new WorkplaceId(Long(p, 0))) is { } broke:
+                Put(world, ctx, new PressLead { Topic = "bankrupt", Count = Long(p, 5), Official = true }, broke.City, broke.Location);
+                break;
+            case WorldEventKind.VehicleCrashed when Person(world, p, 0) is { } driver: // o nome de quem dirigia não sai
+                Put(world, ctx, new PressLead { Topic = "crash", Official = true }, Nearest(world, new CellCoord((int)Long(p, 2), (int)Long(p, 3))), new CellCoord((int)Long(p, 2), (int)Long(p, 3)));
+                break;
+            case WorldEventKind.Banished when Person(world, p, 0) is { } exile:
+                Put(world, ctx, new PressLead { Topic = "banished", Actor = exile.Id.Value, Official = true }, exile.City, exile.CurrentLocation, named: true);
+                break;
+            case WorldEventKind.RetiredFromWork when Person(world, p, 0) is { } rests:
+                Put(world, ctx, new PressLead { Topic = "retired", Actor = rests.Id.Value, Count = rests.AgeYears(world.CurrentDate), Official = true }, rests.City, rests.CurrentLocation, named: true);
+                break;
             case WorldEventKind.VentureFounded when Person(world, p, 1) is { } founder:
                 Put(world, ctx, new PressLead { Topic = "venture", Actor = founder.Id.Value, Official = true }, founder.City, founder.CurrentLocation, named: true);
                 break;
             case WorldEventKind.DesignPrototyped when p[2] == "0" && Person(world, p, 0) is { } inventor:
                 Put(world, ctx, new PressLead { Topic = "invention", Actor = inventor.Id.Value, Official = true }, inventor.City, inventor.CurrentLocation, named: true);
                 break;
-            case WorldEventKind.Marriage when Person(world, p, 0) is { } one && Person(world, p, 1) is { } two:
+            case WorldEventKind.Marriage when Person(world, p, 0) is { } one && Person(world, p, 1) is { } two && !Child(world, one) && !Child(world, two):
                 Put(world, ctx, new PressLead { Topic = "wedding", Actor = one.Id.Value, Victim = two.Id.Value, Official = true }, one.City, one.CurrentLocation, named: true);
                 break;
             case WorldEventKind.Birth when Person(world, p, 0) is { } baby:
@@ -105,14 +122,33 @@ internal static class PressIntake
         }
     }
 
+    /// <summary>Alguém da casa dá falta.</summary>
+    private static bool Missed(WorldState world, Npc npc) => npc.Household is { } home && world.FindHousehold(home)?.Members.Any(m => m != npc.Id && world.FindNpc(m) is { IsAlive: true } kin && !Child(world, kin) && !world.IsHeld(m)) == true;
+
     private static bool Listens(WorldEventKind kind) => kind is WorldEventKind.Assault or WorldEventKind.Homicide or WorldEventKind.TheftCommitted or WorldEventKind.Kidnapped
         or WorldEventKind.KidnappingEnded or WorldEventKind.Verdict or WorldEventKind.Executed or WorldEventKind.FireOut or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure
         or WorldEventKind.GalePassed or WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.BuildingWrecked or WorldEventKind.OfficeTaken
         or WorldEventKind.VentureFounded or WorldEventKind.DesignPrototyped or WorldEventKind.Marriage or WorldEventKind.Birth or WorldEventKind.OldAge or WorldEventKind.Disease
-        or WorldEventKind.PowerSecretBroken or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon or WorldEventKind.BuildWorkStarted;
+        or WorldEventKind.PowerSecretBroken or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon or WorldEventKind.BuildWorkStarted
+        or WorldEventKind.BuildWorkDone or WorldEventKind.WorkplaceBankrupt or WorldEventKind.VehicleCrashed or WorldEventKind.Banished or WorldEventKind.RetiredFromWork;
 
     private static string House(WorldState world, string id) =>
         world.Extraordinary.Study?.Society?.Schools.SelectMany(s => s.Houses).FirstOrDefault(h => h.Id == id)?.Name ?? id;
+
+    /// <summary>O furto só tem autor se alguém o aponta: quem sabe do caso e quem ele acusa (que pode não ser quem foi). A vítima que não viu dá queixa do que sumiu, e de mais nada.</summary>
+    private static void Theft(WorldState world, TickContext ctx, Npc thief, Npc? victim, long value, long caseId)
+    {
+        var at = PlayerGround.PoseOf(world, thief);
+        var told = world.Crime?.Cases.Find(c => c.Id == caseId);
+        var accused = told is { Accused: >= 0 } ? world.FindNpc(new NpcId(told.Accused)) : null;
+        var lead = new PressLead { Topic = "theft", Actor = accused?.Id.Value ?? -1, Victim = victim?.Id.Value ?? -1, Child = victim is not null && Child(world, victim), Official = value >= 200, Count = value };
+        if (accused is not null)
+            foreach (var knower in told!.Knowers)
+                if (knower.Accused == accused.Id.Value && lead.Seers.Count < MaxSeers && world.FindNpc(new NpcId(knower.Npc)) is { } who && who.Id != accused.Id) lead.Seers.Add(new PressSeer(knower.Npc, Recognized(world, who, accused)));
+        if (victim is { IsAlive: true } && !lead.Seers.Exists(s => s.Npc == victim.Id.Value)) lead.Seers.Add(new PressSeer(victim.Id.Value, PressLevel.None));
+        if (lead.Actor >= 0 && lead.Seers.TrueForAll(s => s.Level == PressLevel.None)) lead.Actor = -1;
+        Put(world, ctx, lead, Nearest(world, at), at);
+    }
 
     private static void Crime(WorldState world, TickContext ctx, string topic, Npc actor, Npc? victim, bool official, int dead = 0, long count = 0)
     {
@@ -128,7 +164,7 @@ internal static class PressIntake
             Seers = Watchers(world, actor),
         };
         if (victim is { IsAlive: true }) See(world, lead, victim, actor);
-        Put(world, ctx, lead, actor.City, PlayerGround.PoseOf(world, actor));
+        Put(world, ctx, lead, Nearest(world, PlayerGround.PoseOf(world, actor)), PlayerGround.PoseOf(world, actor));
     }
 
     private static void Everywhere(WorldState world, TickContext ctx, string topic, long count)
@@ -149,7 +185,7 @@ internal static class PressIntake
         string? topic = scene.Kind switch
         {
             EmergencyScene.Plane => hero is not null ? "rescue-plane" : good ? null : "plane-crash",
-            EmergencyScene.Holdup or EmergencyScene.Robbery => hero is not null ? "rescue-holdup" : good ? null : "holdup",
+            EmergencyScene.Holdup or EmergencyScene.Robbery => hero is not null ? "rescue-holdup" : good ? null : scene.Kind == EmergencyScene.Robbery ? "robbery" : "holdup",
             _ => hero is not null ? "rescue-fall" : good ? null : "fall",
         };
         if (topic is null) return;
@@ -161,6 +197,7 @@ internal static class PressIntake
             Actor = actor?.Id.Value ?? -1,
             Victim = victim,
             Official = scene.Aircraft || topic == "fall",
+            Count = scene.Taken,
             Dead = topic == "fall" && world.FindNpc(new NpcId(scene.Who)) is not { IsAlive: true } ? 1 : 0,
             Thing = scene.Aircraft ? world.EmergencyRules?.Flights?.FirstOrDefault(f => f.Id == scene.Line)?.Name : null,
             Crowd = scene.Aircraft ? world.EmergencyRules?.Flights?.FirstOrDefault(f => f.Id == scene.Line)?.Aboard ?? 0 : 0,
@@ -172,7 +209,7 @@ internal static class PressIntake
             foreach (long id in scene.Held ?? []) if (world.FindNpc(new NpcId(id)) is { IsAlive: true } h) See(world, lead, h, actor);
             lead.Power = hero is not null && scene.Kind is EmergencyScene.Plane || PowerMobility.HeightM(world, actor) > 0 || HighSpeed.Blurred(world, actor);
         }
-        Put(world, ctx, lead, scene.Aircraft ? Nearest(world, at) : actor?.City ?? Nearest(world, at), at);
+        Put(world, ctx, lead, Nearest(world, at), at);
     }
 
     /// <summary>Alguém passou correndo como ninguém corre, ou parou à vista.</summary>
@@ -184,7 +221,7 @@ internal static class PressIntake
         var lead = new PressLead { Topic = "runner", Actor = npc.Id.Value, Power = true };
         foreach (var (who, followed) in seen)
             if (lead.Seers.Count < MaxSeers && who.Household != npc.Household) lead.Seers.Add(new PressSeer(who.Id.Value, followed ? LevelOf(world, who, npc, followed: true) : PressLevel.Blur));
-        Put(world, ctx, lead, npc.City, PlayerGround.PoseOf(world, npc));
+        Put(world, ctx, lead, Nearest(world, PlayerGround.PoseOf(world, npc)), PlayerGround.PoseOf(world, npc));
     }
 
     /// <summary>Um poder apareceu na rua.</summary>
@@ -192,7 +229,7 @@ internal static class PressIntake
     {
         if (!Fresh(world, ctx, npc, DoubleLife.Masked(world, npc) ? PressLevel.Suit : PressLevel.Face)) return;
         var seers = Watchers(world, npc);
-        if (seers.Count > 0) Put(world, ctx, new PressLead { Topic = "power", Actor = npc.Id.Value, Power = true, Seers = seers }, npc.City, PlayerGround.PoseOf(world, npc));
+        if (seers.Count > 0) Put(world, ctx, new PressLead { Topic = "power", Actor = npc.Id.Value, Power = true, Seers = seers }, Nearest(world, PlayerGround.PoseOf(world, npc)), PlayerGround.PoseOf(world, npc));
     }
 
     /// <summary>Ainda é novidade: nenhum jornal o mostrou tão bem há pouco, e a pista de hoje ainda não tem gente bastante. Barato: é perguntado a cada uso de poder.</summary>
@@ -229,16 +266,12 @@ internal static class PressIntake
     {
         if (!followed && !HighSpeed.Recognizes(world, observer, actor)) return PressLevel.Blur;
         if (DoubleLife.Masked(world, actor)) return DoubleLife.Knows(world, actor, observer) ? PressLevel.Name : PressLevel.Suit;
-        return observer.Household is { } home && home == actor.Household || world.Relationships.ContainsKey(new RelationshipKey(observer.Id, actor.Id)) || Famous(world, actor.Id.Value)
-            ? PressLevel.Name : PressLevel.Face;
+        return Recognized(world, observer, actor);
     }
 
-    /// <summary>Um jornal já publicou o nome dela.</summary>
-    private static bool Famous(WorldState world, long id)
-    {
-        foreach (var desk in world.Press!.Desks) if (desk.StoryOf(id) is { Level: PressLevel.Name, Fame: >= 20 }) return true;
-        return false;
-    }
+    /// <summary>Um rosto só tem nome para quem conhece a pessoa, ou leu ou ouviu falar dela pelo nome.</summary>
+    private static PressLevel Recognized(WorldState world, Npc observer, Npc actor) =>
+        DoubleLife.Acquainted(world, actor, observer) || observer.Psyche?.Heard?.Any(h => h.What == WorldEventKind.NewsPublished && h.Who == actor.Id.Value) == true ? PressLevel.Name : PressLevel.Face;
 
     // ---------------- guardar ----------------
 
@@ -270,13 +303,14 @@ internal static class PressIntake
             if (lead.Ms - had.Ms > WorldMillis.PerHour) return null;
             if (had.Known.Count > 0 || had.City != lead.City) continue;
             if (had.Topic == lead.Topic && lead.Actor < 0 && had.Actor < 0 && lead.Victim == had.Victim && had.X == lead.X && had.Y == lead.Y) return had;
+            if (PressEditor.Rescue(had.Topic) && PressEditor.Crime(lead.Topic) || PressEditor.Crime(had.Topic) && PressEditor.Rescue(lead.Topic)) continue; // salvar e assaltar nunca são a mesma história
             if (lead.Actor >= 0 && had.Actor == lead.Actor && (Moment(had.Topic) && Moment(lead.Topic) || lead.Victim >= 0 && had.Victim == lead.Victim)) return had;
             if (lead.Topic == "murder" && had.Topic is "murder" or "assault" && lead.Victim == had.Victim) return had;
         }
         return null;
     }
 
-    private static bool Moment(string topic) => topic is "runner" or "power" || topic.StartsWith("rescue", StringComparison.Ordinal) || topic is "holdup" or "theft";
+    private static bool Moment(string topic) => topic is "runner" or "power" || topic.StartsWith("rescue", StringComparison.Ordinal) || topic is "holdup" or "robbery" or "theft";
 
     private static void Join(PressLead had, PressLead more)
     {
@@ -319,6 +353,6 @@ internal static class PressIntake
         double least = double.MaxValue;
         foreach (var city in world.ActiveCities())
             if (Scenes.Cells(city.Location, at) is var far && far < least) (best, least) = (city, far);
-        return best?.Id ?? default;
+        return best?.Id ?? (world.Cities is [var only, ..] ? only.Id : default);
     }
 }

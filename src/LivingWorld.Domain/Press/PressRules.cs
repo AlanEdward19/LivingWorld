@@ -76,6 +76,9 @@ public sealed record PressRules
     /// <summary>Até quantas células o repórter vai a pé.</summary>
     public int WalkCells { get; init; } = 400;
 
+    /// <summary>Quantos dias bons de apuração, sem uma segunda fonte, levam ao nome de um mascarado o repórter que já tem um fio.</summary>
+    public int ProbeDays { get; init; } = 120;
+
     /// <summary>Quantas vezes por ano, em média, um repórter que sabe de um segredo volta a cobrar de quem já pagou.</summary>
     public int BlackmailAgainDays { get; init; } = 30;
     public int AnswerDays { get; init; } = 2;

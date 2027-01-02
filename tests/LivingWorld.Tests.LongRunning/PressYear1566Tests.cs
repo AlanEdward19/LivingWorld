@@ -35,15 +35,19 @@ public class PressYear1566Tests(ITestOutputHelper output)
             Assert.True(merged.IsSuccess, merged.Error);
             json = merged.Value!.Json;
         }
+        var places = new Dictionary<int, string>();
+        foreach (var place in JsonNode.Parse(json)!["Descriptors"]?["LocationType"] as JsonArray ?? []) places[(int)place!["Id"]!] = (string)place["Name"]!;
         var loaded = ScenarioLoaderV2.LoadWorld(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, first) = loaded.Value;
         var tally = new Tally();
+        var (year, papers) = (new SortedDictionary<string, int>(StringComparer.Ordinal), new SortedDictionary<string, int>(StringComparer.Ordinal));
+        var named = new SortedSet<string>(StringComparer.Ordinal);
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick, tally);
         var lines = new List<string>();
         var seen = new HashSet<long>();
         var watch = Stopwatch.StartNew();
-        long npcTicks = 0;
+        long npcTicks = 0, bytes = GC.GetTotalAllocatedBytes();
         for (int month = 1; month <= months; month++)
         {
             var topics = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -64,20 +68,25 @@ public class PressYear1566Tests(ITestOutputHelper output)
                             var a = edition.Articles[i];
                             if (!seen.Add(a.Id)) continue;
                             fresh = true;
+                            year[a.Topic] = year.GetValueOrDefault(a.Topic) + 1;
+                            if (a is { Topic: "identity", Who: not null }) named.Add(a.Who);
                             topics[a.Topic] = topics.GetValueOrDefault(a.Topic) + 1;
                             if (i == 0) covers[a.Topic] = covers.GetValueOrDefault(a.Topic) + 1;
                             var outlet = world.PressRules!.Outlets.First(o => o.Id == desk.Outlet);
-                            var (title, body) = PressWriter.Of(world, outlet, a);
+                            var (title, body) = PressWriter.Of(world, outlet, a, places.GetValueOrDefault);
                             if (a.Actor >= 0 || texts.Count < 6) texts.Add($"  [{outlet.Name} nº {edition.No}{(i == 0 ? ", capa" : "")}] {title.Pt} | {body.Pt} || {title.En} | {body.En}");
                         }
-                        if (fresh) editions++;
+                        if (!fresh) continue;
+                        editions++;
+                        papers[desk.Outlet] = papers.GetValueOrDefault(desk.Outlet) + 1;
                     }
             }
             lines.Add($"{period} semente {seed} mês {month}: {editions} edições, {topics.Values.Sum()} matérias [{string.Join(", ", topics.Select(t => $"{t.Key} {t.Value}"))}]; capas [{string.Join(", ", covers.Select(t => $"{t.Key} {t.Value}"))}]; decisões {world.Press?.Deals.Count}");
             lines.AddRange(texts.Take(14));
         }
+        lines.Add($"  ao todo: {year.Count} assuntos [{string.Join(", ", year.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value}"))}]; edições por jornal [{string.Join(", ", papers.Select(t => $"{t.Key} {t.Value}"))}]; identidades reveladas {named.Count} [{string.Join(", ", named)}]");
         lines.Add($"  fatos do mundo: {string.Join(", ", tally.Kinds.OrderByDescending(k => k.Value).Take(60).Select(k => $"{k.Key} {k.Value}"))}");
-        lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
+        lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us e {(GC.GetTotalAllocatedBytes() - bytes) / (double)npcTicks:0} bytes por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
         foreach (string line in lines) output.WriteLine(line);
         if (Env("LW_PRESS_OUT", "") is { Length: > 0 } path) File.AppendAllLines(path, lines);
         if (!off) Assert.NotEmpty(seen);

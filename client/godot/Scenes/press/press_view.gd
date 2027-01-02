@@ -278,7 +278,10 @@ func _deal(deal: Dictionary) -> void:
 	for verb in deal.verbs:
 		var button := _button(VERBS.get(verb, verb), func(): act(String(verb), int(deal.id)))
 		button.name = "deal_" + String(verb)
+		button.focus_mode = Control.FOCUS_ALL # quem joga no controle também responde
 		row.add_child(button)
+		if row.get_child_count() == 1 and get_viewport() != null and get_viewport().gui_get_focus_owner() == null:
+			button.grab_focus.call_deferred()
 	_list.add_child(HSeparator.new())
 
 
@@ -288,7 +291,9 @@ func _seen(id: String, no: int) -> void:
 	if _told.has(mark):
 		return
 	_told[mark] = true
-	api.player_interact(player_of.call(), "press", no, "read:" + id)
+	var reply: Dictionary = await api.player_interact(player_of.call(), "press", no, "read:" + id)
+	if int(reply.status) != 200: # não chegou ao motor: tenta de novo quando a página voltar à tela
+		_told.erase(mark)
 
 
 func _turn(id: String, no: int) -> void:

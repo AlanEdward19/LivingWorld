@@ -21,6 +21,9 @@ public sealed class PressLead
     public long Victim { get; set; } = -1;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Child { get; set; }
 
+    /// <summary>O nome de quem sofreu não sai, por ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Nameless { get; set; }
+
     /// <summary>Mostrou um poder.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Power { get; set; }
 
@@ -57,6 +60,12 @@ public sealed class PressKnown
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Doubt { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Hushed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Claimed { get; set; }
+
+    /// <summary>Quem um jogador conduz procurou o jornal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tipped { get; set; }
+
+    /// <summary>Quem sofreu quis falar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Spoke { get; set; }
 }
 
 /// <summary>#1566: uma matéria publicada, com tudo de que o texto precisa: o motor não guarda a frase.</summary>
@@ -79,6 +88,7 @@ public sealed class PressArticle
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Persona { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Whom { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Woman { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool WhomWoman { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Age { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Child { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool First { get; set; }
@@ -97,6 +107,16 @@ public sealed class PressArticle
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Doubt { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Hushed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Claimed { get; set; }
+
+    /// <summary>De qual dos modelos do assunto ela saiu; nunca o mesmo da última.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Way { get; set; }
+
+    /// <summary>Onde foi: diante ou perto de que tipo de estabelecimento, na praça, ou numa rua sem nome (<see cref="PressPlaces"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Spot { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int SpotOf { get; set; }
+
+    /// <summary>Este jornal contou outro caso assim, na mesma cidade, há poucas semanas.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Recent { get; set; }
 
     /// <summary>A matéria de que esta é continuação: quando saiu e o que se sabia.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Before { get; set; }
@@ -169,7 +189,26 @@ public sealed class PressDeal
     /// <summary>Até quando se responde; 0 = nada pendente.</summary>
     public long DueMs { get; set; }
     public int Paid { get; set; }
+
+    /// <summary>Tudo o que já se pagou para calar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Sum { get; set; }
     public long Buyer { get; set; } = -1;
+}
+
+/// <summary>#1566: o que um jornal já apurou sobre quem é um mascarado. Só conta quem viu por si e sabe o nome; o resto é tempo de trabalho.</summary>
+public sealed class PressProbe
+{
+    public string Outlet { get; set; } = "";
+    public long Actor { get; set; }
+
+    /// <summary>Quem disse o nome, tendo visto.</summary>
+    public List<long> Sources { get; set; } = [];
+
+    /// <summary>A quem já se perguntou: a resposta de cada um é uma só.</summary>
+    public List<long> Asked { get; set; } = [];
+
+    /// <summary>Os dias de apuração que renderam.</summary>
+    public int Days { get; set; }
 }
 
 public sealed record PressBought(long Npc, string Outlet, int No);
@@ -183,6 +222,17 @@ public sealed class PressLedger
     public List<PressLead> Leads { get; set; } = [];
     public List<PressDesk> Desks { get; set; } = [];
     public List<PressDeal> Deals { get; set; } = [];
+
+    public List<PressProbe> Probes { get; set; } = [];
+
+    /// <summary>Quando um assunto da pauta de rotina (o tempo, as vagas, as contas) saiu pela última vez, por cidade: o dia.</summary>
+    public SortedDictionary<string, long> Agenda { get; set; } = new(StringComparer.Ordinal);
+
+    public PressProbe? ProbeOf(string outlet, long actor)
+    {
+        foreach (var probe in Probes) if (probe.Actor == actor && probe.Outlet == outlet) return probe;
+        return null;
+    }
 
     /// <summary>As edições que o jogador já leu.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PressBought>? Bought { get; set; }

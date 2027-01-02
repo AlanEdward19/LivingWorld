@@ -29,6 +29,9 @@ public sealed record HiddenLife(long Npc, string Name, string Side)
     /// <summary>Quem sabe ou desconfia, em ordem de id; nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<SecretKnower>? Knowers { get; init; }
 
+    /// <summary>#1566: um jornal disse quem é: o nome é público.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Public { get; init; }
+
     /// <summary>Quando se confere de novo quem olha; nulo = nada à mostra.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LookMs { get; init; }
 }

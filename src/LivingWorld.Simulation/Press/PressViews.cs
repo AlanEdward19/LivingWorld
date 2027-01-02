@@ -36,7 +36,7 @@ public static class PressViews
 
     private static readonly string[] Victim = [PressSecrets.Pay, PressSecrets.Refuse, PressSecrets.Report, PressSecrets.Confront, PressSecrets.Confess], Author = [PressDeal.Publish, PressDeal.Guard, PressDeal.Blackmail, PressDeal.Sale];
 
-    public static PressView? Of(WorldState world, Npc npc)
+    public static PressView? Of(WorldState world, Npc npc, Func<int, string?>? place = null)
     {
         if (world.PressRules is not { } rules || world.Press is not { } press) return null;
         var outlets = new List<PressOutletView>();
@@ -47,19 +47,19 @@ public static class PressViews
             var channels = Channels(world, npc, outlet, desk);
             var editions = new List<PressEditionView>();
             if (desk is not null && channels.Count > 0)
-                for (int i = desk.Editions.Count - 1; i >= 0 && editions.Count < Shown; i--) editions.Add(View(world, npc, outlet, desk.Editions[i], Free(outlet, channels)));
+                for (int i = desk.Editions.Count - 1; i >= 0 && editions.Count < Shown; i--) editions.Add(View(world, npc, outlet, desk.Editions[i], Free(outlet, channels), place));
             outlets.Add(new PressOutletView(outlet.Id, outlet.Name, outlet.Style, desk is null ? outlet.City ?? "" : world.FindCity(new CityId(desk.City))?.Name ?? "", outlet.Price, channels, editions));
         }
         return new PressView(outlets, [.. Deals(world, npc)], [.. Scenes(world, npc).Select(l => l.Id)]);
     }
 
-    private static PressEditionView View(WorldState world, Npc npc, PressOutlet outlet, PressEdition edition, bool free)
+    private static PressEditionView View(WorldState world, Npc npc, PressOutlet outlet, PressEdition edition, bool free, Func<int, string?>? place)
     {
         bool read = free || Has(world, npc, outlet, edition);
         var articles = new List<PressArticleView>(edition.Articles.Count);
         foreach (var a in edition.Articles)
         {
-            var (title, body) = PressWriter.Of(world, outlet, a);
+            var (title, body) = PressWriter.Of(world, outlet, a, place);
             articles.Add(new PressArticleView(a.Id, a.Topic, articles.Count == 0, title.Pt, title.En, read ? body.Pt : null, read ? body.En : null, a.Byline, a.Ms, a.Actor == npc.Id.Value, outlet.Folk ? Photo(world, a) : null));
         }
         return new PressEditionView(edition.No, edition.Ms, read, articles);
@@ -86,14 +86,16 @@ public static class PressViews
             if (channel switch
             {
                 PressOutlet.Paper => here,
-                PressOutlet.Phone => PhoneWork.CatalogOf(world) is { } phones && PhoneWork.Has(world, phones, npc),
+                PressOutlet.Phone => Phone(world, npc),
                 PressOutlet.Tv or PressOutlet.Computer => home && Owns(world, world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value, channel),
                 _ => plaza,
             }) found.Add(channel);
         return found;
     }
 
-    private static bool Owns(WorldState world, BuildingId dwelling, string id)
+    internal static bool Phone(WorldState world, Npc npc) => PhoneWork.CatalogOf(world) is { } phones && PhoneWork.Has(world, phones, npc);
+
+    internal static bool Owns(WorldState world, BuildingId dwelling, string id)
     {
         if (world.ObjectCatalog is not { } catalog || world.FindBuilding(dwelling) is not { Position: not null } building) return false;
         foreach (var piece in HomeFurniture.Of(building, catalog)) if (piece.Id == id && piece.Spot is not null) return true;
@@ -106,7 +108,7 @@ public static class PressViews
         {
             bool victim = deal.Actor == npc.Id.Value && deal is { Kind: PressDeal.Blackmail, Amount: > 0, DueMs: > 0 }, author = deal.Reporter == npc.Id.Value && deal is { Kind: PressDeal.Decide, DueMs: > 0 };
             if ((victim || author) && world.FindNpc(new NpcId(victim ? deal.Reporter : deal.Actor)) is { } other && world.FindNpc(new NpcId(deal.Actor)) is { } hero)
-                yield return new PressDealView(deal.Id, victim, other.Name, DoubleLife.NameOf(world, hero) ?? "", deal.Amount, deal.DueMs, victim ? Victim : Author);
+                yield return new PressDealView(deal.Id, victim, other.Name, DoubleLife.NameOf(world, hero) ?? "", deal.Amount, deal.DueMs, !victim ? Author : PressSecrets.Courts(world) ? Victim : [.. Victim.Where(v => v != PressSecrets.Report)]);
         }
     }
 
@@ -126,6 +128,7 @@ public static class PressViews
         if (world.Press is null) return;
         foreach (var deal in Deals(world, npc))
             offers.Add(Of(deal.Id, deal.Victim ? $"{deal.Who} quer {deal.Amount} moedas para calar" : $"O segredo de {deal.Persona}", [.. deal.Verbs.Select(v => new OfferUse(v, Name(v), 0, null, false))]));
+        PressTips.Offers(world, npc, at, offers);
         foreach (var lead in Scenes(world, npc)) offers.Add(Of(lead.Id, "Pauta do jornal", [new OfferUse(CoverVerb, "Ouvir quem viu", 20, null, false)]));
 
         InteractionOffer Of(long id, string label, IReadOnlyList<OfferUse> uses) => new(Kind, id, label, [.. uses.Select(u => u.Id)], at.X, at.Y, []) { Uses = uses };
@@ -150,6 +153,7 @@ public static class PressViews
         if (world.PressRules is not { } rules || world.Press is not { } press) return Result<string>.Fail($"{PlayerCommands.NotFound} press: este mundo não tem jornal");
         string[] asked = verb.Split(':', 2);
         if (asked[0] == ReadVerb) return Read(world, ctx, npc, rules, press, asked.Length > 1 ? asked[1] : "", id);
+        if (PressTips.Is(asked[0])) return PressTips.Apply(world, ctx, rules, npc, id, asked[0], asked.Length > 1 ? asked[1] : "");
         if (asked[0] == CoverVerb)
         {
             if (Scenes(world, npc).FirstOrDefault(l => l.Id == id) is not { } lead || rules.Outlets.FirstOrDefault(o => o.Career == world.Careers!.JobOf(npc.Id.Value)!.Career) is not { } own) return Result<string>.Fail($"{PlayerCommands.Conflict} press: nenhuma pauta aqui");
@@ -162,6 +166,7 @@ public static class PressViews
         Npc reporter = world.FindNpc(new NpcId(deal.Reporter))!, hero = world.FindNpc(new NpcId(deal.Actor))!;
         if (!open.Victim)
         {
+            if (PressSecrets.Blocked(world, rules, deal, reporter, hero, asked[0]) is { } why) return Result<string>.Fail($"{PlayerCommands.Conflict} press: {why}");
             PressSecrets.Choose(world, ctx, rules, deal, reporter, hero, asked[0]);
             return Result<string>.Ok(deal.Kind == PressDeal.Publish ? "A matéria está na mesa do editor" : deal.Kind == PressDeal.Guard ? "Você guardou o segredo" : deal.Kind == PressDeal.Blackmail ? "Você cobrou para calar" : "Você vendeu a informação");
         }
@@ -189,7 +194,7 @@ public static class PressViews
         PressReaders.Know(world, npc, edition.Articles[0], tick);
         if (edition.Articles[0].Fact >= 0 && PressReaders.Felt(edition.Articles[0]) is { } mood) PsycheMechanic.Feel(world, npc, tick, mood);
         foreach (var a in edition.Articles)
-            if (a.Topic == "identity" && a.Actor != npc.Id.Value && world.FindNpc(new NpcId(a.Actor)) is { } hero && !DoubleLife.Knows(world, hero, npc)) DoubleLife.Learn(world, ctx, hero, npc, $"leu em {outlet.Name}", keep: true);
+            if (a.Topic == "identity" && a.Who is not null && a.Actor != npc.Id.Value && world.FindNpc(new NpcId(a.Actor)) is { } hero && !DoubleLife.Knows(world, hero, npc)) DoubleLife.Learn(world, ctx, hero, npc, $"leu em {outlet.Name}", keep: true);
         world.PressChanged();
         return Result<string>.Ok(outlet.Name);
     }

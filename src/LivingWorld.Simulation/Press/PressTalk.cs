@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Emergencies;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Press;
@@ -83,55 +84,65 @@ internal static class PressTalk
         known.There |= there;
         known.Stage = Math.Max(known.Stage, there ? PressKnown.Reported : PressKnown.Sent);
         var hero = lead.Actor >= 0 ? world.FindNpc(new NpcId(lead.Actor)) : null;
-        if (hero is null) return;
+        if (hero is null)
+        {
+            if (lead.Seers.Exists(s => s.Npc == lead.Victim) && world.FindNpc(new NpcId(lead.Victim)) is { IsAlive: true, ControllerId: null } robbed)
+                known.Spoke |= AboutScene(world, robbed, ctx.OneShot($"press-victim-{lead.Id}-{outlet.Id}")) is not (PressAnswer.Silent or PressAnswer.Lies);
+            return;
+        }
         var rng = ctx.OneShot($"press-talk-{lead.Id}-{outlet.Id}-{(there ? 1 : 0)}");
         int asked = 0, most = there ? 8 : 3;
-        foreach (var seer in lead.Seers)
+        bool hidden = Hidden(world, lead, hero);
+        foreach (var seer in lead.Seers.OrderByDescending(s => lead.Victim >= 0 && s.Npc == lead.Victim)) // quem sofreu é ouvido primeiro
         {
-            if (seer.Npc == reporter.Id.Value) { known.Level = Max(known.Level, Shown(lead, seer.Level)); continue; } // viu com os próprios olhos
+            if (seer.Npc == reporter.Id.Value) { known.Level = Max(known.Level, Shown(lead, hidden, seer.Level)); continue; } // viu com os próprios olhos
             if (seer.Npc < 0) { known.Level = PressLevel.Name; continue; } // o registro público
             if (asked >= most) break;
-            if (world.FindNpc(new NpcId(seer.Npc)) is not { IsAlive: true } who || who.Id == hero.Id) continue;
+            if (world.FindNpc(new NpcId(seer.Npc)) is not { IsAlive: true, ControllerId: null } who || who.Id == hero.Id) continue; // quem joga conta se quiser (PressTips)
             asked++;
-            if (who.ControllerId is not null) { known.Level = Max(known.Level, Shown(lead, seer.Level)); continue; } // o jogador conta o que viu; o segredo, só ele entrega
-            if (!lead.Masked || seer.Level != PressLevel.Name)
+            if (!hidden || seer.Level != PressLevel.Name)
             {
                 var said = AboutScene(world, who, rng);
                 if (said == PressAnswer.Silent) { known.Hushed = true; continue; }
                 known.Wild |= said == PressAnswer.Exaggerates;
                 known.Doubt |= said == PressAnswer.Lies;
-                if (said != PressAnswer.Lies) known.Level = Max(known.Level, seer.Level);
+                if (said == PressAnswer.Lies) continue;
+                known.Level = Max(known.Level, seer.Level);
+                known.Spoke |= who.Id.Value == lead.Victim;
                 continue;
             }
-            Ask(world, ctx, rules, outlet, known, reporter, who, hero);
+            if (Ask(world, ctx, rules, outlet, known, reporter, who, hero, lead.Masked ? PressLevel.Suit : PressLevel.Face) is not (PressAnswer.Silent or PressAnswer.Lies)) known.Spoke |= who.Id.Value == lead.Victim;
         }
         if (lead.Crowd > 0) known.Level = Max(known.Level, lead.Masked ? PressLevel.Suit : PressLevel.Face); // quem estava a bordo também viu
     }
 
     /// <summary>Pergunta a quem sabe quem é o mascarado, e anota o que veio.</summary>
-    internal static PressAnswer Ask(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressKnown? known, Npc reporter, Npc who, Npc hero)
+    internal static PressAnswer Ask(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressKnown? known, Npc reporter, Npc who, Npc hero, PressLevel shown = PressLevel.Suit)
     {
         bool pays = outlet.TipPay > 0 && PressSystem.Till(world, outlet, reporter) is { } till && till.Treasury.Amount >= outlet.TipPay * 20L;
-        // a mesma pergunta, na mesma estação, tem a mesma resposta: insistir não solta a língua de ninguém; só uma mágoa ou um aperto novo muda a conta
-        var answer = AboutSecret(world, rules.Voices, who, hero, pays, ctx.OneShot($"press-ask-{who.Id.Value}-{hero.Id.Value}-{PressIntake.Day(world, ctx.CurrentMs) / 60}"));
+        // a mesma pergunta tem a mesma resposta: insistir não solta a língua de ninguém; só uma mágoa ou um aperto novo muda a conta
+        var answer = AboutSecret(world, rules.Voices, who, hero, pays, ctx.OneShot($"press-ask-{who.Id.Value}-{hero.Id.Value}"));
         if (known is not null)
         {
             if (answer == PressAnswer.Silent) known.Hushed = true;
-            else known.Level = Max(known.Level, PressLevel.Suit);
+            else known.Level = Max(known.Level, shown);
             known.Doubt |= answer == PressAnswer.Lies;
             known.Claimed |= answer is PressAnswer.Gives or PressAnswer.Sells;
         }
-        if (answer is not (PressAnswer.Gives or PressAnswer.Sells or PressAnswer.Slips)) return answer;
-        if (answer == PressAnswer.Sells && PressSystem.Till(world, outlet, reporter) is { } cash && cash.TryDebitTreasury(new Money(outlet.TipPay)).IsSuccess) who.CreditWallet(new Money(outlet.TipPay));
-        // uma boca só não prova nada; quem vende traz a prova
-        PressSecrets.Clue(world, ctx, outlet, reporter, hero, answer == PressAnswer.Sells ? 100 : answer == PressAnswer.Gives ? 55 : 30, who.Id.Value);
+        if (answer is not (PressAnswer.Gives or PressAnswer.Sells or PressAnswer.Slips) || PressIntake.Child(world, hero) || !PressSecrets.Asks(world, outlet.Id, hero, who)) return answer;
+        if (answer == PressAnswer.Sells && !DoubleLife.Knows(world, hero, reporter) && PressSystem.Till(world, outlet, reporter) is { } cash && cash.TryDebitTreasury(new Money(outlet.TipPay)).IsSuccess) who.CreditWallet(new Money(outlet.TipPay));
+        PressSecrets.Clue(world, ctx, rules, outlet, reporter, hero, names: answer != PressAnswer.Slips, who.Id.Value);
         bool fond = world.Relationships.TryGetValue(new RelationshipKey(who.Id, hero.Id), out var tie) && tie.Affection > 10;
         if (fond) PsycheMechanic.Feel(world, who, ctx.CurrentTick, new LifeEventImpact(30, Shame: 0.3)); // falou, e se arrepende
         return answer;
     }
 
     /// <summary>De um mascarado, o máximo que se vê é o traje.</summary>
-    private static PressLevel Shown(PressLead lead, PressLevel level) => lead.Masked && level > PressLevel.Suit ? PressLevel.Suit : level;
+    internal static PressLevel Shown(PressLead lead, bool hidden, PressLevel level) => lead.Masked && level > PressLevel.Suit ? PressLevel.Suit : hidden && level > PressLevel.Face ? PressLevel.Face : level;
+
+    /// <summary>O que se viu é o segredo de alguém com vida dupla: o traje, ou o poder de cara limpa. O nome aí não sai de uma conversa de rua.</summary>
+    internal static bool Hidden(WorldState world, PressLead lead, Npc hero) =>
+        lead.Masked || lead.Power && DoubleLife.NameOf(world, hero) is not null && !world.Press!.Exposed(hero.Id.Value);
 
     internal static PressLevel Max(PressLevel a, PressLevel b) => a > b ? a : b;
 }

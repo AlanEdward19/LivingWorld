@@ -5,15 +5,17 @@ O que acontece de relevante vira matéria em qualquer mundo com imprensa. O moto
 
 ## O caminho de uma matéria
 1. **Fato.** `PressIntake` ouve o registro de eventos (crime, sentença, incêndio, casamento, posse…), o fim das emergências (#1369), o poder à mostra e a corrida.
+   Todo dia, `PressAgenda` acrescenta o que não depende de crime: tempo, vagas, contas da cidade, preço da comida e festa do calendário. A cidade da matéria é a do **lugar do fato**.
 2. **Quem percebeu o quê.** Cada pessoa que estava olhando (`PowerWitness.Watching`) dá um de cinco níveis: nada, **vulto** (rápido demais para o olho), **traje** (mascarado), **rosto**
-   (não o conhece) ou **nome**. O que ela **conta** é outra coisa (abaixo). Sem testemunha e sem fonte oficial (polícia, hospital, prefeitura) não há pista.
+   (não o conhece) ou **nome** (conhece, leu ou ouviu falar). O furto só tem autor se alguém o aponta; a vítima ausente só sabe o que sumiu. Levado sem ninguém ver é «desaparecido». O que ela **conta** é outra coisa (abaixo). Sem testemunha e sem fonte oficial (polícia, hospital, prefeitura) não há pista.
 3. **A redação fica sabendo.** Na virada do dia, um sorteio por pista e jornal: mais testemunhas e caso mais grave chegam antes. Pista velha caduca (`LeadDays`).
 4. **Repórter vai.** Quem está no posto sai a pé, entrevista e volta (`BodyTask` «press»; conta como turno). Longe demais ou noutra cidade, apura de longe. Quem um jogador conduz
    recebe a pauta como aviso e apura indo ao lugar.
 5. **Editor escolhe.** Peso do assunto + mortos e feridos + fama + estreia − repetição − dias passados; noutra cidade vale menos. Entram `PerStaff` por pessoa da redação, até `Slots`.
    Sem gente, não sai edição. Dia fraco publica casamento e posse; dia cheio os deixa de fora. A estreia de alguém com poderes pesa muito, mas
    **disputa** a capa: vale menos se o relato é fraco, se já houve muitas, se foi longe ou se o jornal é sóbrio; uma tragédia a tira de lá. Quem perde sai por dentro e pode subir amanhã.
-6. **Quem lê passa a saber.** Uma passada por edição nos moradores: quem lê guarda o relato (`Psyche.Heard`) e sente; quem não leu só sabe se lhe contarem, pela conversa de sempre (`Gossip`).
+   Não há mais de duas matérias do mesmo assunto por edição, e o jeito de contar não repete o da última vez.
+6. **Quem lê passa a saber.** Horas depois de sair, acordado, solto e com o que ler (papel comprado, aparelho em casa, telefone). Uma passada por edição nos moradores: quem lê guarda o relato (`Psyche.Heard`) e sente; quem não leu só sabe se lhe contarem, pela conversa de sempre (`Gossip`).
 
 ## Continuação
 Cada jornal tem uma **história** por pessoa (`PressStory`): o nível mais alto já publicado, a fama e a última matéria. Ver de novo só é notícia se acrescenta: vulto → traje → nome. A
@@ -25,19 +27,22 @@ sai: só o traje, silêncio, pista falsa, deslize, venda ou o nome. Testemunha c
 falou, e fica a mágoa.
 
 ## Identidade secreta
-- Duas fontes, ou um repórter que junta as pistas, levam ao nome. O repórter então escolhe (`PressSecrets`), pelo temperamento, pela falta de dinheiro, pelo afeto e pelo medo:
+- É rara. O nome só se prova com **duas fontes independentes** que viram e sabem quem é (casas diferentes), ou com **semanas de apuração** (`ProbeDays`; cada deslize encurta). A
+  quem já se perguntou não se pergunta nem se paga de novo (`PressProbe`). Poder de cara limpa por quem tem vida dupla dá no máximo «um rosto». De menor de 18, nunca. O repórter então escolhe (`PressSecrets`), pelo temperamento, pela falta de dinheiro, pelo afeto e pelo medo:
   **publicar**, **guardar** (os dois comuns), **chantagear** ou **vender**.
 - **Chantagem:** só dinheiro, que muda de mão. A vítima paga (e pode ser cobrada de novo depois de `BlackmailAgainDays`), recusa, denuncia, confronta ou conta à família. Recusado, ele
   publica, vende ou desiste. É crime (`Extortion`) e corre pela justiça de sempre.
 - **Venda:** só a quem ele conhece ou ouviu falar, que ganha com isso e tem o dinheiro: inimigo, gente do crime, jornal rival. O comprador passa a saber e age pelas regras dele.
-- Cada passagem guarda de quem veio (`SecretKnower.From`): é por aí que se acha quem vazou. Publicada, quem leu passa a saber e a família em casa leva o susto.
+- Cada passagem guarda de quem veio (`SecretKnower.From`): é por aí que se acha quem vazou. Publicada, vira marca (`HiddenLife.Public`): deixa de ser segredo para todos,
+  e só quem leu sente e comenta.
 
 ## Quem troca de roupa
 Onde há jornal, o mascarado que o motor conduz procura um canto para se trocar: quem é cuidadoso quase nunca é flagrado. Visto depois de cara limpa, é notícia como qualquer pessoa, e o
 jornal não liga o rosto à máscara. Quem um jogador conduz escolhe o próprio canto.
 
 ## O que nunca sai
-Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agressão», sem a vítima. Vítima criança sai sem nome. O fato verdadeiro por trás do vulto fica no motor e não vai à tela.
+Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agressão», sem a vítima. Vítima criança sai sem nome, e a adulta só com nome se quis falar (assalto, furto) ou se o
+caso é público (morte, desaparecimento); levada por posse, nunca. Casamento com menor não é notícia. O fato verdadeiro por trás do vulto fica no motor e não vai à tela.
 
 ## Dado (`Press`)
 | Campo | O quê |
@@ -60,7 +65,8 @@ Conversa e decisão (relato com perigo no lugar), emoção, fama (`Honor`, `Just
 
 ## Jogador
 `GET /players/{id}/press` traz as edições que aquela pessoa alcança agora e por onde (jornal e televisão em casa, computador, celular, mural e arauto perto da praça). Ler é
-`interact {kind:"press"}`: o corpo passa a saber. A tela não pergunta nada fechada.
+`interact {kind:"press"}`: o corpo passa a saber. Quem viu uma cena ou sabe um segredo (o próprio, inclusive) pode contar ou vender à redação (`PressTips`), e ninguém conta por ele. Repórter
+conduzido decide sempre: o segredo espera, e o que não dá volta com o motivo. A tela não pergunta nada fechada.
 
 ## Custo
 Um passo por dia por jornal; sem edição, O(pistas). Limites: 200 pistas, 150 histórias por jornal, `Keep` edições. Ver a PR para as medidas.
