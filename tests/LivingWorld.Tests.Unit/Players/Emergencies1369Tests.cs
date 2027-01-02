@@ -338,6 +338,7 @@ public class Emergencies1369Tests
         var before = Picks(rules);
         Assert.Contains(shop.Id.Value, before);
         Assert.Contains(factory.Id.Value, before);
+        Assert.All(Enumerable.Range(0, 20), i => Assert.Equal(shop.Id, Tills.Choose(a.World, rules, robber, i / 20.0, new HashSet<long> { shop.Building!.Value.Value })!.Id)); // da rua se vê quem está de porta fechada
         factory.CreditTreasury(new Money(9_000_000));
         Assert.Equal(before, Picks(rules));
 
@@ -384,7 +385,7 @@ public class Emergencies1369Tests
         Assert.Equal(risk + rules.Tills!.AlertRisk, Tills.RiskOf(a.World, rules.Tills, shop));
         Assert.Null(Tills.Choose(a.World, rules, robber, 0.5));
 
-        long month = a.World.CurrentDate.TotalMilliseconds - 30L * a.World.Calendar.HoursPerDay * WorldMillis.PerHour;
+        long month = a.World.CurrentDate.TotalMilliseconds - 45L * a.World.Calendar.HoursPerDay * WorldMillis.PerHour;
         a.World.SetEmergencies(a.World.Emergencies! with { Robbed = [new RobbedTill(shop.Id.Value, month)] });
         Assert.Equal(500, Tills.OnPremises(a.World, rules, shop)); // metade do alerta passou: metade do cofre voltou
         Assert.Equal(risk + rules.Tills.AlertRisk / 2, Tills.RiskOf(a.World, rules.Tills, shop), 6);

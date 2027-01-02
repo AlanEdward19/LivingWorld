@@ -10,7 +10,7 @@
   "Emergencies": {
     "Enabled": true,
     "HoldupPerYear": 240,
-    "RobberyPerYear": 60,
+    "RobberyPerYear": 30,
     "Tills": {"StreetRisk": 1, "Types": [{"LocationType": 4, "Days": 3}, {"LocationType": 174, "Days": 3}, {"LocationType": 190, "Days": 3}, {"LocationType": 81, "Days": 3}, {"LocationType": 43, "Days": 0, "Guard": true}, {"LocationType": 182, "Days": 0, "Guard": true}, {"LocationType": 188, "Days": 0, "Guard": true}]},
     "LedgePerYear": 12,
     "Flights": [

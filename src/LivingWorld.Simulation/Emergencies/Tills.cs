@@ -16,12 +16,14 @@ internal static class Tills
     /// <summary>O que o assalto encontra: o que o lugar costuma guardar, se ele ainda tem isso.</summary>
     internal static long OnPremises(WorldState world, EmergencyRules rules, Workplace shop) => Math.Min(shop.Treasury.Amount, Known(world, rules.TillsOr, shop));
 
-    /// <summary>O que se imagina que haja ali, olhando de fora: o tipo de lugar, a folha e há quanto tempo o levaram. Cada dia sem roubo repõe um dia de movimento, e o cofre volta a encher no fim do alerta.</summary>
+    /// <summary>O que se imagina que haja ali, olhando de fora: o tipo de lugar, a folha e há quanto tempo o levaram. Cada dia sem roubo repõe um dia de movimento; enquanto dura o alerta o dono leva o
+    /// dinheiro ao banco mais vezes (metade no começo), e o cofre só volta a encher no fim dele.</summary>
     internal static long Known(WorldState world, TillRules rules, Workplace shop)
     {
         var type = TypeOf(rules, shop);
         double since = DaysSinceRobbed(world, rules, shop);
-        return (long)(DayPay(world, shop) * Math.Min(since, DaysOf(rules, type, shop)) + (type?.Coins ?? 0) * Math.Min(1, since / Math.Max(1, rules.AlertDays)));
+        double calm = Math.Min(1, since / Math.Max(1, rules.AlertDays));
+        return (long)(DayPay(world, shop) * Math.Min(since, DaysOf(rules, type, shop)) * (1 + calm) / 2 + (type?.Coins ?? 0) * calm);
     }
 
     private static double DaysOf(TillRules rules, TillType? type, Workplace shop) => type?.Days ?? (shop.Prices.Count > 0 ? rules.CounterDays : rules.BackDays);
@@ -45,16 +47,26 @@ internal static class Tills
 
     internal const double StreetShare = 0.7;
 
-    /// <summary>Para onde vai quem decidiu roubar um caixa: sorteio semeado entre os lugares da cidade dele, pelo que cada um promete depois do risco.</summary>
-    internal static Workplace? Choose(WorldState world, EmergencyRules rules, Npc npc, double draw)
+    /// <summary>Para onde vai quem decidiu roubar um caixa: sorteio semeado entre os lugares da cidade dele, pelo que cada um promete depois do risco. <paramref name="busy"/>: os prédios com gente
+    /// dentro agora, que da rua se vê; porta fechada não é roubo a caixa.</summary>
+    internal static Workplace? Choose(WorldState world, EmergencyRules rules, Npc npc, double draw, IReadOnlySet<long>? busy = null)
     {
         double stake = Stake(world, rules.TillsOr, npc), sum = 0;
-        var hopes = world.Workplaces.OrderBy(w => w.Id.Value).Select(shop => (Shop: shop, Hope: Hope(world, rules, npc, shop, stake))).Where(h => h.Hope > 0).ToList();
+        var hopes = world.Workplaces.Where(w => busy is null || w.Building is { } at && busy.Contains(at.Value)).OrderBy(w => w.Id.Value).Select(shop => (Shop: shop, Hope: Hope(world, rules, npc, shop, stake))).Where(h => h.Hope > 0).ToList();
         foreach (var (_, hope) in hopes) sum += hope;
         double left = draw * sum;
         foreach (var (shop, hope) in hopes)
             if ((left -= hope) < 0) return shop;
         return hopes.Count == 0 ? null : hopes[^1].Shop;
+    }
+
+    /// <summary>Os prédios com algum adulto dentro.</summary>
+    internal static IReadOnlySet<long> Busy(WorldState world, Npc npc)
+    {
+        var busy = new HashSet<long>();
+        foreach (var other in world.AliveNpcIndex.Alive)
+            if (other.Id != npc.Id && other.City == npc.City && other.AgeYears(world.CurrentDate) >= 18 && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) is { } inside) busy.Add(inside);
+        return busy;
     }
 
     private static double Hope(WorldState world, EmergencyRules rules, Npc npc, Workplace shop, double stake)
@@ -76,12 +88,12 @@ internal static class Tills
         return risk + rules.AlertRisk * Math.Max(0, 1 - DaysSinceRobbed(world, rules, shop) / Math.Max(1, rules.AlertDays));
     }
 
-    /// <summary>O que quem é pego deixa para trás: os dias de salário da pena para quem tem emprego, e outro tanto para quem tem família em casa.</summary>
+    /// <summary>O que quem é pego deixa para trás: a pena, em dias de salário, para qualquer um; outro tanto para quem perde um emprego e outro para quem tem família em casa.</summary>
     private static double Stake(WorldState world, TillRules rules, Npc npc)
     {
         double day = LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world) * rules.StakeDays;
         bool family = npc.Household is { } home && world.FindHousehold(home) is { Members.Count: > 1 };
-        return (npc.Employer is not null ? day : 0) + (family ? day : 0);
+        return day + (npc.Employer is not null ? day : 0) + (family ? day : 0);
     }
 
     /// <summary>O que um adulto comum da cidade costuma ter no bolso: a mediana, que um rico não puxa.</summary>
