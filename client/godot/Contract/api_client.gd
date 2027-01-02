@@ -76,8 +76,9 @@ func advance_order(order: String, player_id: String = "") -> Dictionary:
 
 
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
-func world_info() -> Dictionary:
-	return await _fetch("/world/info", "world-info")
+## #1442: com `player_id`, diz também qual é o personagem próprio de quem joga (`own`), mesmo fora do mundo.
+func world_info(player_id: String = "") -> Dictionary:
+	return await _fetch("/world/info" + ("?playerId=" + player_id.uri_encode() if player_id != "" else ""), "world-info", _player_headers())
 
 
 func world_calendar() -> Dictionary:

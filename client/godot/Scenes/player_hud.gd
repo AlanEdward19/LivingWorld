@@ -133,6 +133,7 @@ const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir.
 const HELD_TEXT := "O tempo parou: "
 const HELD_WHY := "seu personagem precisa de você."
 const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_character := {} ## #1442: {id, name} do personagem do jogador neste mundo, como o servidor diz; vale também possuindo outra pessoa
 var own_body := false ## #1442: o corpo é o personagem do jogador, não alguém possuído: não há para quem trocar nem mente a visitar
 var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
 var proposal_count := 0
@@ -262,9 +263,7 @@ func _init() -> void:
 	header.add_child(logout_button)
 	return_button = Button.new()
 	return_button.visible = false
-	return_button.pressed.connect(func():
-		if not away_body.is_empty() and not is_active:
-			return_requested.emit(int(away_body.id)))
+	return_button.pressed.connect(func(): go_back())
 	header.add_child(return_button)
 	switch_button = Button.new()
 	switch_button.visible = false
@@ -434,13 +433,13 @@ func _note_own_care(care: Variant, held: bool) -> void:
 	if care is bool:
 		if own_care == null and not care:
 			warning.emit(OWN_WAITS % PlayPrefs.label("free_will"))
+		care = _will_now(care)
 		free_will = care
 		if frame != null:
 			frame.set_free_will(care, true)
 	own_care = care if care is bool else null
 	if care is bool and not own_body: # o Continuar devolveu o personagem: é o motor quem diz que ele é do jogador
-		own_body = true
-		_sync_switch()
+		note_own({"npcId": npc_id, "name": npc_name})
 	if held != _held_for_care:
 		_held_for_care = held
 		if held:
@@ -522,6 +521,9 @@ func _lost_control() -> void:
 		return
 	var died := loss_text(response.body, id, name)
 	if died != "":
+		if int(own_character.get("id", -1)) == id: # #1442: o personagem morreu: não há a quem voltar
+			own_character = {}
+			_sync_return()
 		_set_status(died)
 
 
@@ -536,8 +538,7 @@ func server_forgot() -> void:
 	api.player_token = ""
 	_lost("O mundo reiniciou: você saiu de %s, como ao sair do jogo. Volte quando quiser." % name)
 	away_body = {"id": id, "name": name}
-	return_button.text = "Voltar como %s" % name
-	return_button.visible = true
+	_sync_return()
 
 
 ## Dormir até a hora do dia `hour`, ou, com −1, acelerando até descansar. O motor recusa (409) com outro jogador no mundo.
@@ -991,18 +992,23 @@ func incarnate(id: int, name: String) -> bool:
 func _became(id: int, name: String, own := false) -> void:
 	_reset_local_body() # #1243: o lugar e o rumo eram do corpo de antes, também para quem saiu e entrou em outra pessoa
 	_close_guide()
-	own_body = own
+	if own:
+		own_character = {"id": id, "name": name}
+	own_body = own or int(own_character.get("id", -1)) == id
 	_offer_guide.call_deferred(false)
 	stale_session = false
 	_set_actions_enabled(true)
 	npc_id = id
 	npc_name = name
 	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
+	_will_until = 0 # #1442
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
 	_dangers = {}
 	_lodging_id = -1
 	_career_primed = false
-	if settings != null and settings.has_method("remember_body"):
+	if settings != null and world_id != "" and settings.has_method("remember_world_body"):
+		settings.remember_world_body(world_id, id, not own_body and not own_character.is_empty()) # #1442: pelo número do mundo
+	elif settings != null and settings.has_method("remember_body"):
 		settings.remember_body(world_key, id) # #273: o Continuar devolve este corpo
 	_career_can_go = false
 	_career_away = false
@@ -1026,6 +1032,7 @@ func _became(id: int, name: String, own := false) -> void:
 	building_id = -1
 	housemates = []
 	_sync_switch()
+	_sync_return()
 	refresh_housemates.call_deferred()
 
 
@@ -1051,6 +1058,11 @@ func refresh_housemates() -> void:
 	var mine := npc_id
 	var list: Array = []
 	var me: Dictionary = await api.entity("npc", mine)
+	for _again in 5: # #1442: na chegada de uma travessia o servidor ainda troca de mundo: sem a ficha, a casa não entrava no mapa
+		if me.ok or int(me.get("status", 0)) == 404 or not is_inside_tree() or mine != npc_id:
+			break
+		await get_tree().create_timer(2.0).timeout
+		me = await api.entity("npc", mine)
 	var state = me.body.get("state") if me.ok and me.body is Dictionary else null
 	var home_ref = state.get("npc", {}).get("household") if state is Dictionary and state.get("npc") is Dictionary else null
 	if home_ref is Dictionary:
@@ -1316,11 +1328,13 @@ func _process(delta: float) -> void:
 		collapse_notice()
 	if not is_active:
 		return
-	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
-	run.poll((PlayPrefs.held("run") or pad.runs) and not body_keys_off(), PlayPrefs.run_toggles)
+	if _keys_spent and _held_keys() == Vector2i.ZERO and pad.walk == Vector2.ZERO:
+		_keys_spent = false
+	var keys := Vector2i.ZERO if body_keys_off() or _keys_spent else _held_keys()
+	run.poll((PlayPrefs.held("run") or pad.runs) and not body_keys_off() and not _keys_spent, PlayPrefs.run_toggles)
 	run.force(run_ceiling > 0.0 and PlayPrefs.held("charge") and not body_keys_off(), delta) # #1456
 	var way := walk_direction(keys)
-	if keys == Vector2i.ZERO and pad.walk != Vector2.ZERO and not body_keys_off():
+	if keys == Vector2i.ZERO and pad.walk != Vector2.ZERO and not body_keys_off() and not _keys_spent:
 		way = _toward(pad.walk)
 	if pad.turn != Vector2.ZERO and not body_keys_off():
 		if power_play == null or not power_play.aims(pad.look(delta)):
@@ -1650,7 +1664,7 @@ func _note_career(view: Variant) -> void:
 	var was_primed := _career_primed
 	var someone_returned := false
 	var read_the_paper := false
-	free_will = own_care if own_care is bool else (view.get("freeWill") if view.get("freeWill") is bool else null)
+	free_will = own_care if own_care is bool else (_will_now(view.get("freeWill")) if view.get("freeWill") is bool else null)
 	if frame != null:
 		frame.set_free_will(free_will, own_care is bool)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
@@ -1715,10 +1729,30 @@ var _show_vacancies_hook: Callable = Callable() ## só os testes trocam: quem mo
 var free_will: Variant = null
 
 
+## #1442: um toque é uma troca: o clique repetido não desfaz a que acabou de sair, e a leitura pedida antes dela não a desmente.
+const WILL_HOLD_MS := 800
+var _will_until := 0
+
+
+## #1442: o motor aceitou a troca: a tela e o menu já dizem o estado novo.
+func _will_set(on: bool) -> void:
+	_will_until = Time.get_ticks_msec() + WILL_HOLD_MS
+	free_will = on
+	if own_care is bool:
+		own_care = on
+	if frame != null:
+		frame.set_free_will(on, own_care is bool)
+
+
+func _will_now(read: Variant) -> Variant:
+	return free_will if free_will is bool and Time.get_ticks_msec() < _will_until else read
+
+
 ## #268: ligar ou desligar o livre-arbítrio (U): o motor guarda e diz de volta no `career.freeWill`.
 func toggle_free_will() -> void:
-	if not is_active or free_will == null:
+	if not is_active or free_will == null or _busy or Time.get_ticks_msec() < _will_until:
 		return
+	_will_until = Time.get_ticks_msec() + WILL_HOLD_MS
 	await interact({"text": "Livre-arbítrio", "kind": "will", "id": npc_id, "verb": "freewill:off" if bool(free_will) else "freewill:on", "resource": -1})
 
 
@@ -2616,6 +2650,9 @@ func _busy_ended() -> void:
 	speed_changed.emit(speed_now()) # #261: o relógio da tela é relido ao acabar o uso (não fica parado em 07:00 até a próxima leitura)
 
 
+var _keys_spent := false ## #1504: a tecla que trouxe o corpo até a cama (ou outro móvel) segue apertada: só vale de novo depois de solta
+
+
 ## Barra e fim da tarefa; WASD durante ela diz por que não anda (frase humana, no máximo a cada 2,5 s).
 func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 	_busy_note_clock = maxf(0.0, _busy_note_clock - delta)
@@ -2630,7 +2667,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 		busy_changed.emit("", 0.0)
 		_show_busy(now)
 		_busy_ended()
-		sync_pose() # confirma com o motor que o corpo voltou a andar
+		_read_pose() # confirma com o motor que o corpo voltou a andar; #1504: só pergunta, sem mandar um passo parado a quem deitou
 		return
 	if frame != null:
 		frame.set_busy(busy.text(now), busy.fraction(now))
@@ -2642,7 +2679,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 			_use_poll += delta
 			if _use_poll >= USE_POLL_S and not _walk_busy:
 				_use_poll = 0.0
-				sync_pose()
+				_read_pose() # #1504
 	elif busy.action == "haul-drive": # #265: o motor leva o corpo e o carro até a loja ou a casa: a pose dele manda, lida várias vezes por segundo
 		_use_poll += delta
 		if _use_poll >= USE_POLL_S and not _walk_busy:
@@ -3653,6 +3690,9 @@ func interact(entry: Dictionary) -> void:
 		return
 	if response.ok and response.body is Dictionary:
 		acted.emit(String(entry.verb))
+		if String(entry.kind) == "will":
+			_will_set(String(entry.verb) == "freewill:on")
+		_keys_spent = _keys_spent or String(entry.verb).begins_with("use:")
 		if String(entry.verb).get_slice(":", 1).begins_with(SEARCH_USE):
 			_asked_search = true
 		_body_clock = BODY_EVERY # #222: o dinheiro e a carga mudam na hora no cartão
@@ -4021,8 +4061,8 @@ func logout() -> void:
 		_lost(logout_text(npc_name, response.body, body_sex_now()))
 		if away: # #63: o personagem próprio espera o jogador fora do mundo; o botão o traz de volta
 			away_body = {"id": npc_id, "name": npc_name}
-			return_button.text = "Voltar como %s" % npc_name
-			return_button.visible = true
+			own_character = away_body.duplicate()
+			_sync_return()
 			_sync_observer()
 	elif response.status == 404:
 		_lost_control()
@@ -4030,10 +4070,45 @@ func logout() -> void:
 		warning.emit("Não foi possível sair (erro %d)." % response.status)
 
 
+## #1442: o servidor diz qual é o personagem de quem joga neste mundo ({} = nenhum).
+func note_own(own: Dictionary) -> void:
+	own_character = {"id": int(own.npcId), "name": String(own.get("name", ""))} if own.has("npcId") else {}
+	if is_active and int(own_character.get("id", -1)) == npc_id:
+		own_body = true
+		_sync_switch()
+	_sync_return()
+
+
+## #1442: a quem o jogador pode voltar agora: o personagem próprio enquanto não está nele, ou o corpo que o servidor soltou ao reiniciar.
+func way_back() -> Dictionary:
+	if not is_active and not away_body.is_empty():
+		return away_body
+	return {} if is_active and int(own_character.get("id", -1)) == npc_id else own_character
+
+
+func _sync_return() -> void:
+	var back := way_back()
+	return_button.visible = not back.is_empty()
+	return_button.text = "Voltar como %s" % String(back.get("name", ""))
+	if frame != null and frame.has_method("set_way_back"):
+		frame.set_way_back(String(back.get("name", "")))
+
+
+## «Voltar como»: quem possui outra pessoa sai dela antes.
+func go_back() -> void:
+	var back := way_back()
+	if back.is_empty() or _busy:
+		return
+	if is_active:
+		await logout()
+	if not is_active:
+		return_requested.emit(int(back.id))
+
+
 ## #63 (AD-366): o personagem próprio voltou ao mundo: o botão de volta some e o painel diz o que mudou enquanto ele esteve fora.
 func _came_back(report: Dictionary) -> void:
 	away_body = {}
-	return_button.visible = false
+	_sync_return()
 	last_return = report
 	if frame != null and frame.get("return_panel") != null:
 		frame.return_panel.open(report, days_per_year)
@@ -4136,6 +4211,7 @@ func _lost(text: String, by_body := false) -> void:
 	set_powers([])
 	_pause.visible = false
 	_title.text = "Sem personagem"
+	_sync_return()
 	_sync_switch() # sem corpo não há para quem trocar ("Trocar para Rafael (G)" ficava no aviso)
 	released.emit() # o app volta à isométrica (a própria saída não recolhe o aviso que vem a seguir)
 	notice_closed = false # #633: a saída abre o aviso por NOTICE_SECONDS; depois ele recolhe (a cena muda, outra janela, o ×)

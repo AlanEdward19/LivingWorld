@@ -237,3 +237,91 @@ func _boot(app, transport, booted: Array) -> void:
 	await app.start(transport, false)
 	await app.enter_last_body()
 	booted[0] = true
+
+
+## #1442: o mundo diz qual é o personagem do jogador; a 400 é outra pessoa, com o mesmo nome dele.
+func _own_world(in_world_name := "Isgard, 1ª mudança") -> Object:
+	var transport := _transport()
+	transport.on("GET /world/info", {"status": 200, "body": {"name": in_world_name, "periodId": "", "worldId": "w-2",
+		"own": {"npcId": 501, "name": "Sorteada Dias", "away": true}}})
+	transport.on("POST /players/400/incarnate", {"status": 200, "body": {"npcId": 400, "playerId": "p-1"}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"away": false, "dazed": false}})
+	var detail: Dictionary = Fx.npc_inspect([])
+	detail.body.merge({"id": {"value": 400}, "name": "Alan"}, true)
+	transport.on("GET /npcs/400", detail)
+	return transport
+
+
+func _continue(transport: Object, settings) -> Node:
+	var app := App.new()
+	app.player_id = "p-1"
+	app.resume_body = true
+	app.settings = settings
+	tree.root.add_child(app)
+	app.player_hud.session_enabled = false
+	app.player_hud.settings = settings
+	var booted := [false]
+	_boot(app, transport, booted)
+	var frames := 0
+	while not booted[0] and frames < 600:
+		frames += 1
+		await tree.process_frame
+	return app
+
+
+func _prefs() -> Object:
+	var settings = GameSettings.new()
+	settings.path = "user://test_own_1442.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.path))
+	return settings
+
+
+func test_continue_gives_back_the_players_own_character_and_not_who_this_computer_remembers() -> void:
+	var settings = _prefs()
+	settings.last_body = {"Isgard, 1ª mudança": 400} # a anotação de antes, pelo nome: a outra pessoa
+	var transport := _own_world()
+	var app = await _continue(transport, settings)
+	check(transport.calls.has("GET /world/info?playerId=p-1"), "pergunta ao servidor quem é o personagem")
+	check(transport.calls.has(BACK) and not transport.calls.has("POST /players/400/incarnate"), "volta ao personagem próprio")
+	eq([app.player_hud.npc_id, app.player_hud.own_body], [501, true])
+	app.player_hud.housemates = [{"id": 501, "name": "Sorteada Dias"}, {"id": 0, "name": "Cordunia"}]
+	eq(app.player_hud.next_housemate(), {}, "nada de «Trocar para»")
+	eq(app.player_hud.return_button.visible, false, "já está nele")
+	app.queue_free()
+	await tree.process_frame
+
+
+func test_who_possesses_someone_on_purpose_comes_back_to_them_with_the_way_back_in_sight() -> void:
+	var settings = _prefs()
+	var app = await _continue(_own_world(), settings)
+	var hud = app.player_hud
+	await hud.logout()
+	check(hud.return_button.visible, "sem corpo, «Voltar como»")
+	await hud.incarnate(400, "Alan")
+	eq([hud.npc_id, hud.own_body, hud.return_button.visible, hud.return_button.text], [400, false, true, "Voltar como Sorteada Dias"])
+	app.queue_free()
+	await tree.process_frame
+
+	var again = GameSettings.load_from(settings.path) # fechou e abriu, e o mundo mudou de nome
+	var transport := _own_world("Isgard · linha 1")
+	app = await _continue(transport, again)
+	hud = app.player_hud
+	eq(hud.npc_id, 400, "a escolha de propósito vale, pelo número do mundo")
+	eq([hud.return_button.visible, hud.return_button.text], [true, "Voltar como Sorteada Dias"])
+	hud.return_button.pressed.emit()
+	for _i in 60:
+		await tree.process_frame
+	check(transport.calls.has("POST /players/p-1/logout") and transport.calls.has(BACK), "sai de quem possuía e volta a si")
+	eq([hud.npc_id, hud.own_body, hud.return_button.visible], [501, true, false])
+	app.queue_free()
+	await tree.process_frame
+
+
+func test_without_an_own_character_the_old_note_by_name_still_counts() -> void:
+	var settings = _prefs()
+	settings.last_body = {"Vale": 501}
+	var transport := _transport()
+	var app = await _continue(transport, settings)
+	eq(app.player_hud.npc_id, 501)
+	app.queue_free()
+	await tree.process_frame

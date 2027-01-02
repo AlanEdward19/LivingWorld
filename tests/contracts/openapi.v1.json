@@ -2627,6 +2627,15 @@
     },
     "/world/info": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

@@ -113,7 +113,11 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
 
     private void Record(WorldState world, string playerId, PlayerCommandKind kind, long? npcId, PlayerCommandRecord? with = null)
     {
-        if (npcId is { } body && BodyCare.IsOrder(kind, with)) BodyCare.Yield(world, world.FindNpc(new NpcId(body))); // #908: a ordem aceita interrompe o cuidado do corpo
+        if (npcId is { } body && BodyCare.IsOrder(kind, with) && world.FindNpc(new NpcId(body)) is { } driven) // #908: a ordem aceita interrompe o cuidado do corpo
+        {
+            if (kind is not (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch)) BodyCare.Drop(world, Context(world), driven); // #1442: entrar em alguém não é ordem: o que a pessoa fazia segue até o jogador mandar
+            BodyCare.Yield(world, driven);
+        }
         Log.Append((with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
         {
             AtMs = world.CurrentDate.TotalMilliseconds,
@@ -127,14 +131,17 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     public static bool IsOrder(PlayerCommandKind kind, bool moved) =>
         kind is PlayerCommandKind.Sleep or PlayerCommandKind.Accelerate || (kind == PlayerCommandKind.Walk ? moved : BodyCare.IsOrder(kind, null));
 
-    public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common)
+    /// <summary>#1442: no registro do <c>Incarnate</c>: a pessoa é a vida que o jogador escolheu no Modo carreira, e passa a ser o personagem dele.</summary>
+    public const string ChosenLife = "chosen-life";
+
+    public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common, bool chosen = false)
     {
-        var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode);
+        var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode, chosen);
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal); // AD-197f
         if (result.IsSuccess && world.FindNpc(npcId) is { } body) Talks.Drop(world, body); // #1450: reabriu o jogo: a janela da conversa já não existe
         if (result.IsSuccess || refused)
             Record(world, playerId, PlayerCommandKind.Incarnate, npcId.Value,
-                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Incarnate, Mode: mode == PossessionMode.Full ? mode : null,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Incarnate, Mode: mode == PossessionMode.Full ? mode : null, Verb: chosen ? ChosenLife : null,
                     Refused: refused, Reason: refused ? result.Error : null));
         return result;
     }
@@ -274,7 +281,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal);
         if (result.IsSuccess || refused)
             Record(world, playerId, PlayerCommandKind.Interact, npc.Id.Value,
-                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Interact, TargetId: id, Refused: refused,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Interact, TargetId: kind == PlayerInteractions.WillKind ? npc.Id.Value : id, Refused: refused, // #1442: a troca é sempre do corpo conduzido, diga o pedido o que disser
                     Reason: refused ? result.Error : null, Interaction: kind, Verb: verb, ResourceId: resourceId, Quantity: quantity));
         return result;
     }
@@ -504,7 +511,7 @@ public static class PlayerReplay
             bool applied = record.Kind switch
             {
                 PlayerCommandKind.Incarnate => service.Incarnate(world, new NpcId(record.NpcId!.Value), record.PlayerId,
-                    record.Mode ?? PossessionMode.Common).IsSuccess,
+                    record.Mode ?? PossessionMode.Common, record.Verb == PlayerService.ChosenLife).IsSuccess,
                 PlayerCommandKind.Switch => service.Switch(world, new NpcId(record.NpcId!.Value), record.PlayerId).IsSuccess,
                 PlayerCommandKind.Act => service.Act(world, record.PlayerId, record.Action, record.PowerId).IsSuccess,
                 PlayerCommandKind.Move => service.Move(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0).IsSuccess,

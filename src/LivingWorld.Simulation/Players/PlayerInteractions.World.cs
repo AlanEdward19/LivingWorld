@@ -177,7 +177,7 @@ public static partial class PlayerInteractions
             string useId = verb[4..];
             long building = offer.Id / 1000;
             int piece = (int)(offer.Id % 1000);
-            var begun = requested.StartsWith("queue:", StringComparison.Ordinal) ? ObjectUsage.Enqueue(world, ctx, npc, building, piece, useId)
+            var begun = requested.StartsWith("queue:", StringComparison.Ordinal) && npc.BodyTask is not { Auto: true } ? ObjectUsage.Enqueue(world, ctx, npc, building, piece, useId)
                 : ObjectUsage.Begin(world, ctx, npc, building, piece, useId);
             return begun.IsSuccess ? Done(offer, requested, 0, 0) : Fail(begun.Error!);
         }

@@ -92,6 +92,9 @@ func entries() -> Array:
 	out.append(LINE)
 	if hud.free_will != null:
 		out.append(_item("free_will", "Cuidar de si sem ordem", "free_will", func(): hud.toggle_free_will()).merged({"on": bool(hud.free_will)}))
+	var back: Dictionary = hud.way_back()
+	if not back.is_empty(): # #1442
+		out.push_front({"id": "way_back", "text": "Voltar como %s" % String(back.name), "run": func(): hud.go_back()})
 	var next: Dictionary = hud.next_housemate()
 	if not next.is_empty():
 		out.append(_item("switch", "Passar a ser %s" % String(next.get("name", "")), "switch_body", func(): hud.switch_body()))

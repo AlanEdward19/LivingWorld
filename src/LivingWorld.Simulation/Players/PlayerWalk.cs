@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -103,6 +104,12 @@ public static partial class PlayerWalk
         // #239: quem corta na mata está ocupado (o passo dura segundos; a tarefa, horas): não sai andando antes de acabar
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
+        // #1504: soltar a tecla (ou só perguntar a pose) nunca levanta quem foi dormir, nem tira do caminho da cama: só um passo de verdade
+        if (dx == 0 && dy == 0 && npc.ControlledAction == ActionType.Sleep)
+        {
+            npc.SetFine(FineOf(world, npc, now) with { HeadingX = 0, HeadingY = 0, AtMs = now, Run = false, Pace = null, Hold = null, Seq = seq > 0 ? seq : npc.Fine?.Seq ?? 0, CmdMs = now });
+            return Result<Unit>.Ok(Unit.Value);
+        }
         var pose = FineOf(world, npc, now);
         if ((dx != 0 || dy != 0) && NewSecond(now, pose.CmdMs) && PlayerGround.Barrier(world, npc) is not null && Frees(world, ctx, npc)) pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
