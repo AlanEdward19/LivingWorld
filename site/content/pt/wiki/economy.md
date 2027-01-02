@@ -1,6 +1,6 @@
 title: Economia e cidades
 nav: Economia e cidades
-desc: Nenhum preço está escrito em lugar algum. Ele sai de quem plantou, de quem trabalhou e de quem tem fome.
+desc: O pão subiu hoje cedo, e ninguém digitou o preço novo. Ele saiu de quem plantou, de quem trabalhou e de quem tem fome.
 ---
 ## Uma colheita ruim, passo a passo
 
@@ -22,7 +22,7 @@ Todo bem está em algum lugar: uma casa, uma loja, um celeiro. Por isso furto, s
 
 As vagas são limitadas, então o desemprego é normal. As oficinas têm dono, que fica com o lucro e pode deixar o negócio de herança. As ferramentas se gastam, e trabalhar sem elas rende bem menos.
 
-![Três pessoas com ferramentas sob um céu escuro e estrelado, perto de um lampião e de uma janela acesa](media:night-street.webp "O trabalho continua à luz dos lampiões.")
+![A tela do celular com quartos e casas para alugar, de 120 a 330 moedas a cada 28 dias](media:phone-pt.webp "O quarto mais barato custa 120 moedas. Ele tem exatamente 120. O que vai comer amanhã?")
 
 ## O ano na lavoura
 
@@ -31,6 +31,8 @@ Nos mundos medievais, o trigo é semeado no outono e colhido à mão numa janela
 ## Invenções
 
 Ninguém entrega uma lista de tecnologias. Quem vive perdendo tempo para atravessar um rio a pé pode tentar construir algo que flutue. O motor confere o projeto pela física: ele pode afundar, virar, quebrar ou funcionar. Se funciona, os outros podem comprar, aprender ou copiar. Se a última pessoa que sabe fazer morre e não sobra nenhuma peça, o saber se perde.
+
+Antes de fazer uma carroça, o inventor também pode montar uma maquete dela e contar quantas viagens pouparia. Às vezes, a maquete diz que é melhor continuar a pé. É novo e vem desligado nos mundos prontos: um arquivo de mundo liga com `"TransportModels": true` ([detalhes](repo:docs/domain/invention-models.md)).
 
 ## Cidades
 

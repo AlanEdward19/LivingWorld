@@ -1,6 +1,6 @@
 title: Economy and towns
 nav: Economy and towns
-desc: No price is written down anywhere. Prices come from who planted, who worked and who is hungry.
+desc: Bread went up this morning, and nobody typed in the new price. It came from who planted, who worked and who is hungry.
 ---
 ## A bad harvest, step by step
 
@@ -22,7 +22,7 @@ Goods are always somewhere: a house, a shop, a barn. That is why theft, drought 
 
 There are only so many jobs, so unemployment is normal. Workshops have owners who keep the profit and can pass the business on. Tools wear out, and working without them yields much less.
 
-![Three people with tools under a dark starry sky, with a lamp and a lit window nearby](media:night-street.webp "Work goes on under the lamps.")
+![A phone screen listing rooms and houses for rent, from 120 to 330 coins every 28 days](media:phone-en.webp "The cheapest room costs 120 coins. He has exactly 120. What does he eat tomorrow?")
 
 ## The farming year
 
@@ -31,6 +31,8 @@ In the medieval worlds, wheat is sown in autumn and harvested by hand in a short
 ## Inventions
 
 Nobody hands out a list of technologies. A person who keeps losing time wading across a river may try to build something that floats. The engine checks the design against physics: it can sink, tip over, break or work. If it works, others can buy it, learn it or copy it. If the last person who knows it dies and no piece remains, the knowledge is lost.
+
+Before building a cart, an inventor can also build a small model of it and count the trips it would save. Sometimes the model says it is better to keep walking. This is new and off in the ready-made worlds: a world file turns it on with `"TransportModels": true` ([details](repo:docs/domain/invention-models.md), in Portuguese).
 
 ## Towns
 

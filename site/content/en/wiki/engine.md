@@ -1,6 +1,6 @@
 title: Engine and AI
 nav: Engine and AI
-desc: One engine is the only thing that can change the world. The game shows it, and an optional language model can only talk about it.
+desc: One engine is the only thing that can change the world. An optional language model may talk about it, and that is all it may do.
 ---
 ## Three parts
 
@@ -13,6 +13,8 @@ desc: One engine is the only thing that can change the world. The game shows it,
 All chance comes from the world's seed. Run the same scenario for the same time and you get exactly the same world, checked byte by byte. The reference test is 100 people in a village for 100 years.
 
 This makes strange stories traceable. When something surprising happens, it can be run again and followed back to its cause.
+
+![A giant globe on top of a newspaper tower, among skyscrapers with lit windows](media:globe.webp "Run the same world twice and the same people end up behind these windows.")
 
 ## What the language model may do
 

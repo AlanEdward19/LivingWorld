@@ -1,6 +1,6 @@
 title: Planeta e céu
 nav: Planeta e céu
-desc: O planeta, a órbita e a lua são números que você pode mudar. Dias, estações e marés saem deles.
+desc: Incline o planeta, e os invernos ficam mais duros. Alguém lá embaixo vai passar fome por causa disso.
 ---
 ## Um zoom só
 
@@ -18,7 +18,7 @@ Afaste a câmera de uma rua e você chega ao planeta, depois à estrela dele, à
 
 Sem inclinação não há estações, e todo dia dura o mesmo que a noite. Com o dobro da inclinação da Terra, a diferença entre janeiro e julho também dobra. O nascer do sol muda a hora em que as pessoas acordam e quanto tempo podem trabalhar na lavoura.
 
-![Um rio azul reflete as árvores, com casas de madeira no alto da margem](media:river.webp "Um rio ao lado de uma vila.")
+![Um farol listrado gira o facho sobre a água escura, com uma cidade acesa do outro lado da baía](media:lighthouse.webp "Anoitece em Blefaven. Por cima do que o facho acabou de passar?")
 
 ## O que acontece lá em cima
 

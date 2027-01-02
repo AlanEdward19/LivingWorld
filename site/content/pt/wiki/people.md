@@ -1,6 +1,6 @@
 title: Pessoas
 nav: Pessoas
-desc: Cada pessoa tem corpo, necessidades, temperamento, família, ofício e memória. O que ela faz em seguida sai de tudo isso.
+desc: Ninguém aqui foi escrito. Cada pessoa tem corpo, gênio, família, ofício e memória, e o que ela faz em seguida sai de tudo isso.
 ---
 ## Corpo
 
@@ -10,7 +10,7 @@ Quem está fraco trabalha menos e anda mais devagar. As doenças passam pelo con
 
 Rosto, porte, cabelo e barba saem da semente da própria pessoa. Ninguém os desenha à mão.
 
-![Uma pessoa ruiva e outra de cabelo branco, as duas de chapéu de palha, entre casas de madeira](media:people-close-2.webp "Cada pessoa tem rosto e porte próprios.")
+![Duas mulheres com ferramentas diante de uma casa de madeira, com vizinhos conversando em fila atrás](media:village-day.webp "Mesma vila, mesma manhã. Cada um aqui caminha para uma noite diferente.")
 
 ## Temperamento
 
@@ -34,7 +34,7 @@ Ninguém nasce com profissão. A criança aprende com os adultos da casa, e na a
 
 Confiança, atração e história em comum levam ao namoro e ao casamento. Os filhos herdam genes dos dois pais e costumes de quem de fato os cria. O sobrenome carrega fama, boa ou má, por gerações.
 
-![Uma mulher de verde, um idoso apoiado numa ferramenta e uma mulher de cabelo branco diante de uma casa de pedra](media:people-close.webp "Vizinhos diante de uma casa de pedra.")
+![Uma casa sem o telhado à noite: um quarto aceso, uma cozinha acesa, uma família dentro](media:home-night.webp "Sete e meia da noite. Uma luz no quarto, outra na cozinha. O que estão dizendo lá dentro?")
 
 ## Mais
 

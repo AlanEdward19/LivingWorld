@@ -1,6 +1,6 @@
 title: Poderes
 nav: Poderes
-desc: Magia, mutação, relíquia e tecnologia alienígena seguem um modelo só. Um poder muda uma regra que já existe, e pode ter um preço.
+desc: Aqui, um dom não torna ninguém especial. Ele muda uma regra, pode cobrar algo em troca, e os vizinhos estão olhando.
 ---
 ## Opcional em cada mundo
 
@@ -30,7 +30,7 @@ Eles ficam no **Modo carreira**, e você já começa no corpo da pessoa. A maior
 | Liga dos Supers: a origem | Uma mãe sem poderes e uma criança que vai ter | Os dons acordam um a um, dos 4 aos 16 anos |
 | A escola de magia escondida | Uma de quatro pessoas com o dom | Metade da cidade não pode descobrir |
 
-![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "A Incrível Garota das Teias.")
+![Uma jovem pendurada num fio branco ao lado de uma casa de três andares](media:world-threads.webp "O fio aguenta. E a parede?")
 
 ## Dê um a qualquer pessoa
 

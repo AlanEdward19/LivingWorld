@@ -27,17 +27,17 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | Key | What it does |
 |---|---|
 | WASD, mouse | Walk and look |
-| Hold Shift | Run |
+| Hold Shift; Shift and wheel | Run; choose how hard |
 | Space | Jump, or stop what you are doing |
 | E; hold E | Use what you are aiming at; everything you can do there, including buying and walls at home |
-| 1 to 9, or the wheel | Pick from the shortcut bar; the same number puts it away |
+| 1 to 9 | Pick from the shortcut bar; the same number puts it away |
 | Click | Use what is in your hand: a power, a form or an item |
 | M | Map |
 | T | Phone, in worlds that have one |
 | B, inside your home | Build and furnish, in worlds with a furniture store |
 | Tab | You: backpack, story, career, life and profile, in one window |
 | C; hold C | First or third person; swap shoulder |
-| Alt and wheel; press the wheel | Zoom; free the cursor |
+| Wheel; press the wheel | Zoom; free the cursor |
 | F1; F2 to F7 | Pause; speeds, when you are alone in the world |
 | Esc | Close the front window, or open the menu |
 
@@ -61,7 +61,9 @@ These keys only work when the body you are in has a power.
 | Hold F | Concentrate energy, if the power has that; in super speed at full pace, push past your limit |
 | Space twice | Take off, for those who can fly |
 | Hold Space, hold Ctrl | Climb and descend while flying; reach the ground to land |
-| Shift twice, holding the second | Super speed, until you let go of Shift; the wheel changes the pace |
+| Shift twice, holding the second | Super speed, until you let go of Shift; Shift and wheel changes the pace |
+
+![A runner in red leaves a trail of lightning across an empty avenue](media:speedster.webp "Shift twice, and hold. The hard part is stopping.")
 
 ## On a gamepad
 
