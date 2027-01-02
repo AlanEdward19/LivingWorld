@@ -587,7 +587,7 @@ public static class MoodMechanic
         var next = aspiration?.Milestones.Where(m => m.Points > points).OrderBy(m => m.Points).FirstOrDefault();
         var moments = Moments(world, npc, ms);
         // #534: a emoção, os momentos, o marco e os desejos no gênero da pessoa, pelo dado ("Tranquila", "Sábia da casa")
-        return new MoodView(score, label, emotion?.Id ?? "", shaken?.LabelFor(npc.Sex) ?? emotion?.NameFor(npc.Sex) ?? "", look?.Icon ?? emotion?.Icon ?? "", look?.Face ?? emotion?.Face, look?.Color ?? emotion?.Color, moments,
+        return new MoodView(score, shaken?.LabelFor(npc.Sex) ?? label, emotion?.Id ?? "", shaken?.LabelFor(npc.Sex) ?? emotion?.NameFor(npc.Sex) ?? "", look?.Icon ?? emotion?.Icon ?? "", look?.Face ?? emotion?.Face, look?.Color ?? emotion?.Color, moments,
             aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [],
             shaken is null ? ReasonOf(world, catalog, npc, emotion, score, moments, ms) : null); // #1426: o golpe é a causa: a fome não explica quem acabou de apanhar
     }

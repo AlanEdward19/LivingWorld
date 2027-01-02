@@ -10,6 +10,7 @@ pacote, em qualquer mundo, inclusive nos já salvos: sem `Elements` no dado vale
 | | lavoura | morre a parte do campo coberta (`BlightPmPerDamage`) |
 | | chão ou água | gelo que escorrega, segura quem anda sobre a água e derrete com o calor do dia (`IceSecondsPerDamage`) |
 | | pessoa | fica presa por um tempo que cresce se o sopro continua, até 12 s (`HoldSecondsPerDamage`) |
+| | quem um jogador conduz | fica presa só 35% desse tempo (`StruggleShare`), sem somar, e tem 3 s de respiro antes da próxima (`FreeSeconds`): dá para correr, e presa ainda defende e bate |
 | `Hot` (`calor`, `fogo`) | chão | queimadura por `ScorchHours`; derrete o gelo dali |
 | | lavoura verde | torra no ponto do feixe; a madura pega fogo |
 | | prédio, mata, lavoura madura | incêndio de verdade, que se espalha com o vento (`Fire.Igniting`) |

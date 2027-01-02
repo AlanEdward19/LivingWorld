@@ -169,7 +169,7 @@ public static class PowerCombat
         if (!victim.IsAlive) return harm;
         PowerWeakness.Struck(world, ctx, victim, type, powerId); // #1155
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
-        if (impact is not null) Impacts.Struck(world, ctx, attacker, victim, harm, impact, defending, from); // #1191
+        if (impact is not null) Impacts.Struck(world, ctx, attacker, victim, harm, impact, defending, from, element: impact == Impacts.Shot ? type : null); // #1191
         if (!victim.IsAlive) return harm;
         if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWillOn(world, victim)))
             PlayerCombat.React(world, ctx, victim, attacker, atMs, answers: !defending); // #1426: levou o troco, a briga não recomeça sozinha, como no soco

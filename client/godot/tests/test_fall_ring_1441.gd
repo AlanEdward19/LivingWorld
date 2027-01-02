@@ -29,6 +29,9 @@ func test_it_says_why_in_a_word_or_two() -> void:
 	eq(Ring.word_of(_fall({"out": true})), "Desmaiou")
 	eq(Ring.word_of(_fall({"cause": "derrapagem"})), "Derrapou")
 	eq(Ring.word_of(_fall({"cause": "corda"})), "Tropeçou")
+	eq(Ring.word_of(_fall({"cause": "disparo", "said": "Levou gelo"})), "Levou gelo", "#1426: o que o atingiu, do dado")
+	eq(Ring.word_of(_fall({"cause": "disparo"})), "Levou um disparo")
+	eq(Ring.word_of(_fall({"out": true, "said": "Levou gelo"})), "Desmaiou")
 	eq(Ring.word_of(_fall({"cause": "novidade"})), "Caiu", "causa que o cliente não conhece")
 	eq([Ring.left_text(44.2), Ring.left_text(0.84)], ["45", "0,8"])
 

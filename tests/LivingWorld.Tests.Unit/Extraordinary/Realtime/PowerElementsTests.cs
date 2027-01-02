@@ -1,6 +1,8 @@
+using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Fire;
@@ -79,6 +81,44 @@ public class PowerElementsTests
         Assert.True(a.Other.Health < 100);
         long until = a.Other.Combat!.HeldUntilMs, now = a.World.CurrentDate.TotalMilliseconds;
         Assert.InRange(until - now, 500, 10_000);
+    }
+
+    /// <summary>#1426: quem joga sente o gelo e ainda tem saída: a prisão é curta, não engrossa, e há um respiro antes da próxima.</summary>
+    [Fact]
+    public void The_cold_holds_a_played_body_for_less_and_leaves_it_a_way_out()
+    {
+        var a = Scene(Chill, "gelada", apart: 3);
+        var shot = new PowerShot(PowerShotKind.Beam, "frio", 30, 14, 0, 29);
+        long Left() => (a.Other.Combat?.HeldUntilMs ?? 0) - a.World.CurrentDate.TotalMilliseconds;
+        void Freeze() => PowerElements.Body(a.World, a.Ctx, a.Hero, a.Other, shot, 29, "gelada");
+        Freeze();
+        Assert.Equal(10_150, Left());
+        a.Other.SetCombat(null);
+        Assert.True(a.Other.Incarnate("bia").IsSuccess);
+        Freeze();
+        Assert.Equal(3_552, Left()); // 29 pontos: pouco mais de três segundos e meio
+        a.Fast(1_000);
+        Freeze();
+        Assert.Equal(2_552, Left());
+        a.Fast(4_000); // solto há um segundo e pouco: o gelo ainda não o pega de novo
+        Freeze();
+        Assert.False(PowerCombat.IsHeld(a.World, a.Other));
+        a.Fast(2_000);
+        Freeze();
+        Assert.True(PowerCombat.IsHeld(a.World, a.Other));
+    }
+
+    /// <summary>#1426: o que o anel e a borda da tela dizem vem do tipo do dano, por dado.</summary>
+    [Fact]
+    public void What_hit_the_body_is_said_by_its_kind()
+    {
+        var a = Scene(Chill, "gelada", apart: 3);
+        Assert.Equal(("Levou gelo", "9fe3ff"), (ThrownVisual.LookOf(a.World, "frio")!.Said, ThrownVisual.LookOf(a.World, "frio")!.Color));
+        Assert.Null(ThrownVisual.LookOf(a.World, "impacto"));
+        a.World.UsePlayers(a.World.Players with { Impact = new BodyImpactRules() });
+        a.Fast(0);
+        Impacts.Struck(a.World, a.Ctx, a.Hero, a.Other, 60, Impacts.Shot, false, element: "frio");
+        Assert.Equal("Levou gelo", ThrownVisual.Of(a.World, a.Other)!.Said);
     }
 
     [Fact]

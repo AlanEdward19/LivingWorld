@@ -42,6 +42,7 @@ public class GenderAgreementTests
         PlayerCombat.NoteIncoming(marina, CombatOutcome.Dodged, 0, 1, Now(world) + 2000); // a esquiva seguinte não apaga o golpe que doeu
         var struck = MoodMechanic.ViewOf(world, marina, Now(world) + 60_000)!;
         Assert.Equal(("Abalada", "Abalada", before.Score), (struck.EmotionName, SocialInteractions.RelationOf(world, world.Npcs.Single(n => n.Name == "Rafael"), marina)!.Mood, struck.Score));
+        Assert.Equal("Abalada", struck.Label); // #1426: a ficha não diz «Chateada» num lugar e «Abalada» no outro
         Assert.Equal(("tense", "fear", "b58ae0"), (struck.Icon, struck.Face, struck.Color)); // quem acabou de apanhar não faz cara de feliz
         Assert.Null(struck.Reason); // a causa é o golpe, não a fome
         Assert.Equal("Tranquila", MoodMechanic.ViewOf(world, marina, Now(world) + 31 * 60_000)!.EmotionName);

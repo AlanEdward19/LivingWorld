@@ -14,12 +14,17 @@ public sealed record ThrownLegVisual(string Kind, long EndMs, double X, double Y
 
 /// <summary>#1191: o corpo que um impacto está movendo, ou que deixou no chão: como respondeu (<c>stagger</c>, <c>step</c>, <c>fall</c>, <c>throw</c>), a causa, o
 /// rumo (vetor de tamanho 1) e a velocidade (m/s) do impulso, de onde saiu, os trechos do trajeto, quando para (<c>LandMs</c>) e quando se
-/// levanta (<c>UpMs</c>). O cliente só desenha: o corpo acaba no fim do último trecho.</summary>
+/// levanta (<c>UpMs</c>). <c>Said</c> e <c>Color</c>: o que dizer do disparo e a cor dele, do dado. O cliente só desenha: o corpo acaba no fim do último trecho.</summary>
 public sealed record ThrownVisual(string How, string Cause, long StartMs, long LandMs, long UpMs, double WayX, double WayY, double Speed,
     double X, double Y, double H, ValueList<ThrownLegVisual> Legs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? By,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Out)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Out,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Said = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null)
 {
+    /// <summary>#1426: o que se diz e a cor de um tipo de dano neste mundo; nulo para o tipo sem dado.</summary>
+    public static ElementLook? LookOf(WorldState world, string? type) => type is null ? null : world.Players.ElementsNow.Looks.GetValueOrDefault(type);
+
     /// <summary>Nulo para quem está de pé. Reaproveita o anterior enquanto nada muda (o delta compara por referência).</summary>
     public static ThrownVisual? Of(WorldState world, Npc npc, ThrownVisual? previous = null)
     {
@@ -29,6 +34,6 @@ public sealed record ThrownVisual(string How, string Cause, long StartMs, long L
         return new ThrownVisual(t.How.ToString().ToLowerInvariant(), t.Cause, t.StartMs, t.LandMs, t.UpMs, t.WayX / 1000.0, t.WayY / 1000.0, t.Cmps / 100.0,
             t.FromX / cell, t.FromY / cell, t.FromCm / 100.0,
             ValueList<ThrownLegVisual>.Of(t.Legs.Select(l => new ThrownLegVisual(l.Kind.ToString().ToLowerInvariant(), l.EndMs, l.X / cell, l.Y / cell, l.Cm / 100.0, l.ApexCm / 100.0, l.Wall)).ToList()),
-            t.Unseen ? null : t.By, t.Out);
+            t.Unseen ? null : t.By, t.Out, LookOf(world, t.Element)?.Said, LookOf(world, t.Element)?.Color);
     }
 }

@@ -17,6 +17,18 @@ public sealed record ElementRules
     public double HoldSecondsPerDamage { get; init; } = 0.35;
     public double IceSecondsPerDamage { get; init; } = 25;
 
+    /// <summary>#1426: o corpo que alguém joga se debate: o gelo o segura só por esta parte do tempo, não engrossa enquanto ele está preso, e não o pega de novo antes destes segundos depois de se soltar.</summary>
+    public double StruggleShare { get; init; } = 0.35;
+    public double FreeSeconds { get; init; } = 3;
+
+    /// <summary>#1426: o que se diz de quem levou um disparo de cada tipo, e a cor dele na tela. O tipo sem dado fica com «Levou um disparo».</summary>
+    public IReadOnlyDictionary<string, ElementLook> Looks { get; init; } = new Dictionary<string, ElementLook>
+    {
+        ["frio"] = new("Levou gelo", "9fe3ff"), ["gelo"] = new("Levou gelo", "9fe3ff"), ["fogo"] = new("Levou fogo", "ff8a3c"), ["calor"] = new("Levou calor", "ff6a3c"),
+        ["choque"] = new("Levou um choque", "8fb4ff"), ["faisca"] = new("Levou um choque", "8fb4ff"), ["luz"] = new("Levou luz", "fff1b0"), ["sombra"] = new("Levou sombra", "9a7bd0"),
+        ["agua"] = new("Levou água", "5fb0e8"), ["vento"] = new("Levou vento", "d5e6ea"), ["acido"] = new("Levou ácido", "b6e04a"), ["som"] = new("Levou um estrondo", "d7b6ff"),
+    };
+
     /// <summary>Quanto (milésimos do calor) cada ponto de dano de frio tira de um fogo, e quanto da lavoura atingida morre.</summary>
     public int QuenchPmPerDamage { get; init; } = 30;
     public int BlightPmPerDamage { get; init; } = 40;
@@ -29,3 +41,8 @@ public sealed record ElementRules
     public int CutPerHarm { get; init; } = 25;
     public double CutChance { get; init; } = 0.45;
 }
+
+/// <summary>#1426: a cara de um tipo de dano para quem o leva.</summary>
+/// <param name="Said">O que o anel diz, em duas ou três palavras.</param>
+/// <param name="Color">A cor em seis dígitos.</param>
+public sealed record ElementLook(string Said, string Color);

@@ -75,7 +75,13 @@ internal static class PowerElements
         if (Has(rules.Cold, shot.Type) && rules.HoldSecondsPerDamage > 0)
         {
             long now = world.CurrentDate.TotalMilliseconds, left = Math.Max(0, (struck.Combat?.HeldUntilMs ?? 0) - now); // segurado, o gelo engrossa
-            PowerCombat.Seize(world, ctx, by, struck, Math.Min(MostHeldMs, left + (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000)));
+            long hold = Math.Min(MostHeldMs, left + (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000));
+            if (struck.ControllerId is not null) // #1426: perigoso, mas com saída: entre um jato e outro quem joga consegue correr
+            {
+                if (struck.Combat is { HeldUntilMs: > 0, Thrown: null } was && now < was.HeldUntilMs + (long)(rules.FreeSeconds * 1000)) return;
+                hold = (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000 * rules.StruggleShare);
+            }
+            PowerCombat.Seize(world, ctx, by, struck, hold);
         }
         else if (shot.Kind == PowerShotKind.Beam && struck.Health <= rules.CutBelowHealth && Has(rules.Cuts, shot.Type)) Sever(world, ctx, by, struck, rules, harm, powerId);
     }
