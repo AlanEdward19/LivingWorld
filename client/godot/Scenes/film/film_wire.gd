@@ -39,7 +39,8 @@ static func open(app, again := false) -> void:
 		stage.effect = func(id: String, from: Vector3, to: Vector3, where: Node3D) -> void: _effect(catalog, stage.calm, id, from, to, where)
 		app.add_child(stage)
 		stage.play(film)
-		await stage.ended
+		if not stage._over: # um filme vazio acaba na hora
+			await stage.ended
 		FilmStage.mark(world, film.id)
 	if not is_instance_valid(quiet):
 		return

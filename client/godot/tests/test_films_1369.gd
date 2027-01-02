@@ -203,7 +203,7 @@ func _world() -> Dictionary:
 ## O dono viu a abertura travada com o mundo andando por baixo: no filme o mundo espera e o 3D da cidade fica parado e sem desenho; depois, tudo como antes.
 func test_the_world_waits_behind_the_film_and_comes_back() -> void:
 	var films := {"films": [{"id": "a", "shots": [{}]}]}
-	for end in ["acaba", "pula", "cai"]:
+	for end in ["acaba", "pula", "trava", "some", "cai"]:
 		var transport := FakeTransport.new()
 		transport.on("GET /extraordinary/presentation", {"status": 200, "body": films})
 		transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
@@ -226,6 +226,14 @@ func test_the_world_waits_behind_the_film_and_comes_back() -> void:
 			stage._process(0.016)
 		elif end == "pula":
 			stage.finish()
+		elif end == "trava": # erro num plano: o tempo do filme não anda mais
+			stage.set_process(false)
+			for _i in 20:
+				app.get_node("FilmQuiet")._process(1.0)
+		elif end == "some": # o filme caiu sem avisar que acabou
+			stage.free()
+			for _i in 20:
+				app.get_node("FilmQuiet")._process(1.0)
 		else: # o jogo sai (ou erra) no meio do filme
 			app.remove_child(app.get_node("FilmQuiet"))
 		await tree.process_frame
