@@ -2015,6 +2015,7 @@ const MOVING_SPEED := 0.05 ## células/s: acima disto o corpo "anda" para o cart
 
 ## Anda a tela já (previsão) e renova o rumo ao motor: na hora se mudou, a cada WALK_SEND se segura, uma vez ao parar.
 func glide(direction: Vector2, delta: float) -> void:
+	body.saw_frame(delta)
 	if busy.active() and busy.action != "social": # #1450: andar encerra a interação a dois, no motor
 		direction = Vector2.ZERO # #241: ocupado, o corpo não anda (o motor recusaria); não manda passo
 	if speed_now() > int(time_view.get("walkMaxSpeed", 10)) and direction != Vector2.ZERO:
@@ -2859,7 +2860,8 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 			# #248: o motor anda o corpo sozinho pelo rumo mantido; a pose dele (mais o que ele ainda não viu, reaplicado com as mesmas regras de
 			# chão) diz onde ele está agora, e o corpo converge aí. Resposta de outro comando (não de andar) só vale se o corpo está parado.
 			if coast.active():
-				pass # #1361: freando: para onde o motor também para; a pose de quando ele ouviu puxaria o corpo para trás
+				if from_walk and pose.get("running") != true: # #1361: freando: para onde o motor também para; a pose de quando ele ouviu puxaria o corpo para trás
+					coast.hears(server, int(pose.get("seq", 0)))
 			elif from_walk:
 				var before_pos := body.pos
 				body.reconcile_to(_engine_now(server, int(pose.get("seq", 0)), now))
