@@ -257,7 +257,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
 }).WithDescription("`technologyAxes` está obsoleto: vem sempre vazio desde a #175 e só fica para não quebrar quem o lê.");
 
 // #243: as árvores cortadas (em parte ou até o toco), com a madeira de cada uma: o cliente desenha o estado do motor
-app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));
+app.MapGet("/world/trees", (HttpContext http) => LivingWorld.Api.World.SameAnswer.Of(http, playerGateway.Trees()));
 
 // #308 (ADR-0072): o relevo e o subsolo do mapa (alturas, rocha à mostra, grutas), as minas abertas e o corte do chão de uma célula
 LivingWorld.Api.World.ReliefEndpoints.MapReliefEndpoints(app, worldHost, savedWorlds.Gate,

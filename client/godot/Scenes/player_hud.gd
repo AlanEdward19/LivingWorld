@@ -2869,6 +2869,9 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 			if coast.active():
 				if from_walk and pose.get("running") != true: # #1361: freando: para onde o motor também para; a pose de quando ele ouviu puxaria o corpo para trás
 					coast.hears(server, int(pose.get("seq", 0)))
+			elif coast.unsettled: # #1361: freando, o motor ainda diz onde a freada começou; parado, a tela vai andando até ele, e nunca de um salto
+				if pose.get("running") != true and stop_m <= 0.0:
+					coast.unsettled = not body.settle_to(server)
 			elif from_walk:
 				var before_pos := body.pos
 				body.reconcile_to(_engine_now(server, int(pose.get("seq", 0)), now))

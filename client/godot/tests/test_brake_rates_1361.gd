@@ -40,7 +40,7 @@ class Engine_ extends RefCounted:
 
 	func pose() -> Dictionary:
 		var runs := way != Vector2.ZERO
-		return {"fx": at.x, "fy": at.y, "speedMps": CELLS * CELL_M, "cellMeters": CELL_M, "floor": 0, "seq": seq, "running": runs, "runCeiling": 1.0, "stopM": STOP_M if runs else 0.0}
+		return {"fx": at.x, "fy": at.y, "speedMps": CELLS * CELL_M, "cellMeters": CELL_M, "floor": 0, "seq": seq, "running": runs, "runCeiling": 1.0, "atMs": now, "stopM": STOP_M if runs else speed * speed * CELL_M / (2.0 * brake) if end != Vector2.INF else 0.0}
 
 	func run_to(until: float) -> void:
 		while true:
@@ -53,9 +53,12 @@ class Engine_ extends RefCounted:
 				if one[1] == Vector2.ZERO and way != Vector2.ZERO:
 					speed = CELLS
 					brake = speed * speed * CELL_M / (2.0 * STOP_M)
+					end = at + _slide * STOP_M / CELL_M
+					braked_at = order
 				elif one[1] != Vector2.ZERO:
 					speed = CELLS
 					brake = 0.0
+					end = Vector2.INF
 				if one[1] != Vector2.ZERO:
 					_slide = one[1]
 				way = one[1]
@@ -63,20 +66,28 @@ class Engine_ extends RefCounted:
 				_said[seq] = pose()
 				_coming.append([order + up, seq])
 			else:
-				var spent := TICK_MS / 1000.0 if brake == 0.0 else minf(TICK_MS / 1000.0, speed / brake)
-				at += _slide * (speed - brake * spent * 0.5) * spent
+				var spent := TICK_MS / 1000.0 * honest
+				if brake == 0.0:
+					at += _slide * speed * spent
 				speed = maxf(0.0, speed - brake * spent)
+				if speed == 0.0 and end != Vector2.INF:
+					at = end
+					end = Vector2.INF
 				_tick = next
 		now = until
 		while not _coming.is_empty() and _coming[0][0] <= now:
 			heard.emit(_coming.pop_front()[1])
 
 	var _slide := Vector2.ZERO
+	var honest := 1.0 ## quanto do que anuncia o mundo anda mesmo
+	var end := Vector2.INF ## para onde vai a freada: até lá a pose do motor fica onde ela começou
+	var braked_at := -1.0
 
 
-func _run(frames: Array, turns: bool, stuck := 0, up := 8.0) -> Dictionary:
+func _run(frames: Array, turns: bool, stuck := 0, up := 8.0, honest := 1.0) -> Dictionary:
 	var engine := Engine_.new()
 	engine.up = up
+	engine.honest = honest
 	var hud := PlayerHud.new()
 	hud.set_process(false)
 	hud.player_id = "p"
@@ -95,7 +106,8 @@ func _run(frames: Array, turns: bool, stuck := 0, up := 8.0) -> Dictionary:
 	var i := 0
 	var from := Vector2.INF
 	var way := Vector2.RIGHT
-	var seen := {"started": 0.0, "behind": 0.0, "slid": 0.0, "jump": 0.0, "still": 0.0, "last": 0.0, "turned": 0.0}
+	var seen := {"started": 0.0, "behind": 0.0, "slid": 0.0, "jump": 0.0, "still": 0.0, "last": 0.0, "turned": 0.0, "leap": 0.0, "ahead": 0.0, "led": false}
+	var told := false
 	while t < 1.0: # parado, com a supervelocidade acesa
 		var idle: float = frames[i % frames.size()]
 		i += 1
@@ -125,13 +137,20 @@ func _run(frames: Array, turns: bool, stuck := 0, up := 8.0) -> Dictionary:
 		if turns and t <= 2.4:
 			seen.turned = hud.fine.distance_to(engine.at)
 		seen.jump = maxf(seen.jump, step - CELLS * dt)
+		if held and t > 2.5:
+			seen.ahead = (hud.fine - engine.at).dot(way)
+		if t > 3.5:
+			seen.leap = maxf(seen.leap, step)
+		if t > 3.45 and not told: # o trajeto da freada chega com a da tela já acabada
+			told = true
+			seen.led = not hud.coast.takes({"start": engine.braked_at}, engine.at)
 		if not held:
 			if step > 0.005:
 				seen.still = t - 3.0
 	seen.slid = hud.fine.distance_to(from)
 	seen.last = hud.fine.distance_to(engine.at)
 	for key: String in seen:
-		if key != "still":
+		if key not in ["still", "led"]:
 			seen[key] *= CELL_M
 	hud.free()
 	return seen
@@ -169,3 +188,13 @@ func test_a_slow_answer_still_ends_where_the_engine_does() -> void:
 		print("%s q/s, 120 ms de ida e volta: soltou: %.2f m em %.2f s, maior salto %.2f m, para a %.2f m do motor" % [name, seen.slid, seen.still, seen.jump, seen.last])
 		check(seen.last < 0.05 and seen.jump < 0.35, "%s: acaba no ponto, sem salto" % name)
 		check(seen.slid - usual < NEAR_M, "%s: não vai mais longe que a 60 (%.2f e %.2f m)" % [name, seen.slid, usual]) # mais perto, pode: a tela larga na tecla e corre um pouco adiante dele
+
+
+## O mundo anda menos do que anuncia (a máquina não dá conta): a tela chega adiante do motor. Ao parar ela volta andando ao lugar dele; o boneco parado nunca salta, e só um leva o corpo.
+func test_whoever_ends_ahead_walks_back_and_never_leaps() -> void:
+	for name: String in ["60", "12"]:
+		var seen := _run([1.0 / float(name)], false, 0, 8.0, 0.75)
+		print("%s q/s, o mundo a 75%% do que diz: correndo %.2f m adiante; parado, o maior passo num quadro %.2f m, para a %.2f m do motor" % [name, seen.ahead, seen.leap, seen.last])
+		check(not seen.led, "%s: o trajeto que chega tarde não leva o corpo" % name)
+		check(seen.leap < 0.3, "%s: parado, não salta (%.2f m)" % [name, seen.leap])
+		check(seen.last < 0.05, "%s: acaba no lugar dele (%.2f m)" % [name, seen.last])

@@ -3,6 +3,7 @@ extends RefCounted
 ## quando chega o ponto em que ele parou (`takes`).
 
 const LEAST_MPS := 1.0 ## mais devagar que isto na tela, parar é parar
+const OWN_MS := 250.0 ## ms de mundo entre soltar e o motor começar a frear
 const PIECE_S := 0.05 ## o quadro longo é andado aos pedaços: o corpo cortaria o que passa disto, e a freada acabava antes do ponto
 
 var _way := Vector2.ZERO
@@ -11,6 +12,8 @@ var _brake := 0.0
 var _at := Vector2.INF
 var _last := Vector2.ZERO
 var _last_way := Vector2.ZERO ## para onde corria ao soltar
+var unsettled := false ## soltou e ainda não está no lugar em que o motor parou
+var _freed_ms := INF ## a hora do mundo ao soltar
 var _slides := 0.0 ## células que o motor disse que a freada leva
 var _seq := 0 ## o último passo mandado antes de soltar
 var _told := -1.0 ## quando começou a freada do motor que já se seguiu
@@ -24,11 +27,12 @@ func active() -> bool:
 func takes(path: Dictionary, to: Vector2) -> bool:
 	if path.start == _told:
 		return true
-	if not active():
+	if not active() and not (path.start > _freed_ms - OWN_MS and path.start < _freed_ms + OWN_MS): # a tela já acabou de frear: o trajeto que chega tarde é desta freada, e não leva mais o corpo
 		return false
 	_told = path.start
 	_slides = 0.0 # o trajeto já conta a parede e quem está no caminho
-	_ends(to)
+	if active():
+		_ends(to)
 	return true
 
 
@@ -53,6 +57,7 @@ func glide(hud, direction: Vector2, delta: float) -> bool:
 	if direction != Vector2.ZERO:
 		_last = direction
 		_speed = 0.0
+		unsettled = false
 		return false
 	if _last != Vector2.ZERO:
 		var cell_m: float = maxf(hud._cell_meters, 0.01)
@@ -65,6 +70,8 @@ func glide(hud, direction: Vector2, delta: float) -> bool:
 			_last_way = _last
 			_slides = hud.stop_m / cell_m
 			_seq = hud._walk_seq
+			_freed_ms = float(hud._world_ms)
+			unsettled = true
 		_last = Vector2.ZERO
 	if _speed <= 0.0:
 		return false

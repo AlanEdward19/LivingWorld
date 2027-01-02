@@ -15,6 +15,7 @@ var verb := HTTPClient.METHOD_GET
 var headers := PackedStringArray()
 var timeout_s := 0.0 ## 0 = sem prazo; conta desde o envio, não desde a fila
 var running := false ## saiu da fila do transporte
+var etag := "" ## #1597: a marca do conteúdo, se o servidor a mandou
 var announced := 0 ## bytes que o transporte já anunciou (`progress`)
 var _client := HTTPClient.new()
 var _payload := ""
@@ -96,6 +97,8 @@ func _step() -> void:
 
 
 func _read_body() -> void:
+	if _client.has_response(): # ler os cabeçalhos os gasta: só na primeira vez
+		etag = _header("etag")
 	_code = _client.get_response_code()
 	_length = -1 if _client.is_response_chunked() else _client.get_response_body_length()
 	var chunked := _client.is_response_chunked()
@@ -115,6 +118,13 @@ func _read_body() -> void:
 			_finish(_code if not chunked and _got >= _length else 0)
 		_:
 			_finish(0)
+
+
+func _header(name: String) -> String:
+	for line in _client.get_response_headers():
+		if line.to_lower().begins_with(name + ":"):
+			return line.substr(name.length() + 1).strip_edges()
+	return ""
 
 
 func _finish(status: int) -> void:
