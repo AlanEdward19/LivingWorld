@@ -85,7 +85,7 @@ public static class CareerLives
         var names = (root["AuthoredHouseholds"] as JsonArray ?? []).OfType<JsonObject>().Select(h => (h["Members"] as JsonArray ?? []).OfType<JsonObject>().Select(m => Text(m, "Name")).ToList())
             .FirstOrDefault(h => h.Contains(name));
         int at = names?.IndexOf(name) ?? -1;
-        if (names is null || name == "" || world.FindNpc(new(npcId)) is null) return false;
+        if (names is null || name == "" || world.FindNpc(new(npcId)) is null || npcId < at || npcId - at + names.Count > world.NextNpcId) return false; // um parente que faltaria nos números não morreu: nunca nasceu
         for (int i = 0; i < names.Count; i++)
             if (world.FindNpc(new(npcId - at + i)) is { } member && member.Name != names[i] && !member.Name.StartsWith(names[i] + " ", StringComparison.Ordinal)) return false;
         return true;

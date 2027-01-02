@@ -115,7 +115,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (npcId is { } body && BodyCare.IsOrder(kind, with) && world.FindNpc(new NpcId(body)) is { } driven) // #908: a ordem aceita interrompe o cuidado do corpo
         {
-            BodyCare.Drop(world, Context(world), driven); // #1442
+            if (kind is not (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch)) BodyCare.Drop(world, Context(world), driven); // #1442: entrar em alguém não é ordem: o que a pessoa fazia segue até o jogador mandar
             BodyCare.Yield(world, driven);
         }
         Log.Append((with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
