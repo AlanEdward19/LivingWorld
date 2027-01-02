@@ -243,7 +243,7 @@ func test_giving_up_on_a_silent_server_is_immediate_and_closes_the_connection() 
 	check(Time.get_ticks_msec() - started < 500, "sem esperar o servidor")
 	eq(got.size(), 1, "quem esperava foi solto")
 	eq(got[0].status, 0, "como uma conexão que caiu")
-	eq(transport._droppable.size(), 0, "nada ficou em andamento")
+	eq(transport._calls.size(), 0, "nada ficou em andamento")
 	for i in 60:
 		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED: break
 		peer.get_data(peer.get_available_bytes())

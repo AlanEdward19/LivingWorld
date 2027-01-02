@@ -484,7 +484,7 @@ func test_dropped_request_answers_at_once() -> void:
 	transport.drop_loose()
 	check(Time.get_ticks_msec() - started < 300, "não espera a rede")
 	eq(got.map(func(g): return g[1]), [0, 0], "os dois voltam com status 0")
-	check(not transport._is_loose("/world/trees"), "o jogo pede o mesmo caminho em thread, como sempre")
+	check(not transport._is_loose("/world/trees"), "daqui em diante o jogo pede o mesmo caminho e ninguém o larga")
 	transport.free()
 	server.stop()
 
