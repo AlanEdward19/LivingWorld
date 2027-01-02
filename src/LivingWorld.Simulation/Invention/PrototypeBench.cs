@@ -37,6 +37,9 @@ public sealed class PrototypeWork
     public long StartEventId { get; set; } = -1;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TransportTrialWork? TransportTrial { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? Watchers { get; set; }
 }
 
@@ -80,7 +83,7 @@ public static class PrototypeBench
     /// <summary>Abre o protótipo de um design: <paramref name="buildMinutes"/> é o trabalho inteiro (coleta e montagem).
     /// Com o material físico (#176) ele já foi juntado: só o que veio da natureza (<paramref name="picked"/>) pede as horas de colher no lugar.</summary>
     internal static void Open(WorldState world, TickContext ctx, Npc npc, string payload, IReadOnlyList<DesignPart> parts, long buildMinutes, bool floats,
-        IReadOnlyList<RawMaterials.Harvest>? picked = null)
+        IReadOnlyList<RawMaterials.Harvest>? picked = null, TransportTrialWork? trial = null, long? cause = null)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -111,7 +114,7 @@ public static class PrototypeBench
             Add(steps, new PrototypeStep("colher", source.X, source.Y, false, Math.Max(1, gathered ? harvest.Minutes : minutes * missing / Math.Max(1, need)) + trips));
         }
         Add(steps, new PrototypeStep("montar", bench.X, bench.Y, bench.Indoors, Math.Max(60, buildMinutes - gather)));
-        Start(world, ctx, npc, payload, steps);
+        Start(world, ctx, npc, payload, steps, trial, cause);
     }
 
     /// <summary>#936: a prova de um preparado: colhe cada substância onde ela nasce (a margem, a mata) e prepara na bancada.</summary>
@@ -137,7 +140,7 @@ public static class PrototypeBench
         else steps.Add(step);
     }
 
-    private static void Start(WorldState world, TickContext ctx, Npc npc, string payload, List<PrototypeStep> steps)
+    private static void Start(WorldState world, TickContext ctx, Npc npc, string payload, List<PrototypeStep> steps, TransportTrialWork? trial = null, long? cause = null)
     {
         var ledger = world.Invention!;
         var work = new PrototypeWork
@@ -148,6 +151,7 @@ public static class PrototypeBench
             Steps = steps,
             StartTick = ctx.CurrentTick,
             LastProgressTick = ctx.CurrentTick,
+            TransportTrial = trial,
         };
         var list = ledger.Prototypes ??= [];
         int i = Index(list, work.NpcId);
@@ -155,7 +159,7 @@ public static class PrototypeBench
         ledger.TouchPrototypes();
         long minutes = 0;
         foreach (var s in steps) minutes += s.MinutesLeft;
-        work.StartEventId = Log(ctx, WorldEventKind.PrototypeStarted, work, steps[^1], minutes.ToString(CultureInfo.InvariantCulture));
+        work.StartEventId = Log(ctx, WorldEventKind.PrototypeStarted, work, steps[^1], minutes.ToString(CultureInfo.InvariantCulture), cause ?? -1);
     }
 
     /// <summary>A bancada: a oficina de quem é dono, a margem mais perto para o que flutua, senão a casa.</summary>
@@ -286,6 +290,13 @@ public static class PrototypeBench
         var ledger = world.Invention!;
         long now = ctx.CurrentTick;
         Remove(ledger, work);
+        if (work.TransportTrial is { } trial)
+        {
+            long end = Log(ctx, WorldEventKind.PrototypeEnded, work, last,
+                $"maquete|0|{Days(world, now - work.StartTick)}", work.StartEventId);
+            TransportModels.Complete(world, ctx, npc, work, trial, end);
+            return;
+        }
         int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou
         Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
         if (made == 0 || work.Watchers is not { } watchers) return;
