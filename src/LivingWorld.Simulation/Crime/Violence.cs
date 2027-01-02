@@ -77,8 +77,11 @@ internal static class Violence
         double spread = 1 + rules.HarmSpread * (2 * rng.NextDouble() - 1);
         // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
-        strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes;
+        double gift = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor);
+        strength *= gift * passes;
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
+        if (gift > 1.5 && harm > rules.HarmMean && LivingWorld.Simulation.Players.Mercy.Measured(world, aggressor, victim, harm, rules.HarmMean) is var measured && measured < harm)
+            (harm, strength) = (measured, strength / gift); // #1426: quem conhece a própria força mede o golpe, se não quer matar
         bool vowed = LivingWorld.Simulation.Players.Mercy.Vowed(world, aggressor); // #1426: quem prometeu não matar segura o braço
         if (vowed) harm = LivingWorld.Simulation.Players.Mercy.Checked(world, aggressor, victim, harm);
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está

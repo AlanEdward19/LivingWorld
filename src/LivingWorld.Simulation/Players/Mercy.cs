@@ -50,6 +50,14 @@ public static class Mercy
         return !seen ? 0 : rules.PerWitness * stake * (guard ? 2 : 1) * (DoubleLife.Masked(world, npc) ? rules.Masked : 1);
     }
 
+    /// <summary>O golpe de quem é muito mais forte que gente: ele o mede para deixar o outro na saúde em que pararia, sem ir abaixo de um soco comum. O frio, o enfurecido e quem luta pela vida não medem; o jogador decide o dele.</summary>
+    internal static int Measured(WorldState world, Npc npc, Npc target, int harm, double punch)
+    {
+        if (npc.ControllerId is not null || npc.Health <= FightsForLife) return harm;
+        double line = Line(world, npc, target);
+        return line <= 0 ? harm : Math.Min(harm, (int)Math.Max(punch, target.Health - line));
+    }
+
     /// <summary>O dano que sai da mão de quem prometeu não matar: para antes do golpe que mataria.</summary>
     internal static int Checked(WorldState world, Npc npc, Npc target, int harm) =>
         harm > 0 && Vowed(world, npc) ? Math.Clamp(target.Health - AliveNpcIndex.EndangeredHealth - 1, 0, harm) : harm;

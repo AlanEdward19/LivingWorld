@@ -113,4 +113,21 @@ public class MercyTests
         int left = a.Hero.Health;
         Assert.Equal(left, Answered(a).Hero.Health);
     }
+
+    /// <summary>Um soco de quem tem força de dez: o bondoso o mede, o frio não, e quem luta pela vida também não.</summary>
+    [Theory]
+    [InlineData(85, 100, true)]
+    [InlineData(5, 100, false)]
+    [InlineData(85, 30, false)]
+    public void Who_is_far_stronger_than_people_measures_the_blow_if_he_would_stop(int kindness, int own, bool measures)
+    {
+        var a = PowerArena.Of(3, Power("dom", "\"attribute.strength:10\"", mode: "Passive"), "dom", apart: 1);
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "dom");
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "dom").IsSuccess);
+        a.Other.RewritePersonality(Of(kindness));
+        a.Other.SetHealth(own);
+        a.Hero.SetHealth(100);
+        var (harm, lethal) = Violence.Fight(a.World, a.Ctx, a.Other, a.Hero, "revide", a.Ctx.OneShot("teste"), defense: true);
+        Assert.Equal(measures, !lethal && harm < 60);
+    }
 }
