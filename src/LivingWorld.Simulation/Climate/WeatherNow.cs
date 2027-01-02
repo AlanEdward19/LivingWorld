@@ -40,13 +40,15 @@ public static class WeatherNow
         if (world.ClimateRules.Weather?.Places is not { Count: > 0 } places) return null;
         if (ReferenceEquals(row.PlacesRead, places)) return row.Place;
         row.PlacesRead = places;
-        row.Place = null;
-        if (world.Map.Regions.FirstOrDefault(r => r.Id.Value == row.Region) is { Cells: { Count: > 0 } cells })
-        {
-            int x = (cells.Min(c => c.X) + cells.Max(c => c.X)) / 2, y = (cells.Min(c => c.Y) + cells.Max(c => c.Y)) / 2;
-            row.Place = places.FirstOrDefault(p => p.Holds(x, y));
-        }
-        return row.Place;
+        return row.Place = FindPlace(world, row.Region, places);
+    }
+
+    /// <summary>À parte de <see cref="PlaceOf"/>: a função que guarda o id da região aloca já na entrada, e aquela roda por região e por dia.</summary>
+    private static WeatherPlace? FindPlace(WorldState world, int region, IReadOnlyList<WeatherPlace> places)
+    {
+        if (world.Map.Regions.FirstOrDefault(r => r.Id.Value == region) is not { Cells: { Count: > 0 } cells }) return null;
+        int x = (cells.Min(c => c.X) + cells.Max(c => c.X)) / 2, y = (cells.Min(c => c.Y) + cells.Max(c => c.Y)) / 2;
+        return places.FirstOrDefault(p => p.Holds(x, y));
     }
 
     private const double CloudEdge = 0.4; // a parte dos dias com o céu nem limpo nem fechado (escolhido)
