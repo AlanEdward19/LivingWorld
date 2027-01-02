@@ -33,11 +33,14 @@ var _highway # o roteiro da rodovia, lido uma vez
 
 const QUIET_S := 0.5 ## a cidade que chega muda a rua e os prédios em vários quadros: espera assentar e refaz uma vez só
 const SLICE_US := 3000 ## por quadro, enquanto se refaz
+const RUSH_US := 40000 ## atrás da tela de entrada: ninguém anda, e a rua precisa ficar pronta logo
+static var rushed := false ## a tela de entrada está à frente
 var _stale := false
 var _quiet := 0.0
 var _busy := false
 var _twin: Node3D ## o par em que se refaz
 static var bare: Dictionary = {} ## células em que a calçada não leva árvore (embaixo do trilho e em volta das estações)
+const FrameCost := preload("res://Contract/frame_cost.gd")
 var _until := 0 ## µs: até quando este quadro trabalha; 0 = tudo de uma vez
 
 
@@ -56,9 +59,12 @@ func _process(delta: float) -> void:
 		_spans = Grid.spans.size()
 		_stale = not fresh
 		_quiet = QUIET_S
-		if fresh:
+		if fresh and not FrameCost.unbounded_slices: # #1505: a primeira rua da cidade grande parava a entrada por segundos: também vem aos poucos
+			_stale = true
+			_quiet = 0.0
+		elif fresh:
 			rebuild(store.roads, ground.walls, func(cell: Vector2i) -> bool: return store.rivers.has(cell))
-	elif _stale and not _busy:
+	if _stale and not _busy:
 		_quiet -= delta
 		if _quiet <= 0.0:
 			_stale = false
@@ -77,12 +83,13 @@ func _renew(roads: Dictionary, walls: Dictionary, rivers: Dictionary) -> void:
 	var spans := Grid.spans.size()
 	var twin: Node3D = get_script().new()
 	_twin = twin
-	twin._until = Time.get_ticks_usec() + SLICE_US
+	twin._until = _slice()
 	await twin.rebuild(roads, walls, func(cell: Vector2i) -> bool: return rivers.has(cell))
 	_busy = false
 	_twin = null
-	if drawn != [_highways, _spans] or Grid.spans.size() != spans: # no meio disso mudou a rodovia ou a ponte, e a rua já foi desenhada de uma vez
+	if drawn != [_highways, _spans] or Grid.spans.size() != spans: # no meio disso mudou a rodovia ou a ponte, e a de agora começa de novo
 		twin.free()
+		_stale = _stale or not FrameCost.unbounded_slices
 		return
 	for child in get_children():
 		child.queue_free()
@@ -103,11 +110,20 @@ func _exit_tree() -> void:
 		_busy = false
 
 
+static func _slice() -> int:
+	return Time.get_ticks_usec() + (RUSH_US if rushed else SLICE_US)
+
+
+## Ainda há rua por desenhar? (a tela de entrada espera)
+func drawing() -> bool:
+	return _busy or _stale
+
+
 ## Larga o quadro quando a fatia dele acabou.
 func _breathe() -> void:
 	if _until > 0 and Time.get_ticks_usec() > _until:
 		await Engine.get_main_loop().process_frame
-		_until = Time.get_ticks_usec() + SLICE_US
+		_until = _slice()
 
 
 func rebuild(roads: Dictionary, walls: Dictionary, wet := Callable()) -> void:
@@ -394,7 +410,6 @@ func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	plates.word.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
-## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
 ## O verso da placa: chapa cinza fosca, com as duas travessas que a prendem ao poste.
 func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: float) -> void:
 	pieces.append([_facing(at - face * 0.008, face, Vector3(radius, radius, 0.03)), BACK])
@@ -402,6 +417,7 @@ func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: floa
 		boxes.append([_facing(at - face * 0.03 + Vector3(0, radius * up, 0), face, Vector3(radius * 1.3, 0.025, 0.02)), BACK.darkened(0.25)])
 
 
+## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
 func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)

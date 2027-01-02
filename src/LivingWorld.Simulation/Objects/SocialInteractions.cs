@@ -90,10 +90,11 @@ public static partial class SocialInteractions
         double score = 50 + mood.ValenceWeight * valence;
         foreach (var term in mood.Needs)
             score += term.Weight * ((HomeLife.Value(world, npc, term.Need, nowMs) ?? 50) - 50) / 50.0;
+        var emotion = MoodMechanic.EmotionOf(world, npc, nowMs);
         if (MoodMechanic.CatalogOf(world) is not null)
         {
             score += MoodMechanic.ScoreShift(world, npc, nowMs); // #262: os momentos pesam na nota (e na aceitação); #267: por curva suave e teto por emoção
-            score = MoodMechanic.Band(world, npc, nowMs, score); // #267: a nota acompanha a emoção dominante
+            score = MoodMechanic.Band(emotion, score); // #267: a nota acompanha a emoção dominante
         }
 
         score = Math.Clamp(score, 0, 100);
@@ -103,6 +104,15 @@ public static partial class SocialInteractions
         string label = picked.LabelFor(npc.Sex); // #534: "Tranquila", "Chateada" para a mulher, pelo dado
         return ((int)Math.Round(score, MidpointRounding.AwayFromZero), label);
     }
+
+    /// <summary>#1426: o que se diz de quem levou um golpe há pouco; nulo para os outros e onde o dado não o declara. Só muda a palavra: a nota fica como está.</summary>
+    internal static MoodLabel? Shaken(WorldState world, Npc npc, long nowMs) =>
+        CatalogOf(world)?.Mood is { Struck: { } struck } mood && npc.Combat is { LastHurtAtMs: > 0 } blow
+        && nowMs - blow.LastHurtAtMs is >= 0 and var since && since < mood.StruckMinutes * 60_000 ? struck : null;
+
+    /// <summary>#1426: a palavra do humor, a mesma no painel, na ficha e na etiqueta sobre a cabeça: o golpe recente e, sem ele, a emoção que domina; nula sem catálogo de emoções.</summary>
+    public static string? Said(WorldState world, Npc npc, long nowMs) =>
+        Shaken(world, npc, nowMs)?.LabelFor(npc.Sex) ?? MoodMechanic.EmotionOf(world, npc, nowMs)?.NameFor(npc.Sex);
 
     /// <summary>O estado do par visto por <paramref name="viewer"/> (o que ele sente pela outra pessoa e o casamento): o primeiro estado do catálogo que casa; vazio se nenhum.</summary>
     public static RelationStateDef? StateOf(WorldState world, SocialCatalog catalog, Npc viewer, Npc other)
@@ -129,7 +139,8 @@ public static partial class SocialInteractions
         var theirs = Rel(world, other, viewer);
         var mine = Rel(world, viewer, other);
         var state = StateOf(world, catalog, other, viewer);
-        var (score, label) = Mood(world, catalog, other, now);
+        var (score, byScore) = Mood(world, catalog, other, now);
+        string label = Said(world, other, now) ?? byScore;
         var last = theirs?.LastSocial is not null ? theirs : mine?.LastSocial is not null ? mine : null;
         string? text = last is null ? null : LastText(world, catalog, viewer, other, last);
         return new RelationView(state?.Id ?? "", state?.LabelFor(viewer.Sex, other.Sex) ?? "", Round(theirs?.Affection), Round(theirs?.Trust), Round(mine?.Affection), Round(mine?.Trust), label, score,

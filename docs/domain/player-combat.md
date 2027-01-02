@@ -35,6 +35,10 @@ relativa, propensão a briga e cuidado pelo agressor (`PossessionWill.CareFor`);
   ele e está acordado e junto; os outros ouvem ao se encontrarem.
 - **Fugir** (fraco, assustado, ferido): afasta-se até 2 células pelas regras de chão do passo do jogador.
   Com extroversão >= 40 e quem se importa por perto (`HelpCare`), **pede ajuda**: o amigo marca revide.
+- **Com poder** (#1426, `PowerConduct.Backing`): a força relativa soma o que a pessoa pode usar agora contra aquele agressor (corpo mais
+  forte, melhor ataque ao alcance, forma, feitiço). Recarga, energia ou peça em falta e segredo diante de outros não somam; de máscara não
+  há segredo. Medo, ferimento e apego pesam igual. Encurralado: quem tem com que se defender revida, quem não tem se encolhe.
+- **Humor**: por `mood.struck.minutes` (30) a palavra é «Abalado/Abalada» em todo lugar que o mostra (`SocialInteractions.Said`).
 - **Recuar** (apego ou hesitação): 1 célula. Dentro de prédio o NPC não se afasta.
 - Consequências: mágoa, relação e psique pela briga; memória do pedido de ajuda e de quem acudiu.
 

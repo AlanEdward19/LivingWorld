@@ -9,7 +9,7 @@ const THICK := 5.0
 const SIDE := 62.0 ## px à direita do corpo: não cobre a cara de quem caiu
 const LEAST_MS := 400.0 ## um tropeço mais curto que isto não pede anel
 const WORDS := {"derrapagem": "Derrapou", "batida": "Bateu", "corda": "Tropeçou", "parede": "Caiu", "telhado": "Caiu", "agua": "Afundou", "freada": "Bateu", "golpe": "Levou um golpe",
-	"disparo": "Levou um tiro", "estouro": "Explosão", "corpo": "Trombou", "veiculo": "Atropelado", "vento": "Vendaval", "desabamento": "Desabamento", "solto": "Caiu"}
+	"gelo": "Preso no gelo: force andando", "disparo": "Foi atingido", "estouro": "Explosão", "corpo": "Trombou", "veiculo": "Atropelado", "vento": "Vendaval", "desabamento": "Desabamento", "solto": "Caiu"}
 
 var actor = null
 var path := {}
@@ -42,14 +42,14 @@ func clear() -> void:
 
 ## O que o anel diz neste instante: {left: segundos de quem joga, share: 0..1, said, paused}; vazio = de pé. `rate`: segundos de mundo por segundo de tela.
 static func reading(thrown: Dictionary, now: float, rate: float, stopped: bool) -> Dictionary:
-	if thrown.is_empty() or not thrown.how in ["fall", "throw"] or now >= thrown.up or thrown.up - thrown.start < LEAST_MS:
+	if thrown.is_empty() or not thrown.how in ["fall", "throw", "hold"] or now >= thrown.up or thrown.up - thrown.start < LEAST_MS:
 		return {}
 	var left := (float(thrown.up) - now) / 1000.0 / maxf(rate, 0.001)
 	return {"left": left, "share": clampf((now - thrown.start) / (thrown.up - thrown.start), 0.0, 1.0), "paused": stopped, "said": word_of(thrown)}
 
 
 static func word_of(thrown: Dictionary) -> String:
-	return "Desmaiou" if thrown.out else String(WORDS.get(thrown.cause, "Caiu"))
+	return "Desmaiou" if thrown.out else String(WORDS.get(thrown.cause, "Caiu")) if String(thrown.get("said", "")) == "" else String(thrown.said) # #1426: o que o atingiu, do dado
 
 
 ## "45", "3", "0,8": o fim se conta em décimos.
@@ -81,7 +81,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var tint := Color("ff8a6b") if bool(path.get("out", false)) else Color("ffd27a")
+	var tint := Color("ff8a6b") if bool(path.get("out", false)) else Color.from_string(String(path.get("color", "")), Color("ffd27a"))
 	draw_circle(Vector2.ZERO, RADIUS + THICK, Color(0, 0, 0, 0.5))
 	draw_arc(Vector2.ZERO, RADIUS, 0.0, TAU, 40, Color(1, 1, 1, 0.18), THICK, true)
 	if share > 0.0:
@@ -92,5 +92,5 @@ func _draw() -> void:
 		draw_rect(Rect2(-7, -8, 5, 16), Color.WHITE)
 		draw_rect(Rect2(2, -8, 5, 16), Color.WHITE)
 	var from := Vector2(RADIUS + THICK + 6.0, 6)
-	draw_string_outline(font, from, said, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, from, said, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)
+	draw_string_outline(font, from, tr(said), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, from, tr(said), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)
