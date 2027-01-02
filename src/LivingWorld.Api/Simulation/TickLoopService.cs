@@ -98,15 +98,17 @@ public sealed class TickLoopService(
                 catch (OperationCanceledException) { }
                 continue;
             }
+            double beganMs = clock.Elapsed.TotalMilliseconds;
             RunOneCycle();
+            double cycleMs = clock.Elapsed.TotalMilliseconds - beganMs;
 
             // AD-197c: a velocidade do laço é a do ritmo em vigor (tempo real: 20 ticks por segundo; rápido: a do admin)
             double tps = simulationHost.IsPaused ? simulationHost.TicksPerSecond : simulationHost.LastPlan.TicksPerSecond;
             double delayMs = pacer.DelayMs(clock.Elapsed.TotalMilliseconds, tps);
             try
             {
-                if (delayMs > 0) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
-                else await Task.Yield(); // atrasado: o próximo ciclo já, sem prender a thread
+                if (delayMs > 0 && delayMs >= cycleMs * LoopPacer.BreathShare) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
+                else await RestAsync(LoopPacer.RestMs(delayMs, cycleMs), token); // #1597: atrasado, o próximo ciclo quase já: antes, a vez de quem espera o mundo
             }
             catch (OperationCanceledException) { }
         }

@@ -51,6 +51,32 @@ func test_rain_and_people_follow_the_scale_of_the_engine_and_come_back_without_a
 	scene.free_all()
 
 
+## #1597: a gota parada no ar tem o tamanho de uma gota (era de 8 cm) e some antes de encostar na câmera; o risco segue a vista de agora.
+func test_a_drop_that_hangs_in_the_air_has_the_size_of_a_drop() -> void:
+	var scene := _scene()
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	camera.make_current()
+	for i in 60:
+		scene.run(Vector2.RIGHT, 24.0, 0.02)
+	var rain = scene.speed_feel.rain
+	var metres: float = 1.0 / rain.Grid.units(1.0)
+	var wide: float = float(rain._material.get_shader_parameter("bead_size")) * metres * 1.25
+	check(wide >= 0.005 and wide <= 0.015, "a maior gota: %.1f cm" % (wide * 100.0))
+	var fade: Vector2 = rain._material.get_shader_parameter("bead_fade") * metres
+	check(fade.x >= 0.8 and fade.y > fade.x, "encostada na câmera não se vê: %s m" % fade)
+	var weather = scene.world_view.weather
+	var box: BoxMesh = weather.rain.draw_pass_1
+	var kept := box.size
+	box.size = kept * 20.0
+	scene.run(Vector2.RIGHT, 24.0, 0.02)
+	box.size = kept
+	scene.run(Vector2.RIGHT, 24.0, 0.02)
+	check(is_equal_approx(rain.drop.y, kept.y), "de volta ao corpo, o risco volta ao tamanho dele: %.2f" % rain.drop.y)
+	scene.free_all()
+	camera.free()
+
+
 func test_the_run_opens_a_tunnel_in_drops_that_hang_in_the_air() -> void:
 	var scene := _scene()
 	var camera := Camera3D.new()

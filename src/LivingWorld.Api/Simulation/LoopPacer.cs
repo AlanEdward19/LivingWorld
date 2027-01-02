@@ -9,6 +9,13 @@ public sealed class LoopPacer
     public const double MaxLagMs = 250;
     public const double MaxLagPeriods = 5;
 
+    /// <summary>#1597: a parte do ciclo que o laço atrasado deixa o mundo solto. Sem ela, a trava voltava ao laço no instante em que ele a soltava, e quem a esperava
+    /// (o retrato da cidade, o comando de quem joga) podia nunca a ter.</summary>
+    public const double BreathShare = 0.1;
+
+    /// <summary>A espera depois de um ciclo de <paramref name="cycleMs"/>: a do prazo, e nunca menos que o respiro.</summary>
+    public static double RestMs(double delayMs, double cycleMs) => Math.Max(delayMs, cycleMs * BreathShare);
+
     private double _nextMs;
     private double _lastTps = -1;
 
