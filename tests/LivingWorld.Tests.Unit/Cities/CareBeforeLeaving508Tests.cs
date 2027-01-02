@@ -45,6 +45,37 @@ public class CareBeforeLeaving508Tests
         Assert.False(HomeLife.UrgentHomeServes(world, tomas, now + (SocialOuting.RulesOf(world)!.WorthMin is > 0 and var w ? w : 60) * 60_000L));
     }
 
+    /// <summary>#1534: quem denunciou um furto é chamado à corte no largo às 8 h, sem ter tomado café. O hábito o chamava para casa e a corte o chamava de volta: ia e vinha a cada cinco minutos, sem comer e sem esperar.</summary>
+    [Fact]
+    public void Called_to_court_before_breakfast_she_waits_there_instead_of_going_back_and_forth()
+    {
+        var run = Couple(body: false, 7, 1);
+        var world = run.World;
+        var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        var city = world.FindActiveCity(lucia.City)!;
+        int every = world.CrimeRules!.Justice!.CourtEveryDays;
+        while (world.CurrentDate.TotalHours < every * 24 + 8) run.Host.Cycle(run.Service);
+        Assert.Equal(every * 24 + 8, world.CurrentDate.TotalHours);
+        world.Crime!.Cases.Add(new() { Id = world.Crime.NextCaseId++, Kind = LivingWorld.Simulation.Crime.CrimeKind.Theft, Offender = run.Rafael.Id.Value, Accused = run.Rafael.Id.Value, Victim = lucia.Id.Value, ReportedBy = lucia.Id.Value, City = city.Id.Value, Value = 20, Motive = "oportunidade", Tick = world.CurrentDate.TotalHours });
+        world.Careers!.HabitsDone?.RemoveAll(d => d.Npc == lucia.Id.Value); // a cena: ainda sem o café da manhã
+        var home = world.FindHousehold(lucia.Household!.Value)!.Location;
+        int wentBack = 0, called = 0;
+        bool arrived = false, atHome = true;
+        while (world.CurrentDate.TotalHours < every * 24 + 10)
+        {
+            lucia.SetHunger(60, world.CurrentDate.TotalHours); // abaixo da linha do café da manhã, longe da urgência
+            if (HomePlan.CallsHome(world, lucia, world.CurrentDate.TotalMilliseconds)) called++;
+            run.Host.Cycle(run.Service);
+            arrived |= lucia.CurrentLocation == city.Location;
+            if (arrived && !atHome && lucia.CurrentLocation == home) wentBack++;
+            atHome = lucia.CurrentLocation == home;
+        }
+
+        Assert.True(called > 0, "a cena pede o hábito chamando para casa");
+        Assert.Equal(0, wentBack);
+        Assert.Equal(city.Location, lucia.CurrentLocation);
+    }
+
     /// <summary>56 dias do sandbox: o pior dia do Seu Tomás no largo (chegadas e saídas) e quantas idas de casa ao largo, de todos os moradores, voltaram para casa menos de <paramref name="soonMin"/> min depois de chegar
     /// (o vaivém do vaso e do café: a saída que não valeu a pena).</summary>
     private static (int WorstDay, int TurnedBack) Square(ulong seed, Action<JsonObject> edit, int soonMin = 15)

@@ -111,6 +111,10 @@ internal static class CivicDuty
         return world.FineTime && (resting || arrived) || NextStop(world, rules, npc) is null ? ActionType.Idle : ActionType.Travel;
     }
 
+    /// <summary>#1534: está no largo à espera da corte que a chamou? O hábito da casa (o café da manhã) não a tira de lá: a corte a chamaria de volta assim que chegasse, e ela passava a manhã indo e vindo sem comer.</summary>
+    internal static bool InCourt(WorldState world, Npc npc, long now) =>
+        Rules(world) is { } rules && Called(world, rules, npc, now) && world.FindActiveCity(npc.City) is { } city && npc.CurrentLocation == city.Location;
+
     /// <summary>Para onde o dever o leva; nulo para quem viaja por outro motivo.</summary>
     internal static CellCoord? Destination(WorldState world, Npc npc)
     {

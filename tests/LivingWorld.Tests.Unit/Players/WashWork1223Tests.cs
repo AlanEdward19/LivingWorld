@@ -119,6 +119,33 @@ public class WashWork1223Tests(ITestOutputHelper output)
 
     private static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount);
 
+    /// <summary>#1534: de estômago vazio ela desmaia quase toda hora; a compra, que leva uma, recomeçava do zero a cada queda e ela passava o dia na banca com moeda no bolso, sem comer.</summary>
+    [Fact]
+    public void Fainting_from_hunger_at_the_stall_does_not_start_the_purchase_over()
+    {
+        var (world, clock, npc, stall, ctx) = AtTheStall();
+        npc.CreditWallet(new Money(30));
+        npc.SetCurrentActionAtMs(ActionType.Buy, world.CurrentDate.TotalMilliseconds);
+        var (step, ticks) = world.Players.Time.CapStep(WorldMillis.PerHour);
+        int falls = 0;
+        bool ate = false;
+        for (int i = 1; i <= 4 * ticks && !ate; i++)
+        {
+            if (npc.HungerAt(world.CurrentDate.TotalHours) > 0) npc.SetHunger(0, world.CurrentDate.TotalHours);
+            if (i * 6 % (ticks * 5) < 6)
+            {
+                Fainting.Overcome(world, ctx, npc);
+                if (Fainting.Down(npc)) falls++;
+            }
+            clock.Run(world, 1, step);
+            ate = npc.Wallet.Amount < 30;
+        }
+
+        output.WriteLine($"quedas {falls}, comprou {ate}, ação {npc.CurrentAction}");
+        Assert.True(falls > 0, "a cena precisa da queda");
+        Assert.True(ate, "em quatro horas na banca, com moeda, ela não comprou");
+    }
+
     [Fact]
     public void An_hour_of_help_pays_for_the_bath_without_moving_a_coin_and_the_water_leaves_the_stall()
     {

@@ -503,7 +503,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #255: sem nada urgente, quem ninguém conduz e está à toa em casa cuida das necessidades do catálogo (banho, vaso, TV) pelos usos dos objetos,
                 // antes de sair a passeio ou de se deitar (quem vai dormir passa no vaso)
                 // #258: o parceiro fora de casa com uma necessidade da casa urgente (bexiga, higiene) volta para ela: o destino é a cama da casa, e lá o cuidado acontece
-                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && !lesson && CareCallsHome(world, npc, nowMs))
+                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && !lesson && !(civic && LivingWorld.Simulation.Crime.CivicDuty.InCourt(world, npc, now)) && CareCallsHome(world, npc, nowMs))
                     candidate = ActionType.Sleep;
                 // #258: a casa que a pessoa mantém (luz ao escurecer, apagar ao dormir ou sair, preparar a refeição) pelos usos do catálogo
                 // #872: quem larga a ida no meio para onde está, e o que escolheu começa dali (a volta para casa é uma ida nova). Antes o corpo voltava num tick à célula de onde tinha saído

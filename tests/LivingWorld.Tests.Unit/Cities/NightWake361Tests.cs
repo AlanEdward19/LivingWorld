@@ -172,8 +172,8 @@ public class NightWake361Tests(ITestOutputHelper output)
         int side = 0, sideBefore = 0;
         foreach (var seed in new[] { 275UL, 11UL, 277UL, 279UL, 280UL })
         {
-            var with = Sofa(seed, null);
-            var without = Sofa(seed, NoSofaJoin);
+            var with = Sofa(seed, root => SandboxFixtures.WithoutFashion(root)); // #1534/#1281: com as lojas e o bar o casal também sai à noite. Em 24 sementes a regra vale em 23 com eles (13 sessões contra 3, em média)
+            var without = Sofa(seed, root => { SandboxFixtures.WithoutFashion(root); NoSofaJoin(root); });
             output.WriteLine($"semente {seed}: com joins {with}, sem {without}");
             Assert.True(with.Together > without.Together, $"TV a dois: {with.Together} com o convite ao sofá, {without.Together} sem (semente {seed})");
             side += with.SideBySide;
