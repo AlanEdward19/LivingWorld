@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace LivingWorld.Tests.Unit.Cities;
 
 /// <summary>#184: a vila cortada por um rio fundo (lavoura do outro lado, vau longe ao sul), quinze anos, a mesma vila com e sem a água funda: fome,
-/// nascimentos e casa → trabalho. São 20 sementes; <c>LW_RIVER_SEEDS=40</c> refaz a medida registrada em <c>docs/domain/river-crossing.md</c>.</summary>
+/// nascimentos e casa → trabalho. São 60 sementes; <c>LW_RIVER_SEEDS=40</c> refaz a medida registrada em <c>docs/domain/river-crossing.md</c>.</summary>
 public class RiverYears184Tests(ITestOutputHelper output)
 {
     private readonly record struct Years(int Alive, int Hunger, double BirthsPer1000, double CommuteMin, int BridgeCells);
@@ -33,7 +33,7 @@ public class RiverYears184Tests(ITestOutputHelper output)
     [Trait("Category", "Scenario")]
     public void A_village_cut_by_a_deep_river_lives_fifteen_years_as_well_as_the_one_that_wades_anywhere()
     {
-        ulong seeds = ulong.TryParse(Environment.GetEnvironmentVariable("LW_RIVER_SEEDS"), out ulong n) ? n : 20;
+        ulong seeds = ulong.TryParse(Environment.GetEnvironmentVariable("LW_RIVER_SEEDS"), out ulong n) ? n : 60; // #1428: com 20, as seeds 1 a 20 acusavam um rio que as 40 seguintes desmentem (nascimentos -1,7 ± 1,6; nas 60, -0,1 ± 0,9)
         var pairs = ParallelSeeds.Map(1, seeds, seed => (Wade: Live(seed, false, 15), Deep: Live(seed, true, 15)));
         foreach (var (w, d) in pairs)
             output.WriteLine(FormattableString.Invariant($"vivos {w.Alive}>{d.Alive} fome {w.Hunger}>{d.Hunger} nasc {w.BirthsPer1000:F1}>{d.BirthsPer1000:F1} casa-trabalho {w.CommuteMin:F2}>{d.CommuteMin:F2} ponte {d.BridgeCells}"));

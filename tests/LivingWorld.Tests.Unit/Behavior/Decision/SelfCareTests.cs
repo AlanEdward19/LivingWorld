@@ -464,9 +464,11 @@ public sealed class SelfCareTests
     [Fact]
     public void A_baby_sleeps_through_the_night_and_no_loneliness_keeps_it_up()
     {
+        // o mundo de antes: sem este cuidado e sem o plano do dia (#1428), que já acalma a casa à noite e sozinho dava mais sono ao bebê
+        var psyche = ScenarioRunner.DefaultNeedsRules.Psyche;
         double[] Hours(SelfCareRules? care)
         {
-            var (world, clock) = Village(care);
+            var (world, clock) = ScenarioRunner.Create(7, needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = care, Psyche = care is null ? psyche with { KeepsDayPlan = null } : psyche });
             clock.Run(world, 24 * 20);
             var (asleep, all) = (new long[3], new long[3]);
             for (int h = 0; h < 24 * 20; h++)
