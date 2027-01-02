@@ -29,7 +29,7 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT, CLOTHES, BOUTIQUE, THRIFT, SHOES, SPORTS, BAR, GARAGE = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41, 210, 211, 212, 213, 214, 215, 216  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT, CLOTHES, BOUTIQUE, THRIFT, SHOES, SPORTS, BAR, GARAGE = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41, 310, 311, 312, 313, 314, 315, 316  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 

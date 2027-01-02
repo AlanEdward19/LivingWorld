@@ -15,7 +15,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1367/#1541: o ônibus: com motorista no turno ele atravessa a cidade na hora, e quem trabalha no centro vai e volta nele sem ninguém mandar; quem joga sobe e desce pela mesma porta.</summary>
 public class Transit1367Tests
 {
-    private const int Garage = 216, Minute = 60_000;
+    private const int Garage = 316, Minute = 60_000;
 
     private static JsonObject Map(string id = "serra-clara") => JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", id + ".json")))!.AsObject();
 
@@ -235,7 +235,7 @@ public class Transit1367Tests
     [InlineData("ReachCells", "20", "ReachCells")]
     public void Wrong_data_is_refused_with_the_field(string field, string value, string says)
     {
-        var line = JsonNode.Parse("""{"Id": "a", "Name": "Linha", "Toward": "Centro", "EmployerType": 216, "Vehicle": "bus"}""")!.AsObject();
+        var line = JsonNode.Parse("""{"Id": "a", "Name": "Linha", "Toward": "Centro", "EmployerType": 316, "Vehicle": "bus"}""")!.AsObject();
         Assert.True(WorldRulesScenarioLoader.LoadTransit(new JsonObject { ["Transit"] = new JsonObject { ["Lines"] = new JsonArray(line.DeepClone()) } }.ToJsonString()).IsSuccess);
         line[field] = JsonNode.Parse(value);
         var loaded = WorldRulesScenarioLoader.LoadTransit(new JsonObject { ["Transit"] = new JsonObject { ["Lines"] = new JsonArray(line) } }.ToJsonString());

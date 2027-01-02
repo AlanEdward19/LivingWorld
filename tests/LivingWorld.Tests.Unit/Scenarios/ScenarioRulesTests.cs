@@ -96,7 +96,7 @@ public sealed class ScenarioRulesTests
         ["Press"] = new LivingWorld.Domain.Press.PressRules { Keep = 12, Outlets = [new("folha", "Folha") { Voice = true }] },
         ["Emergency"] = new LivingWorld.Domain.Emergencies.EmergencyRules { HoldupPurse = 12, HelpCells = 30 },
         ["Neighborhoods"] = new LivingWorld.Domain.Cities.NeighborhoodRules { Areas = [new("Vila", 0, 0, 4, 4) { Patrol = 0.5 }] },
-        ["Transit"] = new LivingWorld.Domain.Transit.TransitRules { Lines = [new("linha", "Linha", "Centro", 216, "bus") { Price = 7 }] },
+        ["Transit"] = new LivingWorld.Domain.Transit.TransitRules { Lines = [new("linha", "Linha", "Centro", 316, "bus") { Price = 7 }] },
         ["Rail"] = new LivingWorld.Domain.Railways.RailRules { Lines = [new("linha", "Linha", [[0.0, 0.0], [50.0, 0.0]], [new("A", [1, 1]), new("B", [49, 1])])] },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };

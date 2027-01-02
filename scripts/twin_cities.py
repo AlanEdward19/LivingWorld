@@ -778,11 +778,11 @@ MUSEUM = {
 
 # #1534, #1281, #1541: fachadas que são loja de verdade, com a mesma planta, e a garagem do ônibus: (cidade, tipo da fachada, x, y) -> (tipo, vagas, caixa, estoque, quem já trabalha lá)
 REAL_SHOPS = [
-    (0, 117, 533, 255, 210, 4, 300000, {"47": 90}, {"Beatriz": "moda", "Diana": "moda"}), (0, 117, 693, 281, 211, 3, 400000, {"47": 60}, {"Elisa": "butique"}),
-    (0, 117, 553, 255, 212, 2, 90000, {"47": 70}, {"Lino": "brecho"}), (0, 117, 693, 313, 213, 2, 160000, {"47": 40}, {"Raul": "calcados"}),
-    (0, 117, 693, 339, 214, 2, 200000, {"47": 40}, {"Danilo": "esportes"}), (0, 119, 606, 367, 215, 3, 200000, {"120": 70, "121": 30}, {"Bruno": "bar", "Orlando": "bar"}),
-    (1, 117, 871, 339, 210, 2, 90000, {"47": 90}, {"Cecília": "moda"}), (1, 113, 880, 298, 212, 1, 40000, {"47": 70}, {"Filomena": "brecho"}),
-    (1, 119, 879, 339, 215, 3, 200000, {"120": 70, "121": 30}, {"Fábio": "bar", "Igor": "bar"}),
+    (0, 117, 533, 255, 310, 4, 300000, {"47": 90}, {"Beatriz": "moda", "Diana": "moda"}), (0, 117, 693, 281, 311, 3, 400000, {"47": 60}, {"Elisa": "butique"}),
+    (0, 117, 553, 255, 312, 2, 90000, {"47": 70}, {"Lino": "brecho"}), (0, 117, 693, 313, 313, 2, 160000, {"47": 40}, {"Raul": "calcados"}),
+    (0, 117, 693, 339, 314, 2, 200000, {"47": 40}, {"Danilo": "esportes"}), (0, 119, 606, 367, 315, 3, 200000, {"120": 70, "121": 30}, {"Bruno": "bar", "Orlando": "bar"}),
+    (1, 117, 871, 339, 310, 2, 90000, {"47": 90}, {"Cecília": "moda"}), (1, 113, 880, 298, 312, 1, 40000, {"47": 70}, {"Filomena": "brecho"}),
+    (1, 119, 879, 339, 315, 3, 200000, {"120": 70, "121": 30}, {"Fábio": "bar", "Igor": "bar"}),
 ]
 GARAGES = [(0, {"Aldo": "onibus", "Flávio": "onibus-tarde"}), (1, {"Ubirajara": "onibus", "Xavier": "onibus-tarde"})]
 
@@ -798,7 +798,7 @@ def open_real_shops(d, first_city):
         add({"LocationTypeId": kind, "X": x, "Y": y, "Orientation": house["Orientation"], "Late": True, "MaxVacancies": jobs, "Treasury": cash, "Stock": stock, "Prices": {}}, staff)
     for city, staff in GARAGES:
         home = d["Cities"][city + first_city]
-        add({"LocationTypeId": 216, "NoBuilding": True, "OffMap": True, "X": home["X"], "Y": home["Y"], "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}, staff)
+        add({"LocationTypeId": 316, "NoBuilding": True, "OffMap": True, "X": home["X"], "Y": home["Y"], "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}, staff)
 
 
 def put_in_the_world(d):

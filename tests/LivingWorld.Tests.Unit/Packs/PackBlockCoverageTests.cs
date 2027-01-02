@@ -24,7 +24,7 @@ public class PackBlockCoverageTests
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Emergencies"] = new("""{"Flights":[{"Id":"linha","Name":"Linha","From":[0,10],"To":[60,10],"HeightM":100,"Mps":60,"Hours":[9]}]}""", Invalid: """{"HelpCells":-1}"""),
         ["Neighborhoods"] = new("""{"Areas":[{"Name":"Vila","X":0,"Y":0,"Width":4,"Depth":4,"Patrol":0.5}]}""", Invalid: """{"Areas":[{"Name":""}]}"""),
-        ["Transit"] = new("""{"Lines":[{"Id":"linha","Name":"Linha","Toward":"Centro","EmployerType":216,"Vehicle":"bus"}]}""", Invalid: """{"Lines":[{"Id":"linha"}]}"""),
+        ["Transit"] = new("""{"Lines":[{"Id":"linha","Name":"Linha","Toward":"Centro","EmployerType":316,"Vehicle":"bus"}]}""", Invalid: """{"Lines":[{"Id":"linha"}]}"""),
         ["Press"] = new("""{"Outlets":[{"Id":"folha","Name":"Folha","Voice":true}]}""", Invalid: """{"Keep":0}"""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
         ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"rabbit","BirthGrams":40,"AdultGrams":1600,"InitialCount":6,"Habitat":{"HomeRangeCells":4},"Look":{"LengthM":0.4}},{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0},{"Species":"rabbit","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}],"Looks":[{"Species":["wolf"],"Look":{"Coat":"222222"}}],"Plants":[{"Id":"cacto","Form":"bush","HeightM":1.5}]}""",

@@ -84,7 +84,7 @@ public class Neighborhoods1367Tests
                 if (Theft.FindTarget(w, thief, TheftMotive.Opportunity, rng: w.Rng.OneShot($"t{i}")) is { } target && NameAt(w, target.Where) == Poor) hits++;
             return hits;
         }
-        foreach (var w in new[] { world, same }) w.Workplaces.Single(s => s.LocationType.Id == 215).CreditTreasury(new Money(50_000_000)); // o caixa do bar, no bairro pobre, vale a pena
+        foreach (var w in new[] { world, same }) w.Workplaces.Single(s => s.LocationType.Id == 315).CreditTreasury(new Money(50_000_000)); // o caixa do bar, no bairro pobre, vale a pena
         var (more, less) = (Poorly(world), Poorly(same));
         Assert.True(more > less, $"com a ronda desigual {more}, com a igual {less}");
     }
@@ -104,13 +104,13 @@ public class Neighborhoods1367Tests
         clock.Run(world, 24 * 10);
         Assert.InRange(poor.Prices[food], center.Prices[food] + 1, 100); // dez dias de mercado não apagam o bairro
 
-        var bar = world.Workplaces.Single(w => w.LocationType.Id == 215);
+        var bar = world.Workplaces.Single(w => w.LocationType.Id == 315);
         var beer = world.ObjectCatalog!.Find("bar-table")!.Uses!.First(u => u.Id == "bar-beer");
         Assert.Contains($"({Math.Round(beer.Place!.Price * 1.5)} moedas)", PlacePantry.Label(world, world.FindBuilding(bar.Building!.Value)!, beer));
 
         var fashion = Wardrobe.Rules(world)!.Fashion!;
-        var boutique = world.Workplaces.Single(w => w.LocationType.Id == 211);
-        Assert.Equal(fashion.StoreOf(211)!.PriceFactor * 1.3, Fashion.FactorAt(world, fashion.StoreOf(211), boutique), 6);
+        var boutique = world.Workplaces.Single(w => w.LocationType.Id == 311);
+        Assert.Equal(fashion.StoreOf(311)!.PriceFactor * 1.3, Fashion.FactorAt(world, fashion.StoreOf(311), boutique), 6);
     }
 
     [Fact]

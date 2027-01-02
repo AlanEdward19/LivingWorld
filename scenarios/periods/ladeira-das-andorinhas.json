@@ -97,9 +97,9 @@
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
       {"Id": 16, "Name": "Casa Calada"},
-      {"Id": 210, "Name": "Roupas da Ladeira"},
-      {"Id": 212, "Name": "Brechó da Vovó"},
-      {"Id": 215, "Name": "Bar da Ladeira"}, {"Id": 216, "Name": "Garagem de ônibus"}
+      {"Id": 310, "Name": "Roupas da Ladeira"},
+      {"Id": 312, "Name": "Brechó da Vovó"},
+      {"Id": 315, "Name": "Bar da Ladeira"}, {"Id": 316, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -113,9 +113,9 @@
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
       {"Id": 16, "Name": "Casa Calada"},
-      {"Id": 210, "Name": "Roupas da Ladeira"},
-      {"Id": 212, "Name": "Brechó da Vovó"},
-      {"Id": 215, "Name": "Bar da Ladeira"}
+      {"Id": 310, "Name": "Roupas da Ladeira"},
+      {"Id": 312, "Name": "Brechó da Vovó"},
+      {"Id": 315, "Name": "Bar da Ladeira"}
     ]
   },
   "Climate": {
@@ -1736,10 +1736,10 @@
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 35, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
-    {"LocationTypeId": 210, "X": 29, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 212, "X": 37, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
-    {"LocationTypeId": 215, "X": 21, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
-    {"LocationTypeId": 216, "NoBuilding": true, "OffMap": true, "X": 32, "Y": 35, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 310, "X": 29, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 312, "X": 37, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 315, "X": 21, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 32, "Y": 35, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
