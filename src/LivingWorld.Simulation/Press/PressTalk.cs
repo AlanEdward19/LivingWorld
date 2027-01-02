@@ -24,7 +24,7 @@ internal static class PressTalk
         internal double Loose => Grudge + Envy + Fear + Need + Show;
 
         /// <summary>A chance de dizer o nome: perto de zero em quem é leal, perto de um em quem tem muito contra.</summary>
-        internal double Chance => 1 / (1 + DeterministicMath.Exp(-3 * (Loose - Hold) + 1.5));
+        internal double Chance => 1 / (1 + DeterministicMath.Exp(-4 * (Loose - Hold) + 4));
     }
 
     internal static Pull Of(WorldState world, PressVoices w, Npc who, Npc hero, bool pays)
@@ -103,16 +103,17 @@ internal static class PressTalk
                 if (said != PressAnswer.Lies) known.Level = Max(known.Level, seer.Level);
                 continue;
             }
-            Ask(world, ctx, rules, outlet, known, reporter, who, hero, rng);
+            Ask(world, ctx, rules, outlet, known, reporter, who, hero);
         }
         if (lead.Crowd > 0) known.Level = Max(known.Level, lead.Masked ? PressLevel.Suit : PressLevel.Face); // quem estava a bordo também viu
     }
 
     /// <summary>Pergunta a quem sabe quem é o mascarado, e anota o que veio.</summary>
-    internal static PressAnswer Ask(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressKnown? known, Npc reporter, Npc who, Npc hero, WorldRng rng)
+    internal static PressAnswer Ask(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressKnown? known, Npc reporter, Npc who, Npc hero)
     {
         bool pays = outlet.TipPay > 0 && PressSystem.Till(world, outlet, reporter) is { } till && till.Treasury.Amount >= outlet.TipPay * 20L;
-        var answer = AboutSecret(world, rules.Voices, who, hero, pays, rng);
+        // a mesma pergunta, na mesma estação, tem a mesma resposta: insistir não solta a língua de ninguém; só uma mágoa ou um aperto novo muda a conta
+        var answer = AboutSecret(world, rules.Voices, who, hero, pays, ctx.OneShot($"press-ask-{who.Id.Value}-{hero.Id.Value}-{PressIntake.Day(world, ctx.CurrentMs) / 60}"));
         if (known is not null)
         {
             if (answer == PressAnswer.Silent) known.Hushed = true;

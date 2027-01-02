@@ -48,7 +48,7 @@ public static class PressWriter
         string who = a.Level switch
         {
             PressLevel.Blur => Pick("blur"),
-            PressLevel.Suit => a.Persona ?? Pick("suit"),
+            PressLevel.Suit => Persona(a.Persona, en) ?? Pick("suit"),
             PressLevel.Face => a.Age < 18 ? Pick("boy") : Pick(a.Woman ? "woman" : "man").Replace("{idade}", (Math.Max(2, (a.Age + 5) / 10) * 10).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
             PressLevel.Name => a.Who ?? Pick("someone"),
             _ => Pick("someone"),
@@ -58,11 +58,14 @@ public static class PressWriter
         var date = WorldDate.FromMilliseconds(world.Calendar, a.BeforeMs);
         string day = string.Create(CultureInfo.InvariantCulture, $"{date.Day + 1}/{date.Month + 1}");
         string said = text.Replace("{quem}", who, StringComparison.Ordinal).Replace("{vitima}", a.Whom ?? Pick(a.Child ? "child" : "victim"), StringComparison.Ordinal)
-            .Replace("{persona}", a.Persona ?? Pick("suit"), StringComparison.Ordinal).Replace("{coisa}", thing, StringComparison.Ordinal)
+            .Replace("{persona}", Persona(a.Persona, en) ?? Pick("suit"), StringComparison.Ordinal).Replace("{coisa}", thing, StringComparison.Ordinal)
             .Replace("{cidade}", world.FindCity(new CityId(a.City))?.Name ?? "", StringComparison.Ordinal)
             .Replace("{n}", (seen ? a.Seers : dead ? a.Dead : a.Count).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{data}", day, StringComparison.Ordinal);
         return Capital(said);
     }
+
+    /// <summary>O nome do mascarado vem com o artigo do português, que o inglês não usa.</summary>
+    private static string? Persona(string? name, bool en) => en && name is { Length: > 2 } && name[1] == ' ' && name[0] is 'o' or 'O' or 'a' or 'A' ? name![2..] : name;
 
     /// <summary>Maiúscula no começo de cada frase: «um vulto» pode abrir uma.</summary>
     private static string Capital(string text)

@@ -122,6 +122,7 @@ public sealed class PressSystem : ISimulationSystem
         {
             var topic = PressWords.Default.Topics[lead.Topic];
             if (topic.Folk != outlet.Folk && (topic.Folk || !Reaches(world, lead))) continue;
+            if (PressWords.Default.WeightOf(rules, outlet, lead.Topic) <= 0) continue; // no povo escondido, um feitiço não é notícia
             var known = lead.Known.Find(k => k.Outlet == outlet.Id);
             if (known is null)
             {

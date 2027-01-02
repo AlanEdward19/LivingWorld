@@ -133,6 +133,38 @@ public class Press1566Tests
         string Text(PressArticle x) => PressWriter.Of(a.World, Gazette, x) is var p ? p.Title.Pt + " " + p.Body.Pt : "";
     }
 
+    [Fact]
+    public void The_face_without_the_mask_is_never_tied_to_the_story_of_the_mask()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        Mask(a);
+        Lead(a, "rescue-holdup", a.Hero, PressLevel.Suit, 4, power: true);
+        Close(a, desk);
+        a.World.SetDoubleLife(a.World.DoubleLifeOf(a.Hero.Id.Value)! with { Masked = false });
+        Lead(a, "rescue-holdup", a.Hero, PressLevel.Name, 4, power: true);
+        Close(a, desk);
+        var (suit, face) = (desk.Editions[0].Articles[0], desk.Editions[1].Articles[0]);
+        Assert.Equal((a.Hero.Name, 0L, false), (face.Who, face.Before, face.First)); // salvou de cara limpa: é notícia, mas ninguém sabe que é o mesmo
+        Assert.Equal((suit.Id, PressLevel.Suit), (Assert.Single(desk.Stories).Article, desk.Stories[0].LastLevel));
+        Assert.False(a.World.Press!.Exposed(a.Hero.Id.Value));
+    }
+
+    [Fact]
+    public void A_name_already_printed_is_no_secret_and_is_printed_once_by_each_paper()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        Mask(a);
+        var deal = new PressDeal { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value };
+        PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, deal, a.Other, a.Hero, PressDeal.Publish);
+        Close(a, desk);
+        Assert.True(a.World.Press!.Exposed(a.Hero.Id.Value));
+        int leads = a.World.Press.Leads.Count;
+        PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, deal, a.Other, a.Hero, PressDeal.Publish);
+        Assert.Equal(leads, a.World.Press.Leads.Count);
+    }
+
     // ---------------- a capa ----------------
 
     [Fact]

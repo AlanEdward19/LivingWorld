@@ -33,7 +33,7 @@ internal static class PressSecrets
     private static void Found(WorldState world, TickContext ctx, string outlet, Npc reporter, Npc hero)
     {
         var press = world.Press!;
-        if (press.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value)) return;
+        if (press.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value) || press.Exposed(hero.Id.Value)) return; // já decidiu, ou já não é segredo
         press.Deals.Add(new PressDeal { Id = press.NextId++, Outlet = outlet, Reporter = reporter.Id.Value, Actor = hero.Id.Value, DueMs = ctx.CurrentMs + (reporter.ControllerId is null ? 1 : 3) * DayMs(world) });
         if (press.Deals.Count > PressLedger.MaxDeals) press.Deals.RemoveAt(Math.Max(0, press.Deals.FindIndex(d => d.DueMs == 0)));
         PressSystem.Tell(world, ctx, reporter, $"Você descobriu quem é {DoubleLife.NameOf(world, hero)}: {hero.Name}. Publicar, guardar, cobrar ou vender? Decida em 3 dias.");
@@ -53,7 +53,7 @@ internal static class PressSecrets
             var draw = ctx.OneShot($"press-follow-{outlet.Id}-{story.Actor}-{day}");
             if (draw.NextDouble() >= 0.1) continue;
             var sources = knowers.Where(k => k.Percent >= 100 && k.Npc != reporter.Id.Value && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true, ControllerId: null } who && who.City.Value == desk.City).ToList();
-            if (sources.Count > 0) PressTalk.Ask(world, ctx, rules, outlet, null, reporter, world.FindNpc(new NpcId(sources[(int)(draw.NextDouble() * sources.Count)].Npc))!, hero, draw);
+            if (sources.Count > 0) PressTalk.Ask(world, ctx, rules, outlet, null, reporter, world.FindNpc(new NpcId(sources[(int)(draw.NextDouble() * sources.Count)].Npc))!, hero);
         }
     }
 
@@ -115,7 +115,7 @@ internal static class PressSecrets
     {
         deal.Kind = PressDeal.Publish;
         deal.DueMs = 0;
-        if (rules.Outlets.FirstOrDefault(o => o.Id == deal.Outlet) is null) return;
+        if (rules.Outlets.FirstOrDefault(o => o.Id == deal.Outlet) is null || world.Press!.Exposed(hero.Id.Value)) return;
         var lead = new PressLead { Topic = "identity", Actor = hero.Id.Value, Official = true, Power = false };
         if (PressIntake.Put(world, ctx, lead, hero.City, PlayerGround.PoseOf(world, hero), named: true) is null) return;
         lead = world.Press!.Leads.Find(l => l.Actor == hero.Id.Value && l.Topic == "identity" && l.Ms == ctx.CurrentMs) ?? lead;

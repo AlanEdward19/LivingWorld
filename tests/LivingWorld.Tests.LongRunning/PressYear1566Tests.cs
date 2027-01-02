@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Press;
@@ -82,11 +83,11 @@ public class PressYear1566Tests(ITestOutputHelper output)
         if (!off) Assert.NotEmpty(seen);
     }
 
-    private sealed class Tally : IEventSink
+    private sealed class Tally : IWorldEventSink
     {
         public Dictionary<WorldEventKind, int> Kinds { get; } = [];
 
-        public void Append(WorldEvent evt) => Kinds[evt.Kind] = Kinds.GetValueOrDefault(evt.Kind) + 1;
+        public void Record(WorldEvent evt) => Kinds[evt.Kind] = Kinds.GetValueOrDefault(evt.Kind) + 1;
     }
 
     private static string Scenarios()

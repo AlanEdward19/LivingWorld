@@ -26,6 +26,7 @@ internal static class PressEditor
         foreach (var lead in world.Press!.Leads)
         {
             if (lead.Known.Find(k => k.Outlet == outlet.Id) is not { Stage: PressKnown.Sent or PressKnown.Reported } known) continue;
+            if (lead.Topic == "identity" && desk.StoryOf(lead.Actor) is { LastLevel: PressLevel.Name }) continue; // este jornal já disse quem é
             if (lead.Actor >= 0 && known.Level == PressLevel.None && !lead.Official) continue; // ninguém quis falar
             double score = Score(world, rules, outlet, desk, lead, known, now) + 3 * rng.NextDouble(); // o empate é da sorte
             if (Waits(world, rules, desk, lead, known, score, now) || score < Least) continue;
@@ -48,12 +49,12 @@ internal static class PressEditor
     internal static double Score(WorldState world, PressRules rules, PressOutlet outlet, PressDesk desk, PressLead lead, PressKnown known, long now)
     {
         var topic = PressWords.Default.Topics[lead.Topic];
-        var story = desk.StoryOf(lead.Actor);
+        var story = StoryOf(world, desk, lead);
         int seers = Math.Max(1, lead.Seers.Count(s => s.Npc >= 0) + Math.Min(20, lead.Crowd));
         double clear = known.Level switch { PressLevel.Blur => 0.5, PressLevel.Suit => 0.8, PressLevel.Face => 0.9, PressLevel.Name => 1, _ => 0.4 }, quality = clear * Math.Min(1, 0.4 + 0.12 * seers);
         double toll = Math.Min(70, 14 * lead.Dead), score = PressWords.Default.WeightOf(rules, outlet, lead.Topic) + toll;
         if (lead.Actor >= 0 && lead.Power && !topic.Folk) score *= 0.6 + 0.4 * quality;
-        bool first = lead.Power && story is null;
+        bool first = lead.Power && story is null && !Apart(world, desk, lead);
         if (first) score += Novelty * quality / (1 + 0.25 * desk.Debuts);
         if (story is not null)
         {
@@ -70,6 +71,12 @@ internal static class PressEditor
         return score - 7 * Math.Max(0, PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) - 1);
     }
 
+    /// <summary>Foi visto sem a máscara, e o jornal ainda não sabe que é a mesma pessoa do traje: as duas histórias não se misturam, senão a matéria entregava o segredo.</summary>
+    private static bool Apart(WorldState world, PressDesk desk, PressLead lead) => lead is { Masked: false, Actor: >= 0 } && lead.Topic != "identity"
+        && world.FindNpc(new NpcId(lead.Actor)) is { } actor && DoubleLife.NameOf(world, actor) is not null && desk.StoryOf(lead.Actor) is not { LastLevel: PressLevel.Name };
+
+    private static PressStory? StoryOf(WorldState world, PressDesk desk, PressLead lead) => Apart(world, desk, lead) ? null : desk.StoryOf(lead.Actor);
+
     /// <summary>O que não tem pressa espera o repórter ir ao lugar.</summary>
     private static bool Waits(WorldState world, PressRules rules, PressDesk desk, PressLead lead, PressKnown known, double score, long now) =>
         !known.There && score < rules.Urgent && lead.City == desk.City && lead.Seers.Exists(s => s.Npc >= 0) && PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) <= 1;
@@ -80,7 +87,7 @@ internal static class PressEditor
         var actor = lead.Actor >= 0 ? world.FindNpc(new NpcId(lead.Actor)) : null;
         var victim = lead.Victim >= 0 ? world.FindNpc(new NpcId(lead.Victim)) : null;
         var reporter = world.FindNpc(new NpcId(known.Reporter));
-        var story = desk.StoryOf(lead.Actor);
+        var story = StoryOf(world, desk, lead);
         bool child = actor is not null && PressIntake.Child(world, actor);
         bool reveals = lead.Topic == "identity";
         var level = lead.Masked && !reveals && known.Level > PressLevel.Suit ? PressLevel.Suit : known.Level;
@@ -102,7 +109,7 @@ internal static class PressEditor
             Woman = actor?.Sex == Sex.Female,
             Age = actor?.AgeYears(world.CurrentDate) ?? 0,
             Child = lead.Child,
-            First = lead.Power && story is null && actor is not null,
+            First = lead.Power && story is null && actor is not null && !Apart(world, desk, lead),
             Dead = lead.Dead,
             Count = lead.Count,
             Thing = lead.Thing,
@@ -117,7 +124,7 @@ internal static class PressEditor
             Claimed = known.Claimed && !reveals,
         };
         known.Stage = PressKnown.Printed;
-        if (actor is null || !(lead.Power || lead.Masked || reveals || lead.Topic.StartsWith("rescue", StringComparison.Ordinal) || story is not null)) return article;
+        if (actor is null || Apart(world, desk, lead) || !(lead.Power || lead.Masked || reveals || lead.Topic.StartsWith("rescue", StringComparison.Ordinal) || story is not null)) return article;
         if (story is null)
         {
             if (lead.Power) desk.Debuts++;

@@ -190,6 +190,13 @@ public sealed class PressLedger
         return null;
     }
 
+    /// <summary>Algum jornal já disse quem é: o segredo acabou.</summary>
+    public bool Exposed(long actor)
+    {
+        foreach (var desk in Desks) if (desk.StoryOf(actor) is { LastLevel: PressLevel.Name }) return true;
+        return false;
+    }
+
     public PressLead? LeadOf(long id)
     {
         foreach (var lead in Leads) if (lead.Id == id) return lead;

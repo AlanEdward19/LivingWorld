@@ -30,14 +30,14 @@
       "obituary": {"weight": 10, "tone": "soft", "title": {"pt": "{cidade} se despede de {vitima}", "en": "{cidade} says goodbye to {vitima}"}, "body": {"pt": "{vitima} morreu aos {n} anos.", "en": "{vitima} died at the age of {n}."}},
       "gale": {"weight": 30, "tone": "grave", "title": {"pt": "Vendaval passa por {cidade}", "en": "Gale passes over {cidade}"}, "body": {"pt": "O vento forte durou {n} horas.", "en": "The strong wind lasted {n} hours."}},
       "secret-broken": {"weight": 46, "tone": "odd", "folk": true, "title": {"pt": "Gente de fora viu", "en": "Outsiders have seen"}, "body": {"pt": "{quem} usou o que não devia à vista de gente de fora. O nosso segredo depende de cada um.", "en": "{quem} used what should stay hidden in front of outsiders. Our secret depends on each of us."}},
-      "match": {"weight": 24, "tone": "soft", "folk": true, "title": {"pt": "{coisa} vence no ar", "en": "{coisa} wins in the air"}, "body": {"pt": "A partida acabou em {n}.", "en": "The match ended {n}."}},
+      "match": {"weight": 24, "tone": "soft", "folk": true, "title": {"pt": "{coisa} vence no ar", "en": "{coisa} wins in the air"}, "body": {"pt": "Pontos da casa na partida: {n}.", "en": "House points in the match: {n}."}},
       "cup": {"weight": 36, "tone": "soft", "folk": true, "title": {"pt": "{coisa} ganha a taça das casas", "en": "{coisa} wins the house cup"}, "body": {"pt": "Foram {n} pontos no ano.", "en": "{n} points in the year."}},
       "trial": {"weight": 40, "tone": "grave", "folk": true, "title": {"pt": "O conselho julga {quem}", "en": "The council tries {quem}"}, "body": {"pt": "A pena foi de {n} dias. Zero dias quer dizer absolvição.", "en": "The sentence was {n} days. Zero days means acquittal."}}
     },
     "styles": {
       "newspaper": {"weights": {}, "open": {"pt": "", "en": ""}},
       "crier": {"weights": {"wedding": 18, "birth": 14, "obituary": 18, "fire": 36, "verdict": 30}, "open": {"pt": "Ouçam todos: ", "en": "Hear all: "}},
-      "folk": {"weights": {"power": 26, "runner": 26}, "open": {"pt": "", "en": ""}}
+      "folk": {"weights": {"power": 0, "runner": 0}, "open": {"pt": "", "en": ""}}
     },
     "who": {
       "blur": {"pt": "um vulto", "en": "a blur"},
