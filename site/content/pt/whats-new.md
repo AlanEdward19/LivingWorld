@@ -25,7 +25,7 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 
 Um trem-bala liga Megalópolis a mais duas cidades, e você e os moradores podem embarcar. **Centrolândia** tem um museu com uma base secreta no último andar, e **Pedra-Chave** vive da montadora, da siderúrgica e do cais. **A noite do raio** é a história contada ali, com filme próprio e quatro vidas: Beto, o mais rápido do mundo; Valter, de 18 anos, que acabou de descobrir que corre; Jair, de 74, que corria cinquenta anos antes de Beto; e Leonardo, chefe de um bando em que cada um tem a sua ferramenta.
 
-Pela estrada você chega a **Goteira City** e **Blefaven**, duas cidades sombrias onde famílias do crime cobram proteção, pagam salário e compram guardas. Jogue com Breno, o **Corujão**, um herói sem poderes que plana, some na sombra e joga bombas de fumaça. Você vê o voo inteiro no ar, e a **Gazeta de Goteira** tem prédio próprio, com torre do relógio.
+Pela estrada você chega a **Goteira City** e **Blefaven**, duas cidades sombrias onde famílias do crime cobram proteção, pagam salário e compram guardas. Jogue com Breno, o **Corujão**, um herói sem poderes que plana, some na sombra e joga bombas de fumaça. Você vê o voo inteiro no ar, e a **Gazeta de Goteira** tem prédio próprio, com torre do relógio. Nos mundos novos, chove mais em Goteira do que no resto do mapa, e à noite o farol gira o facho.
 
 Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita. Nos mundos novos, o centro de Megalópolis tem avenidas largas, e Centrolândia e Pedra-Chave também.
 
@@ -83,7 +83,7 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 ## Também nesta build
 
 - Logo nova, uma abertura curta que qualquer tecla pula e uma câmera que segue a pessoa para dentro dos prédios. Reabrir um mundo salvo não congela mais o jogo e o computador.
-- Fachadas, lampiões e placas têm medida de verdade, e as pessoas não parecem mais gigantes. Na nossa máquina de teste, uma rua de lojas também rodou de 5% a 9% mais rápido.
+- Fachadas, lampiões e placas têm medida de verdade, e as pessoas não parecem mais gigantes. Os postes de praças e parques acendem à noite, e a água não some mais quando você se move depressa. Na nossa máquina de teste, uma rua de lojas também rodou de 5% a 9% mais rápido.
 - Os carros andam pela rua, param no meio-fio e não atravessam mais casas.
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
 - Na primeira abertura, o jogo pergunta se você quer português ou inglês. Troque em **Opções > Geral**, e as pessoas respondem nesse idioma.
@@ -95,6 +95,6 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos. Criar um mundo da Liga dos Supers leva cerca de 40, e entrar num mundo salvo pode demorar até 19. Mundos salvos em versões antigas podem não abrir: o jogo avisa e não apaga o arquivo.
 - Nas cidades dos heróis, Megalópolis e Goteira inclusive, as ruas ficam quase vazias de gente e de carros: mora pouca gente para tantos prédios. Na Liga dos Supers, quem trabalha em 14 das profissões some do mapa durante o turno. Cidades mais cheias [ficaram para depois](https://github.com/AlanEdward19/LivingWorld/issues/1584).
-- Nos mundos da Liga dos Supers, os aviões caem demais. Pedra-Chave ainda perde dinheiro devagar, e não testamos as cidades da Liga dos Supers depois do oitavo ano. Em Goteira, os postes do centro ficam apagados, e a nuvem da bomba de fumaça some da tela em 3 segundos, embora você siga escondido por 10.
+- Nos mundos da Liga dos Supers, os aviões caem demais. Pedra-Chave ainda perde dinheiro devagar, e não testamos as cidades da Liga dos Supers depois do oitavo ano. A nuvem da bomba de fumaça some da tela em 3 segundos, embora você siga escondido por 10.
 - Em algumas casas muito pobres, uma criança ainda pode passar horas de fome, e às vezes a pessoa acorda à noite só para trocar o pijama pelo limpo.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).

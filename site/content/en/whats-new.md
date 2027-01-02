@@ -25,7 +25,7 @@ Half the town cannot see this street. Pick one of four lives, such as Pedro, 11,
 
 A bullet train links Megalopolis to two more cities, and you and the residents can ride it. **Centrol City** has a museum with a secret base on its top floor, and **Stonekey City** lives off its assembly plant, steelworks and pier. **The night of the lightning** is the story told there, with its own film and four lives: Beto, the fastest man alive; Valter, 18, who is just finding out he can run; Jair, 74, who ran fifty years before Beto; and Leonardo, who leads a gang where each one has a different tool.
 
-By road you reach **Dripham City** and **Bluffhaven**, two dark cities where crime families collect protection money, pay wages and buy guards. Play as Breno, the **Great Owl**, a hero with no powers who glides, hides in the shadows and throws smoke bombs. You see the whole glide in the air, and the **Dripham Gazette** has its own building, with a clock tower.
+By road you reach **Dripham City** and **Bluffhaven**, two dark cities where crime families collect protection money, pay wages and buy guards. Play as Breno, the **Great Owl**, a hero with no powers who glides, hides in the shadows and throws smoke bombs. You see the whole glide in the air, and the **Dripham Gazette** has its own building, with a clock tower. In new worlds it rains more in Dripham City than elsewhere, and at night the lighthouse sweeps its beam.
 
 Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in both League of Supers worlds a plane may fail. There is always a reason, such as debt or a skipped repair. In new worlds, downtown Megalopolis has wide avenues, and so do Centrol City and Stonekey City.
 
@@ -83,7 +83,7 @@ Guards walk their rounds and only see what happens near them. Family and friends
 ## Also in this build
 
 - A new logo, a short opening film that any key skips, and a camera that follows people into buildings. Reopening a saved world no longer freezes the game and the computer.
-- Shopfronts, lamps and signs have real measures, so people no longer look like giants. On our test machine, a street of shops also ran 5% to 9% faster.
+- Shopfronts, lamps and signs have real measures, so people no longer look like giants. Lamps in squares and parks light up at night, and water no longer disappears when you move fast. On our test machine, a street of shops also ran 5% to 9% faster.
 - Cars drive on the street, park at the curb and no longer pass through houses.
 - You can connect your own Claude account from the title screen, with a daily spending limit, so people answer in their own words. It is optional. [How it works](page:wiki/engine).
 - The game asks for English or Portuguese the first time. Change it in **Options > General**, and people answer in that language.
@@ -95,6 +95,6 @@ Guards walk their rounds and only see what happens near them. Family and friends
 - Turning around sharply at super speed can jolt the picture. Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - The first time you enter a world, the picture can freeze for about three seconds. Creating a League of Supers world takes about 40, and entering a saved world can take up to 19. Worlds saved by older versions may not open: the game tells you and does not delete the file.
 - In the hero cities, Megalopolis and Dripham City included, the streets are almost empty of people and cars: few people live there for so many buildings. In League of Supers, people in 14 of the jobs disappear from the map during their shift. Fuller cities are [left for a later version](https://github.com/AlanEdward19/LivingWorld/issues/1584).
-- In the League of Supers worlds, planes crash too often. Stonekey City still loses money slowly, and we have not tested the cities of League of Supers past their eighth year. In Dripham City, the lamps downtown are unlit, and a smoke bomb's cloud leaves the screen after 3 seconds, though you stay hidden for 10.
+- In the League of Supers worlds, planes crash too often. Stonekey City still loses money slowly, and we have not tested the cities of League of Supers past their eighth year. A smoke bomb's cloud leaves the screen after 3 seconds, though you stay hidden for 10.
 - In some very poor homes, a child can still go hungry for hours, and sometimes a person wakes up at night just to change into clean pajamas.
 - The build is not signed yet, so your system may warn you: [how to open it](page:play#download).
