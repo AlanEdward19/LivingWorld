@@ -69,7 +69,7 @@ quando não há dado) — o bloco inteiro é obrigatório, só o comportamento e
 |---|---|---|
 | `CitiesEnabled` | bool | sim |
 | `FoodShortageThreshold`, `HousingShortageThreshold`, `SecurityShortageThreshold` | double | sim |
-| `EmigrationRatePerDeficitUnit`, `MigrationEmploymentWeight`, `MigrationFoodWeight`, `MigrationSecurityWeight`, `MigrationFamilyTiesWeight` | double | sim |
+| `EmigrationRatePerDeficitUnit`, `MigrationEmploymentWeight`, `MigrationFoodWeight`, `MigrationSecurityWeight`, `MigrationFamilyTiesWeight` (e, opcional, `MigrationOpeningWaitDays`, int, padrão 60: dias que a vaga aberta segura quem veio por ela e está sem casa) | double | sim |
 | `FoundingConcentrationThreshold`, `FoundingResourceThreshold`, `FoundingRouteThreshold`, `FoundingDefensibilityThreshold`, `FoundingLeadershipThreshold` | double | sim |
 | `OrganizationTicks`, `MaterializationIdleTicksBeforeEligible` | long | sim |
 | `BuildingRecipes` | objeto `{ "buildingTypeId": { Inputs, TicksToBuild, HousingCapacityProvided } }` | sim |
