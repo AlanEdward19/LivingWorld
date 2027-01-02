@@ -431,6 +431,24 @@ public class HighSpeedTests
         Assert.True(HighSpeed.MpsOf(a.World, a.Hero) <= a.World.Players.RunMaxMps + 0.01);
     }
 
+    /// <summary>#1505: quem apaga a toda velocidade desliza no embalo, na direção em que ia, e depois não sai do lugar: nenhuma ordem de andar o move.</summary>
+    [Fact]
+    public void Who_faints_at_full_speed_slides_on_and_then_lies_still()
+    {
+        var a = Arena(Curve(24), Hungry);
+        Field(a, 60);
+        Feed(a, 90);
+        for (int i = 0; i < 40; i++) { a.Service.Walk(a.World, "alan", 1000, 0, run: true); a.Fast(Fine); }
+        double x = X(a), y = a.Hero.Fine!.Y;
+        LivingWorld.Simulation.Objects.Fainting.Overcome(a.World, a.Ctx, a.Hero);
+        Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(a.Hero));
+        for (int i = 0; i < 400; i++) { a.Service.Walk(a.World, "alan", 1000, 0, run: true); a.Fast(Fine); }
+        double stopped = X(a);
+        Assert.True(stopped >= x, $"{x} -> {stopped}");
+        for (int i = 0; i < 200; i++) { a.Service.Walk(a.World, "alan", -1000, 0, run: true); a.Fast(Fine); }
+        Assert.Equal(stopped, X(a), 3);
+    }
+
     [Fact]
     public void Whoever_insists_on_running_starved_faints()
     {

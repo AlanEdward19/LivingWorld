@@ -10,10 +10,14 @@ pacote, em qualquer mundo, inclusive nos já salvos: sem `Elements` no dado vale
 | | lavoura | morre a parte do campo coberta (`BlightPmPerDamage`) |
 | | chão ou água | gelo que escorrega, segura quem anda sobre a água e derrete com o calor do dia (`IceSecondsPerDamage`) |
 | | pessoa | fica presa por um tempo que cresce se o sopro continua, até 12 s (`HoldSecondsPerDamage`) |
+| | pessoa presa que força | de pé, levanta a guarda (não esquiva); andar contra o gelo tira mais `StrugglePerSecond` segundos por segundo, vezes a força dela (¼ a 10), e cansa (`StruggleEffort`). Sem saúde, descanso ou fôlego, só espera |
+| | pessoa presa com calor | o próprio disparo quente, ou o que a atinge, derrete o que o mesmo dano de frio prenderia |
 | `Hot` (`calor`, `fogo`) | chão | queimadura por `ScorchHours`; derrete o gelo dali |
 | | lavoura verde | torra no ponto do feixe; a madura pega fogo |
 | | prédio, mata, lavoura madura | incêndio de verdade, que se espalha com o vento (`Fire.Igniting`) |
 | `Cuts` (`calor`, só em feixe) | adulto já ferido | pode perder um braço ou uma perna |
+
+A regra do gelo é a mesma para todos: quem um jogador conduz força andando e vê na tela quanto falta; quem ninguém conduz começa a forçar na hora, e o tempo já sai descontado.
 
 ## O membro perdido
 

@@ -9,6 +9,7 @@
           "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 0.5}],
           "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]},
                     {"name": "Refeição", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 14}, {"need": "social", "amount": 4}]},
+                    {"name": "Cochilo no alojamento", "afterHours": 6, "gains": [{"need": "sleep", "amount": 18}]},
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
@@ -20,6 +21,7 @@
           "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 0.5}],
           "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]},
                     {"name": "Refeição", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 14}, {"need": "social", "amount": 4}]},
+                    {"name": "Cochilo no alojamento", "afterHours": 6, "gains": [{"need": "sleep", "amount": 18}]},
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
@@ -31,6 +33,7 @@
           "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 0.5}],
           "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]},
                     {"name": "Refeição", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 14}, {"need": "social", "amount": 4}]},
+                    {"name": "Cochilo no alojamento", "afterHours": 6, "gains": [{"need": "sleep", "amount": 38}]},
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
@@ -42,6 +45,7 @@
           "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 0.5}],
           "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]},
                     {"name": "Refeição", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 14}, {"need": "social", "amount": 4}]},
+                    {"name": "Cochilo no alojamento", "afterHours": 6, "gains": [{"need": "sleep", "amount": 38}]},
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]}

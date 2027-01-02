@@ -20,7 +20,7 @@ public static partial class PlayerWalk
     private static int Away(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>A rota entre dois pontos distantes, no máximo um oitavo mais longa que a mais curta; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado, pelo primeiro caminho bom. Empate: a achada primeiro, sempre a mesma.</summary>
-    private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
+    private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met, bool dry = false)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
         var own = npc.Interior?.Building;
@@ -48,7 +48,7 @@ public static partial class PlayerWalk
                     int walked = steps + 1, left = Away(next, to);
                     if (seen.TryGetValue(next, out var before) && before.Steps <= walked || walked + left > (long)maxSteps) continue;
                     if (blocked?.Contains(next) == true || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
-                    if (skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
+                    if (dry && Wets(world, next) || skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
                         continue;
@@ -67,6 +67,21 @@ public static partial class PlayerWalk
         path.Reverse();
         return path;
     }
+
+    private const int MostDry = 200;
+
+    /// <summary>O caminho entra no rio: há um seco, pela ponte ao lado, de até o dobro dele e mais vinte passos? Mais longe que isso ninguém vai para não molhar o pé, e a procura tem fim perto.
+    /// Quem já está na água sai por onde está, e quem vai a um lugar molhado se molha.</summary>
+    private static List<CellCoord>? ByTheBridge(WorldState world, Npc npc, CellCoord from, CellCoord to, List<CellCoord> path, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside)
+    {
+        if (path.Count is 0 or > MostDry || !path.Exists(c => Wets(world, c)) || Wets(world, from) || Wets(world, path[^1])) return null;
+        bool met = false;
+        return FarSearch(world, npc, 0, from, to, at, blocked, Math.Min(maxSteps, 2 * path.Count + 20), skirt: true, hops: false, cars, beside, ref met, dry: true);
+    }
+
+    /// <summary>Água sem ponte nem calçada por cima: quem pisa se molha.</summary>
+    private static bool Wets(WorldState world, CellCoord cell) =>
+        world.Map.TryGetCell(cell, out var ground) && ground.HasWater && (world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) ?? GroundSurface.None) == GroundSurface.None;
 
     /// <summary>De trás para a frente: o lugar está cercado por todos os lados, e quem vem de longe não entra? Falso também quando o pedaço é grande demais para dizer depressa.</summary>
     private static bool Shut(WorldState world, BuildingId? own, int floor, CellCoord from, IEnumerable<CellCoord> ends, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, bool hops, Objects.ParkedCars cars)

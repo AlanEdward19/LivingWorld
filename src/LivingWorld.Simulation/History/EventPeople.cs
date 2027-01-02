@@ -81,7 +81,7 @@ public static class EventPeople
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.HouseClosed or WorldEventKind.BedLeft or WorldEventKind.BuildingImproved // prédio e casa (#186, #218)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
-            or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
+            or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared or WorldEventKind.CityTaxChanged // #168, #1426
             or WorldEventKind.SonicBoom // #1361: o lugar; de quem foi, só sabe quem viu
             or WorldEventKind.PowerCupWon or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerSchoolFell // #1371: a escola e as casas
             or WorldEventKind.WageChanged => None, // #170
@@ -131,6 +131,8 @@ public static class EventPeople
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
+        WorldEventKind.NewsPublished => [3, 4], // #1566: só quem a matéria diz
+        WorldEventKind.SecretBlackmailed or WorldEventKind.SecretSold => FirstTwo,
         WorldEventKind.VehicleCrashed => FirstTwo, // #1433: quem bateu e quem levou o prejuízo
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu
@@ -154,7 +156,7 @@ public static class EventPeople
     private static int CityFieldOf(WorldEventKind kind) => kind switch
     {
         WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted
-            or WorldEventKind.CommonsShared => 0,
+            or WorldEventKind.CommonsShared or WorldEventKind.CityTaxChanged => 0,
         WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.BuildingClosed or WorldEventKind.AuthoredImmigration
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed

@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Careers;
 /// <summary>#263: dono da capacidade CAREERS. De hora em hora, no dado do catálogo <c>Careers</c>: avisa quem o jogador conduz (a hora do trabalho), manda para o turno quem ninguém
 /// conduz, registra a falta de quem não saiu a tempo, emite e cobra as contas da casa e faz quem está sem emprego e é de casa de carreira procurar vaga. A volta do turno é evento
 /// agendado no instante exato (<see cref="HandleEvent"/>). Sem o bloco <c>Careers</c> no cenário ou sem ninguém no livro, nada roda (o hash do mundo não muda).</summary>
-[LivingCapability("CAREERS", Events = [WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied], Consumers = ["economy.wages", "player.career-card"])]
+[LivingCapability("CAREERS", Events = [WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, WorldEventKind.CityTaxChanged], Consumers = ["economy.wages", "player.career-card"])]
 // O despejo do locador (#355) reusa WorldEventKind.Evicted, classificado uma vez em LODGING (como Fired, que fica em EMPLOYMENT).
 [RunsAfter(typeof(BehaviorDecisionSystem))]
 public sealed class CareerSystem : ISimulationSystem
@@ -112,6 +112,7 @@ public sealed class CareerSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.ControllerId is not null || npc.Household is not { } home || !ledger.HasAccount(home.Value) || ledger.JobOf(npc.Id.Value) is not null) continue;
+            if (LivingWorld.Simulation.Extraordinary.Study.StudyTradesLife.Holds(world, npc)) continue; // #1371
             if (CareerWork.IsAway(world, npc) || ledger.SearchOf(npc.Id.Value) is { PendingCareer: not null } or { BackMs: > 0 }) continue; // a caminho de uma candidatura (ou já com uma marcada): não recomeça no meio
             if (!CareerWork.WorkingAge(world, catalog, npc)) continue; // a idade de trabalhar é do dado (a mesma do jornal e da candidatura)
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;

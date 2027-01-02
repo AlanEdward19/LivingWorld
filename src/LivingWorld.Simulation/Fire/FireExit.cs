@@ -299,6 +299,7 @@ internal static class FireExit
     /// <summary>A célula dá passagem na rua (sem prédio, água nem chão de mina); a resposta vale enquanto a planta da cidade e as minas não mudam.</summary>
     private static bool Free(WorldState world, int x, int y)
     {
+        if (x < 0 || y < 0 || x >= world.Map.Width || y >= world.Map.Height) return false; // fora do mapa não se anda
         var known = world.PosePaths.Passable;
         int at = y * world.Map.Width + x;
         if (known.Length <= at) world.PosePaths.Passable = known = new byte[world.Map.Width * world.Map.Height];

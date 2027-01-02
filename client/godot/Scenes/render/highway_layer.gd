@@ -2,6 +2,7 @@ extends "res://Scenes/render/avenue_layer.gd"
 ## #1369: a rodovia entre as cidades (`Presentation.highways`): uma fita de asfalto que acompanha a curva, com duas pistas, canteiro, acostamento, defensa, postes e as placas do dado.
 ## Só imagem: quem anda e quem dirige segue as células de rua do motor, que têm o mesmo traçado; a `avenue_layer.gd` deixa de desenhar as células que a fita cobre.
 
+const Keep := preload("res://Scenes/render/scenery_keep.gd")
 const ROAD_PAINT := preload("res://shaders/world/highway.gdshader")
 const STEP := 1.0 ## células entre uma travessa e outra da fita
 const TAPER := 36.0 ## células em que a pista abre ou fecha na ponta
@@ -47,25 +48,33 @@ static func parse(raw: Variant) -> Array:
 
 ## Põe as rodovias no mundo (`app`), no lugar das que havia.
 static func open(app, raw: Variant) -> void:
-	var old = app.world_view.get_node_or_null("Highways")
-	if old != null:
-		old.name = "OldHighways"
-		old.queue_free()
+	if Keep.same(app, "Highways", Keep.part(raw, "highways")) != null:
+		return
 	var found := parse(raw)
-	cover(found)
 	if found.is_empty():
+		cover(found)
 		return
 	var layer: Node3D = new()
 	layer.view = app.world_view
-	layer.ways = found
+	layer.set_meta("drawn", Keep.part(raw, "highways"))
 	app.world_view.add_child(layer)
+	if not FrameCost.unbounded_slices:
+		layer._until = _slice()
+	layer._busy = true
+	await cover(found, layer._breathe)
+	if is_instance_valid(layer):
+		layer.ways = found
+		layer._busy = false
 
 
-static func cover(found: Array) -> void:
-	covered = {}
+## As células embaixo das fitas; `rest` larga o quadro de tempos em tempos (sem ele, de uma vez).
+static func cover(found: Array, rest := Callable()) -> void:
+	var under := {}
 	for way in found:
 		var line := trace(way.points, 0.5)
 		for spot in line:
+			if rest.is_valid():
+				await rest.call()
 			var h: float = way.width / 2.0
 			for x in range(floori(spot[0].x - h), ceili(spot[0].x + h)):
 				for y in range(floori(spot[0].y - h), ceili(spot[0].y + h)):
@@ -73,7 +82,8 @@ static func cover(found: Array) -> void:
 					# a ponta da fita é reta: o que passa dela continua sendo da rua em que ela chega
 					var past: bool = (at - line[-1][0]).dot(line[-1][1]) > 0.0 or (line[0][0] - at).dot(line[0][1]) > 0.0
 					if at.distance_to(spot[0]) <= h + 0.3 and (not past or spot[2] > h * 2.0 and line[-1][2] - spot[2] > h * 2.0):
-						covered[Vector2i(x, y)] = true
+						under[Vector2i(x, y)] = true
+	covered = under
 	version += 1
 
 
@@ -117,17 +127,28 @@ var _lines: Array = [] ## o traçado de cada rodovia e os lugares em que se olha
 var _met: Array[PackedByteArray] = [] ## onde encosta: a rua que já se viu fica, mesmo quando a vista passa a trazer só uma cidade
 
 
+var _drawn := false ## a primeira fita já está no chão
+
+
+## Entre contar as células e a primeira fita há um quadro sem trabalho: a tela de entrada não pode sair nele.
+func drawing() -> bool:
+	return _busy or not _drawn and not FrameCost.unbounded_slices
+
+
 func _process(_delta: float) -> void:
 	_veil_near()
-	if view == null or view.store == null:
+	if view == null or view.store == null or ways.is_empty():
 		return
 	var store = view.store
-	if not is_same(store.roads, _roads) or _spans != Grid.spans.size():
+	if not _busy and (not is_same(store.roads, _roads) or _spans != Grid.spans.size()):
 		var bridged: bool = _spans != Grid.spans.size()
 		_roads = store.roads
 		_spans = Grid.spans.size()
-		if meet(store.roads) or bridged:
-			draw(store.roads, store.rivers)
+		if FrameCost.unbounded_slices:
+			if meet(store.roads) or bridged:
+				draw(store.roads, store.rivers)
+		else:
+			_renew_ways(store.roads, store.rivers, bridged)
 	_weather(store.climate)
 
 
@@ -140,37 +161,54 @@ func _weather(climate: Dictionary) -> void:
 		paint.set_shader_parameter("snow", clampf(float(weather.get("snow_cm", 0.0)) / 6.0, 0.0, 0.85))
 
 
+## #1505: a mesma conta aos poucos; a rodovia de antes fica à vista até a nova estar pronta.
+func _renew_ways(roads: Dictionary, rivers: Dictionary, bridged: bool) -> void:
+	_busy = true
+	_until = _slice()
+	var found := bridged
+	for w in ways.size():
+		found = _meet_one(w, roads) or found
+		await _breathe()
+	if found:
+		await draw(roads, rivers)
+	_drawn = true
+	_busy = false
+
+
 ## Olha de novo onde as ruas encostam; verdadeiro se apareceu alguma (só então a rodovia se redesenha).
 func meet(roads: Dictionary) -> bool:
-	if _lines.size() != ways.size():
-		_lines = []
-		_met = []
-		for way in ways:
-			var line := trace(way.points)
-			for spot in line:
-				var h := half_of(way, spot[2], line[-1][2])
-				var right := Vector2(-spot[1].y, spot[1].x)
-				spot.append_array([h, spot[0] - right * (h + 1.5), spot[0] + right * (h + 1.5)])
-			_lines.append(line)
-			var none := PackedByteArray()
-			none.resize(line.size() * 2)
-			_met.append(none)
 	var found := false
-	for w in _lines.size():
-		var met := _met[w]
-		for i in _lines[w].size():
-			for side in 2:
-				if met[i * 2 + side] == 0 and _joins(roads, _lines[w][i][5 + side]):
-					met[i * 2 + side] = 1
-					found = true
-		_met[w] = met
+	for w in ways.size():
+		found = _meet_one(w, roads) or found
+	return found
+
+
+func _meet_one(w: int, roads: Dictionary) -> bool:
+	if _lines.size() <= w:
+		var line := trace(ways[w].points)
+		for spot in line:
+			var h := half_of(ways[w], spot[2], line[-1][2])
+			var right := Vector2(-spot[1].y, spot[1].x)
+			spot.append_array([h, spot[0] - right * (h + 1.5), spot[0] + right * (h + 1.5)])
+		_lines.append(line)
+		var none := PackedByteArray()
+		none.resize(line.size() * 2)
+		_met.append(none)
+	var found := false
+	var met := _met[w]
+	for i in _lines[w].size():
+		for side in 2:
+			if met[i * 2 + side] == 0 and _joins(roads, _lines[w][i][5 + side]):
+				met[i * 2 + side] = 1
+				found = true
+	_met[w] = met
 	return found
 
 
 func draw(roads: Dictionary, rivers: Dictionary) -> void:
-	meet(roads)
-	for child in get_children():
-		child.queue_free()
+	if _until == 0:
+		meet(roads)
+	var before := get_children()
 	if _asphalt == null:
 		_asphalt = ShaderMaterial.new()
 		_asphalt.shader = ROAD_PAINT
@@ -191,23 +229,28 @@ func draw(roads: Dictionary, rivers: Dictionary) -> void:
 		for i in _lines[w].size(): # [ponto, rumo, ao longo, curvatura, meia largura, aberto à esquerda, aberto à direita, ponte]
 			var spot: Array = _lines[w][i]
 			line.append(spot.slice(0, 5) + [_met[w][i * 2] == 1, _met[w][i * 2 + 1] == 1, Grid.spans.has(Vector2i(spot[0].floor()))])
-		_ribbon(way, line)
+		await _ribbon(way, line)
 		if way.ground >= 0:
 			_marks(way, line, boxes, plates)
 		else:
-			_sides(way, line, boxes, plates, rivers)
+			await _sides(way, line, boxes, plates, rivers)
 		for sign_ in way.signs:
+			await _breathe()
 			_sign(way, line, sign_)
 	var cube := BoxMesh.new()
 	await _scatter("Poles", cube, boxes)
 	await _scatter("Trunks", _tube(), plates.trunk)
 	await _scatter("Crowns", _crown(), plates.crown)
 	await _scatter("Lamps", cube, plates.lamp, true)
+	for node in before:
+		node.queue_free()
 	for node in get_children():
 		if node is MultiMeshInstance3D:
 			if String(node.name).begins_with("Lamps"):
 				node.material_override = _lamp
-				node.remove_meta("glowing") # fica com esta luz: `_veil_near` não a troca
+				if node.has_meta("spots"):
+					_open_pieces(node, PackedInt32Array())
+				node.remove_meta("spots") # fica com esta luz: `_veil_near` não a tira do bloco
 			if String(node.name).begins_with("Poles") or String(node.name).begins_with("Lamps"):
 				node.visibility_range_end = 150.0
 
@@ -228,6 +271,7 @@ static func _on(spot: Array, across: float, high := 0.0) -> Vector3:
 
 func _ribbon(way: Dictionary, line: Array) -> void:
 	for start in range(0, line.size() - 1, PIECE):
+		await _breathe()
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var many := 0
@@ -274,6 +318,8 @@ static func _between(a: Vector3, b: Vector3, thick: float) -> Transform3D:
 func _sides(way: Dictionary, line: Array, boxes: Array, plates: Dictionary, rivers: Dictionary) -> void:
 	var before := Vector3.INF
 	for i in range(1, line.size() - 1):
+		if i & 15 == 0:
+			await _breathe()
 		var spot: Array = line[i]
 		var h: float = spot[4]
 		var near_bridge := false

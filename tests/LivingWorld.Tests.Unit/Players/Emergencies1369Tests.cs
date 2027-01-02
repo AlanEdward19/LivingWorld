@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Emergencies;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -287,4 +288,170 @@ public class Emergencies1369Tests
         Assert.Equal(0, Scenes(false));
         Assert.True(Scenes(true) > 0);
     }
+
+    /// <summary>Uma loja de balcão e uma fábrica com a mesma gente e o mesmo dinheiro, na cidade de quem assalta.</summary>
+    private static (PowerArena A, Npc Robber, Workplace Shop, Workplace Factory) Businesses(long coins, EmergencyRules rules)
+    {
+        var a = Of(8, Might, "forca", 2);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        a.World.UseEmergencies(rules);
+        var robber = a.Other;
+        Workplace Open(int type, bool counter)
+        {
+            var building = a.World.Buildings.First(b => b.Position is not null && a.World.Workplaces.All(w => w.Building != b.Id)); // um prédio só dele
+            var place = new Workplace(a.World.NextWorkplaceIdAndAdvance(), new LocationType(type), building.Position!.Value, 5, employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(coins),
+                prices: counter ? new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1 } : new Dictionary<ResourceType, long>(), city: robber.City, building: building.Id);
+            a.World.AddWorkplace(place);
+            foreach (var npc in a.World.Npcs.Where(n => n.IsAlive && n.Id != robber.Id && n.Id != a.Hero.Id).Take(3)) Assert.True(place.Hire(npc.Id).IsSuccess);
+            return place;
+        }
+
+        foreach (var other in a.World.Workplaces) foreach (var hand in other.Employees.ToList()) other.Fire(hand); // ninguém mais tem movimento
+        return (a, robber, Open(9001, counter: true), Open(9002, counter: false));
+    }
+
+    private static EmergencyRules Vaults(TillRules tills, long shop, long factory) =>
+        new() { RobberyTill = 1, HelpCells = 0, RobberyMinutes = 1, Tills = tills with { Types = [new TillType(9001) { Days = 0, Coins = shop }, new TillType(9002) { Days = 0, Coins = factory }] } };
+
+    /// <summary>#1426: o assalto alcança a gaveta, não o banco: o balcão junta mais que a fábrica, e nenhum dos dois guarda ali o que tem.</summary>
+    [Fact]
+    public void The_till_holds_a_few_days_of_takings_and_never_the_fortune_of_the_business()
+    {
+        var rules = new EmergencyRules();
+        var (a, _, shop, factory) = Businesses(5_000_000, rules);
+        long counter = Tills.OnPremises(a.World, rules, shop), back = Tills.OnPremises(a.World, rules, factory);
+
+        Assert.True(counter > back && counter < 5_000, $"balcão {counter}, fábrica {back}");
+        shop.TryDebitTreasury(new Money(5_000_000 - 2));
+        Assert.Equal(2, Tills.OnPremises(a.World, rules, shop)); // ninguém leva o que não há
+        Assert.Equal(40_000, Tills.OnPremises(a.World, Vaults(TillRules.Default, 0, 40_000), factory)); // o dado faz o banco
+    }
+
+    /// <summary>Quem escolhe onde roubar não sabe o saldo: o dinheiro no banco não muda a escolha. A vigilância afasta, mas não proíbe.</summary>
+    [Fact]
+    public void Who_robs_chooses_by_what_shows_and_by_the_risk_not_by_the_balance()
+    {
+        var rules = Vaults(new TillRules { StakeDays = 0 }, 1_000, 1_000);
+        var (a, robber, shop, factory) = Businesses(1_000, rules);
+        List<long> Picks(EmergencyRules r) => Enumerable.Range(0, 200).Select(i => Tills.Choose(a.World, r, robber, i / 200.0)!.Id.Value).ToList();
+
+        var before = Picks(rules);
+        Assert.Contains(shop.Id.Value, before);
+        Assert.Contains(factory.Id.Value, before);
+        Assert.All(Enumerable.Range(0, 20), i => Assert.Equal(shop.Id, Tills.Choose(a.World, rules, robber, i / 20.0, w => w.Id == shop.Id)!.Id)); // só os que ele tem por abertos
+        factory.CreditTreasury(new Money(9_000_000));
+        Assert.Equal(before, Picks(rules));
+
+        var guarded = Picks(rules with { Tills = rules.Tills! with { Types = [new TillType(9001) { Days = 0, Coins = 1_000 }, new TillType(9002) { Days = 0, Coins = 1_000, Risk = 10 }] } });
+        Assert.InRange(guarded.Count(id => id == factory.Id.Value), 1, before.Count(id => id == factory.Id.Value) / 2);
+    }
+
+    /// <summary>A gente da loja, o posto da guarda ao lado e o que se tem a perder pesam contra o roubo; a rua não depende da loja.</summary>
+    [Fact]
+    public void Risk_and_what_there_is_to_lose_weigh_against_the_robbery()
+    {
+        var rules = Vaults(new TillRules { StakeDays = 0, StaffRisk = 0 }, 1_000, 0);
+        var (a, robber, shop, _) = Businesses(1_000, rules);
+        double Till(Func<TillRules, TillRules> change) => Tills.Hopes(a.World, rules with { Tills = change(rules.Tills!) }, robber).Till;
+
+        double free = Till(t => t);
+        Assert.Equal(600, free);
+        Assert.True(Till(t => t with { StaffRisk = 1 }) < free);
+        Assert.Equal(free / 2, Till(t => t with { Types = [t.Types![0], t.Types[1] with { Guard = true }] }));
+        shop.Hire(robber.Id);
+        Assert.Equal(0, Till(t => t)); // quem trabalha ali não rouba ali
+        shop.Fire(robber.Id);
+
+        Assert.True(robber.Household is { } home && a.World.FindHousehold(home)!.Members.Count > 1, "o assaltante do teste tem família");
+        Assert.True(Till(t => t with { StaffRisk = 1, StakeDays = 3_650 }) == 0, "o ganho pequeno não compensa a pena de quem tem família");
+    }
+
+    /// <summary>O roubo de ponta a ponta: a moeda sai da gaveta para o bolso, a empresa segue rica, e a gaveta vazia e o alerta tiram a graça de voltar.</summary>
+    [Fact]
+    public void A_robbery_moves_the_till_leaves_the_rest_in_the_bank_and_puts_the_shop_on_alert()
+    {
+        var rules = Vaults(new TillRules { StakeDays = 0 }, 1_000, 0);
+        var (a, robber, shop, _) = Businesses(5_000_000, rules);
+        long wallet = robber.Wallet.Amount;
+        double risk = Tills.RiskOf(a.World, rules.Tills!, shop);
+        var scene = new EmergencyScene(1, EmergencyScene.Robbery, robber.Id.Value, robber.CurrentLocation.X, robber.CurrentLocation.Y, a.World.CurrentDate.TotalMilliseconds, a.World.CurrentDate.TotalMilliseconds, EmergencySystem.Debt)
+        { Building = shop.Building!.Value.Value, Held = [], Stage = EmergencyScene.On };
+        a.World.SetEmergencies(a.World.Emergencies!.Put(scene));
+        Place(a.World, robber, robber.CurrentLocation);
+        Holdups.Step(a.World, a.Ctx, rules, scene, a.World.CurrentDate.TotalMilliseconds);
+
+        Assert.Equal((5_000_000 - 600, wallet + 600), (shop.Treasury.Amount, robber.Wallet.Amount));
+        Assert.Equal(0, Tills.OnPremises(a.World, rules, shop));
+        Assert.Equal(risk + rules.Tills!.AlertRisk, Tills.RiskOf(a.World, rules.Tills, shop));
+        Assert.Null(Tills.Choose(a.World, rules, robber, 0.5));
+
+        long month = a.World.CurrentDate.TotalMilliseconds - 45L * a.World.Calendar.HoursPerDay * WorldMillis.PerHour;
+        a.World.SetEmergencies(a.World.Emergencies! with { Robbed = [new RobbedTill(shop.Id.Value, month)] });
+        Assert.Equal(500, Tills.OnPremises(a.World, rules, shop)); // metade do alerta passou: metade do cofre voltou
+        Assert.Equal(risk + rules.Tills.AlertRisk / 2, Tills.RiskOf(a.World, rules.Tills, shop), 6);
+    }
+
+    /// <summary>Quem vive do crime faz a conta do ganho e da pena também onde não há caixa: a chance da rua por fome não é a dele, e a rua que não compensa fica em paz.</summary>
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(100_000, 0, true)]
+    [InlineData(100_000, 1_000_000, false)]
+    public void Without_a_till_in_town_who_robs_by_trade_still_weighs_the_street(double perYear, double streetRisk, bool robs)
+    {
+        var a = Of(5, Might, "forca", 2);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        a.World.UseEmergencies(new EmergencyRules { HoldupPerYear = 100_000, RobberyPerYear = perYear, LedgePerYear = 0, Tills = new TillRules { CounterDays = 0, BackDays = 0, StreetRisk = streetRisk, StakeDays = 5 } });
+        foreach (var npc in a.World.Npcs.Where(n => n.IsAlive)) npc.CreditWallet(new Money(5000)); // ninguém pobre
+        foreach (var home in a.World.Households) home.Deposit(new ResourceType(a.World.EconomyRules.FoodResourceId), 500);
+        foreach (var npc in a.World.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.AgeYears(a.World.CurrentDate) >= 18).ToList()) DoubleLife.Begin(a.World, npc, HiddenLife.Outlaw, null);
+        a.Clock.Run(a.World, 24 * 3);
+        Assert.Equal(robs, a.World.Emergencies!.Ends.Count > 0);
+    }
+
+    /// <summary>Ninguém anda com a poupança no bolso: o assalto leva uns dias de ganho, um pouco mais de quem é rico, e nunca mais do que a pessoa tem.</summary>
+    [Fact]
+    public void A_holdup_takes_what_a_person_carries_and_not_their_savings()
+    {
+        var (a, _, victim, _) = Street();
+        var rules = new EmergencyRules { Tills = new TillRules { PocketDays = 5 } };
+        void Has(long coins) { victim.TryDebitWallet(victim.Wallet); victim.CreditWallet(new Money(coins)); }
+
+        Has(2);
+        Assert.InRange(Tills.Carried(a.World, rules, victim), 1, 2);
+        Has(1_000);
+        Assert.Equal(700, Tills.Carried(a.World, new EmergencyRules(), victim)); // sem o dado, como antes
+        Has(100);
+        long common = Tills.Carried(a.World, rules, victim);
+        Assert.InRange(common, 1, 50);
+        Has(1_000_000);
+        Assert.Equal(2 * common, Tills.Carried(a.World, rules, victim));
+    }
+
+    /// <summary>A loja que impediu um assalto fica em alerta com a gaveta cheia; se já a tinham levado antes, a gaveta continua enchendo desde aquele dia.</summary>
+    [Fact]
+    public void A_shop_that_foiled_a_robbery_is_on_alert_and_keeps_its_till()
+    {
+        var rules = new EmergencyRules { HelpCells = 0, RobberyTill = 1, Tills = new TillRules { AlertDays = 90 } };
+        var (a, robber, shop, _) = Businesses(5_000_000, rules);
+        double risk = Tills.RiskOf(a.World, rules.Tills!, shop);
+        long full = Tills.OnPremises(a.World, rules, shop), now = a.World.CurrentDate.TotalMilliseconds;
+        var scene = new EmergencyScene(1, EmergencyScene.Robbery, robber.Id.Value, robber.CurrentLocation.X, robber.CurrentLocation.Y, now, now, EmergencySystem.Debt) { Building = shop.Building!.Value.Value, Held = [], Stage = EmergencyScene.On };
+        a.World.SetEmergencies(a.World.Emergencies!.Put(scene));
+        Holdups.Foil(a.World, a.Ctx, scene, robber, null, now);
+
+        Assert.Equal(risk + rules.Tills!.AlertRisk, Tills.RiskOf(a.World, rules.Tills, shop));
+        Assert.InRange(Tills.OnPremises(a.World, rules, shop), full / 2 - 1, full / 2 + 1); // o dono leva ao banco mais vezes
+
+        a.World.SetEmergencies(a.World.Emergencies! with { Robbed = [new RobbedTill(shop.Id.Value, now)] });
+        Tills.Alert(a.World, scene.Building, now);
+        Assert.Equal(0, Tills.OnPremises(a.World, rules, shop));
+    }
+
+    [Theory]
+    [InlineData("""{"CounterDays": -1}""")]
+    [InlineData("""{"StreetRisk": -1}""")]
+    [InlineData("""{"PocketDays": -1}""")]
+    [InlineData("""{"Types": [{"LocationType": 5, "Coins": -3}]}""")]
+    [InlineData("""{"Types": [{"LocationType": 5}, {"LocationType": 5}]}""")]
+    public void The_till_data_is_checked(string tills) => Assert.False(WorldRulesScenarioLoader.LoadEmergencies("{\"Emergencies\": {\"Tills\": " + tills + "}}").IsSuccess);
 }

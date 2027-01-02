@@ -7,6 +7,8 @@ const Detail := preload("res://Scenes/render/material_detail.gd")
 const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
+const Keep := preload("res://Scenes/render/scenery_keep.gd")
+
 const CHUNK := 48
 const FAR := 260.0
 const SLICE_MS := 4.0
@@ -37,15 +39,14 @@ static func parse(raw: Variant) -> Array:
 
 
 static func open(app, raw: Variant) -> void:
-	var old = app.world_view.get_node_or_null("Plots")
-	if old != null:
-		old.name = "OldPlots"
-		old.queue_free()
+	if Keep.same(app, "Plots", Keep.part(raw, "plots")) != null:
+		return
 	var plots := parse(raw)
 	if plots.is_empty():
 		return
 	var layer: Node3D = new()
 	layer.name = "Plots"
+	layer.set_meta("drawn", Keep.part(raw, "plots"))
 	layer.take(plots)
 	app.world_view.add_child(layer)
 

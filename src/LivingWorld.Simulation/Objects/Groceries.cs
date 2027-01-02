@@ -33,9 +33,12 @@ public static class Groceries
 
     /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca). #908, #1141: a ida da lista sai da porta de casa (<see cref="Shop"/>);
     /// quem não tem casa (o abrigo da #831 não tem despensa nem torneira), ou nem domicílio, não tem porta de onde sair, e vai à banca a pé pelo caminho da vila. Antes a vontade de comprar virava cama ou ficar à toa, e ele morria de sede e
-    /// fome ao lado do mercado, com dinheiro no bolso.</summary>
+    /// fome ao lado do mercado, com dinheiro no bolso. #1426: sem moradia conta por qualquer motivo (quem se separou, chegou de outra cidade), não só para quem foi despejado.</summary>
     public static bool Handles(WorldState world, Npc npc) =>
-        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { LostHome: false };
+        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: not null };
+
+    /// <summary>#1426: neste mundo come-se, bebe-se e compra-se a partir de uma casa de verdade: sem moradia a família está na rua, mesmo sem despejo.</summary>
+    internal static bool NeedsDwelling(WorldState world) => Of(world) is not null;
 
     /// <summary>A pessoa está no mercado (fora do mapa).</summary>
     public static bool IsAway(WorldState world, Npc npc) => world.Food is { Out: > 0 } food && npc.Household is { } h && food.TripOf(h.Value, npc.Id.Value) is not null;
@@ -143,6 +146,9 @@ public static class Groceries
     }
 
     // ------------------------------------------------------------------------------------------------ onde comprar (#349)
+
+    /// <summary>#1505: o nome da placa: o que o mundo deu a este tipo de lugar; sem ele, o do catálogo de empregos.</summary>
+    internal static string SignOf(WorldState world, Workplace store) => world.DeclaredNames?.LocationTypes?.GetValueOrDefault(store.LocationType.Id) ?? PlaceName(world, store);
 
     internal static string PlaceName(WorldState world, Workplace store) => CareerWork.CatalogOf(world)?.PlaceOf(store.LocationType.Id)?.Name ?? "mercado";
 

@@ -379,6 +379,9 @@ func _kin(box: Control) -> void:
 			else:
 				now[field] = text
 			put("Kin", now))
+	var count := _spin(0, int(options.limits.maxFamilies), int(block().get("Families", options.limits.families)), func(v: int): put("Families", v))
+	count.name = "families"
+	_labeled(box, "Famílias da vila escondida").add_child(count)
 
 
 func _train(box: Control) -> void:

@@ -27,6 +27,7 @@ const FIRST := "first"
 const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
 const OPEN_M := 1.1 ## #214: e mais isto com o caminho de trás livre, na rua: quanto mais longe a câmera, menos o corpo cresce diante do prédio atrás dele
 const OPEN_LENS := 11.0 ## a lente fecha o mesmo tanto: o corpo ocupa a tela como antes, e a cidade atrás dele fica perto do tamanho de verdade
+const LOD_PX := 1.0 ## a tolerância de detalhe do projeto (`rendering/mesh_lod`), com a lente de sempre
 const OPEN_BACK := 0.5 ## por segundo: a câmera se afasta sem se notar
 const OPEN_WAIT_S := 3.5 ## s: com espaço de sobra por este tempo seguido ela volta a se afastar; o vão entre duas casas passa antes, e ela não vai e vem
 const OPEN_AHEAD_S := 0.5 ## s: a parede que o giro alcança neste tempo já conta
@@ -233,9 +234,11 @@ func _init() -> void:
 ## #1361: a distância até o corpo é da placa, não desta cena: sem câmera de jogador, as copas do próximo mundo e do menu ficam inteiras.
 func _exit_tree() -> void:
 	Veil.tell(0.0)
+	get_viewport().mesh_lod_threshold = LOD_PX
 
 
 func _apply() -> void:
+	_same_detail()
 	if mode != THIRD or build_view:
 		Veil.tell(0.0)
 	if build_view: # #264: o modo comprar olha a casa de cima, em projeção ortogonal, sem seguir o corpo
@@ -1683,6 +1686,18 @@ func third_offset() -> Vector3:
 ## #214: quanto a lente fecha (graus) enquanto a 3ª pessoa está recuada: o corpo ocupa o mesmo na tela.
 func open_lens() -> float:
 	return -OPEN_LENS * _lens if mode == THIRD else 0.0
+
+
+## #214: a lente que fecha aumenta tudo na tela, e o motor gráfico trocaria gente, serra e árvore por malhas mais cheias. A tolerância (pontos da tela) cresce o mesmo
+## tanto: a cada distância, a malha é a que a lente de sempre escolhe.
+func _same_detail() -> void:
+	if not is_inside_tree():
+		return
+	var lens := 0.0 if build_view else open_lens()
+	var wanted := LOD_PX * tan(deg_to_rad(BASE_FOV) * 0.5) / tan(deg_to_rad(BASE_FOV + lens) * 0.5)
+	var screen := get_viewport()
+	if absf(screen.mesh_lod_threshold - wanted) > 0.005 or lens == 0.0 and screen.mesh_lod_threshold != LOD_PX:
+		screen.mesh_lod_threshold = wanted
 
 
 ## #214: o recuo de rua aberta, em unidades.

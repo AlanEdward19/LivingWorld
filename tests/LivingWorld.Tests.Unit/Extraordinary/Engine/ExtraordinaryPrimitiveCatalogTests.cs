@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death", "illness.ease:35", "spell.light:30", "spell.move:12:400", "spell.open:8", "spell.disarm:15:12", "spell.ward:20:60", "spell.mend:10:120", "spell.compel:12:20", "spell.torment:12:12", "spell.guard:14:180", "spell.veil:90", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25",
+        "foresight.preview:death", "illness.ease:35", "spell.light:30", "spell.move:12:400", "spell.open:8", "spell.disarm:15:12", "spell.ward:20:60", "spell.mend:10:120", "spell.compel:12:20", "spell.torment:12:12", "spell.guard:14:180", "spell.veil:90", "spell.echo:40", "spell.waykey:3", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25", "stealth.shadow:30", "stealth.smoke:6:8",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -173,7 +173,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
-        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "time.focus:12:4", "movement.trail:rastro",
+        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.glide:3:14", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "time.focus:12:4", "movement.trail:rastro",
         "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
         "combat.danger-sense:15", "perception.see-through:20", "body.native:3:0.5",
     ];
@@ -236,6 +236,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.strike:"] = ("combat.strike:8", "combat.strike:abc"),
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
+        ["movement.glide"] = ("movement.glide:3:14", "movement.glide:3"), // #1504
         ["movement.tether"] = ("movement.tether:200:3:12", "movement.tether:30:9"),
         ["movement.climb"] = ("movement.climb:2:3", "movement.climb:0"),
         ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
@@ -285,7 +286,11 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["spell.compel"] = ("spell.compel:12:20", "spell.compel:12"),
         ["spell.torment"] = ("spell.torment:12:12", "spell.torment:12"),
         ["spell.guard"] = ("spell.guard:14:180", "spell.guard:14"),
+        ["spell.echo"] = ("spell.echo:40", "spell.echo:0"),
+        ["spell.waykey"] = ("spell.waykey:3", "spell.waykey:0"),
         ["spell.veil"] = ("spell.veil:90", "spell.veil:0"),
+        ["stealth.shadow"] = ("stealth.shadow:30", "stealth.shadow:0"), // #1504
+        ["stealth.smoke"] = ("stealth.smoke:6:8", "stealth.smoke:6"),
     };
 
     internal static (string Valid, string Invalid) CaseFor(string head)

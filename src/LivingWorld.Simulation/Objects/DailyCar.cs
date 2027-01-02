@@ -56,8 +56,13 @@ public static class DailyCar
     }
 
     /// <summary>O carro sai mesmo da vaga de <paramref name="home"/> agora, com os que alguém largou fora de vaga? A mesma busca de <see cref="Depart"/>: quem não tem por onde sair vai a pé, no tempo de quem anda.</summary>
-    private static bool Leaves(WorldState world, Npc npc, Building home) =>
-        CarBays.Leaves(world, home) && (!CarWalk.AnyStray(world) || HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+    private static bool Leaves(WorldState world, Npc npc, Building home)
+    {
+        if (!CarBays.Leaves(world, home)) return false;
+        if (!CarWalk.AnyStray(world)) return true;
+        var strays = CarWalk.StraysOf(world, CarBays.Of(world)!);
+        return strays.Leaves(world, home, out var asked) ?? strays.Keep(home, asked, HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+    }
 
     private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>
         HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / (car.Mps * CarCrash.Pace(world, HomeLife.HomeOf(world, npc)))) : null;

@@ -168,6 +168,7 @@ public static class ScenarioLoaderV2
         world.UseFire(rules.Fire); // #210
         world.UseEmergencies(rules.Emergencies); // #1369
         world.UseRailways(rules.Railways); // #1505
+        world.UsePress(rules.Press); // #1566
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
@@ -367,7 +368,7 @@ public static class ScenarioLoaderV2
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
                 foreach (string thing in family.Members[i].Holds ?? [])
                     if (holders.ContainsKey(thing.EndsWith('?') ? thing[..^1] : thing + "?") || !holders.TryAdd(thing, new NpcId(firstId + i))) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Members[{i}].Holds: '{thing}' já está com outra pessoa");
-                if (family.Members[i].Persona is { } other) LivingWorld.Simulation.Players.DoubleLife.Begin(world, world.FindNpc(new NpcId(firstId + i))!, other.Side, other.Name); // #1505
+                if (family.Members[i].Persona is { } other) LivingWorld.Simulation.Players.DoubleLife.Begin(world, world.FindNpc(new NpcId(firstId + i))!, other.Side, other.Name, other.Spares); // #1505
             }
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
@@ -399,6 +400,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        if (LivingWorld.Simulation.Organizations.Rackets.Open(world) is { } organized) return Result<(WorldState, WorldClock)>.Fail(organized); // #1504
         LivingWorld.Simulation.Ecology.EcologyScenarioSeeder.SeedDeclared(world); // #167
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);

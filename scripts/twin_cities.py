@@ -477,9 +477,10 @@ kerb = {c for q in streets_a + streets_b if q.get("Surface") != "Stone" for c in
 built = (taken - under) | set(span(PX - 7, PY - 14, 15, 20))
 
 
-def leftovers(x0, y0, x1, y1, least=4):
+def leftovers(x0, y0, x1, y1, least=4, shut=None):
     """Os maiores retângulos livres de uma quadra, do maior para o menor."""
-    open_ = {c for c in span(x0, y0, x1 - x0, y1 - y0) if c not in kerb and c not in built and c not in water}
+    shut = shut or (lambda c: c in kerb or c in built or c in water)
+    open_ = {c for c in span(x0, y0, x1 - x0, y1 - y0) if not shut(c)}
     while True:
         best, tall = None, dict.fromkeys(range(x0, x1), 0)
         for y in range(y0, y1):
@@ -577,9 +578,12 @@ LAB, NEWS, COP, DESK, SCHOOL, CARE = ("corporacao", 25), ("redacao", 26), ("segu
 west = [
     [person("Beto Alencar", M, 24, EXPERT, traits={"Altruism": 90, "Conscientiousness": 44, "Agreeableness": 82, "Openness": 86, "Impulsivity": 62, "RiskAversion": 28, "Loyalty": 88}, look={"SkinTone": 34, "HairTone": 40, "Build": 44, "BodyFrame": 44}, Skills={"1": 30}, Holds=["frasco-do-raio?"])],
     [person("Zé Oeste", M, 56, COP, 0, {"Loyalty": 90, "Conscientiousness": 86}, {"HairTone": 84}), person("Irene Oeste", F, 25, NEWS, 1, {"Openness": 88, "Ambition": 80, "RiskAversion": 20}, Father=0)],
-    [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
+    [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30, "Altruism": 12}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
+    couple(person("Jair Garrido", M, 74, traits={"Altruism": 92, "Conscientiousness": 84, "EmotionalStability": 88, "RiskAversion": 40, "Loyalty": 90}, look={"SkinTone": 30, "HairTone": 90, "Build": 42}, Skills={"1": 70}, Powers=["pe-de-raio-veterano?"]),
+           person("Joana Garrido", F, 71, traits={"Loyalty": 92, "EmotionalStability": 80}, look={"HairTone": 90}), person("Judite Garrido", F, 42, CARE, 1, Mother=1, Father=0)),
     couple(person("Dora Meireles", F, 31, LAB, 1, {"Openness": 92}), person("Nilo Meireles", M, 33, NEWS)),
 ]
+# #1426: nem todo fora da lei mata. Com estes números vai-se até o fim (Geada, Fornalha, Ventania, Volteio, e o Poços lá em cima); quem rouba por vaidade, por graça ou por desespero tem os seus mais altos e para antes
 ROGUE = {"Altruism": 14, "RiskAversion": 16, "Ambition": 78, "Conscientiousness": 40, "Agreeableness": 24}
 
 
@@ -590,13 +594,13 @@ def outlaw(name, sex, age, mask, tool, career, traits=None, look=None):
 
 east = [
     [person("Francine Oeste", F, 45, ("caixa", 5), traits={"Loyalty": 84}), person("Valter Oeste", M, 18, ("lanchonete", 8), traits={"Impulsivity": 84, "Altruism": 86, "RiskAversion": 12}, look={"HairTone": 30, "Build": 46}, Mother=0, Powers=["pe-de-raio-novato?"])],
-    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("montadora", 140), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5))],
+    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("montadora", 140), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5), {"Agreeableness": 52, "Altruism": 46})],
     [outlaw("Mico Rocha", M, 44, "o Fornalha", "lanca-fornalha", ("siderurgia", 141), {"Impulsivity": 92, "EmotionalStability": 16}, {"Build": 64})],
     [outlaw("Marcos Ventura", M, 37, "o Senhor Ventania", "bastao-do-tempo", DESK)],
-    [outlaw("Samuel Prata", M, 34, "o Mestre do Reflexo", "espelho-de-reflexo", ("reparos", 4), {"Openness": 88})],
-    [outlaw("Tiago Jessé", M, 27, "o Pegadinha", "caixa-de-pegadinhas", ("vendas", 4), {"Extroversion": 94, "Openness": 84})],
+    [outlaw("Samuel Prata", M, 34, "o Mestre do Reflexo", "espelho-de-reflexo", ("reparos", 4), {"Openness": 88, "Agreeableness": 42, "Altruism": 40})],
+    [outlaw("Tiago Jessé", M, 27, "o Pegadinha", "caixa-de-pegadinhas", ("vendas", 4), {"Extroversion": 94, "Openness": 84, "Agreeableness": 60, "Altruism": 52})],
     [outlaw("Jorge Garoa", M, 39, "o Capitão Volteio", "bumerangue-volteio", ("comercio", 5))],
-    [outlaw("Franca Canedo", F, 22, "a Fúcsia", "luvas-de-ima", ("lanchonete", 8), {"EmotionalStability": 20, "Altruism": 40})],
+    [outlaw("Franca Canedo", F, 22, "a Fúcsia", "luvas-de-ima", ("lanchonete", 8), {"EmotionalStability": 20, "Agreeableness": 50, "Altruism": 60})],
 ]
 SIR = "Bruno Davi Elói Fábio Gael Hugo Igor Joel Kauã Lino Murilo Nélio Orlando Plínio Quirino Raul Sandro Túlio Ubirajara Vicente Wagner Xavier Yuri Zeno Aldo Bento Ciro Danilo Edson Flávio Gilberto Humberto".split()
 MISS = "Adélia Berta Carmem Dulce Elza Fátima Gilda Heloísa Irene Janete Kátia Lúcia Mônica Neide Odete Penha Queila Rosa Sueli Tânia Uiara Vera Wilma Xênia Yara Zilda Aurora Beatriz Cecília Diana Elisa Filomena".split()
@@ -617,10 +621,11 @@ def towns_people():
             home.append([person(her, F, age, job())])
             home.append([person(him, M, r.randint(24, 66), job())])
             continue
-        family = couple(person(her, F, age, job()), person(him, M, age + r.randint(-3, 5), job() if i % 3 else None))
+        his = max(24, age + r.randint(-3, 5))
+        family = couple(person(her, F, age, job()), person(him, M, his, job() if i % 3 else None))
         for _ in range(r.randint(0, 2) if age < 44 else 0):
             if kids:
-                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, age - 19)), Mother=0, Father=1))
+                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, min(age, his) - 20)), Mother=0, Father=1))
         home.append(family)
 
 
@@ -718,8 +723,8 @@ def workplaces():
     stock = {"1": 2400, "2": 2400, "4": 480, "47": 80, "60": 160, "62": 40}
     prices = {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}
     table = {5: (12, 90000, stock, prices), 27: (6, 60000, stock, prices), 28: (6, 60000, stock, prices), 2: (30, 3600000, {}, {}), 3: (16, 1400000, {}, {}), 26: (16, 1200000, {}, {}), 25: (24, 6000000, {}, {}),
-             30: (10, 900000, {}, {}), 31: (16, 1700000, {}, {}), 33: (20, 3200000, {}, {}), 8: (6, 300000, {"3": 60}, {"3": 9}), 9: (8, 450000, {"3": 60}, {"3": 15}),
-             140: (40, 5000000, {}, {}), 141: (40, 5000000, {}, {}), 150: (20, 2000000, {}, {}), 148: (16, 1600000, {}, {}), 149: (10, 900000, {}, {}), 146: (8, 300000, {"3": 60}, {"3": 9}), 151: (4, 200000, {}, {}),
+             30: (10, 900000, {}, {}), 31: (8, 1700000, {}, {}), 33: (10, 3200000, {}, {}), 8: (6, 300000, {"3": 60}, {"3": 9}), 9: (8, 450000, {"3": 60}, {"3": 15}),
+             140: (40, 5000000, {}, {}), 141: (40, 5000000, {}, {}), 150: (20, 2000000, {}, {}), 148: (16, 1600000, {}, {}), 149: (7, 900000, {}, {}), 146: (8, 300000, {"3": 60}, {"3": 9}), 151: (4, 200000, {}, {}),
              4: (10, 600000, {str(k): 3 for k in range(20, 51) if k not in (40, 47)} | {"40": 200, "61": 20}, {})}
     return [{"LocationTypeId": NUMBER[k], **down(works[k]), "MaxVacancies": table[k][0], "Treasury": table[k][1], "Stock": table[k][2], "Prices": table[k][3]} for k in ORDER]
 
@@ -769,6 +774,8 @@ LIVES = [
      "Secret": "o herói do museu é você, e a sua base fica no último andar dele.", "Dilemmas": ["Contar a Irene quem você é?", "Confiar em Haroldo, que sabe demais sobre você?"]},
     {"Id": "valter", "Person": "Valter Oeste", "Phase": "18 anos, o aprendiz", "Text": "Você mora com a mãe em Pedra-Chave, serve mesas e acabou de descobrir que corre como o seu ídolo.",
      "Secret": "a onda daquela noite também passou por você.", "Dilemmas": ["Correr escondido da sua mãe?", "Enfrentar o bando sozinho, ou pedir ajuda?"]},
+    {"Id": "jair", "Person": "Jair Garrido", "Phase": "74 anos, o que correu primeiro", "Text": "Você foi o mais rápido muito antes do museu. Aposentou-se da perícia, da mesa que hoje é de Beto, e mora com a esposa e a filha.",
+     "Secret": "de capacete de aço, você era o Primeiro Lampejo, e as pernas ainda obedecem.", "Dilemmas": ["Ensinar a Beto o que só você sabe?", "Correr mais uma vez, ou poupar o fôlego, que hoje acaba cedo?"]},
     {"Id": "leonardo", "Person": "Leonardo Neves", "Phase": "41 anos, o chefe do bando", "Text": "Você tem uma irmã, um bando e uma ferramenta que congela o que toca. Nada de poder no corpo: só um plano.",
      "Secret": "de máscara, você é o Capitão Geada.", "Dilemmas": ["Mais um assalto, ou parar enquanto dá?", "Entregar quem corre, agora que você sabe quem ele é?"]},
 ]
@@ -837,7 +844,8 @@ def put_in_the_world(d):
             continue
         jobs["careers"].append(known[career] | {"id": career + TAG, "name": TITLES[career], "employerType": NUMBER[kind]})
         if career in sells:
-            jobs["outsideSales"].append(sells[career] | {"career": career + TAG})
+            # o hospital abre com anos de folha no caixa: a nota de fora paga metade das horas, e o resto sai do caixa dele, não da bolsa da cidade (#1426)
+            jobs["outsideSales"].append(sells[career] | {"career": career + TAG} | ({"markup": 0.5} if career == CARE[0] else {}))
     for career, (base, kind, name, titles, markup) in EAST_JOBS.items():
         job = json.loads(ONE(known[base])) | {"id": career + EAST_TAG, "name": name, "employerType": NUMBER[kind]}
         if titles:
@@ -857,7 +865,7 @@ def put_in_the_world(d):
     jobs["careers"].append(police | {"id": "pericia" + TAG, "name": "Perícia de Centrolândia", "employerType": NUMBER[31], "levels": [
         police["levels"][0] | {"id": "perito", "title": "Perito criminal", "titleFemale": "Perita criminal", "wagePerHour": 17, "startHour": 11, "days": [0, 1, 2, 3, 4], "promoteAt": 101, "demoteBelow": 0}]})
     for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (149, 60, (0, 150)), (33, 30, (0, 150))):
-        jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
+        jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     d["CareerStart"] += [c | {"Career": own(c["Career"]), "Employer": c["Employer"] + first_job} for c in careers]
     for k in (5, 27, 28):
         d["MarketLocationTypeIds"].append(NUMBER[k])
@@ -911,11 +919,5 @@ def lay(v, pad="  "):
 EX, EY = Q["b", 2, 3].x + 11, ys[4] - 6
 
 if __name__ == "__main__":
-    before = BASE.read_text(encoding="utf-8")
-    world = json.loads(before)
-    put_in_the_world(world)
-    done = write(before, world)
-    if "--check" in sys.argv:  # o arquivo do repositório é mesmo o que este programa escreve
-        sys.exit(0 if before == done else f"{BASE.name} está diferente do que scripts/twin_cities.py escreve")
-    BASE.write_text(done, encoding="utf-8")
-    print(BASE.name, len(done) // 1024, "KB,", world["Width"] * world["Height"], "células; aqui:", len(buildings), "prédios,", sum(len(h["Members"]) for h in households), "pessoas em", len(households), "casas,", len(fields), "talhões e", len(plots), "terrenos")
+    from dark_city import main  # a cidade do vigilante entra depois destas, no mesmo arquivo
+    main()
