@@ -7,7 +7,7 @@ GOTEIRA, BLEFAVEN = 0, 1
 FRONTS = [
     (GOTEIRA, 237, 1724, 428, 310, 3, 300000, {"47": 90}, {"Ambrósio": "moda"}),
     (GOTEIRA, 237, 1884, 296, 311, 2, 400000, {"47": 60}, {"Jerônimo": "butique"}),
-    (GOTEIRA, 237, 1766, 506, 312, 2, 90000, {"47": 70}, {"Romualdo": "brecho"}),
+    (GOTEIRA, 239, 1808, 517, 312, 2, 90000, {"47": 70}, {"Romualdo": "brecho"}),
     (GOTEIRA, 239, 1716, 381, 315, 3, 200000, {"120": 70, "121": 30}, {"Narciso": "bar"}),
     (BLEFAVEN, 284, 1196, 512, 310, 2, 90000, {"47": 90}, {"Zuleide Ramalho": "moda"}),
     (BLEFAVEN, 283, 1294, 512, 315, 3, 200000, {"120": 70, "121": 30}, {"Genaro": "bar"}),
