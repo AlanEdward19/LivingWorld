@@ -196,9 +196,13 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array, rocks:
 	var indices := PackedInt32Array()
 	indices.resize((terrain.size() + centers.size()) * 6)
 	var n := 0
+	var tones := {} # a cor do chão é a mesma em milhares de células: a conta da paleta é feita uma vez por cor
 	for cell: Vector2i in terrain:
 		var wet: bool = rivers.has(cell)
-		var color: Color = Palette.earthy(BED_COLOR if wet else rocks.get(cell, colors[(int(terrain[cell]) - 1) % colors.size()])) # #452: chão da paleta
+		var raw: Color = BED_COLOR if wet else rocks.get(cell, colors[(int(terrain[cell]) - 1) % colors.size()])
+		if not tones.has(raw):
+			tones[raw] = Palette.earthy(raw) # #452: chão da paleta
+		var color: Color = tones[raw]
 		var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
 		var dry := 0.0 if wet else 1.0
 		for corner in 4:

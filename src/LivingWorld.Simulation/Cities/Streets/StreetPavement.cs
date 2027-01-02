@@ -81,7 +81,17 @@ public static class StreetPavement
 
     /// <summary>As células das ruas desenhadas com asfalto: a estrada continua estrada no trecho mais perto da vila de terra.</summary>
     public static IReadOnlySet<CellCoord> DrawnLanes(WorldState world) =>
-        world.Map.Settlements.Where(s => s.Pavement is { } own && Asphalt(own.Street)).SelectMany(s => s.Dirt is { } dirt ? s.Streets.Except(dirt) : s.Streets).ToHashSet();
+        world.Map.Settlements.Where(s => s.Pavement is { } own && Asphalt(own.Street)).SelectMany(s => s.Streets.Except(s.Dirt ?? []).Except(s.Walks ?? [])).ToHashSet();
+
+    /// <summary>#1505: esta célula de uma cidade de ruas desenhadas é de gente a pé: um calçadão, ou o largo do ponto de fundação fora das ruas.</summary>
+    public static Func<CellCoord, bool> OnFoot(WorldState world, City city)
+    {
+        if (world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location) is not { Streets.Count: > 0 } place) return static _ => false;
+        var walks = place.Walks?.ToHashSet();
+        var lanes = place.Streets.Except(place.Walks ?? []).ToHashSet();
+        int reach = world.CityRules.EffectiveLayout().SquareRadiusCells;
+        return cell => !lanes.Contains(cell) && (walks?.Contains(cell) == true || Math.Max(Math.Abs(cell.X - place.Cell.X), Math.Abs(cell.Y - place.Cell.Y)) <= reach);
+    }
 
     private static bool Asphalt(string name) => name.Trim().ToLowerInvariant() is "asphalt" or "asfalto";
 

@@ -35,6 +35,7 @@ internal static class OpenHouseDecision
             if (npc.City != city.Id || npc.Household is not { } id || world.FindHousehold(id) is not { } home || home.PendingRelocationCity is not null) continue;
             if (!BuildWorks.IsAdult(world, npc) || world.IsHeld(npc.Id) || HouseholdCare.IsDependent(world, npc.Id)) continue; // #165, #151: o preso e o idoso que depende de outro não procuram mesa nem cama
             bool lonely = 100 - npc.SocialAt(now) > world.NeedsRules.UrgencyThreshold
+                || LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.LacksCompany(world, npc, now) // #1428: quem já sai atrás de gente é freguês, sem esperar a solidão
                 || (npc.Psyche is { } p && now < p.CalmFromTick && LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness >= lonelyAt);
             if (lonely && npc.Wallet.Amount >= mealPrice * rules.VisitsPerMonth) want.Company.Add(new(npc, home.Location, ""));
             if (BedNeed(world, rules, npc, home) is { } why && npc.Wallet.Amount >= bedRent * 2) want.Bed.Add(new(npc, home.Location, why));

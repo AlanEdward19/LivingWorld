@@ -210,3 +210,17 @@ func test_a_farmer_who_was_an_artisan_reads_the_strongest_skill_first_without_ze
 	text = panel._describe({"sex": 1, "profession": {"id": 1}, "skills": {"values": {}}})
 	check(text.begins_with("Homem · Lavrador"), "sem troca guardada, o ofício de sempre: " + text)
 	panel.free()
+
+
+## #1505: as fazendas longe, na estrada, não puxam o meio da cidade para o campo vazio; a vila pequena entra inteira.
+func test_the_middle_of_a_city_ignores_the_farms_far_down_the_road() -> void:
+	var town: Array = []
+	for x in range(800, 1000, 20):
+		for y in range(200, 400, 20):
+			town.append(Vector2i(x, y))
+	var core := Session.core_of(town + [Vector2i(1452, 322), Vector2i(1465, 321), Vector2i(1475, 323)])
+	check(town.all(func(cell: Vector2i) -> bool: return core.has_point(cell)), "a cidade inteira")
+	check(not core.has_point(Vector2i(1452, 322)), "sem a fazenda da estrada")
+	var hamlet := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 1), Vector2i(20, 15)]
+	check(hamlet.all(func(cell: Vector2i) -> bool: return Session.core_of(hamlet).has_point(cell)), "a vila pequena inteira")
+	eq(Session.core_of([]), Rect2i())
