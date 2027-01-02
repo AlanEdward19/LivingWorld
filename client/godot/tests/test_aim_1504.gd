@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #1504: o E fala de quem está sob a mira (e não de quem está mais perto do corpo), o clique escolhe, a roda é do zoom e o móvel atrás da parede não é alvo.
 
 const AimPick := preload("res://Scenes/aim_pick.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const WheelTurn := preload("res://Scenes/wheel_turn.gd")
@@ -126,3 +127,19 @@ func test_using_a_piece_does_not_take_the_camera_and_the_mouse_frees_a_conversat
 	check(app.rig.scene_framing, "o quadro seguinte vale de novo")
 	app.queue_free()
 	await tree.process_frame
+
+
+## A oferta do elevador, da porta e da escada só dá a célula: olhando reto, na altura dos olhos, a mira tem de pegá-los.
+func test_looking_straight_ahead_picks_the_lift_the_door_and_the_stairs() -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	camera.current = true
+	camera.position = Vector3(0.5, Grid.units(1.62), 3.0)
+	await tree.process_frame
+	var aim := camera.get_viewport().get_visible_rect().size * 0.5
+	var gap := func(kind: String) -> float:
+		return AimPick.box_on_screen(AABB(Vector3.ZERO, Vector3(1.0, Grid.units(AimPick.tall_of(kind)), 1.0)), camera, aim).gap
+	for kind: String in ["elevator", "door", "stairs"]:
+		eq(gap.call(kind), 0.0, kind)
+	check(gap.call("stall") > AimPick.SLACK_PX, "o balcão continua baixo: a mira passa por cima dele")
+	camera.queue_free()

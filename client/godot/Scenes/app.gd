@@ -2136,7 +2136,7 @@ func target_on_screen(offer: Dictionary) -> Dictionary:
 	var own := player_actor()
 	var floor_y: float = own.global_position.y if own != null and own.is_inside_tree() else 0.0
 	var low := Vector3(float(offer.get("x", 0)) * Grid.CELL, floor_y, float(offer.get("y", 0)) * Grid.CELL)
-	return AimPick.box_on_screen(AABB(low, Vector3(Grid.CELL, Grid.units(1.2), Grid.CELL)), camera, aim_point())
+	return AimPick.box_on_screen(AABB(low, Vector3(Grid.CELL, Grid.units(AimPick.tall_of(String(offer.get("kind", "")))), Grid.CELL)), camera, aim_point())
 
 
 ## #1504: o nome de quem (ou do que) está sob a mira sem estar ao alcance; "" se não há ou é o próprio corpo. Ninguém anda até lá por isso.

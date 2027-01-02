@@ -56,6 +56,11 @@ static func body_on_screen(actor: Node3D, camera: Camera3D, aim: Vector2) -> Dic
 	return {"gap": maxf(gap, 0.0), "depth": camera.global_position.distance_to(base)}
 
 
+## Metros de altura do que a oferta dá só pela célula. Cabine, porta, escada e árvore passam da cabeça: com a caixa baixa, a mira na altura dos olhos ia por cima.
+static func tall_of(kind: String) -> float:
+	return 2.2 if kind in ["elevator", "door", "stairs", "nature", "woods"] else 1.2
+
+
 ## Uma coisa: o retângulo de tela que a caixa dela ocupa.
 static func box_on_screen(box: AABB, camera: Camera3D, aim: Vector2) -> Dictionary:
 	if camera == null or not camera.is_inside_tree():
