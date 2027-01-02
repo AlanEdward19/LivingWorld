@@ -218,13 +218,14 @@
     "1/OldAge": 4,
     "1/StillBirth": 1,
     "2/Assault": 1,
-    "2/Birth": 3,
+    "2/Birth": 2,
     "2/CourtshipSucceeded": 1,
-    "2/Death": 2,
-    "2/Disease": 2,
+    "2/Death": 1,
     "2/DomesticViolence": 1,
     "2/Marriage": 1,
-    "2/OldAge": 1
+    "2/OldAge": 1,
+    "2/SexualAssault": 1,
+    "2/StillBirth": 1
   },
   "16": {
     "1/Birth": 1,

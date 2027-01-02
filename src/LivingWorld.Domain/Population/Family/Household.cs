@@ -143,6 +143,7 @@ public sealed class Household
     public void LiveIn(BuildingId building)
     {
         Dwelling = building;
+        ArrivedRooflessAtTick = null;
         TouchLocationVersion();
     }
 
@@ -165,6 +166,19 @@ public sealed class Household
         HostedSinceTick = null;
     }
 
+    /// <summary>#1426: o tick em que a família chegou sem casa à cidade em que está; nulo para quem mora numa casa ou não veio de outra cidade.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ArrivedRooflessAtTick { get; set; }
+
+    /// <summary>#1426: deixa a moradia porque quis (mudou de cidade): não é despejo.</summary>
+    public void LeaveDwelling()
+    {
+        Dwelling = null;
+        TouchLocationVersion();
+        RentArrearsMonths = 0;
+        HostedSinceTick = null;
+    }
+
     /// <summary>#831: sem casa, passa a viver no abrigo levantado em <paramref name="place"/>.</summary>
     public void TakeShelter(CellCoord place, long tick)
     {
@@ -184,6 +198,7 @@ public sealed class Household
     {
         Dwelling = building;
         JoinedHomeAtTick = null;
+        ArrivedRooflessAtTick = null;
         Location = interior;
         TouchLocationVersion();
         RentArrearsMonths = 0;
