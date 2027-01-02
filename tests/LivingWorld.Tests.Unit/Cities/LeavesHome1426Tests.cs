@@ -92,9 +92,9 @@ public sealed class LeavesHome1426Tests
         return home;
     }
 
-    /// <summary>Vinte mães saem de casa com os filhos pequenos no mesmo dia, em três sementes; são 28 crianças em cada. Nenhuma morre e nenhuma fica sem água.
+    /// <summary>Vinte mães saem de casa com os filhos pequenos no mesmo dia, em três sementes; são 28 crianças em cada. Ninguém morre e nenhuma criança fica sem água.
     /// Antes valia um teto de 18 h com fome para uma criança só: a mesma criança passa de 0 a 19 h conforme a semente, na main e na #1562, e o teto media o acaso. O teto de agora é a média por criança:
-    /// nestas sementes as duas deram 3,1 h.</summary>
+    /// nestas sementes as duas deram 3,1 h. E nenhuma criança passa de quatro horas por dia: a pior da main teve 21 h nos seis dias, e a da #1562, 19 h.</summary>
     [Fact]
     public void The_children_who_go_along_eat_and_drink_too()
     {
@@ -120,20 +120,25 @@ public sealed class LeavesHome1426Tests
 
             Assert.All(going, g => Assert.Equal(g.Mother.Household, g.Child.Household));
             int dry = 0;
+            var hungry = new Dictionary<NpcId, int>();
             for (int hour = 0; hour < Days * 24; hour++)
             {
                 clock.Tick(world);
                 long now = world.CurrentDate.TotalHours;
-                foreach (var (child, _) in going)
+                foreach (var (child, mother) in going)
                 {
-                    Assert.True(child.IsAlive, $"{child.Name} morreu na hora {hour}, semente {seed}");
-                    if (child.HungerAt(now) <= 0) starving++;
+                    Assert.True(child.IsAlive && mother.IsAlive, $"{child.Name} ou {mother.Name} morreu na hora {hour}, semente {seed}");
                     if (child.ThirstAt(now) <= 0) dry++;
+                    if (child.HungerAt(now) > 0) continue;
+                    starving++;
+                    hungry[child.Id] = hungry.GetValueOrDefault(child.Id) + 1;
                 }
             }
 
             children += going.Count;
             Assert.Equal(0, dry);
+            var worst = hungry.MaxBy(h => h.Value);
+            Assert.True(worst.Value <= Days * 4, $"{world.FindNpc(worst.Key)?.Name}: {worst.Value} h com a fome no limite, semente {seed}");
         }
 
         Assert.True(children >= 60, $"só {children} crianças foram junto");

@@ -474,7 +474,6 @@ def workplaces():
     return [{"LocationTypeId": 30 if k in FIRE else k, **works[k], "MaxVacancies": TABLE[k], "Treasury": shop(k)[0], "Stock": shop(k)[1], "Prices": shop(k)[2]} for k in sorted(TABLE)]
 
 
-FARMS_EAST = 1122  # o que era de Pedra-Chave daqui para leste
 PACK = "noite-de-goteira"
 # o esconderijo: atrás das bancadas da garagem da mansão, sem placa (o motor ainda não tem andar debaixo da terra)
 HIDEOUT = {"": (["oficina", "base-oculta"], ["workbench", "tool-shelf", "tool-shelf", "hero-console", "hero-table", "city-board", "suit-spare", "suit-spare", "suit-spare", "med-pod", "servers", "servers", "armor"])}
@@ -571,9 +570,6 @@ def put_in_the_world(d):
         d["Cities"].append({"Name": name, "X": x, "Y": y, "FoundedAtTick": 0, "Treasury": 4000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}})
     d["Workplaces"] += workplaces()
     d["Buildings"] += [b | {"CityIndex": b["CityIndex"] + first_city} for b in buildings if b["BuildingTypeId"] != 270]
-    for b in d["Buildings"]:  # os sítios e a penitenciária da estrada do leste ficam acima de Blefaven: são dela, ou a área das duas cidades se cruza e metade some da tela
-        if b["CityIndex"] == first_city - 1 and b["X"] >= FARMS_EAST:
-            b["CityIndex"] = first_city + 1
 
     known = {c["id"]: c for c in json.loads((ROOT / "catalog" / "careers.json").read_text(encoding="utf-8"))["Careers"]["careers"]} | {c["id"]: c for c in d["Careers"]["careers"]}
     jobs, ladder = d["Careers"], {}
