@@ -187,6 +187,25 @@ func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
 	check(near[2] < Grid.units(4.9) - 0.05, "e a câmera não entra na parede (%.2f)" % near[2])
 
 
+## A lente mais fechada não traz malha mais pesada: a tolerância de detalhe acompanha a lente, e volta com ela.
+func test_the_closed_lens_keeps_the_same_meshes() -> void:
+	var rig := CameraRig.new()
+	tree.root.add_child(rig)
+	rig.set_mode(rig.THIRD)
+	rig._lens = 1.0
+	rig._apply()
+	var grown := tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) / tan(deg_to_rad(CameraRig.BASE_FOV - CameraRig.OPEN_LENS) / 2.0)
+	check(absf(tree.root.mesh_lod_threshold - CameraRig.LOD_PX * grown) < 0.01, "fechada: %.3f" % tree.root.mesh_lod_threshold)
+	rig.set_mode(rig.FIRST)
+	rig._apply()
+	eq(tree.root.mesh_lod_threshold, CameraRig.LOD_PX, "na 1ª pessoa, a de sempre")
+	rig.set_mode(rig.THIRD)
+	rig._lens = 1.0
+	rig._apply()
+	rig.free()
+	eq(tree.root.mesh_lod_threshold, CameraRig.LOD_PX, "e sem câmera de jogador também")
+
+
 ## [da câmera à cabeça, quanto 1 unidade na altura da cabeça ocupa da tela, z da câmera]
 func _camera(boxes: Array) -> Array:
 	var rig := CameraRig.new()
