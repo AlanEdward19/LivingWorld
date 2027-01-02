@@ -505,7 +505,6 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		var key := Vector2i((Vector2(piece[0].origin.x, piece[0].origin.z) / 32.0).floor())
 		(chunks.get_or_add(key, []) as Array).append(piece)
 	var material := _street_paint(glowing, false)
-	_eye = Vector3i.MIN
 	for key in chunks:
 		await _breathe()
 		var multi := MultiMesh.new()
@@ -529,6 +528,7 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		if label not in ["Crowns", "Trunks"]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node, true)
+		_eye = Vector3i.MIN # a peça nasce aos poucos: `_veil_near` olha de novo
 
 
 ## Um disco (ou octógono) de pé, de raio 1, com a face para +Z.
