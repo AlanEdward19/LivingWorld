@@ -1,6 +1,6 @@
 title: Your first hour
 nav: How to play
-desc: Download the game, create a small village, meet someone who lives there and step into their life.
+desc: In an hour you will know someone by name, know what worries them, and have lived part of a day in their body.
 ---
 ## Download
 
@@ -76,7 +76,7 @@ With a person selected, press **E**. You are now in their body, in third person.
 - Press **Tab** for your backpack, story, career, life and profile.
 - Press **Esc** for the menu, which is also where you leave the character.
 
-![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")
+![Two women with tools in front of a timber-framed house while neighbors talk in a row behind them](media:village-day.webp "Somebody in this row is about to ask you for something. Who?")
 
 There is an important difference in how you leave. If you took over a person who already lived there, they pick their life back up. If you created your own character, that character leaves the world, and the people close to them notice the absence.
 

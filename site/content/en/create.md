@@ -1,12 +1,14 @@
 title: Build your own world
 nav: Create a world
-desc: Add people's trades, objects, powers and skies to a world with one JSON file. No programming needed.
+desc: A shell picks someone, and water starts to obey. That is one JSON file, and you can write yours without programming.
 ---
 ## What a pack is
 
 A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **Free world**.
 
 A pack combines the effects the engine already knows. A completely new kind of effect still needs code.
+
+![A man stands a few steps from a fighter wrapped in flames, on an ordinary street](media:neighbor.webp "One of them came out of a JSON file with a gift. The other has to live next door.")
 
 ## Your first pack
 

@@ -1,12 +1,14 @@
 title: Crie o seu mundo
 nav: Criar um mundo
-desc: Some ofícios, objetos, poderes e céus a um mundo com um único arquivo JSON. Não precisa programar.
+desc: Uma concha escolhe alguém, e a água passa a obedecer. Isso é um arquivo JSON, e você escreve o seu sem programar.
 ---
 ## O que é um pacote
 
 Um pacote é um arquivo que soma conteúdo a um mundo na hora de criá-lo. Ele pode trazer objetos, ofícios, clima, um sistema solar ou poderes, com os efeitos e as formas que os acompanham. Pacote não leva mapa nem moradores. Isso vem do lugar que você escolhe em **Mundo livre**.
 
 Um pacote combina os efeitos que o motor já conhece. Um tipo de efeito totalmente novo ainda pede código.
+
+![Um homem parado a poucos passos de um lutador envolto em chamas, numa rua comum](media:neighbor.webp "Um deles saiu de um arquivo JSON com um dom. O outro tem de morar ao lado.")
 
 ## Seu primeiro pacote
 

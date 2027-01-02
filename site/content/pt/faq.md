@@ -32,7 +32,7 @@ Não como recurso pronto. O mundo roda num servidor ao qual outro cliente pode s
 - [Mais jeitos de atravessar o tempo](https://github.com/AlanEdward19/LivingWorld/issues/1168): uma máquina que se constrói, ou uma fenda que se abre no mundo.
 - [Civilizações mais profundas](https://github.com/AlanEdward19/LivingWorld/issues/333), que mudam ao longo das eras: política, religião e tecnologia.
 
-![Rachaduras violetas no céu, com torres de outro universo penduradas nelas acima de uma casa](media:colliding-universes.webp "Já está no jogo: dois universos colidem, vistos da rua. Vem mais por aí.")
+![Rachaduras brilhantes partem o céu da noite sobre uma vila na neve, com outra cidade de cabeça para baixo nelas](media:colliding-universes.webp "Já está no jogo: dois universos colidem, e esta vila vê primeiro.")
 
 ## Como posso ajudar?
 

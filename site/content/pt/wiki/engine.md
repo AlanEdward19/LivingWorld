@@ -1,6 +1,6 @@
 title: Motor e IA
 nav: Motor e IA
-desc: Só o motor pode mudar o mundo. O jogo mostra, e um modelo de linguagem opcional apenas fala sobre ele.
+desc: Só o motor pode mudar o mundo. Um modelo de linguagem opcional pode falar sobre ele, e mais nada.
 ---
 ## Três partes
 
@@ -13,6 +13,8 @@ desc: Só o motor pode mudar o mundo. O jogo mostra, e um modelo de linguagem op
 Todo sorteio vem da semente do mundo. Rode o mesmo cenário pelo mesmo tempo e o mundo sai exatamente igual, conferido byte a byte. O teste de referência são 100 pessoas numa vila por 100 anos.
 
 Isso permite rastrear histórias estranhas. Quando algo surpreendente acontece, dá para rodar de novo e seguir até a causa.
+
+![Um globo gigante no alto da torre de um jornal, entre arranha-céus de janelas acesas](media:globe.webp "Rode o mesmo mundo duas vezes, e as mesmas pessoas acabam atrás destas janelas.")
 
 ## O que o modelo de linguagem pode fazer
 

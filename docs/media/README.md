@@ -5,21 +5,22 @@ Cada linha é uma vaga: troque o arquivo **com o mesmo nome e proporção**, e e
 
 | Arquivo | Tamanho | O que mostrar | Onde |
 |---|---|---|---|
-| `descent.webp` | 880×495, animado | **o vídeo principal**: um zoom só, do multiverso à rua | README, site |
-| `town-day.webp` | 960×530, animado | um dia comum na cidade, gente trabalhando | README, site |
-| `site-hero.webp` | 2560×1072 | a vila vista de cima, ao pôr do sol | topo do site |
-| `planet.webp`, `black-hole.webp` | 1200×675 | o planeta com nuvem e aurora; o buraco negro | README, site |
-| `town-dusk.webp`, `river.webp`, `night-street.webp` | 1600×900 | rua ao entardecer; o rio; a rua à noite | README, site |
-| `people-close.webp`, `people-close-2.webp` | 1600×900 | gente de perto, com os corpos novos | README |
-| `world-embers.webp`, `world-hours.webp`, `world-threads.webp`, `world-sunset.webp` | 1200×675 | um herói de cada mundo com poderes | README, site |
-| `speedster.webp` | 1600×900 | quem corre: um exemplo entre os outros, nunca o destaque | README, site |
-| `origin-escape.webp`, `origin-fall.webp`, `origin-farm.webp` | a primeira 1600×900, as outras 1200×675 | a chegada de Campina do Poente | README |
-| `colliding-universes.webp` | 1600×829 | dois universos se encontrando | README, site |
+| `descent.webp` | 880×495, animado | um zoom só, do multiverso às lavouras | README, site |
+| `fire.webp`, `house-fire.webp` | 880×495 animado; 1600×900 | a casa em chamas e os vizinhos; a foto serve a quem desliga animação | README, site |
+| `owl-glide.webp`, `owl-towers.webp` | 880×495 animado; 1600×900 | o Corujão plana; a foto serve a quem desliga animação | README, site |
+| `ten-bodies.webp` | 880×495, animado | o relógio do Nuno troca de corpo | README |
+| `site-hero.webp`, `colliding-universes.webp` | 2560×1072; 1600×900 | a mesma cena do céu rachado: nunca as duas na mesma página | topo do site; README, wiki |
+| `village-day.webp`, `home-night.webp`, `grave.webp` | 1600×900 | gente de dia, a casa por dentro, o túmulo com nome | README, site |
+| `hidden-street.webp`, `magic-school.webp`, `lighthouse.webp`, `globe.webp` | 1600×900 | lugares que pedem para entrar | README, site |
+| `world-embers.webp`, `world-hours.webp`, `world-threads.webp`, `world-sunset.webp` | 16:9, de 1040 a 1600 | um herói de cada mundo com poderes; a última só pequena | README, site |
+| `neighbor.webp`, `speedster.webp` | 1600×900 | o vizinho do herói; quem corre, nunca o destaque | README, site |
+| `newspaper-{en,pt}.webp`, `phone-{en,pt}.webp` | recorte da janela | só onde o texto dá para ler, na língua da página | wiki |
+| `planet.webp`, `black-hole.webp`, `origin-escape.webp` | 1200×675; a última 1600×900 | o planeta, o buraco negro, a fuga da nave | README, site |
+
+Cada legenda deixa uma pergunta ou um risco no ar. Nunca uma vista vazia.
 
 **Vídeo com som**: o README do GitHub só toca animação WebP. No site cabe um MP4 (até 15 MB) aqui nesta pasta, com
 `<video src="media:trailer.mp4" controls width="1280" height="720"></video>` em `site/content/{en,pt}/index.html`.
 
 **Desenhos**: `logo-*.svg` e `cover-*.svg` (capa do README). A prévia de compartilhamento é `site/static/og.jpg` (1200×630); a do
 próprio repositório se envia à mão, em Settings › General › Social preview, com o mesmo arquivo.
-
-Ao trocar as fotos com poderes, apague a frase "were captured before the current character models" do README e de `site/site.json`.
