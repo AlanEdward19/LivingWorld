@@ -11,8 +11,8 @@ O exemplo inteiro é `scenarios/periods/campina-do-poente.json`: vila, parada no
 | `{"X", "Y", "Width", "Depth"}` | um retângulo de rua |
 | `{"Path": [[x, y], …], "Width": n}` | uma rua de curvas: a linha dada, com `n` células de largura (2 a 400 pontos, largura até 24) |
 | `"Surface": "Dirt"` em qualquer das duas | rua de terra, sem calçamento nem calçada: a estradinha até a fazenda |
-
 | `"Surface": "Stone"` | rua de pedestre, de pedra: carro não entra |
+| `"Kind": "Avenue"` (ou `"Street"`) | a medida do tipo: avenida, 8 células de pista (12 m: vaga e faixa por sentido) e 2 de calçada de cada lado; rua, 4 e 1. `Width` escrito vale mais. Semáforo, faixa, vaga e seta seguem a largura (#214) |
 
 É nela que se anda, dirige e escolhe caminho. Onde uma avenida reta passa entre dois trechos de rio, o cliente ergue a ponte sozinho.
 
