@@ -2849,9 +2849,15 @@ func _jump_ahead() -> float:
 
 ## Quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
 func _jump_tuck(t: float) -> float:
+	if not jump_over: # sem cerca: sobe esticado e dobra um pouco ao cair
+		return STRETCH_TUCK * smoothstep(0.45, 0.8, t) * (1.0 - smoothstep(0.85, 1.0, t))
 	return lerpf(HOP_TUCK, clampf(_jump_over(), HOP_TUCK, hip_y * TUCK_MAX), minf(_jump_ahead(), 1.0)) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
+const STRETCH_TUCK := 0.05
+const LAND_S := 0.22 ## quanto o corpo leva para amortecer o pouso
+const LAND_DIP := 0.1 ## unidades do boneco
+var jump_over := true ## #1361: há cerca à frente: só então as pernas vão ao peito
 const TUCK_MAX := 0.45 ## quanto da altura do quadril a perna encolhe sem o joelho dobrar até amassar
 func _jump_over() -> float:
 	return (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
@@ -2859,6 +2865,8 @@ func _jump_over() -> float:
 
 ## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta.
 func _jump_push(t: float) -> float:
+	if not jump_over:
+		return 0.0
 	return maxf(_jump_over() - hip_y * TUCK_MAX, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
@@ -3094,14 +3102,18 @@ func _animate(dt: float) -> void:
 		_body.position.y += lift
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
-			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
-			_rig.feet_ahead = smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
+			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25 if jump_over else 0.18, t))
+			if not jump_over:
+				_rig.dip(LAND_DIP * 0.6 * (1.0 - smoothstep(0.0, 0.18, t))) # o impulso
+			_rig.feet_ahead = 0.0 if not jump_over else smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
 	elif rig_on and _rig.gather > 0.0:
 		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
+		if not jump_over and _jump_from >= 0.0:
+			_rig.dip(LAND_DIP * sin(PI * clampf((_clock - _jump_from - _jump_air) / LAND_S, 0.0, 1.0)))
 	if raising: # #1369
 		if rig_on:
 			_rig.raise()

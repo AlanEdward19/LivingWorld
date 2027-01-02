@@ -194,3 +194,88 @@ func test_the_childs_foot_does_not_skate() -> void:
 		if mps <= 12.0:
 			check(share < 0.1, "a %.0f m/s o pé não patina (%.0f%%)" % [mps, share * 100.0])
 		actor.free()
+
+
+## Voando, a altura projetada vem a cada tantos quadros e arredondada; o corpo sobe sem degrau, com o mundo normal e devagar.
+func test_flying_up_is_smooth() -> void:
+	var Director := preload("res://Scenes/power/power_director.gd")
+	var Parse := preload("res://Store/observable_parse.gd")
+	for share: float in [1.0, SCALE]:
+		var layer = preload("res://Scenes/power/power_layer.gd").new()
+		var director = Director.new(layer)
+		var actor := _child()
+		var steps: Array = []
+		var last := 0.0
+		for i in 150:
+			var now := i * DT * 1000.0 * share
+			if i % 12 == 0: # a notícia do motor
+				var k := clampf(now / (3000.0 * share), 0.0, 1.0)
+				var raw := {"kind": "flight", "height": snappedf(30.0 * k, 0.1), "startMs": 0.0, "endMs": 3000.0 * share, "toHeight": 30.0}
+				director.observe(1, actor, {"manifested": true, "form": "", "charge": 0.0, "energy": 1.0, "energy_max": 1.0, "casts": [], "air": Parse._air(raw)}, now)
+			director.step(DT, now)
+			if i > 60:
+				steps.append(actor.power.lift - last)
+			last = actor.power.lift if actor.power != null else 0.0
+		print("voo com o mundo a %.0f%%: o passo de subida por quadro vai de %.3f a %.3f" % [share * 100.0, steps.min(), steps.max()])
+		check(steps.min() > 0.0 and steps.max() < steps.min() * 1.15, "sobe contínuo (%.3f a %.3f)" % [steps.min(), steps.max()])
+		director.forget(1)
+		actor.free()
+		layer.free()
+
+
+## Sem cerca, no meio do pulo o corpo está esticado; agacha um pouco no impulso e no pouso.
+func test_in_the_air_the_body_is_stretched() -> void:
+	var actor := _child()
+	var at := Vector2(20.5, 20.5)
+	for i in 30:
+		at.x += 4.0 / 1.5 * DT
+		actor.set_fine(at)
+		actor.advance(DT)
+	if "jump_over" in actor:
+		actor.jump_over = false
+	actor.play_jump(0.5, 0.0, 1.0) if "jump_over" in actor else actor.play_jump(0.5)
+	var least := 1.0
+	var bent := 0.0
+	for i in 45:
+		at.x += 4.0 / 1.5 * DT
+		actor.set_fine(at)
+		actor.advance(DT)
+		var t: float = (actor._clock - actor._jump_from) / actor._jump_air
+		var hip: Vector3 = actor._legs[0].position
+		var ankle: Vector3 = (actor._legs[0].transform * actor._rig._knees[0].transform * actor._rig._ankles[0].transform).origin
+		var long: float = hip.distance_to(ankle) / (actor._rig._thigh + actor._rig._shin)
+		if t > 0.2 and t < 0.6:
+			least = minf(least, long)
+		elif t > 1.0:
+			bent = maxf(bent, 1.0 - long)
+	print("pulo correndo: no ar a perna fica a %.0f%% do comprimento; no pouso dobra %.0f%%" % [least * 100.0, bent * 100.0])
+	check(least > 0.85, "esticado no ar (%.2f)" % least)
+	check(bent > 0.05, "amortece o pouso")
+	actor.free()
+
+
+## A notícia da freada chega com a tela já freando e para um pouco adiante ou aquém: a tela acaba lá, sem degrau.
+func test_the_screen_stops_where_the_engine_does() -> void:
+	for off: float in [-0.8, 0.0, 0.9]:
+		var hud := _hud()
+		hud.run.full = true
+		hud.run.on = true
+		hud.speed_cells = TOP * SCALE / 1.5
+		hud.stop_m = 2.9
+		for i in 30:
+			hud.glide(Vector2.RIGHT, DT)
+		var end: Vector2 = hud.fine + Vector2((2.9 + off) / 1.5, 0.05)
+		var most := 0.0
+		var last := INF
+		for i in 60:
+			if i == 6:
+				check(hud.coast.takes({"start": 5.0}, end), "a tela é que freia")
+			var before: Vector2 = hud.fine
+			hud.glide(Vector2.ZERO, DT)
+			var step: float = hud.fine.distance_to(before)
+			most = maxf(most, step - last)
+			last = step
+		print("freada com o motor %.1f m adiante: para a %.2f m dele, maior solavanco %.3f m" % [off, hud.fine.distance_to(end) * 1.5, most * 1.5])
+		check(hud.fine.distance_to(end) * 1.5 < 0.1, "para no mesmo ponto")
+		check(most * 1.5 < 0.02, "só diminui")
+		hud.free()

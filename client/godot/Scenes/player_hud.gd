@@ -2340,7 +2340,7 @@ func jump() -> void:
 		return
 	_jumping = true
 	_walk_clock = WALK_SEND # #1441: o rumo de quem já empurrava a cerca vai logo atrás do pulo: o tempo no ar é curto
-	var early := _air_s > 0.0 and not clock_stopped() # #1361: o corpo sai do chão já; a resposta acerta a altura, ou o devolve ao chão. Recusado uma vez, espera por ela
+	var early := _air_s > 0.0 and not clock_stopped() and not _off_the_ground() # #1361: o corpo sai do chão já; a resposta acerta a altura, ou o devolve ao chão. Recusado uma vez, espera por ela
 	if early:
 		jumped.emit(_air_s)
 	var response: Dictionary = await api.player_jump(player_id)
@@ -2364,6 +2364,15 @@ func jump() -> void:
 
 
 ## #1441: encostado numa cerca ele salta parado e as mãos o seguram no alto até passar (s reais); 0 = salto comum.
+## #1361: há cerca aqui ou no caminho do pulo?
+func fence_near(yards) -> bool:
+	var ahead := pushing if pushing != Vector2.ZERO else body.velocity.normalized()
+	for k in 4:
+		if not yards.fence_rects(Vector2i((fine + ahead * k * 0.7).floor())).is_empty():
+			return true
+	return false
+
+
 func vault_hold(yards) -> float:
 	return 0.2 / maxf(clock_pace(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
 
@@ -2700,7 +2709,10 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_grip = float(pose.runGrip) if pose.get("runGrip") != null else 1.0
 		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
 		stop_m = float(pose.stopM) if pose.get("stopM") != null else 0.0
+		if run.full and (pose.get("breath") != null and float(pose.breath) <= 0.01 or String(pose.get("runHeldBy", "") if pose.get("runHeldBy") != null else "") == "energy" and float(pose.get("runFed", 1.0) if pose.get("runFed") != null else 1.0) <= 0.01):
+			run.quit() # acabou o que o sustenta
 		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
+		run.heard(run_ceiling > 0.0, Time.get_ticks_msec())
 		run_kept = float(pose.get("speedMps", 0.0)) if run_ceiling > 0.0 and pose.get("running") != true else 0.0
 		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
 		run_breath = float(pose.breath) if pose.get("breath") != null else -1.0

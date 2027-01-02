@@ -890,6 +890,11 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	return await _power_command("power", "use", player_id, body)
 
 
+## #1361: desliga o voo: o corpo cai dali.
+func player_power_let_go(player_id: String, power_id: String) -> Dictionary:
+	return await _power_command("power", "use", player_id, {"powerId": power_id, "aloft": true, "cancel": true})
+
+
 ## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.
 func player_hotbar(player_id: String) -> Dictionary:
 	return _checked("/players/hotbar", await transport.request("GET", "/players/%s/hotbar" % player_id.uri_encode(), null, _player_headers()), "")

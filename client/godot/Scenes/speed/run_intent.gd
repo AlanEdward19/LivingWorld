@@ -1,18 +1,21 @@
 extends RefCounted
-## #1361: o que a pessoa pede ao correr: segurar é a corrida de qualquer um; dois toques, segurando o segundo, é tudo o que o poder dela dá. Quem não tem o poder só corre: o
-## motor decide. Com "alternar" (Opções), um toque liga e outro desliga, e dois toques seguidos ligam a corrida por poder.
+## #1361: o que a pessoa pede ao correr: segurar é a corrida de qualquer um; dois toques acendem o poder dela, parada que esteja, e outros dois
+## o apagam: aceso, não é preciso segurar nada. Quem não tem o poder só corre: o motor decide. Com "alternar" (Opções), um toque liga e outro desliga, e dois toques seguidos ligam a corrida por poder.
 
 const STEP := 10 ## quanto cada clique da roda muda o ritmo
 const SLOWEST := 10
+const START := 40 ## em quanto do topo ele acende, toda vez: acelerar é com a roda
 const LIMIT := 100
 const FASTEST := 130 ## acima de 100 é o corpo que paga: o motor fere, apaga e mata quem insiste
 
 var on := false ## correndo
-var full := false ## pede a corrida por poder: até soltar a tecla, andando ou parado (#1456)
-var pace := 100 ## quanto dela (10 a 130): a roda do mouse escolhe até 100, e só a tecla de concentrar força o corpo além
+var full := false ## a corrida por poder está acesa, andando ou parado (#1456)
+var pace := START ## quanto dela (10 a 130): a roda do mouse escolhe até 100, e só a tecla de concentrar força o corpo além
 var _down := false
 var _forced := 100.0 ## #1456: quanto a tecla de concentrar já o levou além do limite
 var _last_press := -100000
+var _lit := 0
+var _answered := false ## o motor já disse que este corpo corre por poder
 
 
 ## A tecla desceu. `window` = quanto tempo (ms) os dois toques têm; `toggles` = alternar em vez de segurar.
@@ -22,17 +25,37 @@ func press(now: int, window: int, toggles: bool = false) -> void:
 	_down = true
 	var twice := now - _last_press <= window
 	_last_press = -100000 if twice else now
-	full = twice
 	if twice:
-		pace = 100
-	on = twice or not toggles or not on
+		full = not full
+		_lit = now
+		_answered = false
+		pace = START
+		_forced = 100.0
+		on = full or not toggles
+	else:
+		on = full or not toggles or not on
 
 
 func release(toggles: bool = false) -> void:
 	_down = false
 	if not toggles:
-		on = false
+		on = full
+
+
+const WAIT_MS := 1500
+
+## O que o motor disse: `has` = este corpo corre por poder. Quem não tem o poder não fica correndo sem a tecla.
+func heard(has: bool, now: int) -> void:
+	_answered = _answered or has
+	if full and not _answered and now - _lit > WAIT_MS:
 		full = false
+		on = _down
+
+
+## Acabou o fôlego ou a energia, ou o corpo é outro: o poder se apaga.
+func quit() -> void:
+	full = false
+	on = false
 
 
 ## A cada quadro: a tecla como ela está mesmo (o apertar ou o soltar podem ter sido de uma janela aberta).
@@ -41,7 +64,7 @@ func poll(down: bool, toggles: bool = false) -> void:
 		release(toggles)
 	_down = down
 	if not toggles:
-		on = down
+		on = down or full
 	full = full and on
 
 

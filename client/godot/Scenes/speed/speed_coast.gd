@@ -1,6 +1,6 @@
 extends RefCounted
-## #1361: soltar a supervelocidade: a tela freia já, de frente e em linha reta, pelo tanto que o motor disse (`stopM`), e para onde ele para. Quando chega o trajeto
-## da freada do motor (`loose_people.gd`), é ele quem leva o corpo.
+## #1361: soltar a supervelocidade: a tela freia já, de frente e em linha reta, pelo tanto que o motor disse (`stopM`), e acerta o resto
+## quando chega o ponto em que ele parou (`takes`).
 
 const LEAST_MPS := 1.0 ## mais devagar que isto na tela, parar é parar
 
@@ -9,10 +9,27 @@ var _speed := 0.0 ## células/s
 var _brake := 0.0
 var _at := Vector2.INF
 var _last := Vector2.ZERO
+var _told := -1.0 ## quando começou a freada do motor que já se seguiu
 
 
 func active() -> bool:
 	return _speed > 0.0
+
+
+## A freada do motor chegou: ele para em `to`, e é lá que a tela para também, sem degrau. Falso = quem leva o corpo é o trajeto dele.
+func takes(path: Dictionary, to: Vector2) -> bool:
+	if path.start == _told:
+		return true
+	if not active():
+		return false
+	_told = path.start
+	var left := to - _at
+	if left.length() < 0.02 or absf(_way.angle_to(left)) > PI / 2.0: # já passou dele por um passo: para aqui
+		_brake = maxf(_brake, _speed * _speed / 0.2)
+		return true
+	_way = left.normalized()
+	_brake = _speed * _speed / (2.0 * left.length())
+	return true
 
 
 ## Um quadro. Verdadeiro = o corpo anda pela freada.
@@ -41,7 +58,7 @@ func glide(hud, direction: Vector2, delta: float) -> bool:
 	_speed = maxf(0.0, _speed - _brake * delta)
 	if _speed <= 0.0:
 		hud.body.stop()
-	hud.facing = _way
+	hud.facing = Vector2.ZERO # como vinha: freia de frente
 	hud.fine = hud.body.pos
 	_at = hud.fine
 	hud.glided.emit(hud.fine)

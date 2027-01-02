@@ -47,6 +47,9 @@ func state_of(id: int) -> Dictionary:
 
 
 ## O observável chegou ou mudou.
+var own_brake := Callable() ## #1361: (id, trajeto) -> bool: quem joga já freia na tela, e para no ponto do motor
+
+
 func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	var state: Variant = _people.get(id)
 	if state != null and state.actor != actor:
@@ -58,6 +61,8 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 			_tell_fall(state.actor, {})
 		return
 	if actor == null or path.up <= now_ms:
+		return
+	if path.cause == "freada" and own_brake.is_valid() and own_brake.call(id, path):
 		return
 	if state != null and state.path.start == path.start:
 		state.path = path # o motor pode adiantar o levantar (quem foi acudido)
@@ -86,7 +91,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 		return
 	var ran: float = actor.dash_reach() # antes de o trajeto o tomar
 	actor.routed = true
-	actor.stepping = path.how == "step"
+	actor.stepping = path.how == "step" and path.h < 0.3 # quem cai em pé não anda no ar
 	var goal := _spot(state, now_ms)
 	var gap := was - goal
 	# o corredor que outro vê vem um trecho atrás do motor (`dash_to`): a queda dele começa até um trecho adiante do desenho

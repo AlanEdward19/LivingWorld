@@ -23,7 +23,7 @@ namespace LivingWorld.Simulation.Players;
 /// choque, a fome e quem consegue enxergá-lo. O jogador e o NPC passam pela mesma regra.</summary>
 public static partial class HighSpeed
 {
-    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua";
+    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua", Dropped = "voo";
     private const double Slanted = 0.5; // de lado assim, o corpo raspa na parede e segue; mais de frente, bate
     private const double TouchM = 0.45;
 

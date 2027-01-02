@@ -73,6 +73,9 @@ public static partial class HighSpeed
     internal static double KeptScale(WorldState world, Npc npc) =>
         PowerMobility.SprintOf(world, npc) is { } top ? Math.Clamp(ScaleAt(world, npc, top.Mps), 0.5, 100) : 100;
 
+    /// <summary>O mesmo, sem perguntar pelo passo (o passo pergunta pelo pulo, e o pulo por isto): 100 para quem não a segura, e com outro jogador no mundo.</summary>
+    internal static double KeptPercent(WorldState world, Npc npc) => npc.Fine?.Hold is not null && PlayerService.PlayersPresent(world) == 1 && Keeps(world, npc) ? KeptScale(world, npc) : 100;
+
     /// <summary>A velocidade (m/s) a que ele se vê ir, no relógio dele.</summary>
     internal static double SeenMps(WorldState world, Npc npc, double mps) => Keeps(world, npc) ? mps * KeptScale(world, npc) / 100 : mps;
 

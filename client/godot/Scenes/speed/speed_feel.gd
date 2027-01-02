@@ -148,7 +148,7 @@ static func _changed(app, scale: float, at_ms: float) -> void:
 ## O corpo do jogador já corre bastante para a tela sentir, com ou sem escala?
 static func wanted(app) -> bool:
 	var hud = app.player_hud
-	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97) # fraco demais para correr também se vê, com o porquê
+	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97 or hud.run.full and hud.run_ceiling > 0.0) # fraco demais para correr também se vê, com o porquê
 
 
 func _init(owner) -> void:

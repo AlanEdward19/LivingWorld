@@ -139,6 +139,7 @@ public static partial class PlayerWalk
         if (!running && !(HighSpeed.Soars(world, npc) && (hx != 0 || hy != 0)) || pose.HeadingX == 0 && pose.HeadingY == 0) pose = pose with { Cmps = null, Lean = 0, Boom = null }; // #1361: a corrida começa (ou acaba) aqui
         pose = pose with { HeadingX = hx, HeadingY = hy, AtMs = now, Run = running, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now, Pace = running && pace != 100 ? pace : null };
         npc.SetFine(hx != 0 || hy != 0 || pose.Hold is not null ? Pumped(world, ctx, npc, pose) : pose);
+        if (held is null != holds is null) PowerMobility.Repace(world, ctx, npc);
         return Result<Unit>.Ok(Unit.Value);
     }
 

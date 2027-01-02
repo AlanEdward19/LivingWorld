@@ -21,6 +21,8 @@ const CORRECT_FAR := 0.35 ## #660: células de erro a partir das quais a correç
 const HITCH_S := 1.5 ## #1361: um quadro longo deixa o motor até tantos segundos de corrida à frente: a tela o alcança aos poucos, sem salto
 const HITCH_SHARE := 0.3 ## e a correção, para qualquer lado, não passa desta fração do passo do quadro
 const FRAME_MOST_S := 0.05 ## s: o mais que um quadro longo faz o corpo andar de uma vez
+const HITCH_LASTS := 2.0 ## s depois dele em que isso vale
+var _hitch_left := 0.0
 const DEADBAND := 0.01 ## #248: células de erro que não vale corrigir
 
 ## #1361: muito acima de uma pessoa, um tique do motor vale quase um metro: a pose que cai entre dois tiques não é erro, e segurar o corpo por ela fazia a corrida
@@ -123,6 +125,7 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 	if pos == Vector2.INF or delta <= 0.0:
 		return pos
 	if speed > SWIFT_FROM: # o quadro que travou não vira salto
+		_hitch_left = HITCH_LASTS if delta > FRAME_MOST_S else maxf(0.0, _hitch_left - delta)
 		delta = minf(delta, FRAME_MOST_S)
 	if ground != null and ground.is_valid():
 		return _advance_on_ground(direction, speed, delta)
@@ -161,7 +164,7 @@ func _absorb(delta: float, speed := 0.0) -> Vector2:
 		nudge += way * (lerpf(along, _boost * speed * delta, swift) - along)
 	else:
 		_boost = 0.0
-		if swift > 0.0 and _carry_left <= 0.0:
+		if swift > 0.0 and _carry_left <= 0.0 and _hitch_left > 0.0:
 			nudge = nudge.limit_length(lerpf(nudge.length(), speed * delta * HITCH_SHARE, swift))
 	_correction -= nudge
 	return nudge
@@ -321,7 +324,7 @@ func replay(from: Vector2, segments: Array) -> Vector2:
 ## erro grande salta (teleporte do motor).
 func reconcile_to(target: Vector2) -> void:
 	var fast := velocity.length() if ground != null else 0.0
-	if pos == Vector2.INF or pos.distance_to(target) > maxf(SNAP_DISTANCE, fast * HITCH_S):
+	if pos == Vector2.INF or pos.distance_to(target) > maxf(SNAP_DISTANCE, fast * (HITCH_S if _hitch_left > 0.0 else SWIFT_FAR_S * 1.5)):
 		place(target)
 		return
 	var error := target - pos

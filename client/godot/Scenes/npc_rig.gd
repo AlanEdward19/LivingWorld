@@ -385,7 +385,7 @@ static func arm_wave(u: float, duty: float) -> float:
 
 
 const FASTEST_LEGS := 14.0 ## unidades/s
-const MOST_CYCLES := 8.0 ## por segundo: daí em diante a perna é borrão, e mais que isto parecia girar para trás
+const MOST_CYCLES := 10.0 ## por segundo: daí em diante a perna é borrão, e mais que isto parecia girar para trás
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
 func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
@@ -517,6 +517,11 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 func air(lift: float, tuck: float) -> void:
 	_air = lift
 	_tuck = tuck
+
+
+## O quadril desce e os pés ficam: o impulso e o pouso do pulo.
+func dip(much: float) -> void:
+	_drop += much
 
 
 ## Gesto por cima da pose, com envelope de platô: a pose do FK antigo (amplitude cheia) entra e sai misturada com o que o corpo já

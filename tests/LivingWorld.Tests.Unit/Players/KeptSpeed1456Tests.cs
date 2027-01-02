@@ -2,6 +2,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
@@ -40,6 +41,8 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         var (a, start) = SeenInTime1441Tests.Arena(breath: true);
         Raise(a, new CellCoord(start.X + 4, start.Y - 8), 3, 3, 1);
         Assert.Equal(100, HighSpeed.ScalePercent(a.World));
+        Assert.True(a.Service.Walk(a.World, "alan", 0, 0, true, pace: 40).IsSuccess);
+        Assert.InRange(HighSpeed.ScalePercent(a.World), 0.5, 8); // dois toques, parado: já no primeiro instante, sem um passo
         for (int i = 0; i < 40; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
         double still = HighSpeed.ScalePercent(a.World);
         output.WriteLine($"parado: {still:0.0}%, segura {HighSpeed.KeptMps(a.World, a.Hero):0} m/s, fôlego {PowerBreath.Share(a.World, a.Hero):0.000}");
@@ -209,6 +212,69 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.InRange(slow.Real / usual.Real, 0.95, 1.05);
     }
 
+    /// <summary>Voando, sobe no relógio de quem voa: com o mundo devagar leva os mesmos segundos de tela, e apagar o poder no meio não o joga para cima.</summary>
+    [Fact]
+    public void Flying_up_takes_the_same_for_him_with_the_world_slow()
+    {
+        double[] Climb(bool slow, bool lets = false)
+        {
+            var (a, _) = SeenInTime1441Tests.Arena();
+            for (int i = 0; i < 3; i++) Play(a.World, a.Clock, a.Service, 0, 0, slow, slow ? 100 : null);
+            PowerMobility.Begin(a.World, a.Ctx, a.Hero, PowerMobility.PlanAscent(a.World, a.Hero, "corredor", new PowerAscend(60, 10, 0), 30).Value);
+            var heights = new double[30];
+            for (int i = 0; i < 30; i++)
+            {
+                bool on = slow && !(lets && i > 10);
+                Play(a.World, a.Clock, a.Service, 0, 0, on, on ? 100 : null);
+                heights[i] = PowerMobility.HeightM(a.World, a.Hero);
+            }
+            return heights;
+        }
+        double[] usual = Climb(false), slowly = Climb(true), lets = Climb(true, lets: true);
+        output.WriteLine($"1 s: normal {usual[19]:0.0} m, devagar {slowly[19]:0.0} m; 1,5 s: {usual[29]:0.0}, {slowly[29]:0.0}, soltando no meio {lets[29]:0.0}");
+        Assert.InRange(slowly[19], usual[19] * 0.85, usual[19] * 1.2);
+        Assert.InRange(slowly[29], usual[29] * 0.85, usual[29] * 1.2);
+        for (int i = 1; i < 30; i++) Assert.InRange(lets[i] - lets[i - 1], 0, 1.3); // 10 m/s: meio metro a cada 50 ms de tela
+    }
+
+    /// <summary>Desligar o voo: cai dali, por gravidade, e o chão fere pela altura; religado no meio, para no ar; quem resiste a impacto cai de pé e inteiro.</summary>
+    [Theory]
+    [InlineData("", 20, true)]
+    [InlineData(", \"combat.resist:impact:100\"", 20, false)]
+    [InlineData("", 0.5, false)]
+    public void Turning_the_flight_off_drops_him_from_there_and_on_again_catches_him(string more, double height, bool hurts)
+    {
+        foreach (bool again in new[] { false, true })
+        {
+            var a = PowerArena.Of(3, PowerArena.Power("asas", $"\"movement.ascend:60:10:0\"{more}"), "asas", rules: r => r with { Impact = new BodyImpactRules().ForNewWorld(), Fast = FastBodyRules.NewWorld });
+            a.ClearOutdoors(PlayerGround.PoseOf(a.World, a.Hero), 60);
+            a.Fast(50);
+            a.Hero.SetHealth(100);
+            Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, height).IsSuccess);
+            for (int i = 0; i < 60; i++) a.Clock.Tick(a.World, 50);
+            Assert.Equal(height, PowerMobility.HeightM(a.World, a.Hero), 1);
+            Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, aloft: true, cancel: true).IsSuccess);
+            var fall = new List<double>();
+            for (int i = 0; i < 80; i++)
+            {
+                fall.Add(PowerMobility.HeightM(a.World, a.Hero));
+                if (again && i == 5) Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, 2.5).IsSuccess);
+                a.Clock.Tick(a.World, 50);
+            }
+            output.WriteLine($"{height} m{more}{(again ? ", religa" : "")}: {string.Join(" ", fall.Where((_, i) => i % 5 == 0).Select(h => $"{h:0.0}"))}; saúde {a.Hero.Health}");
+            if (again && height > 2)
+            {
+                Assert.InRange(fall[^1], height - 1, height);
+                Assert.Equal(100, a.Hero.Health);
+                continue;
+            }
+            if (again) continue;
+            Assert.InRange(fall[10], Math.Max(0, height - 9.81 * 0.25 / 2 - 0.5), Math.Max(0, height - 9.81 * 0.25 / 2 + 0.5)); // gravidade, sem tranco para cima
+            Assert.Equal(0, fall[^1], 1);
+            Assert.Equal(hurts, a.Hero.Health < 100 || !a.Hero.IsAlive);
+        }
+    }
+
     /// <summary>A parada depende de quanto ele domina o poder, do esforço e do chão, e nunca parece um salto.</summary>
     [Fact]
     public void How_far_he_slides_depends_on_mastery_effort_and_ground()
@@ -220,7 +286,10 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             PowerEnergy.Commit(a.World, a.Hero, carrier with { Runtime = PowerEnergy.Settled(a.World, carrier) with { MasteryMilli = mastery } });
             if (ice) a.World.SetGroundMarks([new(1, ElementMark.Ice, start.X * 1000L + 500, start.Y * 1000L + 500, 9000, long.MaxValue)]);
             for (int i = 0; i < 4; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, pace);
-            double said = HighSpeed.StopMeters(a.World, a.Hero)!.Value, x = PlayerCombat.Where(a.World, a.Hero).X, y = PlayerCombat.Where(a.World, a.Hero).Y;
+            double said = HighSpeed.StopMeters(a.World, a.Hero)!.Value;
+            Play(a.World, a.Clock, a.Service, 0, 0, true, pace); // a ordem de parar chega, e dali ele freia
+            var brake = a.Hero.Combat!.Thrown!;
+            double x = (double)brake.FromX / FinePose.PerCell, y = (double)brake.FromY / FinePose.PerCell;
             for (int i = 0; i < 60; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, pace);
             var at = PlayerCombat.Where(a.World, a.Hero);
             double slid = (at.X - x) * a.World.Players.CellM;
@@ -275,7 +344,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Out_in_the_open_the_speed_shows_bit_by_bit_and_a_house_ahead_takes_it_back()
+    public void A_house_ahead_does_not_slow_him_down_nor_hurry_the_world()
     {
         var (a, start) = SeenInTime1441Tests.Arena();
         Raise(a, new CellCoord(start.X + 36, start.Y - 3), 3, 7, 1);
@@ -287,7 +356,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         }
         output.WriteLine(string.Join(" ", seen.Where((_, i) => i % 5 == 0).Select(v => $"{v:0.0}")));
         Assert.True(seen.Max() > a.World.Players.RunMaxMps * 1.3, $"{seen.Max():0.0}");
-        Assert.True(seen[^1] <= a.World.Players.RunMaxMps * 1.05, $"{seen[^1]:0.0}");
+        Assert.True(seen.Skip(3).Min() > seen.Max() * 0.9, $"{seen.Skip(3).Min():0.0}");
         for (int i = 0; i < 100; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
         Assert.True(a.Hero.Combat?.Thrown is null && a.Hero.Health == 100, $"encostou e parou: {a.Hero.Combat?.Thrown}");
     }

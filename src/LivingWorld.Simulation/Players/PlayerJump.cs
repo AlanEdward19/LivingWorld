@@ -45,10 +45,10 @@ public static class PlayerJump
     public static int AirMs(WorldState world, Npc npc) => (int)Math.Round(2000 * Math.Sqrt(2 * RiseM(world, npc) / Gravity));
 
     /// <summary>#1361: quanto o mundo anda enquanto o corpo vive estes milésimos: quem tem o mundo devagar sobe e cai no tempo dele, e não no do mundo.</summary>
-    private static long InWorld(WorldState world, int bodyMs) => Math.Max(1, (long)Math.Ceiling(bodyMs * HighSpeed.ScalePercent(world) / 100));
+    private static long InWorld(int bodyMs, double percent) => Math.Max(1, (long)Math.Ceiling(bodyMs * percent / 100));
 
     /// <summary>#1441: está no meio de um pulo que passa por cima de uma cerca de quintal?</summary>
-    internal static bool Clears(WorldState world, Npc npc) => npc.JumpUntilMs + InWorld(world, VaultMs) > world.CurrentDate.TotalMilliseconds && npc.JumpUntilMs > 0 && ReachM(world, npc) >= FenceM;
+    internal static bool Clears(WorldState world, Npc npc) => npc.JumpUntilMs > 0 && npc.JumpUntilMs + InWorld(VaultMs, HighSpeed.KeptPercent(world, npc)) > world.CurrentDate.TotalMilliseconds && ReachM(world, npc) >= FenceM;
 
     /// <summary>Pularia uma cerca de quintal agora?</summary>
     internal static bool Clearable(WorldState world, Npc npc) => ReachM(world, npc) >= FenceM && Refusal(world, npc) is null;
@@ -80,7 +80,7 @@ public static class PlayerJump
         if (Refusal(world, npc) is { } refused) return Result<int>.Fail(refused);
         long now = world.CurrentDate.TotalMilliseconds;
         int air = AirMs(world, npc);
-        npc.Jump(now + InWorld(world, air), world.Players.JumpSleepCost, now);
+        npc.Jump(now + InWorld(air, HighSpeed.ScalePercent(world)), world.Players.JumpSleepCost, now);
         return Result<int>.Ok(air);
     }
 }

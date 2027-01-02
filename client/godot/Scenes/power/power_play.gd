@@ -76,6 +76,8 @@ func release() -> void:
 	cancel()
 	_want = 0
 	_jump_at = NEVER
+	_air_tap = NEVER
+	_press += 1
 	_slow_at = NEVER
 	if _charging:
 		_charging = false
@@ -229,8 +231,7 @@ var _want := 0 ## para onde a tecla segurada na decolagem aponta (+1, -1 ou 0)
 
 
 ## #1308: voar é dois toques no pulo. O primeiro é o pulo de sempre, na hora; o segundo decola, se algum poder do corpo tem altura. No ar, o pulo
-## segurado sobe e a de descer desce até o chão, que pousa. Outros dois toques no ar só sobem um pouco: desligar o voo ali derrubaria quem
-## apertou uma vez a mais.
+## segurado sobe e a de descer desce até o chão, que pousa. Outros dois toques no ar desligam o voo, e o corpo cai dali; mais dois, caindo, o religam.
 func _flight_key(event: InputEvent) -> bool:
 	var up: bool = PlayPrefs.is_key(event, "jump")
 	if not up and not PlayPrefs.is_key(event, "descend"):
@@ -241,9 +242,21 @@ func _flight_key(event: InputEvent) -> bool:
 	if _flies(live.call()):
 		if not up and event.is_pressed() and hud.get("_block_held") == true:
 			return false # com a guarda erguida, a mesma tecla esquiva
-		_jump_at = NEVER
 		_want = 0
-		steer(0 if not event.is_pressed() else (1 if up else -1))
+		_press += 1
+		if not up or not event.is_pressed():
+			if not up:
+				_air_tap = NEVER
+			steer(-1 if event.is_pressed() else 0)
+			return true
+		if event.is_echo():
+			return true
+		if Time.get_ticks_msec() - _air_tap <= PlayPrefs.tap_ms:
+			_air_tap = NEVER
+			_let_go(flight)
+			return true
+		_air_tap = Time.get_ticks_msec()
+		_rise_if_held(_press)
 		return true
 	if _launching: # soltar antes de o voo aparecer também vale: o corpo fica na altura da decolagem
 		_want = 0 if not event.is_pressed() else (1 if up else -1)
@@ -253,10 +266,28 @@ func _flight_key(event: InputEvent) -> bool:
 	var now := Time.get_ticks_msec()
 	if now - _jump_at > PlayPrefs.tap_ms:
 		_jump_at = now # ocupado, este toque para a ação (é o que ele já fazia) e o segundo decola
-		return false
+		return hud.has_method("_off_the_ground") and hud._off_the_ground() # caindo, um toque não pula
 	_jump_at = NEVER
+	_air_tap = NEVER
 	_take_off(flight)
 	return true
+
+
+const RISE_HOLD_S := 0.16 ## um toque no ar não sobe: só quem segura
+var _press := 0
+var _air_tap := NEVER ## o primeiro toque no ar: o segundo desliga o voo
+
+
+func _rise_if_held(press: int) -> void:
+	await get_tree().create_timer(RISE_HOLD_S).timeout
+	if press == _press and is_inside_tree() and _flies(live.call()):
+		steer(1)
+
+
+func _let_go(id: String) -> void:
+	_steering = 0
+	await _turn()
+	await _ask(func(): return await api.player_power_let_go(hud.player_id, id), true)
 
 
 func _take_off(id: String) -> void:
