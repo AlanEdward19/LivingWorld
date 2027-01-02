@@ -67,7 +67,7 @@ GOOD = {"Altruism": 90, "Conscientiousness": 90, "RiskAversion": 20, "Loyalty": 
 MANSION = [  # na mansão, longe da cidade
     person("Breno Uéine", M, 34, "fundacao-goteira", 2, traits=GOOD | {"Extroversion": 30, "EmotionalStability": 62, "Openness": 70, "Agreeableness": 42}, look={"SkinTone": 24, "HairTone": 10, "HairCurl": 12, "Build": 62, "BodyFrame": 60},
            Persona=owl("o Corujão"), Holds=["cinto-do-corujao?"]),
-    person("Alfredo Pena", M, 66, "fundacao-goteira", 0, traits={"Loyalty": 96, "Conscientiousness": 94, "EmotionalStability": 90}, look={"SkinTone": 20, "HairTone": 80, "Build": 40}),
+    person("Alfredo Pena", M, 62, "fundacao-goteira", 0, traits={"Loyalty": 96, "Conscientiousness": 94, "EmotionalStability": 90}, look={"SkinTone": 20, "HairTone": 80, "Build": 40}),
     person("Tito Dracco", M, 18, "ueine-goteira", 0, traits=GOOD | {"Openness": 90, "Extroversion": 58}, look={"SkinTone": 26, "HairTone": 12, "Build": 42}, Persona=owl("o Tico-Tico"), Holds=["cinto-do-tico-tico?"]),
 ]
 goteira = [
