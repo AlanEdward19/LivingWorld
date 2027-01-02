@@ -233,6 +233,9 @@ public class SocialInteractionsTests
         Assert.True(tense < calm - 25, $"{tense} contra {calm}");
 
         Set(world, other, body, 60, 50);
+        other.ExitBuilding(); // a briga o levou a outro cômodo, e através da parede não se fala (#1504): volta para perto
+        other.MoveTo(body.CurrentLocation, world.CurrentDate.TotalHours);
+        other.SetFine(body.Fine);
         var sorry = service.Interact(world, "alan", "person", other.Id.Value, "social:apologize");
         Assert.True(sorry.IsSuccess, sorry.Error);
         Assert.Equal("done", sorry.Value!.Outcome);

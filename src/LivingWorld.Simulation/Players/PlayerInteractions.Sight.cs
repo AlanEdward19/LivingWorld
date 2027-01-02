@@ -24,6 +24,16 @@ public static partial class PlayerInteractions
     private static bool? Hidden(WorldState world, Npc npc, ObjectDescriptor piece, CellCoord origin, CellCoord cell, int facing) =>
         Sees(world, npc, FurnitureBody.Of(piece, cell, facing).Cells.Select(c => new CellCoord(origin.X + c.X, origin.Y + c.Y))) ? null : true;
 
+    /// <summary>Um na soleira e o outro logo dentro: mesmo encostada, a porta da rua não separa quem está junto dela (#1450).</summary>
+    private static bool AtTheSameDoor(WorldState world, Npc a, Npc b)
+    {
+        long? inA = PlayerGround.InsideBuilding(world, a), inB = PlayerGround.InsideBuilding(world, b);
+        if (inA is null == inB is null) return false;
+        var (inside, outside) = inA is null ? (b, a) : (a, b);
+        return PlayerGround.FloorOf(inside) == 0 && world.FindBuilding(new BuildingId((inA ?? inB)!.Value)) is { } house
+            && PlayerGround.DoorOf(house) == (PlayerGround.PoseOf(world, inside), PlayerGround.PoseOf(world, outside));
+    }
+
     private static void DropBehindWalls(WorldState world, Npc npc, List<InteractionOffer> offers)
     {
         for (int i = offers.Count - 1; i >= 0; i--)
@@ -35,7 +45,7 @@ public static partial class PlayerInteractions
                 case "bed" when !Sees(world, npc, at): // deitar leva o corpo até lá
                     offers[i] = offer with { Behind = true };
                     break;
-                case "person" when world.FindNpc(new NpcId(offer.Id)) is { } other && PlayerCombat.Walled(world, npc, other):
+                case "person" when world.FindNpc(new NpcId(offer.Id)) is { } other && PlayerCombat.Walled(world, npc, other) && !AtTheSameDoor(world, npc, other):
                 case "leaving" or "stall" or EateryKind or FallenKind or StrandedChildren.OfferKind when !Sees(world, npc, at):
                     offers.RemoveAt(i);
                     break;
