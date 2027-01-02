@@ -29,8 +29,24 @@ public static class WeatherNow
         var wet = world.ClimateRules.Weather!.WetDaysPerMonth;
         int month = (int)(tick / cal.HoursPerMonth % cal.MonthsPerYear);
         double share = wet.Count == 0 ? 0.35 : Math.Clamp(wet[month * wet.Count / cal.MonthsPerYear] / 30.4, 0, 1);
+        if (PlaceOf(world, row) is { } place) share = Math.Clamp(share * place.WetDays, 0, 1); // #1504
         double draw = world.Rng.DrawFor("weather-cloud", unchecked(day * 1_000_003L + row.Region));
         return (int)Math.Round(1000 * Math.Clamp((draw - (1 - share)) / CloudEdge + 0.5, 0, 1));
+    }
+
+    /// <summary>#1504: o tempo próprio do pedaço do mapa onde cai o meio da região; nulo = o do mundo. Procurado uma vez por região.</summary>
+    internal static WeatherPlace? PlaceOf(WorldState world, WeatherRegionRow row)
+    {
+        if (world.ClimateRules.Weather?.Places is not { Count: > 0 } places) return null;
+        if (ReferenceEquals(row.PlacesRead, places)) return row.Place;
+        row.PlacesRead = places;
+        row.Place = null;
+        if (world.Map.Regions.FirstOrDefault(r => r.Id.Value == row.Region) is { Cells: { Count: > 0 } cells })
+        {
+            int x = (cells.Min(c => c.X) + cells.Max(c => c.X)) / 2, y = (cells.Min(c => c.Y) + cells.Max(c => c.Y)) / 2;
+            row.Place = places.FirstOrDefault(p => p.Holds(x, y));
+        }
+        return row.Place;
     }
 
     private const double CloudEdge = 0.4; // a parte dos dias com o céu nem limpo nem fechado (escolhido)

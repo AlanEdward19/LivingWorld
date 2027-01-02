@@ -18,6 +18,10 @@ cômodo e andar (`WeatherNow.FeltCell`), mais o abrigo (`indoorC` no frio, `indo
 - **Estação suave**: média, amplitude, dias de chuva, chuva e vento do mês interpolados entre os meios dos meses. Hemisfério sul
   (latitude < 0) desloca seis meses, também a regra que fixa mês: lavoura, ano da safra, cria e doença leem `WorldState.SeasonDate()`. A climatologia vale na célula da primeira cidade; as outras ficam acima ou abaixo pela
   diferença de base (bioma/altitude) × 0,325 (`CellOffsetScale`: 6,5 °C/km com a unidade de altitude tomada como 50 m).
+- **Lugar com tempo próprio (#1504)**: `Climate.Weather.Places` = `[{X, Y, Width, Depth, WetDays, Rain}]`, em células. Na região cujo meio cai no
+  retângulo há `WetDays` vezes mais dias de chuva (e de céu fechado) e `Rain` vezes mais mm no mês, de 0,1 a 5; a seca mede-se contra o normal
+  dali. O primeiro da lista vence; sem a lista, o mapa tem um clima só. Quem
+  quer saber se ali se sai menos hoje lê `WeatherNow.OutingDiscomfort(world, célula)`: 0 bom, até 1; vale para o dia inteiro, não muda por hora.
 - **Temperatura**: anomalia AR(1) diária (persistência 0,8; DP do mês) com parte comum às regiões (85%); mínima e máxima pela
   amplitude (menor em dia de chuva); curva do dia com mínima às 5 h e máxima às 15 h (`TemperatureAt`); sensação com vento e chuva.
 - **Chuva em frentes**: cadeia de Markov (P(chuva|chuva) 0,65), intensidade exponencial com a média do mês; **neve** com média ≤ 1 °C;
