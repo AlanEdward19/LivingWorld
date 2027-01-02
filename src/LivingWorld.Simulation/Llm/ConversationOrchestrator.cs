@@ -43,7 +43,7 @@ public sealed class ConversationOrchestrator
 
     public async Task<ValidatedLlmTurn> SendMessageAsync(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
-        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null)
+        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null, Action<ValidatedLlmTurn>? apply = null)
     {
         LlmContext context;
         lock (worldGate ?? new object())
@@ -72,7 +72,8 @@ public sealed class ConversationOrchestrator
 
         lock (worldGate ?? new object())
         {
-            _effects.Apply(world, npc, ctx.CurrentTick, turn);
+            if (apply is not null) apply(turn); // #1000: pelo registro do jogador
+            else _effects.Apply(world, npc, ctx.CurrentTick, turn);
             _sessions.RecordReply(session.SessionId, turn.Dialogue);
             bool ends = turn.ProposedActions.Contains(ConversationVocabulary.EndConversation);
             if (ends) _sessions.EndConversation(session.SessionId);

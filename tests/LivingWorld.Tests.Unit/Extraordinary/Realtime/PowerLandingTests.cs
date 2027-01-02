@@ -187,7 +187,7 @@ public class PowerLandingTests
                 .Select(c => new CellCoord(c.X - west.Position!.Value.X, c.Y - west.Position.Value.Y))],
         };
         west.Edit.Touch();
-        LivingWorld.Domain.Cities.Buildings.Building.TouchLayoutVersion();
+        a.World.Stamps.TouchLayout();
         Hover(a, middle, 6);
         PowerMobility.ForceDown(a.World, a.Ctx, a.Hero);
         a.Fast(3000);

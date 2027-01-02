@@ -342,7 +342,7 @@ public static class HomeCommands
         var edit = Editable(world, building);
         foreach (var cell in added) edit.Cells.Add(cell);
         Touched(world, building);
-        Building.TouchLayoutVersion();
+        world.Stamps.TouchLayout();
         return Ok(price, 0, added.Count > 1 ? $"Casa ampliada em {added.Count} células" : "Casa ampliada");
     }
 

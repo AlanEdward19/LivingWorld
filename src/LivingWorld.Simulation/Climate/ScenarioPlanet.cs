@@ -20,8 +20,9 @@ internal static class ScenarioPlanet
         var lit = CosmosClimate.Apply(ClimateRules.Default with { Weather = weather }, cosmos.Value, seed, PlanetAstronomy.Calendar(weather.Planet!),
             root["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] as JsonObject);
         if (!lit.IsSuccess) return Result<WorldPlace>.Fail(lit.Error!);
-        _drawn = PlanetClimates.Of(lit.Value!.Weather!.Planet, seed)!;
-        return WorldPlace.In(_drawn, weather) is { } place ? Result<WorldPlace>.Ok(place)
+        var drawn = PlanetClimates.Of(lit.Value!.Weather!.Planet, seed)!; // #1287: outro mundo criado ao mesmo tempo solta o campo no meio da conta
+        _drawn = drawn;
+        return WorldPlace.In(drawn, weather) is { } place ? Result<WorldPlace>.Ok(place)
             : Result<WorldPlace>.Fail("Climate.Weather.Planet.Tectonics: o planeta não tem terra");
     }
 

@@ -29,7 +29,7 @@ public static class StreetViews
             hoursLeft = hoursLeft * 31 + open.HoursLeft + open.Id;
             foreach (long id in open.Crew) hoursLeft = hoursLeft * 31 + id; // AD-179: a turma muda a ficha da rua
         }
-        var key = (ground.Months, ground.SurfaceVersion, ground.WorksDone, hoursLeft, cities.Count, LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion);
+        var key = (ground.Months, ground.SurfaceVersion, ground.WorksDone, hoursLeft, cities.Count, world.Stamps.Layout);
         var memo = Memos.GetOrCreateValue(world);
         if (memo.Key == key) return memo.ByCity;
 

@@ -9,13 +9,17 @@ namespace LivingWorld.Api.Watchlist;
 /// <see cref="NpcCognitionLog"/> — rejeita morto ou arquivado na borda.</summary>
 public static class WatchlistEndpoints
 {
-    public static void MapWatchlistEndpoints(this WebApplication app, WorldHost host)
+    public static void MapWatchlistEndpoints(this WebApplication app, WorldHost host, object worldGate)
     {
         app.MapPost("/npcs/{id:long}/watchlist", (long id) =>
-            ResultOf(MarkWatchlisted(host.Current, new NpcId(id))));
+        {
+            lock (worldGate) return ResultOf(MarkWatchlisted(host.Current, new NpcId(id))); // #1266: entre dois passos do relógio
+        });
 
         app.MapDelete("/npcs/{id:long}/watchlist", (long id) =>
-            ResultOf(Unmark(host.Current, new NpcId(id))));
+        {
+            lock (worldGate) return ResultOf(Unmark(host.Current, new NpcId(id)));
+        });
     }
 
     private static Result<Unit> MarkWatchlisted(WorldState world, NpcId id)

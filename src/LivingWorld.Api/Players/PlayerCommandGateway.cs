@@ -526,6 +526,7 @@ public sealed partial class PlayerCommandGateway(
                 new LivingWorld.Simulation.Scheduling.EventScheduler());
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
                 null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
+            if (session is { } opened) conversations.Own(opened, playerId); // #1000
         }
         return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }

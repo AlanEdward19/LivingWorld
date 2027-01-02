@@ -31,7 +31,7 @@ internal static class CitySights
     {
         var book = Books.GetOrCreateValue(world);
         var (streets, routes, wells) = Quarter.PlaceKey(world);
-        var key = (streets, routes, wells, world.BuildingsStamp, Building.LayoutVersion);
+        var key = (streets, routes, wells, world.BuildingsStamp, world.Stamps.Layout);
         if (!ReferenceEquals(book.Place.Streets, key.streets) || book.Place != key)
         {
             book.Place = key;
@@ -61,7 +61,7 @@ internal static class CitySights
     internal static CityBounds BoundsOf(WorldState world, City city)
     {
         var book = Books.GetOrCreateValue(world);
-        var key = (world.BuildingsStamp, Building.LayoutVersion, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves);
+        var key = (world.BuildingsStamp, world.Stamps.Layout, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves);
         if (book.People != key || !SameCities(world, book))
         {
             book.People = key;

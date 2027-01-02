@@ -592,7 +592,7 @@ func technologies(culture_id: int) -> Dictionary:
 # --- conversa com NPC (só estas três rotas escrevem; o cliente não aplica nada ao mundo) -----
 
 func conversation_start(npc_id: int) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/conversations/start", {"npcId": npc_id})
+	var response: Dictionary = await transport.request("POST", "/conversations/start", {"npcId": npc_id}, _player_headers())
 	return _checked("/conversations/start", {"status": response.status, "body": response.body}, "conversation-start")
 
 
@@ -606,7 +606,7 @@ func conversation_send(session_id: int, message: String, player_id: String = "")
 
 
 func conversation_end(session_id: int) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/conversations/end", {"sessionId": session_id})
+	var response: Dictionary = await transport.request("POST", "/conversations/end", {"sessionId": session_id}, _player_headers())
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 

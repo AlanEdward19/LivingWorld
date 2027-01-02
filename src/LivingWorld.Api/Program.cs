@@ -371,7 +371,7 @@ LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(ap
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints(playerGateway.Catalog);
-app.MapWatchlistEndpoints(worldHost);
+app.MapWatchlistEndpoints(worldHost, savedWorlds.Gate);
 app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro
 app.MapCosmosEndpoints(worldHost); // #688: o universo do mundo (só com o bloco Cosmos)

@@ -35,10 +35,15 @@ public sealed partial class WorldState
 
     public void AddBuilding(Building building)
     {
+        building.Stamp(Stamps);
         _buildings.Add(building);
         _buildingById[building.Id] = building;
         BuildingsStamp++;
+        Stamps.TouchLayout();
     }
+
+    /// <summary>#1256: os carimbos deste mundo, presos a cada prédio, casa e pessoa dele. Volátil: fora do estado canônico.</summary>
+    internal readonly WorldStamps Stamps = new();
 
     /// <summary>#353: muda a cada prédio que entra ou sai do mundo (a origem guardada de um prédio vale enquanto ele não muda). Volátil.</summary>
     internal long BuildingsStamp { get; private set; }
@@ -58,10 +63,10 @@ public sealed partial class WorldState
     private CityBuildings? _buildingsByCity;
 
     /// <summary>#921: os prédios da cidade, em ordem de id. Índice refeito quando o conjunto de prédios ou a cidade de algum muda (<see cref="BuildingsStamp"/>,
-    /// <see cref="Building.LayoutVersion"/>). Volátil: sai do estado canônico.</summary>
+    /// <see cref="WorldStamps.Layout"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Building> BuildingsIn(CityId city)
     {
-        long stamp = BuildingsStamp, layout = Building.LayoutVersion; // lidos antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        long stamp = BuildingsStamp, layout = Stamps.Layout; // lidos antes de montar: a mudança no meio da montagem refaz na próxima pergunta
         var index = _buildingsByCity;
         if (index is null || index.Stamp != stamp || index.Layout != layout)
         {
@@ -85,7 +90,7 @@ public sealed partial class WorldState
         if (!_buildings.Remove(building)) return;
         _buildingById.Remove(building.Id);
         BuildingsStamp++;
-        Building.TouchLayoutVersion();
+        Stamps.TouchLayout();
         LivingWorld.Simulation.Cities.Wells.WellSources.HouseGone(this, building.Id.Value);
     }
 
@@ -94,6 +99,7 @@ public sealed partial class WorldState
     {
         int at = _buildings.IndexOf(old);
         if (at < 0) return;
+        grown.Stamp(Stamps);
         _buildings[at] = grown;
         _buildingById[grown.Id] = grown;
         BuildingsStamp++;

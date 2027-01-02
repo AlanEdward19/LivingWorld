@@ -73,12 +73,12 @@ public static class CityOccupancy
     /// escassez (ao contrário de <see cref="IsFree"/>/<see cref="FindFreeCellInBounds"/>, que
     /// decidem a posição real de um prédio e por isso precisam de precisão).
     /// #251 (custo): a resposta é do mapa inteiro (não da cidade) e só muda quando muda o conjunto de prédios
-    /// (<see cref="WorldState.BuildingsStamp"/>), a planta de algum (<see cref="Building.LayoutVersion"/>), as cidades ou a forma
+    /// (<see cref="WorldState.BuildingsStamp"/>), a planta de algum (<see cref="WorldStamps.Layout"/>), as cidades ou a forma
     /// sondada; então vale de um dia para o outro e entre as cidades do mesmo dia. Derivada, fora do hash.</summary>
     public static bool IsLandScarce(WorldState world, City city, IReadOnlyList<CellCoord> footprintShape)
     {
         var known = Scarcity.GetOrCreateValue(world);
-        long stamp = world.BuildingsStamp, layout = Building.LayoutVersion;
+        long stamp = world.BuildingsStamp, layout = world.Stamps.Layout;
         if (known.Shape is { } shape && ReferenceEquals(known.Buildings, world.Buildings) && known.Stamp == stamp && known.Layout == layout
             && known.Cities == world.Cities.Count && shape.SequenceEqual(footprintShape))
             return known.Scarce;
@@ -180,12 +180,12 @@ public static class CityOccupancy
         // estes mesmos bounds ⇒ o mesmo conjunto de prédios ⇒ o mesmo plano. Evita filtrar e ordenar todos os
         // prédios do mundo a cada chamada (uma por tick e cidade).
         if (Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known)
-            && known.Boxes is { } fast && known.BoxesLayoutVersion == Building.LayoutVersion
+            && known.Boxes is { } fast && known.BoxesLayoutVersion == world.Stamps.Layout
             && known.Bounds == populationBounds
             && known.MapWidth == world.Map.Width && known.MapHeight == world.Map.Height)
             return fast;
 
-        long layoutVersion = Building.LayoutVersion;
+        long layoutVersion = world.Stamps.Layout;
         var siblings = SiblingsOf(world, city);
 
         // Caixas anteriores, se o plano continuar o mesmo objeto (só entraram prédios no fim) e todos os
@@ -700,7 +700,7 @@ public static class CityOccupancy
         /// <summary>#153: só as caixas de <see cref="BoxesAloneOf"/>, na mesma ordem.</summary>
         public CityBounds[]? BoxesAlone;
         public List<(Building Building, CityBounds Box)>? BoxesAloneOf;
-        /// <summary><see cref="Building.LayoutVersion"/> em que <see cref="Boxes"/> foi calculado.</summary>
+        /// <summary><see cref="WorldStamps.Layout"/> em que <see cref="Boxes"/> foi calculado.</summary>
         public long BoxesLayoutVersion;
         /// <summary>Quantos prédios o mundo tinha quando <see cref="Boxes"/> foi calculado.</summary>
         public int BoxesWorldCount;
@@ -809,7 +809,7 @@ public static class CityOccupancy
         WorldState, Dictionary<CityId, SiblingCache>> SiblingCaches = new();
 
     /// <summary>Prédios da cidade ordenados por Id. Os prédios só são acrescentados ao mundo, e qualquer
-    /// troca de cidade ou prédio de outro mundo move <see cref="Building.LayoutVersion"/> além do número
+    /// troca de cidade ou de planta move <see cref="WorldStamps.Layout"/> além do número
     /// de acréscimos; então, quando a versão andou exatamente o que a lista cresceu e os novos têm Id
     /// maior que o último, basta anexar os novos da cidade. Qualquer outro caso refaz a ordenação.</summary>
     private static Building[] SiblingsOf(WorldState world, City city)
@@ -819,7 +819,7 @@ public static class CityOccupancy
             byCity[city.Id] = cache = new SiblingCache();
 
         var all = world.Buildings;
-        long version = Building.LayoutVersion;
+        long version = world.Stamps.Layout;
         if (cache.LayoutVersion == version && cache.WorldCount == all.Count)
             return cache.Siblings;
 

@@ -79,7 +79,7 @@ public static class FairGround
     private static Layout LayoutOf(WorldState world, Workplace store, int count)
     {
         var city = world.FindActiveCity(store.City);
-        var key = (world.BuildingsStamp, Building.LayoutVersion, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves, city?.Id ?? default, (long)(city?.AggregatePool.Count ?? 0), count);
+        var key = (world.BuildingsStamp, world.Stamps.Layout, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves, city?.Id ?? default, (long)(city?.AggregatePool.Count ?? 0), count);
         if (Known.TryGetValue(store, out var known) && known.Key == key) return known;
         var stalls = Choose(world, store, count, RuleOf(world, store)?.Sellers is not null);
         var layout = new Layout(key, stalls, Besides(world, stalls));

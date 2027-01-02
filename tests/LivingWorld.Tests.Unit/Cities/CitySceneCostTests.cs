@@ -155,6 +155,27 @@ public class CitySceneCostTests(ITestOutputHelper output)
         static string Windows(WorldState w) => JsonSerializer.Serialize(LivingScopeProjector.Build(w, Scope(w.ActiveCities().First())).BuildingStates);
     }
 
+    /// <summary>#1017: a ficha de uma pessoa e a da cidade entre nove vizinhas vazias e entre as mesmas nove com 27 mil pessoas: a mesma resposta e, folgado, o mesmo custo.</summary>
+    [Fact]
+    public void The_sheet_of_a_person_and_of_a_city_do_not_grow_with_the_people_of_other_cities()
+    {
+        var (empty, _, _, _) = NightTown(0);
+        var (world, _, _, _) = NightTown(27_000);
+        var names = PresentationNames.None;
+        string person = empty.Npcs.First(n => n.IsAlive).Id.Value.ToString(), city = empty.ActiveCities().First().Id.ToString();
+        Func<object> Sheet(WorldState w, string kind, string id) => () => EntityInspectionQuery.Inspect(w, kind, id, names, null)!;
+
+        var costs = Settled(Sheet(empty, "npc", person), Sheet(world, "npc", person), Sheet(empty, "city", city), Sheet(world, "city", city));
+
+        output.WriteLine($"pessoa {costs[0]} → {costs[1]}; cidade {costs[2]} → {costs[3]} (µs, bytes)");
+        Assert.Equal(JsonSerializer.Serialize(Sheet(empty, "npc", person)()), JsonSerializer.Serialize(Sheet(world, "npc", person)()));
+        Assert.Equal(JsonSerializer.Serialize(Sheet(empty, "city", city)()), JsonSerializer.Serialize(Sheet(world, "city", city)()));
+        Assert.InRange(costs[1].Bytes, 0, costs[0].Bytes * 1.02);
+        Assert.InRange(costs[3].Bytes, 0, costs[2].Bytes * 1.02);
+        double scan = Cost(() => world.Npcs.Where(n => n.IsAlive && n.MotherId is not null).ToList()).Micros;
+        Assert.True(costs[1].Micros < costs[0].Micros + scan && costs[3].Micros < costs[2].Micros + scan, $"{costs[0]} → {costs[1]}, {costs[2]} → {costs[3]}, varredura {scan:F1} µs");
+    }
+
     /// <summary>A noite da primeira cidade com <paramref name="people"/> pessoas nas nove vizinhas, e as três leituras medidas nela: a cena, a ficha e o nome de uma casa.</summary>
     private static (WorldState World, Func<object> Scene, Func<object> Card, Func<object> Name) NightTown(int people)
     {

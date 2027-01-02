@@ -378,6 +378,66 @@ public class PossessorLore209Tests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(replayed));
     }
 
+    /// <summary>#1000: a resposta de uma conversa vai ao registro com o que foi dito: repetir dá a mesma lembrança e a mesma relação, sem perguntar de novo a quem a escreveu.</summary>
+    [Fact]
+    public void A_reply_in_the_log_replays_to_the_same_world()
+    {
+        var arm = Village(7, Lore);
+        var world = arm.World;
+        var body = Pick(world);
+        var other = Kin(world, body)[0];
+        string snapshot = WorldSnapshot.Serialize(world);
+        var service = new PlayerService(arm.Sink);
+        Assert.True(service.Incarnate(world, body.Id, "alan").IsSuccess);
+        arm.Clock.Run(world, 2);
+        string silent = WorldSnapshot.CanonicalHash(world);
+        Assert.True(service.Talk(world, "alan", other.Id, "chat", "Hoje a feira estava cheia.", world.CurrentDate.TotalHours - 1).IsSuccess);
+        Assert.NotEqual(silent, WorldSnapshot.CanonicalHash(world));
+        arm.Clock.Run(world, 3);
+
+        var replayed = PlayerReplay.Run(snapshot, service.Log.Records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()),
+            new BufferingWorldEventSink(), world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(replayed));
+    }
+
+    /// <summary>#1000: os nomes guardados acompanham o mundo (quem troca de nome, quem nasce) e a mensagem não custa mais com mais gente.</summary>
+    [Fact]
+    public void The_kept_names_follow_the_world_and_a_message_does_not_grow_with_the_people()
+    {
+        var arm = Village(7, Lore);
+        var world = arm.World;
+        var body = Pick(world);
+        var other = Kin(world, body)[0];
+        Assert.True(new PlayerService(arm.Sink).Incarnate(world, body.Id, "alan").IsSuccess);
+        var someone = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.Id != other.Id);
+        const string Text = "Oi Zuleide!";
+        Assert.Null(SpokenName.Of(world, body, other, Text));
+        someone.Rename("Zuleide Prado");
+        Assert.Equal(someone.Id, SpokenName.Of(world, body, other, Text)?.Id);
+
+        long few = Bytes();
+        long next = world.Npcs.Max(n => n.Id.Value) + 1;
+        for (int i = 0; i < 10_000; i++)
+            world.AddNpc(new Npc(new NpcId(next + i), $"Zuleide Nova{i}", someone.Sex, someone.BirthDate, someone.Culture, someone.CurrentLocation, null, null, null, 100,
+                someone.Personality, ProfessionType.None, someone.CurrentLocation, city: someone.City));
+        Assert.Equal(someone.Id, SpokenName.Of(world, body, other, Text)?.Id); // entre as da cidade, a de menor id
+        long many = Bytes();
+        Assert.InRange(many, 0, few * 1.02);
+
+        long Bytes()
+        {
+            long least = long.MaxValue;
+            for (int i = 0; i < 200; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                SpokenName.Of(world, body, other, Text);
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            return least;
+        }
+    }
+
     [Fact]
     public void A_period_adds_its_own_greetings()
     {

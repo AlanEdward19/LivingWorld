@@ -54,7 +54,7 @@ internal sealed class WellGround
     private static HashSet<CellCoord> DoorWaysOf(WorldState world)
     {
         var memo = DoorWays.GetOrCreateValue(world);
-        var now = (StreetRoutes.StateOf(world).AccessStamp, Building.LayoutVersion, world.Buildings.Count);
+        var now = (StreetRoutes.StateOf(world).AccessStamp, world.Stamps.Layout, world.Buildings.Count);
         if (memo.At == now) return memo.Cells;
         memo.At = now;
         memo.Cells.Clear();
@@ -76,8 +76,8 @@ internal sealed class WellGround
     private static Dictionary<CellCoord, int> CroftsOf(WorldState world)
     {
         var memo = Crofts.GetOrCreateValue(world);
-        if (memo.Layout == Building.LayoutVersion && memo.Buildings == world.Buildings.Count) return memo.Count;
-        (memo.Layout, memo.Buildings) = (Building.LayoutVersion, world.Buildings.Count);
+        if (memo.Layout == world.Stamps.Layout && memo.Buildings == world.Buildings.Count) return memo.Count;
+        (memo.Layout, memo.Buildings) = (world.Stamps.Layout, world.Buildings.Count);
         memo.Count = [];
         foreach (var building in world.Buildings)
             if (building is { Position: { } origin, CroftCells: { } croft })

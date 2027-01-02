@@ -13,23 +13,15 @@ public sealed class Building(
     CellCoord? position = null, int? orientation = null, long? clusterFoundingScheduledAtTick = null, int? croftCells = null,
     BuildingShape? shape = null)
 {
-    private static long s_layoutVersion = 1;
+    private WorldStamps? _stamps; // os do mundo em que o prédio está; nulo enquanto é só um candidato
 
-    /// <summary>Contador monotônico, de todo o processo, incrementado quando um prédio é criado ou muda de
-    /// cidade — as únicas mudanças que alteram o conjunto de prédios de uma cidade. Serve só para invalidar
-    /// caches derivados do layout (caixas de footprint, limites crescidos).</summary>
-    public static long LayoutVersion => Volatile.Read(ref s_layoutVersion);
-
-    private static long TouchLayout(long value)
-    {
-        Interlocked.Increment(ref s_layoutVersion);
-        return value;
-    }
+    /// <summary>#1256: o prédio entrou no mundo destes carimbos: daqui em diante, o que muda nele avisa só esse mundo.</summary>
+    public void Stamp(WorldStamps stamps) => _stamps = stamps;
 
     public BuildingId Id { get; } = id;
     public CityId City { get; private set; } = city;
     public int BuildingTypeId { get; } = buildingTypeId;
-    public long CompletedAtTick { get; private set; } = TouchLayout(completedAtTick);
+    public long CompletedAtTick { get; private set; } = completedAtTick;
 
     /// <summary>AD-184: obra em curso neste lote (o canteiro: estacas, material e paredes subindo); nulo = prédio pronto. Enquanto
     /// não fica pronto, ninguém mora nem trabalha nele, mas o lote é dele. <see cref="CompletedAtTick"/> é o início da obra até
@@ -47,15 +39,12 @@ public sealed class Building(
     /// <summary>A obra de reparo repôs <paramref name="pm"/> milésimos (o dano de depois de ela abrir fica para outra).</summary>
     public void Mend(int pm) => DamagePm = Math.Clamp(DamagePm - Math.Max(0, pm), 0, 1000);
 
-    /// <summary>O canteiro foi desfeito (obra abandonada): o lote volta a ser livre (os caches de layout se invalidam).</summary>
-    public static void TouchLayoutVersion() => Interlocked.Increment(ref s_layoutVersion);
-
     /// <summary>A obra terminou: o prédio passa a existir de verdade neste tick.</summary>
     public void Complete(long tick)
     {
         UnderWork = null;
         CompletedAtTick = tick;
-        Interlocked.Increment(ref s_layoutVersion);
+        _stamps?.TouchLayout();
     }
     public CellCoord? Position { get; private set; } = position;
     public int? Orientation { get; private set; } = orientation;
@@ -68,7 +57,7 @@ public sealed class Building(
         Position = at;
         Orientation = orientationDegrees;
         CroftCells = croft;
-        Interlocked.Increment(ref s_layoutVersion);
+        _stamps?.TouchLayout();
     }
 
     /// <summary>AD-173: fundo do quintal (croft) que quem construiu escolheu, em células atrás da parede oposta à porta;
@@ -94,7 +83,7 @@ public sealed class Building(
         set
         {
             _open = value;
-            Interlocked.Increment(ref s_openVersion);
+            _stamps?.TouchOpen();
         }
     }
 
@@ -103,11 +92,6 @@ public sealed class Building(
     /// <summary>#218: a técnica com que cada parte foi feita; nulo = nenhuma inventada (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BuildingFabric? Fabric { get; set; }
-
-    private static long s_openVersion = 1;
-
-    /// <summary>Muda quando um prédio abre, fecha ou é restaurado aberto (invalida o índice de casas abertas).</summary>
-    public static long OpenVersion => Volatile.Read(ref s_openVersion);
 
     /// <summary>#516: quantas camas da gente da casa (<c>FamilyBeds</c> do catálogo: a enxerga de cada filho) já foram postas aqui; só cresce, e só até o máximo do dado.
     /// 0 = nenhuma (fora do snapshot e do hash).</summary>
@@ -126,8 +110,8 @@ public sealed class Building(
     {
         var copy = (Building)MemberwiseClone(); // tudo segue, também o campo que um dia se somar: a lista à mão perdia as camas dos filhos e o dano
         copy._shape = shape;
-        Interlocked.Increment(ref s_layoutVersion);
-        Interlocked.Increment(ref s_openVersion);
+        _stamps?.TouchLayout();
+        _stamps?.TouchOpen();
         return copy;
     }
 
@@ -142,6 +126,6 @@ public sealed class Building(
     public void JoinCity(CityId newCity)
     {
         City = newCity;
-        Interlocked.Increment(ref s_layoutVersion);
+        _stamps?.TouchLayout();
     }
 }

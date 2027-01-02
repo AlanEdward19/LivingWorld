@@ -5,8 +5,8 @@ using Xunit.Abstractions;
 namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>#154: custo da ocupação de prédios a 1.000 e 5.000 pessoas e peso da planta guardada a 10.000. #583: sem outro teste ao lado.
-/// <c>Building.LayoutVersion</c> é um carimbo do processo inteiro: o prédio que outro mundo mexe faz este refazer as células ocupadas, e a
-/// noite lia 27.032 bytes por hora onde a ocupação gasta 1.802.</summary>
+/// O carimbo dos prédios já foi do processo inteiro, e o prédio que outro mundo mexia fazia este refazer as células ocupadas (a noite lia 27.032
+/// bytes por hora onde a ocupação gasta 1.802); desde a #1256 cada mundo tem o seu.</summary>
 [Collection(ScalePerformanceCollection.Name)]
 [Trait("Category", "Scenario")]
 public class BuildingOccupancyCostTests(ITestOutputHelper output)

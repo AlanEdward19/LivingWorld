@@ -19,15 +19,8 @@ public static class SpokenName
     {
         if (!PossessorLore.NameUnknown(world, body, other)) return null;
         var greetings = PossessorLore.RulesFor(world, body)!.AllGreetings().Select(Words).Where(g => g.Length > 0).ToList();
-        var people = new Dictionary<string, Npc>(StringComparer.Ordinal);
-        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.Id != body.Id)
-                     .OrderByDescending(n => n.Id == other.Id).ThenByDescending(n => n.City == body.City).ThenBy(n => n.Id.Value))
-        {
-            people.TryAdd(string.Join(' ', Words(npc.Name)), npc);
-            people.TryAdd(string.Join(' ', Words(npc.GivenName)), npc);
-        }
-        if (body.GivenName != other.GivenName) people.Remove(string.Join(' ', Words(body.GivenName))); // "sou eu, Bruno": disse quem é, não chamou ninguém
-        people.Remove("");
+        var people = new People(NamesOf(world), body, other,
+            body.GivenName != other.GivenName ? string.Join(' ', Words(body.GivenName)) : null); // "sou eu, Bruno": disse quem é, não chamou ninguém
 
         Npc? called = null;
         foreach (string sentence in text.Split(SentenceEnds.ToCharArray()))
@@ -51,6 +44,58 @@ public static class SpokenName
         return called;
     }
 
+    private sealed class Names
+    {
+        public (long Alive, long Renamed) At = (-1, -1);
+        public Dictionary<string, List<Npc>> ByName = [];
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Names> Known = new();
+
+    /// <summary>#1000 (custo): os vivos por nome (inteiro e só o primeiro), por id. Montar é passar por todos e tirar os acentos de cada nome, o que se fazia a cada mensagem;
+    /// refeito só quando alguém nasce, morre ou troca de nome. Derivado, fora do estado canônico.</summary>
+    private static Dictionary<string, List<Npc>> NamesOf(WorldState world)
+    {
+        var names = Known.GetOrCreateValue(world);
+        var now = (world.AliveNpcIndex.Version, world.Stamps.Names);
+        if (names.At == now) return names.ByName;
+        var byName = new Dictionary<string, List<Npc>>(StringComparer.Ordinal);
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            string whole = string.Join(' ', Words(npc.Name)), given = string.Join(' ', Words(npc.GivenName));
+            Add(whole, npc);
+            if (given != whole) Add(given, npc);
+        }
+        (names.At, names.ByName) = (now, byName);
+        return byName;
+
+        void Add(string name, Npc npc)
+        {
+            if (name.Length == 0) return;
+            if (!byName.TryGetValue(name, out var list)) byName[name] = list = [];
+            list.Add(npc);
+        }
+    }
+
+    /// <summary>Quem atende por um nome nesta conversa: primeiro a pessoa com quem se fala, depois quem é da cidade do corpo, depois o de menor id; nunca o próprio corpo.</summary>
+    private readonly struct People(Dictionary<string, List<Npc>> names, Npc body, Npc other, string? own)
+    {
+        public bool Has(string name) => Find(name) is not null;
+
+        public Npc? Find(string name)
+        {
+            if (name == own || !names.TryGetValue(name, out var called)) return null;
+            Npc? best = null;
+            foreach (var npc in called)
+            {
+                if (npc.Id == other.Id) return npc;
+                if (npc.Id == body.Id) continue;
+                if (best is null || best.City != body.City && npc.City == body.City) best = npc; // a lista já vem por id
+            }
+            return best;
+        }
+    }
+
     private static int Greeted(string[] clause, List<string[]> greetings)
     {
         int at = 0;
@@ -59,14 +104,14 @@ public static class SpokenName
     }
 
     /// <summary>O nome (o mais comprido) que começa em <paramref name="from"/> e onde ele acaba.</summary>
-    private static (Npc Who, int End)? Name(string[] clause, int from, Dictionary<string, Npc> people)
+    private static (Npc Who, int End)? Name(string[] clause, int from, in People people)
     {
         for (int end = Math.Min(clause.Length, from + 5); end > from; end--)
-            if (people.TryGetValue(string.Join(' ', clause[from..end]), out var who)) return (who, end);
+            if (people.Find(string.Join(' ', clause[from..end])) is { } who) return (who, end);
         return null;
     }
 
-    private static bool Ends(string[][] clauses, int at, Dictionary<string, Npc> people) => at >= 0 && people.ContainsKey(clauses[at][^1]);
+    private static bool Ends(string[][] clauses, int at, in People people) => at >= 0 && people.Has(clauses[at][^1]);
 
     private static string[] Words(string text) => PossessionMind.Fold(text)
         .Split([.. PossessionMind.Fold(text).Where(c => !char.IsLetterOrDigit(c)).Distinct()], StringSplitOptions.RemoveEmptyEntries);

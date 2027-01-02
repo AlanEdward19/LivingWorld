@@ -28,7 +28,7 @@ public static class OpenHouses
     internal static Building[] Of(WorldState world)
     {
         var index = world.OpenHouseIndex;
-        long version = Building.OpenVersion;
+        long version = world.Stamps.Open;
         if (index.Version == version && index.Stamp == world.BuildingsStamp) return index.Open;
         List<Building>? open = null;
         var all = world.Buildings;

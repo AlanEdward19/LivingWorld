@@ -18,7 +18,7 @@ internal static class FireExit
 
     internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
-        var stamp = (StreetRoutes.Stamp(world), Domain.Cities.Buildings.Building.LayoutVersion, world.Mines?.Shafts ?? 0); // #308: o poço novo muda por onde se passa
+        var stamp = (StreetRoutes.Stamp(world), world.Stamps.Layout, world.Mines?.Shafts ?? 0); // #308: o poço novo muda por onde se passa
         var cache = world.PosePaths;
         if (cache.ExitStamp != stamp || cache.Exits.Count > 4096)
         {

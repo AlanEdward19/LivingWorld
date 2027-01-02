@@ -48,7 +48,7 @@ internal static class WorkStands
 
     private static Derived DerivedOf(WorldState world)
     {
-        long version = Building.LayoutVersion;
+        long version = world.Stamps.Layout;
         if (Cache.TryGetValue(world, out var known) && known.Version == version && known.Buildings == world.Buildings.Count
             && known.Shafts == (world.Mines?.Shafts ?? 0)) return known;
         var fresh = new Derived(version, world.Buildings.Count, world.Mines?.Shafts ?? 0);

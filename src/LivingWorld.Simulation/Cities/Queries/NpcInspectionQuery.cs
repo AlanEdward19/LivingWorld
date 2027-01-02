@@ -83,8 +83,7 @@ public static class NpcInspectionQuery
             Rest: RestPresentation.Of(world, npc),
             Food: FoodPresentation.Of(world, npc),
             Appearance: npc.Appearance,
-            ChildIds: world.Npcs.Where(child => child.IsAlive && (child.MotherId == npc.Id || child.FatherId == npc.Id))
-                .Select(child => child.Id).OrderBy(child => child.Value).ToList(),
+            ChildIds: world.ChildrenOf(npc.Id).Where(child => child.IsAlive).Select(child => child.Id).ToList(), // #1017: já por id
             HouseholdBuildingId: npc.Household is { } home ? world.FindHousehold(home)?.Dwelling : null,
             Employment: npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
                 ? new NpcEmploymentDto(workplace.Id, workplace.LocationType.Id, workplace.Building, workplace.Owner)

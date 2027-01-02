@@ -337,7 +337,7 @@ public class HillGroundTests
         int east = plan.Max(c => c.Cell.X);
         house.Edit = new HomeEdit { Cells = [.. plan.Where(c => c.Cell.X == east).Select(c => new CellCoord(east + 1, c.Cell.Y))] }; // a obra do morador: mesma contagem
         house.Edit.Touch();
-        Building.TouchLayoutVersion();
+        world.Stamps.TouchLayout();
         Assert.Equal(count, world.Buildings.Count);
         Assert.NotEqual(before, ReliefEndpoints.Of(world).Version);
     }

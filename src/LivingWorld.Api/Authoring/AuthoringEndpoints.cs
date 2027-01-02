@@ -60,34 +60,34 @@ public static class AuthoringEndpoints
                     () => gateway.TakePower(Actor(http), new NpcId(id), request.PowerId)));
 
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/invoke",
-            (long id, InvokePowerRequest request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.Invoke(
+            (long id, InvokePowerRequest request, WorldHost host, SavedWorldLibrary library, WorldAuthoringService commands) =>
+                Order(library, () => commands.Invoke(
                     host.Current, new NpcId(id), request.PowerId,
                     new NpcId(request.TargetNpcId ?? id), request.TargetCell, request.Resolution)));
 
         app.MapPut("/authoring/npcs/{id:long}/personality",
-            (long id, PersonalityValues request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.RewritePersonality(host.Current, new NpcId(id), request)));
+            (long id, PersonalityValues request, WorldHost host, SavedWorldLibrary library, WorldAuthoringService commands) =>
+                Order(library, () => commands.RewritePersonality(host.Current, new NpcId(id), request)));
 
         app.MapPost("/authoring/npcs/{id:long}/relationships/break",
-            (long id, BreakRelationshipsRequest request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.BreakRelationships(host.Current, new NpcId(id), new NpcId(request.OtherNpcId))));
+            (long id, BreakRelationshipsRequest request, WorldHost host, SavedWorldLibrary library, WorldAuthoringService commands) =>
+                Order(library, () => commands.BreakRelationships(host.Current, new NpcId(id), new NpcId(request.OtherNpcId))));
 
         app.MapPost("/authoring/npcs/{id:long}/action",
-            (long id, ForceActionRequest request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.ForceAction(host.Current, new NpcId(id), request.Action)));
+            (long id, ForceActionRequest request, WorldHost host, SavedWorldLibrary library, WorldAuthoringService commands) =>
+                Order(library, () => commands.ForceAction(host.Current, new NpcId(id), request.Action)));
 
         // Criação ao vivo (ADR-0033): corpo = item do cenário; só com X-Admin-Token, auditada, recusada em pausa de admin.
         app.MapPost("/authoring/households", (
             HttpContext http, IConfiguration config, JsonObject body, WorldHost host, SimulationHost simulation,
-            WorldAuthoringService commands, AdminAuditStore audit) =>
-            LiveCreate(http, config, simulation, host, audit, "authoring.household",
+            SavedWorldLibrary library, WorldAuthoringService commands, AdminAuditStore audit) =>
+            LiveCreate(http, config, simulation, host, library, audit, "authoring.household",
                 () => commands.CreateHousehold(host.Current, body)));
 
         app.MapPost("/authoring/workplaces", (
             HttpContext http, IConfiguration config, JsonObject body, WorldHost host, SimulationHost simulation,
-            WorldAuthoringService commands, AdminAuditStore audit) =>
-            LiveCreate(http, config, simulation, host, audit, "authoring.workplace",
+            SavedWorldLibrary library, WorldAuthoringService commands, AdminAuditStore audit) =>
+            LiveCreate(http, config, simulation, host, library, audit, "authoring.workplace",
                 () => commands.CreateWorkplace(host.Current, body)));
     }
 
@@ -110,17 +110,26 @@ public static class AuthoringEndpoints
     }
 
     private static IResult LiveCreate<T>(
-        HttpContext http, IConfiguration config, SimulationHost simulation, WorldHost host, AdminAuditStore audit,
+        HttpContext http, IConfiguration config, SimulationHost simulation, WorldHost host, SavedWorldLibrary library, AdminAuditStore audit,
         string action, Func<Result<T>> create)
     {
         if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
         if (simulation.AdminPause is not null)
             return Results.Json(new { error = "o mundo está em pausa de admin" }, statusCode: StatusCodes.Status409Conflict);
 
-        var result = create();
-        long tick = host.Current.CurrentDate.TotalHours;
-        audit.Append(BranchId.Root, tick, access.Actor, action, "world", result.IsSuccess ? "ok" : $"rejected: {result.Error}");
-        return ResultOf(result);
+        lock (library.Gate) // #1266
+        {
+            var result = create();
+            long tick = host.Current.CurrentDate.TotalHours;
+            audit.Append(BranchId.Root, tick, access.Actor, action, "world", result.IsSuccess ? "ok" : $"rejected: {result.Error}");
+            return ResultOf(result);
+        }
+    }
+
+    /// <summary>#1266: a ordem muda o mundo entre dois passos do relógio, com a trava que o laço segura enquanto anda.</summary>
+    private static IResult Order<T>(SavedWorldLibrary library, Func<Result<T>> command)
+    {
+        lock (library.Gate) return ResultOf(command());
     }
 
     private static IResult ResultOf<T>(Result<T> result) => result.IsSuccess

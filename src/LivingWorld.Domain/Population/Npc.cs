@@ -25,6 +25,11 @@ public sealed class Npc
     public Action<NpcId>? CanonicalMutationNotifier { get; set; }
     private void TouchCanonical() => CanonicalMutationNotifier?.Invoke(Id);
 
+    private WorldStamps? _stamps; // os do mundo em que a pessoa está
+
+    /// <summary>#1256: a pessoa entrou no mundo destes carimbos: casar, morrer ou sair dele avisa só esse mundo.</summary>
+    public void Stamp(WorldStamps stamps) => _stamps = stamps;
+
     /// <summary>Avisa o índice espacial de NPCs vivos (derivado) da posição anterior sempre que
     /// <see cref="MoveTo"/> muda <see cref="CurrentLocation"/>. Mesmo molde de
     /// <see cref="CanonicalMutationNotifier"/>: um mundo dono por instância de NPC.</summary>
@@ -87,6 +92,7 @@ public sealed class Npc
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Name não pode ser vazio", nameof(name));
         if (name == Name) return;
         Name = name;
+        _stamps?.TouchNames();
         TouchCanonical();
     }
     public Sex Sex { get; }
@@ -125,6 +131,7 @@ public sealed class Npc
             throw new InvalidOperationException($"NPC {Id} já tem pais registrados");
         MotherId = motherId;
         FatherId = fatherId;
+        _stamps?.TouchKin();
         TouchCanonical();
     }
 
@@ -135,6 +142,7 @@ public sealed class Npc
             throw new InvalidOperationException($"NPC {Id} já tem {(sex == Sex.Female ? "mãe" : "pai")} registrado");
         if (sex == Sex.Female) MotherId = parentId;
         else FatherId = parentId;
+        _stamps?.TouchKin();
         TouchCanonical();
     }
 
@@ -365,7 +373,7 @@ public sealed class Npc
     {
         Disappear(tick);
         AwaySinceMs = nowMs;
-        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        _stamps?.TouchResidents();
         TouchCanonical();
     }
 
@@ -377,7 +385,7 @@ public sealed class Npc
         if (AwaySinceMs is not { } since) return 0;
         long away = Math.Max(0, nowMs - since);
         AwaySinceMs = null;
-        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        _stamps?.TouchResidents();
         if (away > 0)
         {
             BirthDate = BirthDate.AddMilliseconds(away);
@@ -1158,7 +1166,7 @@ public sealed class Npc
         DeathDate = deathDate;
         if (ControllerId is not null) ControllerObserver?.Invoke(this);
         Memo = null; // o que a simulação guardava do dia de quem vivia
-        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        _stamps?.TouchResidents();
         TouchCanonical();
     }
 
@@ -1838,7 +1846,7 @@ public sealed class Npc
     public void Marry(NpcId spouse)
     {
         Spouse = spouse;
-        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        _stamps?.TouchResidents();
         TouchCanonical();
     }
 
@@ -2050,7 +2058,7 @@ public sealed class Npc
     {
         if (Spouse is null) return;
         Spouse = null;
-        LivingWorld.Domain.Population.Family.Household.TouchResidents();
+        _stamps?.TouchResidents();
         TouchCanonical();
     }
 }

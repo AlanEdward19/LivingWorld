@@ -114,9 +114,11 @@ public sealed partial class WorldState
     internal void AddNpc(Npc npc)
     {
         npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
+        npc.Stamp(Stamps);
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
-        Household.TouchResidents();
+        Stamps.TouchResidents();
+        Stamps.TouchKin();
         AliveNpcIndex.OnBorn(npc);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -127,30 +129,60 @@ public sealed partial class WorldState
         int at = _npcs.FindIndex(n => n.Id == returned.Id);
         if (at < 0 || !_npcs[at].IsAway) throw new InvalidOperationException($"NPC {returned.Id.Value} não está fora do mundo");
         returned.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
+        returned.Stamp(Stamps);
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
         _relationships.ForgetPerson(returned.Id); // quem o conhece aponta para o corpo que ficou para trás
-        Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
+        Stamps.TouchResidents(); // #182: o corpo que voltou pode não ter leito
+        Stamps.TouchKin();
         AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
     internal void AddHousehold(Household household)
     {
+        household.Stamp(Stamps);
         _households.Add(household);
         _householdById[household.Id] = household;
-        Household.TouchLocationVersion();
+        Stamps.TouchHomes();
         MarkCanonicalPropertyDirty(nameof(Households));
     }
+
+    private Kin? _kin;
+
+    /// <summary>#1017: os filhos de <paramref name="parent"/> no registro (vivos e mortos), por id. Índice refeito quando alguém nasce, sai da lista ou ganha
+    /// pai ou mãe (<see cref="WorldStamps.Kin"/>). Volátil: sai do estado canônico.</summary>
+    internal IReadOnlyList<Npc> ChildrenOf(NpcId parent)
+    {
+        long version = Stamps.Kin; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _kin;
+        if (index is null || index.Version != version)
+        {
+            var byParent = new Dictionary<NpcId, List<Npc>>();
+            foreach (var npc in _npcs.OrderBy(n => n.Id.Value))
+            {
+                if (npc.MotherId is { } mother) Of(mother).Add(npc);
+                if (npc.FatherId is { } father && father != npc.MotherId) Of(father).Add(npc);
+            }
+
+            _kin = index = new Kin(version, byParent);
+
+            List<Npc> Of(NpcId id) => byParent.TryGetValue(id, out var list) ? list : byParent[id] = [];
+        }
+
+        return index.ByParent.TryGetValue(parent, out var found) ? found : [];
+    }
+
+    private sealed record Kin(long Version, Dictionary<NpcId, List<Npc>> ByParent);
 
     private HomeCells? _homeCells;
 
     /// <summary>#353: há (ou houve, desde a última mudança) uma casa em <paramref name="cell"/>? Um superconjunto das células com casa, refeito
-    /// quando uma casa nasce ou muda de célula (<see cref="Household.LocationVersion"/>): falso garante que ninguém mora lá, e quem pergunta
+    /// quando uma casa nasce ou muda de célula (<see cref="WorldStamps.Homes"/>): falso garante que ninguém mora lá, e quem pergunta
     /// "é a casa de um conhecido?" pula a volta pelas relações. Volátil: sai do estado canônico, não muda nenhuma decisão.</summary>
     internal bool MayBeHomeAt(LivingWorld.Domain.Geography.CellCoord cell)
     {
-        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        long version = Stamps.Homes; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
         var index = _homeCells;
         if (index is null || index.Version != version)
         {
@@ -168,7 +200,7 @@ public sealed partial class WorldState
     /// <summary>#842: as casas de <paramref name="city"/> por bloco de células, para achar as mais perto. Volátil, como <see cref="MayBeHomeAt"/>.</summary>
     internal HomeGrid HomesNear(LivingWorld.Domain.Shared.CityId city)
     {
-        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        long version = Stamps.Homes; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
         if (_homeGrids.TryGetValue(city, out var grid) && grid.Version == version) return grid;
         var homes = new List<Household>();
         foreach (var household in _households) if (household.City == city) homes.Add(household);
@@ -180,10 +212,10 @@ public sealed partial class WorldState
     [ThreadStatic] private static List<Household>? t_homesInOrder;
 
     /// <summary>#516: os domicílios que moram em <paramref name="building"/>, na ordem em que chegaram a ele (a família da casa antes de quem veio morar de favor, pela data da mudança). Índice refeito quando uma casa nasce ou
-    /// muda (<see cref="Household.LocationVersion"/>). Volátil: sai do estado canônico.</summary>
+    /// muda (<see cref="WorldStamps.Homes"/>). Volátil: sai do estado canônico.</summary>
     internal IReadOnlyList<Household> HouseholdsIn(BuildingId building)
     {
-        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        long version = Stamps.Homes; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
         if (_homesVersion != version)
         {
             IndexHomes();
@@ -234,7 +266,7 @@ public sealed partial class WorldState
         household.MoveIn(building, interior);
         if (!joins) return;
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
-        Household.TouchLocationVersion();
+        Stamps.TouchHomes();
     }
 
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
@@ -242,7 +274,7 @@ public sealed partial class WorldState
     {
         _households.RemoveAll(h => h.Id == id);
         _householdById.Remove(id);
-        Household.TouchLocationVersion();
+        Stamps.TouchHomes();
         MarkCanonicalPropertyDirty(nameof(Households));
     }
 
@@ -257,7 +289,8 @@ public sealed partial class WorldState
         _npcById.Remove(id);
         // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
         _relationships.ForgetPerson(id);
-        Household.TouchResidents();
+        Stamps.TouchResidents();
+        Stamps.TouchKin();
         LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -265,7 +298,13 @@ public sealed partial class WorldState
     private void BindNpcCanonicalNotifiers()
     {
         foreach (var npc in _npcs)
+        {
             npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
+            npc.Stamp(Stamps);
+        }
+
+        foreach (var household in _households) household.Stamp(Stamps);
+        foreach (var building in _buildings) building.Stamp(Stamps);
     }
 
     private Action<NpcId>? _onNpcMutated; // #147 (custo): um aviso só para todas as pessoas do mundo

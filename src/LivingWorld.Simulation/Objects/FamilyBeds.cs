@@ -106,7 +106,7 @@ public static class FamilyBeds
         private readonly WorldState _world = world;
         private readonly ObjectCatalog _catalog = catalog;
         private readonly (int Beds, int Edit) _home = (home.FamilyBeds, home.Edit?.Version ?? -1);
-        private readonly (long Layouts, long Homes, long Residents) _process = (Building.LayoutVersion, Household.LocationVersion, Household.ResidentsVersion);
+        private readonly (long Layouts, long Homes, long Residents) _process = (world.Stamps.Layout, world.Stamps.Homes, world.Stamps.Residents);
 
         public bool Same(in Stamp other) => ReferenceEquals(_world, other._world) && ReferenceEquals(_catalog, other._catalog)
             && _home.Beds == other._home.Beds && _home.Edit == other._home.Edit

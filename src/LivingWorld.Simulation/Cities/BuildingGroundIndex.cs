@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Cities;
 /// <summary>#353 (custo): o prédio cuja planta do térreo cobre uma célula, sem varrer todos os prédios a cada pergunta (o alcance da conversa perguntava isto
 /// por vizinho, e cada prédio passava pela planta em cache). Guarda, por célula, os prédios posicionados cuja planta a cobre, na ordem da lista do mundo; quem
 /// pergunta confere cada candidato pela regra de sempre (posição, obra concluída, planta de agora), então a resposta é a da varredura. Refeito quando o conjunto
-/// de prédios muda (<see cref="WorldState.BuildingsStamp"/>) ou a planta de algum muda (<see cref="Building.LayoutVersion"/>: posição gravada, obra concluída,
+/// de prédios muda (<see cref="WorldState.BuildingsStamp"/>) ou a planta de algum muda (<see cref="WorldStamps.Layout"/>: posição gravada, obra concluída,
 /// célula acrescentada pelo morador). Derivado, fora do hash.
 /// #496 (custo): a resposta de agora fica pronta por célula (o primeiro prédio da lista, posicionado e concluído até a hora da foto, que cobre a célula) numa foto que não muda
 /// depois de publicada: quem pergunta lê sem trava. A foto vale enquanto a lista, a marca dos prédios e a versão das plantas são as mesmas e a hora está entre a da foto e a
@@ -53,7 +53,7 @@ internal static class BuildingGroundIndex
         if (buildings.Count == 0) return null;
         long now = world.CurrentDate.TotalHours;
         var snapshot = world.GroundCover;
-        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != Building.LayoutVersion
+        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != world.Stamps.Layout
             || now < snapshot.FromHour || now >= snapshot.UntilHour)
             snapshot = Refresh(world, snapshot, buildings, now);
         return snapshot.Covers(cell) ? snapshot.First.GetValueOrDefault(cell) : null;
@@ -73,7 +73,7 @@ internal static class BuildingGroundIndex
         var buildings = world.Buildings;
         long now = world.CurrentDate.TotalHours;
         var snapshot = world.GroundCover;
-        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != Building.LayoutVersion
+        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != world.Stamps.Layout
             || now < snapshot.FromHour || now >= snapshot.UntilHour)
             snapshot = Refresh(world, snapshot, buildings, now);
         return snapshot;
@@ -81,7 +81,7 @@ internal static class BuildingGroundIndex
 
     private static Snapshot Refresh(WorldState world, Snapshot? old, IReadOnlyList<Building> buildings, long now)
     {
-        long stamp = world.BuildingsStamp, layout = Building.LayoutVersion; // lidas antes de conferir ou montar: a mudança no meio refaz na próxima pergunta
+        long stamp = world.BuildingsStamp, layout = world.Stamps.Layout; // lidas antes de conferir ou montar: a mudança no meio refaz na próxima pergunta
         if (old is not null && ReferenceEquals(old.List, buildings) && now >= old.FromHour && now < old.UntilHour && Unchanged(old, buildings))
         {
             (old.Stamp, old.Layout) = (stamp, layout);

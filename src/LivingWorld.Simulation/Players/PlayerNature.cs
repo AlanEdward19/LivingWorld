@@ -247,7 +247,7 @@ internal static class PlayerNature
         var cache = Caches.GetOrCreateValue(world);
         long ms = world.CurrentDate.TotalMilliseconds;
         if (cache.Ms == ms) return cache;
-        long hour = world.CurrentDate.TotalHours, stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
+        long hour = world.CurrentDate.TotalHours, stamp = world.BuildingsStamp, layout = world.Stamps.Layout;
         long paved = world.Ground?.PavedStamp ?? 0;
         bool turned = cache.Hour != hour, sameBuildings = cache.BoxStamp == stamp && cache.BoxLayout == layout && ReferenceEquals(cache.BoxList, world.Buildings);
         bool samePaving = cache.PavedStamp == paved && ReferenceEquals(cache.Ground, world.Ground);

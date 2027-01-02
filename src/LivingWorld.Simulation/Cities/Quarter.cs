@@ -33,7 +33,7 @@ internal static class Quarter
     internal static (object State, long Version, long Wells) PlaceKey(WorldState world)
     {
         long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
-        return world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion, wells) : (world.Map, Building.LayoutVersion, wells);
+        return world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion, wells) : (world.Map, world.Stamps.Layout, wells);
     }
 
     private static Cache CacheOf(WorldState world)

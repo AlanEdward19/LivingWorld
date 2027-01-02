@@ -25,6 +25,7 @@ public sealed class ConversationSessionStore : ISimulationSystem
     private readonly Dictionary<long, List<(long TurnId, string PlayerText)>> _turnsBySession = new();
     private readonly Dictionary<long, long> _expiresAtTick = new();
     private readonly Dictionary<long, List<DialogueLine>> _transcriptBySession = new();
+    private readonly Dictionary<long, string> _ownerBySession = new();
     private long _nextSessionId;
     private long _nextTurnId;
 
@@ -46,6 +47,11 @@ public sealed class ConversationSessionStore : ISimulationSystem
     }
 
     public ConversationSession? Find(long sessionId) => _sessions.GetValueOrDefault(sessionId);
+
+    /// <summary>#1000: de que jogador é a conversa (nulo: de ninguém, e aí qualquer um a segue). Só neste store, fora do snapshot.</summary>
+    public string? OwnerOf(long sessionId) => _ownerBySession.GetValueOrDefault(sessionId);
+
+    public void Own(long sessionId, string playerId) => _ownerBySession[sessionId] = playerId;
 
     /// <summary>Turnos em ordem de <c>TurnId</c> monotônico — nunca ordem de chegada (Edge Case
     /// da spec: mensagens fora de ordem são serializadas por <c>TurnId</c>).</summary>

@@ -5,7 +5,7 @@ namespace LivingWorld.Simulation.Core;
 
 /// <summary>#842: as casas de uma cidade por bloco de células, para achar a mais perto sem ordenar a cidade inteira. Só diz onde as casas
 /// estão: se a casa está vazia, sem teto ou sem água, quem pergunta confere na hora. Volátil (fora do estado canônico) e refeito quando uma
-/// casa nasce, some, muda de célula ou de cidade (<see cref="Household.LocationVersion"/>).</summary>
+/// casa nasce, some, muda de célula ou de cidade (<see cref="WorldStamps.Homes"/>).</summary>
 internal sealed class HomeGrid
 {
     private readonly Household[] _homes; // por bloco
@@ -14,6 +14,9 @@ internal sealed class HomeGrid
     private readonly List<(long Distance, Household Home)> _found = [];
 
     internal long Version { get; }
+
+    /// <summary>#1017: quantas das casas têm gente agora.</summary>
+    internal int Inhabited => _homes.Count(static h => !h.IsEmpty);
 
     internal HomeGrid(long version, List<Household> homes)
     {

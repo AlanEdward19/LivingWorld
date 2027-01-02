@@ -236,8 +236,7 @@ public static class EntityInspectionQuery
                 Person("spouse", dto.Spouse?.Value), Person("courting", npc?.CourtingWith?.Value));
             foreach (var child in dto.ChildIds ?? []) links.Add(Person("child", child.Value));
             if (npc is not null)
-                foreach (var sibling in world.Npcs.Where(o => o.IsAlive && o.Id != npc.Id
-                             && ((npc.MotherId is { } m && o.MotherId == m) || (npc.FatherId is { } f && o.FatherId == f))).OrderBy(o => o.Id.Value))
+                foreach (var sibling in ChildrenOf(npc.MotherId).Union(ChildrenOf(npc.FatherId)).Where(o => o.IsAlive && o.Id != npc.Id).OrderBy(o => o.Id.Value))
                     links.Add(Person("sibling", sibling.Id.Value));
             if (dto.Household is { } home) links.Add(Home("household", home.Value));
             if (dto.HouseholdBuildingId is { } dwelling) links.Add(BuildingLink("dwelling", dwelling.Value));
@@ -254,6 +253,8 @@ public static class EntityInspectionQuery
             return new EntityInspection("npc", id.ToString(), dto.Name, new NpcEntityState(dto, observable), links,
                 Events(e => EventInvolvementReader.People(e).Contains(id), id));
         }
+
+        private IReadOnlyList<LivingWorld.Domain.Population.Npc> ChildrenOf(NpcId? parent) => parent is { } id ? world.ChildrenOf(id) : []; // #1017
 
         public EntityInspection? Building(long id)
         {
@@ -401,21 +402,21 @@ public static class EntityInspectionQuery
             var links = Links(city.FoundedFromCityId is { } from ? CityLink("founded-from", from) : null,
                 city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId),
                 city.FounderHouse is { } house && world.FindBuilding(new BuildingId(house)) is not null ? BuildingLink("founder-house", house) : null); // #195
-            var buildings = world.Buildings.Where(b => b.City == id).OrderBy(b => b.Id.Value).ToList();
+            var buildings = world.BuildingsIn(id); // #1017: já por id
             var states = ObservableProjector.BuildingStates(ctx, buildings, windows: false); // #225: o nome de todos de uma vez (uma passada, não uma por prédio)
             for (int i = 0; i < buildings.Count; i++)
             {
                 var workplace = states[i].WorkplaceId is { } wid ? world.FindWorkplace(new WorkplaceId(wid)) : null;
                 links.Add(new EntityLink("building", "building", buildings[i].Id.Value.ToString(), BuildingName(states[i], workplace, buildings[i].Id.Value)));
             }
-            var indicators = new CityIndicators(
-                CityPopulationQuery.Population(world, id), CityPopulationQuery.Wealth(world, id), CityPopulationQuery.Health(world, id),
-                CityPopulationQuery.Inequality(world, id), CityPopulationQuery.Economy(world, id), CityPopulationQuery.Housing(world, id));
+            world.AliveNpcIndex.LivingIn(id); // #1017: liga o índice por cidade: a conta passa a ser dos moradores dela, não dos vivos do mundo
+            var counted = CityPopulationQuery.Indicators(world, id);
+            var indicators = new CityIndicators(counted.Population, counted.Wealth, counted.Health, counted.Inequality, counted.Economy, counted.Housing);
             string key = id.ToString();
             return new EntityInspection("city", key, city.Name,
                 new CityEntityState(key, city.Name, city.Location, indicators.Population, city.PoolNpcIds.Count, city.FoundedAtTick,
                     city.FoundedFromCityId?.ToString(), city.MergedIntoCityId?.ToString(), indicators,
-                    world.Households.Count(h => h.City == id && !h.IsEmpty), world.Buildings.Count(b => b.City == id),
+                    world.HomesNear(id).Inhabited, buildings.Count,
                     world.Workplaces.Count(w => w.City == id), ObservableProjector.Climate(world, city.Location),
                     city.FounderId, city.FounderId is { } founder ? NpcName(founder) : null),
                 links, Events(e => e.CityId == key));

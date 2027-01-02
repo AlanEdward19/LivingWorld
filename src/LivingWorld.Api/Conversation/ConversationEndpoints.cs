@@ -52,32 +52,50 @@ public static class ConversationEndpoints
         object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null, PlayerCommandGateway? players = null,
         PlayerSessionTokens? tokens = null, PlayerAuthPolicy? policy = null)
     {
+        object gate = worldGate ?? new object();
+
+        // #1000: quem conversa. Com o servidor aberto a outras máquinas, só com sessão (401); a conversa de um jogador não é de outro (403).
+        IResult? Refusal(HttpContext http, string? stated, out string? player)
+        {
+            string? session = tokens?.PlayerOf(PlayerEndpoints.BearerOf(http));
+            player = stated ?? session;
+            return tokens is null ? null : PlayerEndpoints.Identify(http, tokens, policy?.Required ?? false, stated ?? session ?? "");
+        }
+
+        IResult? NotTheirs(long sessionId, string? player) =>
+            sessions.OwnerOf(sessionId) is { } owner && owner != player && (policy?.Required ?? false) ? Results.StatusCode(StatusCodes.Status403Forbidden) : null;
+
         app.MapPost("/conversations/start", (HttpContext http, ConversationStartRequest request) =>
         {
-            var world = host.Current;
-            var npc = FindNpc(world, request.NpcId);
-            if (npc is null) return Results.NotFound();
+            if (Refusal(http, null, out string? player) is { } refused) return refused;
+            lock (gate)
+            {
+                var world = host.Current;
+                if (world.FindNpc(new NpcId(request.NpcId)) is not { } npc) return Results.NotFound();
 
-            // #1295: quem pede é o jogador da sessão; a recusa hostil tem motivo e ele vai à tela
-            string? why = tokens?.PlayerOf(PlayerEndpoints.BearerOf(http)) is { } player ? players?.HostilityOf(player, npc.Id.Value) : null;
-            var ctx = NewRequestScopedTickContext(world);
-            var (decision, session) = sessions.StartConversation(npc, NeedsRules, ConversationLlmRules, why, ctx, ExpireAfterTicks);
+                // #1295: quem pede é o jogador da sessão; a recusa hostil tem motivo e ele vai à tela
+                string? why = player is null ? null : players?.HostilityOf(player, npc.Id.Value);
+                var ctx = NewRequestScopedTickContext(world);
+                var (decision, session) = sessions.StartConversation(npc, NeedsRules, ConversationLlmRules, why, ctx, ExpireAfterTicks);
+                if (session is not null && player is not null) sessions.Own(session.SessionId, player);
 
-            return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId, decision == ConversationStartDecision.RejectedHostile ? why : null));
+                return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId, decision == ConversationStartDecision.RejectedHostile ? why : null));
+            }
         });
 
         app.MapPost("/conversations/send", async (HttpContext http, ConversationSendRequest request) =>
         {
-            string? playerId = request.PlayerId ?? tokens?.PlayerOf(PlayerEndpoints.BearerOf(http)); // #707
-            if (request.PlayerId is not null && tokens is not null && PlayerEndpoints.Identify(http, tokens, policy?.Required ?? false, request.PlayerId) is { } refused) return refused;
+            if (Refusal(http, request.PlayerId, out string? playerId) is { } refused) return refused; // #707
             var world = host.Current;
-            var session = sessions.Find(request.SessionId);
+            ConversationSession? session;
+            lock (gate) session = sessions.Find(request.SessionId);
             if (session is null) return Results.NotFound();
+            if (NotTheirs(request.SessionId, playerId) is { } foreign) return foreign;
 
-            var npc = FindNpc(world, session.NpcId.Value);
+            var npc = world.FindNpc(session.NpcId);
             if (npc is null || !npc.IsAlive)
             {
-                sessions.EndConversation(session.SessionId);
+                lock (gate) sessions.EndConversation(session.SessionId);
                 return Results.Conflict("npc-dead");
             }
 
@@ -86,13 +104,14 @@ public static class ConversationEndpoints
             string? note = playerId is null ? null : players?.CallInText(playerId, npc.Id.Value, request.Message); // antes da resposta: quem foi chamado já reagiu
             var ctx = NewRequestScopedTickContext(world);
             IReadOnlyList<string> intents, actions;
-            lock (worldGate ?? new object())
+            lock (gate)
             {
                 intents = ConversationProposals.IntentsFor(world, npc);
                 actions = ConversationProposals.ActionsFor(world, npc);
             }
 
-            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, worldGate);
+            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, gate,
+                players is null ? null : reply => players.Talk(world, playerId, npc.Id, ctx.CurrentTick, reply)); // #1000
             string source = turn.Fallback == LlmFallbackReason.None ? providerName : "rules";
             if (turn.Fallback != LlmFallbackReason.None)
                 app.Logger.LogInformation("LLM: conversa {Session} caiu nas regras ({Reason})", session.SessionId, turn.Fallback);
@@ -103,23 +122,20 @@ public static class ConversationEndpoints
                 turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended, usage, note));
         });
 
-        app.MapPost("/conversations/end", (ConversationEndRequest request) =>
+        app.MapPost("/conversations/end", (HttpContext http, ConversationEndRequest request) =>
         {
-            var result = sessions.EndConversation(request.SessionId);
-            return result == EndConversationResult.Ok ? Results.Ok(new ConversationEndResponse("Ok")) : Results.NotFound();
+            if (Refusal(http, null, out string? player) is { } refused) return refused;
+            lock (gate)
+            {
+                if (NotTheirs(request.SessionId, player) is { } foreign) return foreign;
+                var result = sessions.EndConversation(request.SessionId);
+                return result == EndConversationResult.Ok ? Results.Ok(new ConversationEndResponse("Ok")) : Results.NotFound();
+            }
         });
     }
 
     /// <summary>O motivo da reserva em código curto para o cliente (nunca a mensagem da exceção).</summary>
     internal static string FallbackCode(LlmFallbackReason reason) => LlmFallbackCodes.Of(reason);
-
-    private static Npc? FindNpc(WorldState world, long id)
-    {
-        var npcId = new NpcId(id);
-        foreach (var npc in world.Npcs)
-            if (npc.Id == npcId) return npc;
-        return null;
-    }
 
     // ponytail: `WorldState.Rng`/`.Scheduler` são `internal` (só Simulation/LivingWorld.Tests via
     // InternalsVisibleTo) — Api não pode pegar os streams/scheduler reais do mundo sem uma nova

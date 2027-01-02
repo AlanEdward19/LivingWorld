@@ -587,7 +587,7 @@ public static class BuildWorks
         long lostPm = Math.Min(1000, burntPm + ruin.DamagePm);
         ruin.Mend(ruin.DamagePm);
         ruin.UnderWork = world.Ground!.NextWorkId++;
-        Building.TouchLayoutVersion();
+        world.Stamps.TouchLayout();
         // #218: refeita, a casa leva o que a cidade já sabe fazer e quem paga pode; a comuna ergue a casa de sempre
         var craft = world.FindHousehold(new HouseholdId(payer.Household)) is { } pays
             ? Crafts.BuildingCraftWorks.ForNewHouse(world, city, ruin.Position!.Value, pays.Members.Count, PavingDecision.MeansOf(world, payer.Household)) : ([], 0, 0);

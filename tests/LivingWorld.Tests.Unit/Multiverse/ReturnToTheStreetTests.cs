@@ -67,7 +67,7 @@ public class ReturnToTheStreetTests
         building.Edit ??= new HomeEdit();
         building.Edit.Cells.Add(new CellCoord(cell.X - building.Position!.Value.X, cell.Y - building.Position.Value.Y));
         building.Edit.Touch();
-        Building.TouchLayoutVersion();
+        a.World.Stamps.TouchLayout();
         Assert.Equal(building.Id.Value, PlayerGround.BuildingIdAt(a.World, cell));
     }
 
