@@ -45,19 +45,37 @@ static func learn(buildings: Dictionary) -> void:
 	small = not Urban.roads.is_empty() and top < SMALL
 
 
+## #1616: com duas cidades à vista, cada prédio tem a cara da dele: a pequena ao lado da grande continua pequena, esteja quem olha em qual estiver.
+static var _tops: Dictionary = {} ## cidade -> andares do mais alto
+static var _city: Dictionary = {} ## prédio -> cidade
+
+
+static func learn_each(buildings: Dictionary, city_of: Dictionary) -> void:
+	_city = city_of
+	_tops = {}
+	for id in buildings:
+		var city = city_of.get(id)
+		if city != null:
+			_tops[city] = maxi(_tops.get(city, 0), int(buildings[id].floors))
+
+
+static func in_small(id: int) -> bool:
+	return int(_tops[_city[id]]) < SMALL if _city.has(id) and _tops.has(_city[id]) else small
+
+
 ## {kind, roof, pitch, wall, matter, tiles, name} ou vazio: o prédio segue como sempre foi desenhado.
 static func look(info: Dictionary, name: String) -> Dictionary:
 	if Urban.roads.is_empty() or Look.era != "modern" or info.footprint.is_empty() or info.get("walls", []).is_empty():
 		return {}
 	var id := int(info.id)
 	if int(info.type) == -1:
-		if int(info.floors) > 3 or not small:
+		if int(info.floors) > 3 or not in_small(id):
 			return {}
 		if info.footprint.size() >= BIG:
 			return {"kind": "farmhouse", "roof": "gable", "pitch": 0.5, "wall": FARMHOUSE, "matter": Detail.PLANKS, "tiles": Color("5a4a42"), "name": ""}
 		return {"kind": "cottage", "roof": ["gable", "gable", "hipped", "saltbox"][posmod(hash([id, 1]), 4)], "pitch": 0.42, "wall": WALLS[posmod(hash([id, 2]), WALLS.size())], "matter": Detail.PLANKS,
 			"tiles": ROOFS[posmod(hash([id, 3]), ROOFS.size())], "name": ""}
-	var mark := "" if small or name == "" else Marks.of(name) # #1505: o marco da cidade grande
+	var mark := "" if in_small(id) or name == "" else Marks.of(name) # #1505: o marco da cidade grande
 	if mark != "":
 		return {"kind": mark, "roof": "", "pitch": 0.0, "wall": Color.WHITE, "matter": 0, "tiles": Color.WHITE, "name": name}
 	if name == "" or int(info.floors) > 3:
@@ -66,14 +84,14 @@ static func look(info: Dictionary, name: String) -> Dictionary:
 	for entry in LOOKS:
 		for word in entry[0]:
 			if word in said:
-				if not small and entry[1][0] not in ["farmhouse", "barn", "silo", "windmill", "water", "church", "manor", "wing", "rampart", "gate", "bleachers", "welcome"]:
+				if not in_small(id) and entry[1][0] not in ["farmhouse", "barn", "silo", "windmill", "water", "church", "manor", "wing", "rampart", "gate", "bleachers", "welcome"]:
 					return {}
 				var e: Array = entry[1].duplicate()
 				if VARIED.has(e[0]) and not "fazenda" in said: # cada sítio do seu jeito
 					e[3] = VARIED[e[0]][posmod(hash([id, 5]), VARIED[e[0]].size())]
 					e[5] = ROOFS[posmod(hash([id, 6]), ROOFS.size())].to_html(false)
 				return {"kind": e[0], "roof": e[1], "pitch": e[2], "wall": Color(e[3]), "matter": e[4], "tiles": Color(e[5]) if e[5] != "" else Color.WHITE, "name": name}
-	if not small:
+	if not in_small(id):
 		return {}
 	return {"kind": "store", "roof": "flat", "pitch": 0.0, "wall": BRICKS[posmod(hash([id, name]), BRICKS.size())], "matter": 0, "tiles": Color("6f6c67"), "name": name, "id": id}
 

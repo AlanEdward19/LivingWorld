@@ -114,6 +114,20 @@ func prefetch(kind: String, id: String = "", with: int = -1) -> void:
 	slot.done = true
 
 
+## #1616: pede o retrato de um escopo a caminho, que a próxima assinatura dele usa, e devolve já o que `prepare` lê nele (null = não veio).
+func peek(kind: String, id: String) -> Variant:
+	if transport == null or _prefetched.has(_seen_by(_query_of(kind, id), viewer)):
+		return null
+	await prefetch(kind, id, viewer)
+	var slot = _prefetched.get(_seen_by(_query_of(kind, id), viewer))
+	if slot == null or transport.get("closing") == true or not slot.response.get("body") is Dictionary or slot.response.body.get("payload") == null or not prepare.is_valid():
+		return null
+	var job: Callable = prepare.call(slot.response.body)
+	var box: Array = [null]
+	await _joined_off_frame(func() -> void: box[0] = job.call())
+	return box[0] if transport.get("closing") != true else null
+
+
 ## #575: o mesmo pedido feito por quem ainda não tem assinatura (o fundo do título lê o mundo do Continuar): devolve já o pedido em
 ## andamento; entregue a `adopt`, a primeira assinatura do jogo o usa e o retrato não é baixado duas vezes.
 static func ask(from, kind: String, id: String = "") -> Dictionary:

@@ -24,6 +24,7 @@ var kinds: Dictionary = {} ## célula -> "a" | "c" | "+" (cimento de dentro da q
 var plan: Dictionary = {} ## testável: célula da pista -> {down, side, wide, ahead, behind}
 var _roads: Dictionary = {}
 var _taken := -1
+var _paved := 0
 var _spans := -1
 var _highways := 0
 var _paint: ShaderMaterial
@@ -62,7 +63,11 @@ func _process(delta: float) -> void:
 		_highway = load("res://Scenes/render/highway_layer.gd") # `load`: ela estende esta
 	if not is_same(store.roads, _roads) or _highway.version != _highways or _taken != ground.walls.size() or _spans != Grid.spans.size():
 		var fresh: bool = kinds.is_empty() or _highway.version != _highways or _spans != Grid.spans.size() # outro mundo, ou o primeiro desenho: já
+		var same: bool = not fresh and _paved != 0 and _paved == store.paved and _taken == ground.walls.size() # #1616: o retrato novo traz a mesma avenida
+		_paved = store.paved
 		_roads = store.roads
+		if same and not _stale:
+			return
 		_highways = _highway.version
 		_taken = ground.walls.size()
 		_spans = Grid.spans.size()

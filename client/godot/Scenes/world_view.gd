@@ -282,7 +282,7 @@ func _on_reloaded(kind: String) -> void:
 	_drawn_scope = scope_key
 	var bounds := _scope_bounds()
 	_reload_generation += 1
-	_houses = null
+	_houses = store.house_cells if not store.house_cells.is_empty() else null
 	var generation := _reload_generation
 	# #536: trocar de escopo (mundo ↔ cidade) redesenha quase tudo: cada camada vai num quadro (antes, tudo num só: 250–600 ms parados).
 	# Um retrato novo chegando no meio abandona o resto deste: o dele refaz o que mudou. Nos testes (fatias sem limite), tudo junto.
@@ -302,7 +302,7 @@ func _on_reloaded(kind: String) -> void:
 	if staged and not await _next_stage(generation):
 		return
 	started = Time.get_ticks_usec()
-	buildings.rebuild(store, view_center) # diferença por prédio (o que falta entra por fatias, do mais perto)
+	buildings.rebuild(store, view_center if buildings.focus == Vector2.INF or not store.keeps_behind else Vector3(buildings.focus.x, 0, buildings.focus.y)) # diferença por prédio (o que falta entra por fatias, do mais perto)
 	FrameCost.add("reload.buildings", started)
 	if staged and not await _next_stage(generation):
 		return
@@ -320,6 +320,10 @@ func _on_reloaded(kind: String) -> void:
 		_rebuild_fauna()
 	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds], scope_changed):
 		_rebuild_items()
+	FrameCost.add("reload.layers", started)
+	if staged and not await _next_stage(generation):
+		return
+	started = Time.get_ticks_usec()
 	_refresh_wells()
 	if _layer_changed("fairs", [scope_key, store.fairs], scope_changed):
 		_rebuild_fairs()
@@ -339,7 +343,7 @@ func _on_reloaded(kind: String) -> void:
 		if generation != _reload_generation or not is_inside_tree():
 			return
 	started = Time.get_ticks_usec()
-	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers], scope_changed):
+	if _layer_changed("ground", [scope_key, store.ground_hash], scope_changed):
 		ground.rebuild()
 		_fit_shore()
 	FrameCost.add("reload.ground", started)
@@ -417,7 +421,7 @@ func use_nature(nature: Dictionary) -> void:
 func _house_cells() -> Dictionary:
 	if _houses == null:
 		_houses = {}
-		for building in store.buildings.values():
+		for building in store.seen_buildings().values():
 			for entry in building.footprint:
 				_houses[building.cell + entry.cell] = int(building.id)
 	return _houses
@@ -505,11 +509,11 @@ func _rebuild_cars() -> void:
 
 ## Estado novo de prédio: só redesenha os que mudaram de aparência (função, placa, fechado).
 func _on_building_states(ids: Array) -> void:
-	if store.kind != "City":
+	if store.kind != "City" and store.near_buildings.is_empty():
 		return
 	for id in ids:
-		if store.buildings.has(id):
-			buildings.restyle(store.buildings[id], store.building_states.get(id, {}))
+		if store.buildings.has(id) or store.near_buildings.has(id) and buildings.nodes.has(id):
+			buildings.restyle(store.plan_of(id), store.building_states.get(id, {}))
 	fires.scorch(ids)
 	_relabel()
 
@@ -573,14 +577,23 @@ func _rebuild_processes() -> void:
 
 
 func _on_buildings_changed(ids: Array) -> void:
-	_houses = null
-	if store.kind != "City":
+	for id in ids if _houses != null else []: # #1616: só as que mudaram: todas de novo custavam 80 ms
+		for entry in store.plan_of(id).get("footprint", []):
+			_houses[store.plan_of(id).cell + entry.cell] = int(id)
+	if store.kind != "City" and store.near_buildings.is_empty():
 		return
 	for id in ids:
-		if store.buildings.has(id):
-			buildings.redraw(store.buildings[id], store.building_states.get(id, {}))
+		if store.buildings.has(id) or store.near_buildings.has(id):
+			buildings.redraw(store.plan_of(id), store.building_states.get(id, {}))
 	_mark_ground()
 	_relabel()
+
+
+## #1616: chegaram os prédios de uma cidade a caminho: entram na fila, pela distância e pelo rumo, e os quintais deles com o chão.
+func took_ahead() -> void:
+	_houses = null
+	buildings.rebuild(store, Vector3(buildings.focus.x, 0, buildings.focus.y) if buildings.focus != Vector2.INF else view_center)
+	_mark_ground()
 
 
 ## AD-193: a obra andou, parou ou acabou: o canteiro dela redesenha só se a forma mudou (décimo feito, material no lote).
@@ -634,8 +647,8 @@ func city_at(point: Vector3) -> String:
 
 ## Centro de um prédio desenhado (para câmera, seguir e marcadores); Vector3.INF se não está na cena.
 func building_center(id: int) -> Vector3:
-	var info = store.buildings.get(id) if store != null else null
-	if info == null:
+	var info: Dictionary = store.plan_of(id) if store != null else {}
+	if info.is_empty():
 		return Vector3.INF
 	var lo := Vector2i(1 << 20, 1 << 20)
 	var hi := Vector2i(-(1 << 20), -(1 << 20))

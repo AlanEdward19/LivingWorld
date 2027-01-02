@@ -13,6 +13,11 @@ static var _paint: StandardMaterial3D
 static var _light: StandardMaterial3D
 static var _known: Dictionary = {} ## as pontes já achadas neste mundo: a cidade em foco só conhece as ruas dela
 static var _world = null
+static var _wet: Dictionary = {} ## a água já somada à das pontes, para estes rios e estas pontes
+static var _wet_from = null
+static var _wet_spans = null
+static var _learned = null ## as ruas e o rio da última procura
+static var _learned_rivers = null
 
 var _drawn := -1
 
@@ -81,15 +86,29 @@ static func rise_of(span: Dictionary) -> float:
 
 ## Acha as pontes do escopo, soma às já conhecidas do mundo e diz à grade a altura delas.
 static func learn(store) -> void:
-	var world = [store.map_size, store.rivers.size(), store.rivers.keys().slice(0, 1)]
-	if world != _world:
+	var first = null
+	for cell in store.rivers:
+		first = cell
+		break
+	var world = [store.map_size, store.rivers.size(), first]
+	var roads = store.get("roads") # o chão desenhado sem ruas não tem ponte
+	var world_changed: bool = world != _world
+	if world_changed:
 		_world = world
 		_known = {}
-	var roads = store.get("roads") # o chão desenhado sem ruas não tem ponte
-	for span in find(roads if roads != null else {}, store.rivers):
+	elif roads != null and is_same(roads, _learned) and is_same(store.rivers, _learned_rivers) and Grid.spans.is_empty() == _known.is_empty():
+		return # as mesmas ruas e o mesmo rio: nada a achar de novo
+	_learned = roads
+	_learned_rivers = store.rivers
+	var ready: Dictionary = store.bridges if "bridges" in store else {} # #1616: achadas fora do quadro, com a leitura do retrato
+	var grew := world_changed or Grid.spans.is_empty() != _known.is_empty()
+	for span in ready.found if is_same(ready.get("roads"), roads) and is_same(ready.get("rivers"), store.rivers) else find(roads if roads != null else {}, store.rivers):
 		var key := [span.axis, span.wet_from, span.low]
 		if not _known.has(key) or _size(span) > _size(_known[key]): # a cidade em foco pode só conhecer a metade dela: o mundo já disse inteira, e o terreno não é refeito
 			_known[key] = span
+			grew = true
+	if not grew:
+		return
 	var spans := {}
 	for span in _known.values():
 		var entry := [int(span.axis), float(span.from), float(span.to), rise_of(span), span]
@@ -103,7 +122,12 @@ static func learn(store) -> void:
 static func water_of(rivers: Dictionary) -> Dictionary:
 	if Grid.spans.is_empty():
 		return rivers
+	if is_same(rivers, _wet_from) and is_same(Grid.spans, _wet_spans):
+		return _wet
+	_wet_from = rivers
+	_wet_spans = Grid.spans
 	var out := rivers.duplicate()
+	_wet = out
 	for cell: Vector2i in Grid.spans:
 		var span: Dictionary = Grid.spans[cell][4]
 		if cell[span.axis] >= span.wet_from and cell[span.axis] < span.wet_to and not out.has(cell):

@@ -1378,6 +1378,8 @@ func _body_city(id: int) -> String:
 ## a caminho, e o mundo que aparece nessa hora (`on_world_shown`) não pode abrir a cortina (abria sem figura, do alto).
 func enter_last_body() -> bool:
 	var entered := await _enter_last_body()
+	if entered:
+		await _houses_around()
 	resume_body = false
 	cover_entry(false)
 	return entered
@@ -1518,6 +1520,8 @@ func enter_first_of_family() -> bool:
 	if first >= 0:
 		await select_npc(first)
 		await incarnate(first)
+	if player_hud.is_active:
+		await _houses_around()
 	quick_start = false
 	cover_entry(false) # #552: a cortina da abertura esperou o corpo (ou não há ninguém a encarnar)
 	quick_entered = true
@@ -1986,6 +1990,7 @@ func player_neighborhood(center: Vector2) -> Array:
 				var other = world_view.npc_nodes.get(id)
 				if other != null and id != player_hud.npc_id:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
+	obstacles.append_array(world_view.buildings.walls_to_come(center, NEAR_REACH)) # #1616: a casa que ainda não está de pé já barra
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
 	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
 	plan.append_array(world_view.ground.fence_rects(base, player_hud.ground)) # #684: e a cerca do quintal, com o portão; #1441: menos a que o motor deixa passar agora, no pulo
@@ -2599,6 +2604,49 @@ func player_actor() -> Node3D:
 	return null
 
 
+const HOUSES_WAIT_S := 3.0
+const HOUSES_CELLS := 80.0
+
+
+## #1616: a cortina da entrada abre com as casas em volta do corpo já de pé (ou ao fim do prazo), e não com a rua vazia se enchendo.
+func _houses_around() -> void:
+	if FrameCost.unbounded_slices or world_view == null or world_view.buildings == null:
+		return
+	var until := Time.get_ticks_msec() + int(HOUSES_WAIT_S * 1000.0)
+	world_view.buildings.rushed = true
+	while is_inside_tree() and Time.get_ticks_msec() < until and (world_view.staging or world_view.buildings.missing_around(HOUSES_CELLS)):
+		await get_tree().process_frame
+	if is_inside_tree():
+		world_view.buildings.rushed = false
+
+
+## #1616: para onde o corpo vai na tela e a que velocidade: a cidade à frente é pedida e montada antes de ele chegar, e a de trás sai por último.
+func _watch_the_way(delta: float) -> void:
+	if world_view == null or world_view.buildings == null:
+		return
+	var body: bool = player_hud != null and player_hud.is_active
+	var own = player_actor() if body else null
+	var at: Vector2 = Vector2(own.global_position.x, own.global_position.z) / Grid.CELL if own != null and not (stage != null and stage.active) else player_hud.fine if body else Vector2.INF
+	body_scope.moved(at, delta)
+	var on_the_ground: bool = body and rig.mode != rig.ISO
+	store.keeps_behind = on_the_ground
+	store.body_at = at
+	world_view.buildings.near_on = rig.mode != rig.ISO
+	world_view.buildings.look_from(at if on_the_ground and at != Vector2.INF else Vector2(rig.target.x, rig.target.z) / Grid.CELL, body_scope.way if on_the_ground else Vector2.ZERO, delta)
+	if on_the_ground and store.kind in ["City", "World"] and not _seeking_body:
+		var next := body_scope.peek(at, String(store.city.get("id", "")) if store.kind == "City" else "", store.cities, store.near_cities, Time.get_ticks_msec())
+		if next != "":
+			_take_ahead(next)
+
+
+func _take_ahead(city_id: String) -> void:
+	var draft = await stream.peek("City", city_id)
+	if draft == null or not is_inside_tree() or not store.keeps_behind or store.kind == "City" and String(store.city.get("id", "")) == city_id:
+		return
+	if store.take_ahead(draft) > 0:
+		world_view.took_ahead()
+
+
 ## #237: o corpo cruzou a borda da cidade (ou entrou nela): pede já o escopo certo, sem esperar o boneco sumir. Não mexe dentro de casa.
 func _follow_body_scope() -> void:
 	if _inside_by_body < 0:
@@ -2609,7 +2657,7 @@ func _follow_body_scope() -> void:
 func ask_scope(fine: Vector2) -> void:
 	if _seeking_body or _inside_busy or (stage != null and stage.active) or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach)
+	var want: Array = BodyScope.wanted_going(store.kind, fine, body_scope.way, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2688,6 +2736,7 @@ func _bearer_of(id: int) -> int:
 
 func _player_view_effects() -> void:
 	_keep_the_body()
+	_watch_the_way(get_process_delta_time())
 	_follow_body_scope()
 	session.warm_interior_near_body(get_process_delta_time())
 	if player_hud != null and player_hud.is_active and rig.mode != rig.ISO and _inside_by_body < 0 and not stage.active \

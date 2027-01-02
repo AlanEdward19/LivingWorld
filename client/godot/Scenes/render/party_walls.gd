@@ -55,6 +55,10 @@ func drop(id: int) -> Dictionary:
 	return touched
 
 
+func owner_of(cell: Vector2i) -> int:
+	return _owner.get(cell, -1)
+
+
 func clear() -> void:
 	_owner.clear()
 	_plans.clear()

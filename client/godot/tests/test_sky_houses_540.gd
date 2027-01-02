@@ -438,7 +438,9 @@ func test_leaving_the_city_takes_its_lamps_away() -> void:
 	tree.root.add_child(renderer)
 	renderer.upsert(house(1, 4, 6), HOME)
 	check(not renderer.posts.all().is_empty() and not renderer.posts.by_cell.is_empty(), "a casa tem poste")
-	renderer.rebuild({"kind": "World", "buildings": {}, "building_states": {}})
+	var world: RefCounted = preload("res://Store/world_store.gd").new()
+	world.kind = "World"
+	renderer.rebuild(world)
 	eq([renderer.posts.all().size(), renderer.posts.by_cell.size(), renderer.glow.places().size()], [0, 0, 0], "nada da cidade anterior")
 	renderer.free()
 

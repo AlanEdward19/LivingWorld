@@ -7,6 +7,7 @@ extends RefCounted
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const Reach := preload("res://Scenes/render/view_reach.gd") ## #1616
 const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
@@ -64,6 +65,7 @@ var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela che
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
 var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do espaço)
 var effects := {} ## #1320: nível por efeito (`Levels.EFFECTS`), só o que difere da fábrica
+var view_reach := Reach.NORMAL ## #1616: índice em `Reach.NAMES`: até onde a cidade aparece inteira
 var render_scale := 1.0 ## #574: escala da imagem 3D
 var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
@@ -125,6 +127,7 @@ static func load_from(p_path: String = ""):
 	settings.space = clampi(int(file.get_value("view", "space", Space.HIGH)), 0, Space.HIGH)
 	var chosen = file.get_value("view", "effects", {})
 	settings.effects = chosen if chosen is Dictionary else {}
+	settings.view_reach = clampi(int(file.get_value("view", "view_reach", Reach.NORMAL)), 0, Reach.NAMES.size() - 1)
 	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
 	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	settings.zoom_sensitivity = clampf(float(file.get_value("controls", "zoom_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
@@ -174,6 +177,7 @@ func save() -> void:
 	file.set_value("view", "shadows", shadows)
 	file.set_value("view", "space", space)
 	file.set_value("view", "effects", effects)
+	file.set_value("view", "view_reach", view_reach)
 	file.set_value("view", "render_scale", render_scale)
 	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	file.set_value("controls", "zoom_sensitivity", zoom_sensitivity)
@@ -269,6 +273,7 @@ func mark_guide_seen(key: String) -> void:
 func apply(tree: SceneTree) -> void:
 	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles, pad_bindings, tap_dodge)
 	Levels.restore(effects)
+	Reach.use(view_reach)
 	if tree != null and tree.root != null:
 		tree.root.set_meta(UI_SCALE_META, ui_scale)
 		if not tree.root.size_changed.is_connected(fit_interface):

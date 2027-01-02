@@ -57,6 +57,7 @@ const LANGUAGE_NOTE := "Por enquanto o jogo só existe em português; outros idi
 var resolution_pick: OptionButton
 var resolution_note: Label
 var shadows_pick: OptionButton
+var view_reach_pick: OptionButton
 var render_scale_pick: OptionButton
 var space_pick: OptionButton
 var image_note: Label
@@ -199,6 +200,13 @@ func _build_graphics(page: VBoxContainer) -> void:
 	shadows_pick.select(clampi(settings.shadows, 0, GameSettings.SHADOW_HIGH))
 	shadows_pick.item_selected.connect(func(i: int): settings.shadows = i; _changed())
 	_line(page, "Sombras", shadows_pick)
+	view_reach_pick = OptionButton.new() # #1616
+	for name in GameSettings.Reach.NAMES:
+		view_reach_pick.add_item(name)
+	view_reach_pick.select(clampi(settings.view_reach, 0, GameSettings.Reach.NAMES.size() - 1))
+	view_reach_pick.tooltip_text = "Até onde as casas aparecem inteiras para quem anda pela cidade; mais longe pesa mais"
+	view_reach_pick.item_selected.connect(func(i: int): settings.view_reach = i; _changed())
+	_line(page, "Alcance de visão", view_reach_pick)
 	render_scale_pick = OptionButton.new()
 	for value in GameSettings.RENDER_SCALES:
 		var tag := " (nítida)" if value >= 1.0 else " (mais leve)" if value <= 0.5 else ""

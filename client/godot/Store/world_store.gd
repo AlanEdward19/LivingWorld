@@ -42,6 +42,7 @@ const Wells := preload("res://Store/well_book.gd")
 const Fairs := preload("res://Store/fair_book.gd")
 const Emergencies := preload("res://Store/emergency_book.gd")
 const Cars := preload("res://Store/car_book.gd")
+const Bridges := preload("res://Scenes/render/bridges.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
 var kind := ""
@@ -56,6 +57,14 @@ var names: Dictionary = {} ## npc id -> nome (vem do escopo: `observable.name`)
 var cities: Dictionary = {} ## id (String) -> {id,name,location,population,bounds:Rect2i,density}
 var npcs: Dictionary = {} ## id (int) -> {id,cell,action,city,look,relocation,obs,target,intent,intent_target,started}
 var buildings: Dictionary = {} ## id (int) -> {id,type,cell,orientation,floors,footprint:Array,value:int,lodging:{units,occupied,rentPerMonth,nightlyRate}|null}
+## #1616: os prédios à vista que não são da cidade em foco: os da vizinha que o motor manda junto (#1505), os da que ficou para trás e os da que vem à
+## frente. Mesma forma de `buildings`; o estado de cada um está em `building_states`. Quem desenha escolhe pela distância (`plan_of`).
+var near_buildings: Dictionary = {}
+var city_of: Dictionary = {} ## prédio -> cidade, dos da cidade em foco e dos de perto
+var near_cities: Dictionary = {} ## id da cidade -> true: de quem são eles (as ruas delas também são desenhadas)
+var keeps_behind := false ## há um corpo andando: o que sai do retrato segue em `near_buildings` até ficar longe dele (o app liga)
+var body_at := Vector2.INF ## onde ele está (células)
+const BEHIND_CELLS := 400.0 ## além disto do corpo, o que ficou para trás é esquecido na troca seguinte
 var city: Dictionary = {} ## CitySnapshot do escopo cidade: {id,name,location,bounds,indicators}
 var interior: Dictionary = {} ## {building,city,floors,layout:Array[{level,cells}],occupants:Array}
 var processes: Dictionary = {} ## id (int) -> {id,kind,target,progress,descriptor,quality,remaining,cell:Vector2i,has_cell}
@@ -167,6 +176,7 @@ func prepare_snapshot(envelope: Dictionary) -> Callable:
 	draft.finished_works = finished_works
 	draft.map_size = map_size
 	draft.climate_regions = climate_regions
+	draft.bridges = bridges
 	return func() -> Variant:
 		draft._read(envelope)
 		return draft
@@ -182,10 +192,27 @@ func _read(envelope: Dictionary) -> void:
 			_load_world(envelope.payload)
 		"City":
 			_load_city(envelope.payload)
+	plan_hash = {}
+	plan_middle = {}
+	house_cells = {}
+	for bag: Dictionary in [buildings, near_buildings]:
+		for id in bag:
+			for entry in bag[id].footprint:
+				house_cells[bag[id].cell + entry.cell] = id
+			plan_hash[id] = bag[id].hash()
+			plan_middle[id] = middle_of(bag[id])
+	paved = 0
+	for cell in roads:
+		if roads[cell].has("avenue"):
+			paved += hash(cell) * (1 if roads[cell].avenue == "a" else 3)
+	if not is_same(roads, bridges.get("roads")) or not is_same(rivers, bridges.get("rivers")): # #1616: 90 mil células de rua: eram 170 ms no quadro da troca
+		bridges = {"roads": roads, "rivers": rivers, "found": Bridges.find(roads, rivers)}
+	ground_hash = hash([roads, buildings, rivers])
 
 
 ## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
 func _adopt(draft, scope: String) -> void:
+	_keep_behind(draft)
 	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
 	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, fires, marks, leavings, objects, works, wells,
 		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
@@ -199,6 +226,15 @@ func _adopt(draft, scope: String) -> void:
 	buildings = draft.buildings
 	processes = draft.processes
 	building_states = draft.building_states
+	near_buildings = draft.near_buildings
+	near_cities = draft.near_cities
+	city_of = draft.city_of
+	bridges = draft.bridges
+	plan_hash = draft.plan_hash
+	plan_middle = draft.plan_middle
+	paved = draft.paved
+	house_cells = draft.house_cells
+	ground_hash = draft.ground_hash
 	crops = draft.crops
 	animals = draft.animals
 	fauna_groups = draft.fauna_groups
@@ -224,6 +260,76 @@ func _adopt(draft, scope: String) -> void:
 	rivers = draft.rivers
 	climate_regions = draft.climate_regions
 	cities = draft.cities
+
+
+var bridges: Dictionary = {} ## #1616: {roads, rivers, found}: as pontes destas ruas, achadas junto com a leitura do retrato (`Bridges.learn`)
+
+
+var plan_hash: Dictionary = {} ## #1616: id -> hash da planta que veio no retrato, feito com a leitura dele: quem desenha sabe na hora o que não mudou
+var plan_middle: Dictionary = {} ## id -> o meio da planta (células)
+var house_cells: Dictionary = {} ## célula -> prédio, dos que vieram no retrato
+var ground_hash := 0 ## a rua, os prédios e a água do retrato: igual = o chão é o mesmo (a conta custava 150 ms no quadro)
+var paved := 0 ## #1616: a soma das células de avenida do retrato: igual = a mesma avenida, nada a refazer
+
+
+## A planta do prédio, da cidade em foco ou de perto dela; {} = não se conhece.
+func plan_of(id: Variant) -> Dictionary:
+	var own = buildings.get(id)
+	return own if own != null else near_buildings.get(id, {})
+
+
+static func middle_of(info: Dictionary) -> Vector2:
+	var lo := Vector2(info.cell)
+	var hi := lo
+	for entry in info.footprint:
+		lo = lo.min(Vector2(info.cell + entry.cell))
+		hi = hi.max(Vector2(info.cell + entry.cell) + Vector2.ONE)
+	return (lo + hi) / 2.0
+
+
+## Todos os prédios à vista (os da cidade em foco primeiro).
+func seen_buildings() -> Dictionary:
+	if near_buildings.is_empty():
+		return buildings if kind == "City" else {}
+	return buildings.merged(near_buildings) if kind == "City" else near_buildings
+
+
+## #1616: a cidade que o corpo deixa não some com a troca de retrato: as plantas dela passam a ser «de perto» no retrato novo, e quem desenha as retira
+## pela distância. Sem corpo andando (a vista de cima, o título), nada fica.
+func _keep_behind(draft) -> void:
+	if not keeps_behind or body_at == Vector2.INF:
+		return
+	for bag: Dictionary in [buildings, near_buildings]:
+		for id in bag:
+			if not draft.buildings.has(id) and not draft.near_buildings.has(id) and Vector2(bag[id].cell).distance_to(body_at) < BEHIND_CELLS:
+				draft.near_buildings[id] = bag[id]
+				draft.city_of[id] = city_of.get(id, "")
+				if plan_hash.has(id):
+					draft.plan_hash[id] = plan_hash[id]
+					draft.plan_middle[id] = plan_middle[id]
+				if building_states.has(id) and not draft.building_states.has(id):
+					draft.building_states[id] = building_states[id]
+	if not draft.near_buildings.is_empty():
+		draft.near_cities.merge(near_cities)
+		if city.has("id"):
+			draft.near_cities[String(city.id)] = true
+
+
+## #1616: o retrato de uma cidade a caminho, lido antes de ela ser o escopo: os prédios dela entram entre os de perto. Devolve quantos são novos.
+func take_ahead(draft) -> int:
+	var fresh := 0
+	for id in draft.buildings:
+		if not buildings.has(id) and not near_buildings.has(id):
+			fresh += 1
+		if not buildings.has(id):
+			near_buildings[id] = draft.buildings[id]
+			city_of[id] = draft.city_of[id]
+			plan_hash[id] = draft.plan_hash[id]
+			plan_middle[id] = draft.plan_middle[id]
+			if draft.building_states.has(id):
+				building_states[id] = draft.building_states[id]
+	near_cities[String(draft.city.get("id", ""))] = true
+	return fresh
 
 
 ## #956: até quantas células além da borda o corpo do jogador segue no retrato da cidade, com a vila desenhada (o motor diz; 0 = servidor antigo).
@@ -267,6 +373,9 @@ func _load_world(payload: Dictionary) -> void:
 		Lang.place(str(marker.name)) # #1373
 	npcs.clear()
 	buildings.clear()
+	near_buildings = {}
+	near_cities = {}
+	city_of = {}
 	var living: Dictionary = {}
 	for visual in _list(state, "npcs"):
 		living[id_of(visual.id)] = visual
@@ -309,11 +418,21 @@ func _load_city(payload: Dictionary) -> void:
 	for marker in payload.buildings:
 		var id: int = id_of(marker.id)
 		buildings[id] = read_building(id, marker)
+	near_buildings = {}
+	near_cities = {}
+	city_of = {}
+	for id in buildings:
+		city_of[id] = String(city.id)
 	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
-		if buildings.has(id_of(raw.get("id"))):
-			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
+		var id = id_of(raw.get("id"))
+		if buildings.has(id):
+			buildings[id].damage_pm = Parse._i(raw, "damagePm", 0)
 			if raw.get("lot") != null: # #1448: nem o lote: sem isto a cerca que barra o corpo não aparece na tela
-				buildings[id_of(raw.id)].lot = Ground.lot(raw.lot)
+				buildings[id].lot = Ground.lot(raw.lot)
+		elif id != null and raw.get("cityId") is Dictionary and String(id_of(raw.cityId)) != String(city.id): # #1616: o da cidade vizinha (#1505) vinha no retrato e era jogado fora
+			near_buildings[int(id)] = read_building(int(id), raw)
+			near_cities[String(id_of(raw.cityId))] = true
+			city_of[int(id)] = String(id_of(raw.cityId))
 	_load_processes(living if living != null else {})
 	_load_observable(living if living is Dictionary else {})
 	if living is Dictionary and living.get("roads") is Array: # servidor antigo: ficam as ruas do retrato do mundo
@@ -544,9 +663,13 @@ func apply_delta(envelope: Dictionary) -> void:
 	var hurt_only: Array = []
 	for upsert in delta.get("buildingUpserts", []):
 		var id: int = id_of(upsert.id)
-		var known = buildings.get(id)
+		var bag := buildings
 		if kind == "City" and upsert.get("cityId") is Dictionary and String(id_of(upsert.cityId)) != String(city.get("id", "")):
-			continue
+			if not near_cities.has(String(id_of(upsert.cityId))):
+				continue
+			city_of[id] = String(id_of(upsert.cityId))
+			bag = near_buildings # #1616: a obra e a ferida da cidade vizinha também se veem daqui
+		var known = bag.get(id)
 		var fresh: Dictionary = upsert[Ground.READY] if upsert.has(Ground.READY) else read_building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
 		if known != null and _same_but_work(known, fresh):
 			known.work = fresh.work # AD-193: só a obra andou (fração, turma): a obra redesenha pelo `works_changed`
@@ -556,16 +679,18 @@ func apply_delta(envelope: Dictionary) -> void:
 			known.damage_pm = fresh.damage_pm # #692: só a ferida mudou: ela se veste por cima, sem redesenhar a casa
 			hurt_only.append(id)
 			continue
-		buildings[id] = fresh
-		if buildings[id].footprint.is_empty() and known != null: # servidor antigo, só posição: vale o que o snapshot trouxe
-			buildings[id].footprint = known.footprint
-			buildings[id].walls = known.get("walls", [])
-			buildings[id].doors = known.get("doors", [])
-			buildings[id].floors = known.floors
-			buildings[id].value = known.value
-			buildings[id].lodging = known.lodging
-			buildings[id].lot = known.get("lot", {})
-		if buildings[id].footprint.is_empty():
+		bag[id] = fresh
+		plan_hash.erase(id)
+		plan_middle.erase(id)
+		if fresh.footprint.is_empty() and known != null: # servidor antigo, só posição: vale o que o snapshot trouxe
+			fresh.footprint = known.footprint
+			fresh.walls = known.get("walls", [])
+			fresh.doors = known.get("doors", [])
+			fresh.floors = known.floors
+			fresh.value = known.value
+			fresh.lodging = known.lodging
+			fresh.lot = known.get("lot", {})
+		if fresh.footprint.is_empty():
 			pending_footprints[id] = true # sem planta: canteiro até o próximo retrato (nenhuma leitura extra)
 		else:
 			pending_footprints.erase(id)
@@ -578,7 +703,7 @@ func apply_delta(envelope: Dictionary) -> void:
 		burst.tell(self, &"building_states_changed", hurt_only)
 	for removed in delta.get("buildingRemoved", []):
 		var id: int = id_of(removed)
-		if buildings.erase(id):
+		if buildings.erase(id) or near_buildings.erase(id):
 			pending_footprints.erase(id)
 			building_removed.emit(id)
 	var processes_touched := false

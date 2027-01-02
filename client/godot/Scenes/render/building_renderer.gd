@@ -19,6 +19,7 @@ const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const Arcane := preload("res://Scenes/render/arcane_look.gd") ## #1371: castelo, loja torta, cofre... do mundo mágico
+const Reach := preload("res://Scenes/render/view_reach.gd") ## #1616
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Urban := preload("res://Scenes/render/urban_front.gd") ## #1369
@@ -67,17 +68,24 @@ func _init() -> void:
 
 ## #1369: as ruas de quem este desenhista desenha; sem cidade (prévia, cena solta), nenhuma: não as da última cidade aberta.
 func _use_roads() -> void:
-	Urban.roads = _store.roads if _store != null and _store.kind == "City" else {}
+	Urban.roads = _store.roads if _store != null and (_store.kind == "City" or not _store.near_buildings.is_empty()) else {}
 
 
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
 	_use_roads()
-	Country.learn(store.buildings)
+	var all: Dictionary = store.seen_buildings()
+	Country.learn(store.buildings if not store.buildings.is_empty() else all)
+	Country.learn_each(all, store.city_of)
 	_pending.clear()
 	_unplotted.clear()
-	glow.in_city = store.kind == "City"
-	if store.kind != "City":
+	_gone.clear()
+	_recheck.clear()
+	_leaving.clear()
+	if center != Vector3.INF:
+		focus = Vector2(center.x, center.z)
+	glow.in_city = store.kind == "City" or not all.is_empty()
+	if all.is_empty() and store.kind != "City":
 		for id in _floors.keys():
 			_drop_floor(id)
 		for id: int in nodes: # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
@@ -92,33 +100,195 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 		_piece_cache.clear()
 		revision += 1
 		_info_signature.clear()
+		_drawn_info.clear()
 		batches.clear()
 		posts.clear() # #540: a luz e o esbarrão dos postes desta cidade não ficam para a próxima
-		for known: Variant in [_lots, _beside, _stale, _unplotted, _stands, _blind]: # #845
+		for known: Variant in [_plotted, _lots, _beside, _stale, _unplotted, _stands, _blind]: # #845
 			known.clear()
 		return
-	for id in nodes.keys():
-		if not store.buildings.has(id):
-			remove(id)
-	_pending.clear() # #845: os vizinhos de quem saiu entram pela varredura, com os outros
-	for id in store.buildings:
-		if _needs_drawing(store, id):
-			_pending.append(id)
-			_unplotted.append(id)
-		else:
-			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
-			set_heated(int(id), bool(store.building_states.get(id, {}).get("heated", true)))
-			_hurt(int(id), store.buildings[id])
-	if center != Vector3.INF:
-		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
+	for id in nodes:
+		if not all.has(id):
+			_gone.append(id)
 	if Cost.unbounded_slices:
+		for id in _gone:
+			remove(id)
+		_gone.clear()
+		_pending.clear() # #845: os vizinhos de quem saiu entram pela varredura, com os outros
+	for id in all: # a planta que já se conhece não muda nada
+		if not store.plan_hash.has(id) or _plotted.get(id) != store.plan_hash[id]:
+			_unplotted.append(id)
+	_sift(all, true)
+	if Cost.unbounded_slices:
+		_recheck_step(0.0)
 		step(SLICE_MS * 1.5)
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
 
 
+# --- #1616: a cidade em volta de quem anda ------------------------------------------------------------------------------------
+
+var focus := Vector2.INF ## onde está quem olha (células)
+var heading := Vector2.ZERO ## para onde vai, de 0 (parado) a 1 (a rua passa depressa)
+var speed := 0.0 ## células por segundo de tela
+var _sifted_at := Vector2.INF ## onde e com que rumo foi a última triagem
+var _sifted_way := Vector2.ZERO
+var _sifted_level := -1
+var _sift_s := 0.0
+var near_on := true ## os de perto que não são da cidade em foco também se desenham (na vista de cima, não: lá se vê uma cidade por vez)
+var _near_was := true
+var _plotted: Dictionary = {} ## id -> hash da planta já posta em `_lots`
+var _gone: Array = [] ## já fora do retrato: saem aos poucos
+var _recheck: Array = [] ## de pé, à espera de se ver se o retrato novo os mudou
+const RECHECK_MS := 3.0
+var _leaving: Array = [] ## ainda no retrato, mas longe demais
+const SIFT_S := 0.25 ## de quanto em quanto tempo a fila se refaz, com quem anda
+const SIFT_CELLS := 3.0 ## e só se andou isto, ou virou
+const LEAVE_MS := 2.0 ## por quadro, para tirar o que ficou para trás
+const CLOSE_CELLS := 60.0 ## daqui para dentro a casa que falta tem a fatia inteira do quadro; além, a menor
+const FAR_MS := 4.0
+
+
+var rushed := false ## atrás da cortina da entrada: ninguém anda, e a rua em volta precisa ficar pronta logo
+const RUSH_MS := 40.0
+
+
+## Ainda falta casa a até `cells` de quem olha? (a cortina da entrada espera)
+func missing_around(cells: float) -> bool:
+	if _store == null or focus == Vector2.INF:
+		return false
+	return _pending.any(func(id: Variant) -> bool: return not nodes.has(id) and _store.plan_middle.get(id, Vector2.INF).distance_to(focus) < cells)
+
+
+## O app diz a cada quadro onde está quem olha e a que velocidade a rua passa.
+func look_from(at: Vector2, way: Vector2, delta: float) -> void:
+	focus = at
+	speed = way.length()
+	heading = way / maxf(speed, 4.0)
+	_sift_s += delta
+	if _store == null or _sift_s < SIFT_S or Cost.unbounded_slices:
+		return
+	if _sifted_level == Reach.level and _near_was == near_on and _sifted_at.distance_to(at) < SIFT_CELLS and _sifted_way.distance_to(heading) < 0.3:
+		return
+	_sift(_store.seen_buildings())
+
+
+func _middle_of(id: Variant, info: Dictionary) -> Vector2:
+	if not _store.plan_middle.has(id):
+		_store.plan_middle[id] = _store.middle_of(info)
+	return _store.plan_middle[id]
+
+
+func _in_reach(id: Variant, info: Dictionary) -> bool:
+	var own: bool = _store.buildings.has(id)
+	return focus == Vector2.INF or (own or near_on) and _middle_of(id, info).distance_to(focus) <= Reach.cells(own, speed)
+
+
+## Quem entra na fila e em que ordem, e quem sai por estar longe. A cidade em foco tem o alcance dela; a vizinha, o dela (`view_reach.gd`).
+func _sift(all: Dictionary, fresh := false) -> void:
+	var started := Time.get_ticks_usec()
+	_sift_s = 0.0
+	_sifted_at = focus
+	_sifted_way = heading
+	_sifted_level = Reach.level
+	var queue: Array = []
+	var asked := {} # o que um delta mudou e ainda espera a vez
+	for id in _pending:
+		asked[id] = true
+	_leaving.clear()
+	_near_was = near_on
+	var own := Reach.cells(true, speed)
+	var near := Reach.cells(false, speed) if near_on else -1.0
+	var ranks: Array = []
+	for id in all:
+		var away := _middle_of(id, all[id]) - focus if focus != Vector2.INF else Vector2.ZERO
+		var reach := own if _store.buildings.has(id) else near
+		ranks.append([Reach.turn_of(away, heading), id, away.length() <= reach, away.length() <= reach * Reach.SLACK])
+	ranks.sort()
+	var most := Reach.most(_store.buildings.size()) if near_on and not _store.near_buildings.is_empty() else INF
+	var placed := 0
+	for one: Array in ranks:
+		var id: int = one[1]
+		var up := nodes.has(id)
+		if one[2] or up and one[3]:
+			placed += 1
+		if up and (not one[3] or placed > most * 1.1):
+			_leaving.push_front([one[0], id])
+		elif up and not asked.has(id) and not _stale.has(id):
+			if fresh:
+				_recheck.append(id)
+		elif up or one[2] and placed <= most:
+			queue.append(one)
+	_pending = queue.map(func(one: Array) -> Variant: return one[1])
+	Cost.add("building_sift", started)
+
+
+## A casa de pé que veio no retrato novo: se mudou, entra na fila; senão só a luz, a fumaça e a ferida. Aos poucos: a cidade toda custava um quadro.
+func _recheck_step(budget_ms: float) -> void:
+	var started := Time.get_ticks_usec()
+	while not _recheck.is_empty():
+		var id: Variant = _recheck.pop_back()
+		var info: Dictionary = _store.plan_of(id)
+		if nodes.has(id) and not info.is_empty():
+			if _needs_drawing(_store, id, info):
+				if not _pending.has(id):
+					_pending.append(id)
+			else:
+				var state: Dictionary = _store.building_states.get(id, {})
+				set_lit(int(id), bool(state.get("lit", false)))
+				set_heated(int(id), bool(state.get("heated", true)))
+				_hurt(int(id), info)
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+			break
+
+
+## Tira aos poucos quem saiu do retrato e quem ficou longe, do mais longe.
+func _leave_step() -> void:
+	var started := Time.get_ticks_usec()
+	while not _gone.is_empty() or not _leaving.is_empty():
+		var id: int = _gone.pop_back() if not _gone.is_empty() else _leaving.pop_front()[1]
+		if not _store.plan_of(id).is_empty() and nodes.has(id): # a planta fica: o vizinho continua sabendo dele
+			_erase(id)
+			_drop_floor(id)
+			building_hidden.emit(id)
+		else:
+			remove(id)
+		if (Time.get_ticks_usec() - started) / 1000.0 >= LEAVE_MS:
+			break
+
+
+## As paredes perto de `center` (células) do prédio que se conhece e ainda não está de pé: barram o corpo como barrarão depois. [[Rect2, altura]].
+func walls_to_come(center: Vector2, reach: float) -> Array:
+	var out: Array = []
+	if _pending.is_empty() and _unplotted.is_empty() or _store == null:
+		return out
+	var seen := {}
+	var base := Vector2i(center.floor())
+	var far := ceili(reach)
+	var all: Dictionary = _store.seen_buildings() if not _unplotted.is_empty() else {} # as plantas ainda entram: procura em todas
+	for id in all:
+		if not nodes.has(id) and _middle_of(id, all[id]).distance_to(center) < reach + 24.0:
+			seen[id] = true
+	for x in range(-far, far + 1):
+		for y in range(-far, far + 1):
+			var id: int = _lots.owner_of(base + Vector2i(x, y))
+			if id >= 0 and not nodes.has(id):
+				seen[id] = true
+	for id in seen:
+		var info: Dictionary = _store.plan_of(id)
+		if info.is_empty() or not info.get("work", {}).is_empty():
+			continue
+		var cells := {}
+		for entry in info.footprint:
+			cells[info.cell + entry.cell] = entry.material
+		for panel in WallPanels.panels(info.get("walls", []), cells, info.cell):
+			var rect: Rect2 = panel.rect
+			if rect.grow(reach).has_point(center):
+				out.append([rect, int(info.floors) * Grid.floor_height()])
+	return out
+
+
 ## #1504: a cara dos bairros chegou depois dos prédios: todos entram outra vez na fila, do mais perto.
 func repaint(store) -> void:
-	if store == null or store.kind != "City" or nodes.is_empty():
+	if store == null or nodes.is_empty():
 		return
 	for id in nodes:
 		_stale[id] = true
@@ -128,17 +298,16 @@ func repaint(store) -> void:
 ## #308: o chão mudou de altura (um lote novo foi nivelado): só o prédio que ficou fora do patamar dele é redesenhado.
 func settle(store) -> void:
 	for id in nodes.keys():
-		var info = store.buildings.get(id)
-		if info == null or info.footprint.is_empty():
+		var info: Dictionary = store.plan_of(id)
+		if info.is_empty() or info.footprint.is_empty():
 			continue
 		if absf(float(nodes[id].get_meta("level", 0.0)) - PartyWalls.level_of(info)) > 0.01:
 			upsert(info, store.building_states.get(id, {}))
 
 
-func _needs_drawing(store, id: Variant) -> bool:
-	var info: Dictionary = store.buildings[id]
+func _needs_drawing(store, id: Variant, info: Dictionary) -> bool:
 	var state: Dictionary = store.building_states.get(id, {})
-	return _stale.has(id) or not (nodes.has(id) and _info_signature.get(id, -1) == info.hash() \
+	return _stale.has(id) or not (nodes.has(id) and (is_same(_drawn_info.get(id), info) or _info_signature.get(id, -1) == (store.plan_hash[id] if store.plan_hash.has(id) else info.hash())) \
 		and String(dressed.get(id, "")) == signature(state, work_of.call(int(id))))
 
 
@@ -151,17 +320,22 @@ func step(budget_ms: float = SLICE_MS) -> void:
 	if (_pending.is_empty() and _unplotted.is_empty()) or _store == null:
 		return
 	var started := Time.get_ticks_usec()
-	budget_ms = Cost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
+	budget_ms = RUSH_MS if rushed else Cost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
 	while not _unplotted.is_empty(): # #845: as plantas antes: a casa já nasce sabendo dos vizinhos (não se desenha duas vezes)
 		var id = _unplotted.pop_back()
-		if _store.buildings.has(id):
-			_restage(_lots.put(int(id), _store.buildings[id]))
+		var plan: Dictionary = _store.plan_of(id)
+		if not plan.is_empty():
+			_restage(_lots.put(int(id), plan))
+			_plotted[id] = _store.plan_hash.get(id)
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			return
+	if speed > 2.0 and not rushed and not _pending.is_empty() and focus != Vector2.INF and _store.plan_middle.get(_pending[0], focus).distance_to(focus) > CLOSE_CELLS + speed * 1.5:
+		budget_ms = minf(budget_ms, FAR_MS) # #1616: o que ainda está longe não tira quadro de quem anda
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
-		if _store.buildings.has(id) and _needs_drawing(_store, id):
-			upsert(_store.buildings[id], _store.building_states.get(id, {}))
+		var info: Dictionary = _store.plan_of(id)
+		if not info.is_empty() and (nodes.has(id) or _in_reach(id, info)) and _needs_drawing(_store, id, info):
+			upsert(info, _store.building_states.get(id, {}))
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
 	if _pending.is_empty():
@@ -169,6 +343,10 @@ func step(budget_ms: float = SLICE_MS) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _gone.is_empty() or not _leaving.is_empty():
+		_leave_step()
+	if not _recheck.is_empty():
+		_recheck_step(RECHECK_MS)
 	step()
 	_reap()
 	batches.flush(Batches.FLUSH_MS)
@@ -178,6 +356,7 @@ func pending_count() -> int:
 	return _pending.size()
 
 
+var _drawn_info: Dictionary = {} ## id -> a planta desenhada: a mesma (o mesmo dicionário) dispensa a conta do hash
 var _info_signature: Dictionary = {} ## id -> hash da planta desenhada (a diferença do `rebuild`)
 var _lots := PartyWalls.new() ## #845: as plantas da cidade: quem está colado em quem
 var _unplotted: Array = [] ## ids cuja planta ainda não entrou em `_lots`
@@ -191,8 +370,8 @@ var _blind: Dictionary = {}
 
 
 func _stand_of(id: int) -> Dictionary:
-	if not _stands.has(id) and _store != null and _store.buildings.has(id):
-		_stands[id] = PartyWalls.stand(_store.buildings[id], _store.building_states.get(id, {}), _lots.plan_of(id))
+	if not _stands.has(id) and _store != null and not _store.plan_of(id).is_empty():
+		_stands[id] = PartyWalls.stand(_store.plan_of(id), _store.building_states.get(id, {}), _lots.plan_of(id))
 	return _stands.get(id, {})
 
 
@@ -339,6 +518,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	var work: Dictionary = work_of.call(int(info.id))
 	dressed[int(info.id)] = signature(state, work)
 	_info_signature[int(info.id)] = info.hash()
+	_drawn_info[int(info.id)] = info
 	_beside[int(info.id)] = _lots.around(int(info.id))
 	_blind[int(info.id)] = [info, PartyWalls.blind(info, _beside[int(info.id)], _stand_of, _lots.plan_of(int(info.id)).get("cells", {}))]
 	if not work.is_empty() and not info.footprint.is_empty():
@@ -469,7 +649,7 @@ func _sync_floor(id: int) -> void:
 	_drop_floor(id)
 	if not opened.has(id) or not nodes.has(id) or _store == null or not work_of.call(id).is_empty():
 		return
-	var info: Dictionary = _store.buildings.get(id, {})
+	var info: Dictionary = _store.plan_of(id)
 	if info.is_empty() or info.footprint.is_empty():
 		return
 	var tool := SurfaceTool.new()
@@ -855,6 +1035,7 @@ func remove(id: int) -> void:
 	_erase(id)
 	_drop_floor(id)
 	_restage(_lots.drop(id))
+	_plotted.erase(id)
 	_stands.erase(id)
 	if was:
 		building_hidden.emit(id)
@@ -868,6 +1049,7 @@ func _erase(id: int) -> void:
 	batches.drop(id)
 	dressed.erase(id)
 	_info_signature.erase(id)
+	_drawn_info.erase(id)
 	faded.erase(id)
 	_piece_cache.erase(id)
 	posts.drop(id)

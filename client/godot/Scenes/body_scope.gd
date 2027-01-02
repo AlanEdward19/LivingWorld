@@ -49,6 +49,65 @@ static func _city_at(cell: Vector2i, cities: Dictionary, grow: int) -> String:
 	return ""
 
 
+# --- #1616: a cidade à frente entra antes do limite ------------------------------------------------------------------------------------------
+
+const LEAD_S := 4.0 ## a quantos segundos da borda, no passo de agora, a cidade à frente vira a desenhada
+const SENT_EXTRA := 8 ## células além de `reach` a que o motor ainda manda o corpo no retrato dela (o servidor dá 16)
+const PEEK_S := 7.0 ## e a quantos se pede o retrato dela, se o motor não o mandou junto com o de cá
+const PEEK_CELLS := 180.0
+const PEEK_EVERY_MS := 12000
+const JUMP := 500.0 ## células por segundo: acima disto foi salto (entrou noutro corpo, acordou em casa), não passo
+
+var way := Vector2.ZERO ## para onde o corpo vai NA TELA, em células por segundo (a pé, no carro, correndo ou voando)
+var _at := Vector2.INF
+var _peeked: Dictionary = {} ## cidade -> quando se pediu
+
+
+## O corpo foi visto em `at` (células) depois de `delta` segundos.
+func moved(at: Vector2, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var step := (at - _at) / delta if _at != Vector2.INF and at != Vector2.INF else Vector2.INF
+	_at = at
+	if step == Vector2.INF or step.length() > JUMP:
+		way = Vector2.ZERO
+	else:
+		way = way.lerp(step, 1.0 - exp(-delta / 0.25))
+
+
+## A primeira cidade que não é a de onde o corpo está, no caminho de `seconds` à frente e até `most` células ("" = nenhuma).
+static func ahead(fine: Vector2, going: Vector2, cities: Dictionary, seconds: float, most: float) -> String:
+	var far := minf(going.length() * seconds, most)
+	if fine == Vector2.INF or far < 0.5:
+		return ""
+	var here := _city_at(Vector2i(fine.floor()), cities, 0)
+	var dir := going.normalized()
+	var walked := 0.0
+	while walked < far:
+		walked = minf(walked + 4.0, far)
+		var city := _city_at(Vector2i((fine + dir * walked).floor()), cities, 0)
+		if city != "" and city != here:
+			return city
+	return ""
+
+
+## O escopo de quem anda: como `wanted`, mas a cidade à frente entra antes de ele chegar, e não se volta à de trás enquanto o rumo é o dela.
+static func wanted_going(kind: String, fine: Vector2, going: Vector2, city: Dictionary, cities: Dictionary, reach: int) -> Array:
+	var next := ahead(fine, going, cities, LEAD_S, float(reach + SENT_EXTRA)) if reach > 0 else ""
+	if next == "":
+		return wanted(kind, fine, city, cities, reach)
+	return [] if kind == "City" and next == String(city.get("id", "")) else ["City", next]
+
+
+## A cidade a pedir já, por quem vai para ela e ainda não a tem (`known` = as que vieram com o retrato); "" = nenhuma.
+func peek(fine: Vector2, current: String, cities: Dictionary, known: Dictionary, now_ms: int) -> String:
+	var next := ahead(fine, way, cities, PEEK_S, PEEK_CELLS)
+	if next == "" or next == current or known.has(next) or now_ms - int(_peeked.get(next, -PEEK_EVERY_MS)) < PEEK_EVERY_MS:
+		return ""
+	_peeked[next] = now_ms
+	return next
+
+
 ## Já pode pedir o escopo? (um pedido por ASK_EVERY_MS; marca o instante quando devolve true)
 func may_ask(now_ms: int) -> bool:
 	if now_ms - _asked_ms < ASK_EVERY_MS:

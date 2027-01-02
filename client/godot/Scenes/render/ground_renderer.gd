@@ -8,6 +8,7 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const LateFree := preload("res://Contract/late_free.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Pieces := preload("res://Scenes/render/street_pieces.gd")
@@ -80,6 +81,7 @@ func rebuild(animate := false) -> void:
 	_prepared = null
 	if ready_for == null or not is_same(ready_for.roads, store.roads if store != null else null):
 		ready_for = await _sort_roads()
+	LateFree.drop([before if not animate else null, reserved, fords, _shown if not animate else null, lot_cells]) # #1616: soltar 90 mil ruas no quadro parava a tela
 	drawn_roads = ready_for.drawn
 	reserved = ready_for.reserved
 	fords = ready_for.fords
@@ -110,7 +112,7 @@ func _sort_roads(slice_us := 0) -> Dictionary:
 			if not all.has(cell):
 				continue
 			var road: Dictionary = all[cell]
-			if city_id == "" or String(road.city) == city_id or bounds.has_point(cell):
+			if city_id == "" or String(road.city) == city_id or bounds.has_point(cell) or store.near_cities.has(String(road.city)): # #1616: a rua da cidade à vista também
 				if Roads.is_reserve(road):
 					out.reserved[cell] = road
 				elif under_water.is_valid() and under_water.call(cell): # #611: chão batido não fica boiando sobre a água
@@ -412,9 +414,10 @@ var walls: Dictionary = {}
 func rebuild_lots() -> void:
 	lot_cells = {}
 	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "gates": {}, "walls": {}, "fords": false}
-	if store != null and store.kind == "City":
-		lot_cells = Ground.lot_cells(store.buildings)
-		_lots_pass.ids = store.buildings.keys()
+	if store != null and (store.kind == "City" or not store.near_buildings.is_empty()):
+		var all: Dictionary = store.seen_buildings() # #1616: os quintais de perto não somem na troca de cidade
+		lot_cells = Ground.lot_cells(all)
+		_lots_pass.ids = all.keys()
 	_continue_lots()
 
 
@@ -426,9 +429,9 @@ func _continue_lots() -> void:
 	var started := Time.get_ticks_usec()
 	var budget_us := FrameCost.slice_ms(ROAD_SLICE_MS) * 1000.0 # #561: com o que as outras fatias já gastaram no quadro
 	while i < ids.size():
-		var building = store.buildings.get(ids[i]) if store != null else null
+		var building: Dictionary = store.plan_of(ids[i]) if store != null else {}
 		i += 1
-		if building != null:
+		if not building.is_empty():
 			_lot(building)
 		if not FrameCost.unbounded_slices and (i & 7) == 0 and Time.get_ticks_usec() - started >= budget_us and i < ids.size():
 			_lots_pass.i = i
@@ -486,7 +489,7 @@ func _lot(building: Dictionary) -> void:
 			var next: Vector2i = cell + dir
 			if path.has(next) or footprint.has(next) or (street != null and next == street) or drawn_roads.has(next):
 				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y, _lots_pass.walls.has(next))
-	Pieces.access(_add_in_yard, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
+	Pieces.access(_add_in_yard, building, store.plan_of(int(parcel.get("access_via", -1))))
 
 
 ## Cerca de varas no lado `dir` da célula: dois postes e duas travessas.

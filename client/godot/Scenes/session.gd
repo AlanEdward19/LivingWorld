@@ -99,6 +99,10 @@ func _reveal_when_drawn() -> void:
 		await Prewarm.wait_people(app.warm)
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
+	if app.player_hud != null and app.player_hud.is_active:
+		await app._houses_around() # #1616
+		if not is_instance_valid(app) or not app.is_inside_tree():
+			return
 	Avenue.rushed = false
 	app.loading.set_stage(LoadingScreen.OPENING)
 	app.loading.visible = false
