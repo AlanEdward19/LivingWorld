@@ -15,7 +15,7 @@ const OPTIONS := {"names": [{"key": "wands", "title": "Loja de varinhas", "examp
 	"houses": [{"name": "Brasa", "trait": "Impulsivity", "motto": "primeiro"}, {"name": "Raiz", "trait": "Loyalty", "motto": ""}, {"name": "Vidro", "trait": "Openness", "motto": ""}, {"name": "Lâmina", "trait": "Ambition", "motto": ""}, {"name": "Cipó", "trait": "Altruism", "motto": ""}],
 	"coins": [[{"name": "sol", "plural": "sóis", "worth": 12}, {"name": "cobre", "plural": "cobres", "worth": 1}]],
 	"kin": [{"old": "casa antiga", "mixed": "dois lados", "first": "primeiro", "outside": "de fora"}],
-	"limits": {"name": 40, "motto": 80, "minHouses": 2, "maxHouses": 8, "maxPieces": 5, "maxWorth": 100000, "fare": 4, "maxFare": 1000, "every": 3, "minEvery": 1, "maxEvery": 120}}
+	"limits": {"name": 40, "motto": 80, "minHouses": 2, "maxHouses": 8, "maxPieces": 5, "maxWorth": 100000, "fare": 4, "maxFare": 1000, "every": 3, "minEvery": 1, "maxEvery": 120, "families": 5, "maxFamilies": 9}}
 
 
 func _wizard(with_magic: bool) -> Control:
@@ -125,4 +125,14 @@ func test_names_houses_money_and_train_go_to_the_scenario_and_empty_goes_back_to
 	check(not saved.contains("Names"), "o modelo não leva o que é do período")
 	panel.use_template('{"Say":{"school":"Liceu do Jatobá"},"Enabled":false}')
 	eq(_arcana(wizard), '{"Say":{"school":"Liceu do Jatobá"},"Names":"own"}', "o modelo toma o lugar do que se tinha mudado")
+	wizard.free()
+
+
+func test_how_many_families_live_in_the_hidden_village_is_written_and_read_back() -> void:
+	var wizard := _wizard(true)
+	await wizard.custom.magic._open(true)
+	var spin: SpinBox = wizard.custom.magic.find_child("families", true, false)
+	eq([int(spin.value), int(spin.max_value)], [5, 9], "o do mundo e o teto do motor")
+	spin.value = 2
+	check(_arcana(wizard).contains('"Families":2'), "fica no bloco do mundo: %s" % _arcana(wizard))
 	wizard.free()

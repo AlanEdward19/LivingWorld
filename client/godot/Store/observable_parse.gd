@@ -3,6 +3,7 @@ extends RefCounted
 ## manda (snapshot e delta); nenhuma regra de simulação, nenhum valor inventado: campo ausente vira vazio/zero.
 const WorldTime := preload("res://Contract/world_time.gd")
 const LoosePath := preload("res://Scenes/loose/loose_path.gd")
+const Garb := preload("res://Scenes/people/mage_garb.gd")
 
 
 static func cell_of(value: Variant) -> Vector2i:
@@ -130,7 +131,7 @@ static func power(raw: Variant) -> Dictionary:
 	var air: Variant = raw.get("air")
 	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
 		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {},
-		"weak": raw.weak if raw.get("weak") is Dictionary else {}} # #1369: {type, strength 0..100}
+		"weak": raw.weak if raw.get("weak") is Dictionary else {}, "garb": Garb.read(raw.get("garb")), "veiled": raw.get("veiled") == true} # #1369: {type, strength 0..100}
 
 
 ## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros, a

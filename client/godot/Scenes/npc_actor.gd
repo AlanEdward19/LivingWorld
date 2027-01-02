@@ -304,6 +304,11 @@ func _set_cloth(color: Color) -> void:
 	_paint_shirt()
 
 
+## #1371: a veste do mundo mágico pinta também o boneco de longe.
+func apply_garb() -> void:
+	_paint_shirt()
+
+
 ## #316: a peça vestida (`outfit` do ocupante: {kind, name, color?, dirt, condition}; nulo sem o catálogo de roupa). Troca na hora (o fim do uso
 ## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro). Vale para as três fontes (o ocupante, o
 ## observável da rua e a ficha): sujeira e conservação em degraus de 10, como o observável manda, para as fontes concordarem e não repintar à toa.
@@ -342,6 +347,7 @@ func _paint_shirt() -> void:
 	var color: Color = _cloth_base if worn.is_empty() else Look.garment_color(worn, _cloth_base)
 	var dirt := int(worn.get("dirt", 0))
 	var condition := int(worn.get("condition", 100))
+	color = get_meta("garb", {}).get("cloth", color)
 	_shirt.albedo_color = Look.worn_cloth(color, dirt, condition)
 	_shirt.roughness = Look.worn_roughness(dirt, condition)
 	if _belly != null:

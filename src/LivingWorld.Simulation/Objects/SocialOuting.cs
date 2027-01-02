@@ -37,7 +37,7 @@ public static class SocialOuting
     /// alguém de quem ela gosta (o lugar, não a casa dela).</summary>
     internal static bool IsGatheringPlace(WorldState world, Npc npc, CellCoord cell, MarketIndex marketIndex)
     {
-        if (world.FindCity(npc.City) is { } city && city.Location == cell) return true;
+        if (LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) == cell) return true;
         if (marketIndex.IsMarketAt(cell)) return true;
         return !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) && KnownHome(world, npc, cell);
     }
@@ -62,7 +62,7 @@ public static class SocialOuting
     {
         if (world.ObjectCatalog?.Social?.Rules.Outing is not { } rules || npc.CurrentAction is not (LivingWorld.Domain.Behavior.ActionType.Idle or LivingWorld.Domain.Behavior.ActionType.Socialize)) return null;
         var here = npc.CurrentLocation;
-        if (world.FindCity(npc.City)?.Location != here && !WentOutTo(npc, here) || AtHomeIn(world, npc, here)) return null;
+        if (LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) != here && !WentOutTo(npc, here) || AtHomeIn(world, npc, here)) return null;
         return nowMs + rules.AloneGiveUpMin * 60_000L / 2;
     }
 
