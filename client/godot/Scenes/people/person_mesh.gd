@@ -3,6 +3,7 @@ extends RefCounted
 ## duas superfícies (corpo e roupa; cabelo). Só contas em listas: roda numa linha de trabalho, fora do quadro.
 
 const Mold := preload("res://Scenes/people/person_mold.gd")
+const Sewing := preload("res://Scenes/people/garb_sewing.gd")
 const UPPER := 0.283
 const FORE := 0.252
 const ARM := 0.733038 ## 42 graus: o braço aberto do molde
@@ -26,6 +27,7 @@ static func pieces_of(form: Dictionary) -> Array:
 	out.append_array(["pants_boots", "boots", "boot_top"] if form.boots else ["pants_shoes", "shoes"])
 	if String(form.hat) != "":
 		out.append("hat_" + String(form.hat))
+	out.append_array(form.get("extra", [])) # #1371: as peças costuradas
 	return out
 
 
@@ -72,6 +74,8 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	var cloth := {} # o relevo da roupa de cima pronta: o cinto e a barba assentam nela, de qualquer volume e em qualquer nível
 	for name in names:
 		var m = Mold.pieces.get(name)
+		if m == null:
+			m = Sewing.piece(String(name))
 		var level := p_level - 1 if String(name).begins_with("belt") and p_level in [1, 2] else p_level # o cinto é barato, e simplificado ondula
 		if m == null:
 			continue
@@ -331,7 +335,7 @@ static func _still(a: PackedVector3Array, j: PackedVector3Array, bone: PackedInt
 static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: PackedVector3Array, an: PackedVector3Array, col: PackedColorArray, ix: Array, level := 0) -> void:
 	if name.begins_with("hair_") and String(form.hat) != "": # sob o chapéu o cabelo assenta
 		var c: Vector3 = j[4] + Vector3(0, 0.105, -0.004)
-		var line := {"straw": 0.055, "felt": 0.067}.get(form.hat, -1.0) as float
+		var line := {"straw": 0.055, "felt": 0.067, "pointed": 0.055, "wide": 0.055}.get(form.hat, -1.0) as float
 		for i in a.size():
 			var d := a[i] - c
 			if line < 0.0:

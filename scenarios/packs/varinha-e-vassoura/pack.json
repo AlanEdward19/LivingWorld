@@ -3,7 +3,7 @@
   "id": "varinha-e-vassoura",
   "version": 1,
   "name": "Varinha e vassoura",
-  "description": "Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.",
+  "description": "Gente com um dom estuda feitiços, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
   "blocks": {
     "Arcana": {"Enabled": true},
     "Invention": {"Enabled": true, "Chemistry": {}},
@@ -194,6 +194,39 @@
           "Cast": {"EffectId": "nevoa", "WindupMs": 300, "CooldownMs": 120000}
         },
         {
+          "Id": "some-de-vez",
+          "Name": "Some de vez",
+          "Source": "manto antigo",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.veil:1800"],
+          "Costs": ["energy.spend:5"],
+          "Manifestations": ["gente sumindo"],
+          "Cast": {"EffectId": "nevoa", "WindupMs": 200, "CooldownMs": 30000}
+        },
+        {
+          "Id": "voz-do-eco",
+          "Name": "Voz do eco",
+          "Source": "pedra antiga",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.echo:40"],
+          "Costs": ["energy.spend:30"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "bicho-claro", "WindupMs": 1200, "CooldownMs": 3600000}
+        },
+        {
+          "Id": "primeiro-raio",
+          "Name": "Primeiro raio",
+          "Source": "vara antiga",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["combat.projectile:faisca:34:14:40"],
+          "Costs": ["energy.spend:14"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-azul", "WindupMs": 250, "CooldownMs": 3000}
+        },
+        {
           "Id": "voo-de-carro",
           "Name": "Voo de carro",
           "Source": "carro alado",
@@ -204,6 +237,29 @@
           "Manifestations": ["gente voando"],
           "Cast": {"EffectId": "rastro-de-palha", "WindupMs": 600, "CooldownMs": 2000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "chave-de-volta",
+          "Name": "Chave de volta",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.waykey:3"],
+          "Costs": ["energy.spend:30"],
+          "Manifestations": ["gente sumindo"],
+          "Cast": {"EffectId": "nevoa", "WindupMs": 1500, "CooldownMs": 600000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "bolso-sem-fundo",
+          "Name": "Bolso sem fundo",
+          "Source": "maleta sem fundo",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["dimension.pocket-store:20"],
+          "Costs": ["energy.spend:4"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "casca", "WindupMs": 500, "CooldownMs": 3000}
         },
         {
           "Id": "faisca",
@@ -230,15 +286,15 @@
         }
       ],
       "CulturalResponses": [
-        {"CultureId": 1, "Manifestation": "luz na ponta da varinha", "Response": "juram que viram uma luz sair de um graveto", "Reaction": "fear:40"},
-        {"CultureId": 1, "Manifestation": "gente voando", "Response": "apontam para o céu e chamam os outros", "Reaction": "awe:55"},
+        {"CultureId": 1, "Manifestation": "luz na ponta da varinha", "Response": "juram que um graveto acendeu", "Reaction": "fear:40"},
+        {"CultureId": 1, "Manifestation": "gente voando", "Response": "apontam para o céu", "Reaction": "awe:55"},
         {
           "CultureId": 1,
           "Manifestation": "corpo de lobo",
-          "Response": "trancam a porta e falam de um lobo do tamanho de gente",
+          "Response": "falam de um lobo enorme",
           "Reaction": "fear:70"
         },
-        {"CultureId": 1, "Manifestation": "gente sumindo", "Response": "esfregam os olhos: havia alguém ali", "Reaction": "fear:30"}
+        {"CultureId": 1, "Manifestation": "gente sumindo", "Response": "esfregam os olhos", "Reaction": "fear:30"}
       ],
       "Origins": {
         "Artifacts": [
@@ -283,6 +339,36 @@
             "LifeHours": 262800,
             "WearHoursPerUse": 5,
             "Value": 3000
+          },
+          {
+            "Id": "maleta-sem-fundo",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 460, "WidthMm": 340, "HeightMm": 340, "Material": 1, "ZMm": 0}],
+            "Powers": ["bolso-sem-fundo"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 20,
+            "Value": 400
+          },
+          {
+            "Id": "vara-primeira",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 380, "WidthMm": 14, "HeightMm": 14, "Material": 1, "ZMm": 0}],
+            "Powers": ["primeiro-raio"],
+            "Bond": "touch",
+            "LifeHours": 8760000
+          },
+          {
+            "Id": "pedra-do-eco",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 40, "WidthMm": 30, "HeightMm": 30, "Material": 1, "ZMm": 0}],
+            "Powers": ["voz-do-eco"],
+            "Bond": "touch",
+            "LifeHours": 8760000
+          },
+          {
+            "Id": "manto-sem-hora",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 1100, "WidthMm": 320, "HeightMm": 320, "Material": 1, "ZMm": 0}],
+            "Powers": ["some-de-vez"],
+            "Bond": "touch",
+            "LifeHours": 8760000
           }
         ]
       },
@@ -302,7 +388,7 @@
             "Power": "acendalha",
             "Conduit": "varinha",
             "Word": "lume, sobe",
-            "Gesture": "a ponta para cima, sem pressa",
+            "Gesture": "a ponta para cima",
             "Difficulty": 450,
             "Floor": 5,
             "FromAgeYears": 11
@@ -321,7 +407,7 @@
             "Power": "abre-tranca",
             "Conduit": "varinha",
             "Word": "dá licença",
-            "Gesture": "meia volta, como chave",
+            "Gesture": "meia volta",
             "Difficulty": 650,
             "Floor": 10,
             "FromAgeYears": 12
@@ -339,7 +425,7 @@
             "Power": "junta-caco",
             "Conduit": "varinha",
             "Word": "volta a ser um",
-            "Gesture": "dois pontos e uma linha",
+            "Gesture": "dois pontos",
             "Difficulty": 750,
             "Floor": 15,
             "FromAgeYears": 13,
@@ -359,7 +445,7 @@
             "Power": "ferrao",
             "Conduit": "varinha",
             "Word": "sai de perto",
-            "Gesture": "a ponta reta, sem piscar",
+            "Gesture": "a ponta reta",
             "Difficulty": 700,
             "Floor": 20,
             "FromAgeYears": 14,
@@ -369,10 +455,19 @@
             "Power": "bicho-de-luz",
             "Conduit": "varinha",
             "Word": "fica comigo",
-            "Gesture": "uma volta larga, com uma lembrança boa",
+            "Gesture": "uma volta larga",
             "Difficulty": 850,
             "Floor": 25,
             "FromAgeYears": 14
+          },
+          {
+            "Power": "chave-de-volta",
+            "Conduit": "varinha",
+            "Word": "me leva para casa",
+            "Gesture": "três toques",
+            "Difficulty": 850,
+            "Floor": 25,
+            "FromAgeYears": 15
           },
           {
             "Power": "fio-de-marionete",
@@ -418,7 +513,8 @@
             "Price": 3000,
             "Look": "no-carro-alado",
             "Ride": true
-          }
+          },
+          {"Artifact": "maleta-sem-fundo", "FromAgeYears": 18, "PerHome": true, "SharePm": 150, "Shop": 135, "Price": 400}
         ],
         "Classes": [
           {
@@ -441,7 +537,7 @@
             "Hour": 16,
             "Hours": 2,
             "Place": 11,
-            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco", "ferrao", "bicho-de-luz"],
+            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco", "ferrao", "bicho-de-luz", "chave-de-volta"],
             "FromAgeYears": 13,
             "ToAgeYears": 24,
             "Size": 14,
@@ -454,7 +550,7 @@
             "Hour": 10,
             "Hours": 2,
             "Place": 11,
-            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte", "cha-de-lua-mansa"],
+            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte", "cha-de-lua-mansa", "sono-engarrafado"],
             "FromAgeYears": 11,
             "ToAgeYears": 24,
             "Size": 14,
@@ -480,7 +576,7 @@
             "Hour": 16,
             "Hours": 2,
             "Place": 15,
-            "Teaches": ["casca-de-ar", "mao-vazia", "ferrao", "bicho-de-luz"],
+            "Teaches": ["casca-de-ar", "mao-vazia", "ferrao", "bicho-de-luz", "chave-de-volta"],
             "FromAgeYears": 13,
             "ToAgeYears": 24,
             "Size": 14,
@@ -493,7 +589,7 @@
             "Hour": 10,
             "Hours": 2,
             "Place": 15,
-            "Teaches": ["xarope-de-peito", "cha-de-lua-mansa", "tinta-de-sumir"],
+            "Teaches": ["xarope-de-peito", "cha-de-lua-mansa", "tinta-de-sumir", "riso-engarrafado"],
             "FromAgeYears": 11,
             "ToAgeYears": 24,
             "Size": 14,
@@ -556,6 +652,28 @@
             "PerBrew": 80,
             "FromAgeYears": 16,
             "Effects": ["spell.veil:300"]
+          },
+          {
+            "Id": "sono-engarrafado",
+            "Name": "sono engarrafado",
+            "Axis": "dor",
+            "Substances": [{"Substance": 2, "Doses": 3}, {"Substance": 5, "Doses": 1}],
+            "Minutes": 120,
+            "Difficulty": 600,
+            "PerBrew": 75,
+            "FromAgeYears": 13,
+            "Effects": ["npc.sleep:+45"]
+          },
+          {
+            "Id": "riso-engarrafado",
+            "Name": "riso engarrafado",
+            "Axis": "febre",
+            "Substances": [{"Substance": 1, "Doses": 3}, {"Substance": 6, "Doses": 1}],
+            "Minutes": 90,
+            "Difficulty": 550,
+            "PerBrew": 75,
+            "FromAgeYears": 13,
+            "Effects": ["npc.social:+40"]
           }
         ],
         "Society": {
@@ -574,7 +692,7 @@
               "Id": "escola-de-dentro",
               "Name": "Escola de Dentro",
               "Place": 11,
-              "Letter": "Traga uma varinha, roupa quente e coragem para errar. O portão só aparece para quem tem o dom.",
+              "Letter": "Traga varinha, roupa quente e coragem. O portão só aparece para quem tem o dom.",
               "Classes": ["primeiras-luzes", "guarda-e-reparo", "caldeirao"],
               "Houses": [
                 {"Id": "brasa", "Name": "Brasa", "Trait": "Impulsivity", "Motto": "primeiro o passo"},
@@ -587,7 +705,7 @@
               "Id": "colegio-do-vento-alto",
               "Name": "Colégio do Vento Alto",
               "Place": 15,
-              "Letter": "As aulas são de janela aberta. Venha com o cabelo preso e a cabeça solta.",
+              "Letter": "As aulas são de janela aberta. Venha com a cabeça solta.",
               "Classes": ["luz-e-vento", "contra-sombras", "folhas-e-vapores"],
               "Houses": [
                 {"Id": "gaivota", "Name": "Gaivota", "Trait": "Extroversion", "Motto": "alto e em bando"},
@@ -623,7 +741,45 @@
             ],
             "Cores": ["pena de coruja-do-mato", "fio de teia fria", "escama de peixe-lua", "crina de cavalo d'água"]
           },
-          "Paper": {"Name": "A Andorinha Noturna"}
+          "Paper": {"Name": "A Andorinha Noturna"},
+          "Figures": {
+            "Head": {"Title": "grão-mestre das escolas", "FromAgeYears": 60, "Skill": 930},
+            "Lord": {"Title": "senhor do círculo", "Assumed": "Dom Sem-Rosto", "FromAgeYears": 25, "Skill": 880}
+          },
+          "Relics": {
+            "Name": "as três pagas do viajante",
+            "Story": "Um viajante sem pegadas pagou a três vizinhos que o abrigaram: uma vara que não perde, uma pedra que devolve a voz e um manto que olho nenhum atravessa.",
+            "Items": [
+              {"Artifact": "vara-primeira", "Name": "a Vara do Primeiro Raio", "Holder": "head", "As": "varinha", "HelpPm": 350},
+              {"Artifact": "pedra-do-eco", "Name": "a Pedra do Eco", "Holder": "old"},
+              {"Artifact": "manto-sem-hora", "Name": "o Manto da Hora Vazia", "Holder": "old"}
+            ]
+          },
+          "Robes": {
+            "Name": "veste",
+            "Shop": 18,
+            "Price": 30,
+            "Uniform": {"Name": "veste da escola", "Cloth": "1d1b24", "Trim": "c8c8d0", "Hat": "pointed", "Cape": true},
+            "Palette": ["a8321f/e8a23a", "2f6b3a/d8c48a", "2a5fa0/cfe0ee", "5b2a7a/b9bcc6", "1f8a8f/f2e6c8", "d8a51f/2b2b3a", "4f7a24/efe3a0", "8fa6b8/24354a", "c9652b/fff0b8", "6b4a2f/e4d3ad", "15506b/8fd0c8", "7a1f3f/e7c0c8", "4a4f57/e07a2c", "b83b6a/f4e07a", "3a3f8f/e9e27a", "8a5a1f/a8c6a0"],
+            "Styles": [
+              {"Name": "veste do grande mestre", "Cloth": "4b3f8f", "Trim": "e6c25a", "Hat": "pointed", "Cape": true, "Who": "head"},
+              {"Name": "veste do senhor", "Cloth": "0d0d12", "Trim": "5c6470", "Hat": "hood", "Cape": true, "Who": "lord"},
+              {"Name": "veste do círculo", "Cloth": "17161c", "Trim": "3c2a2a", "Hat": "hood", "Cape": true, "Who": "circle"},
+              {"Name": "veste de mestre", "Cloth": "23304a", "Trim": "b9c4d6", "Hat": "pointed", "Cape": true, "Places": [11, 15]},
+              {"Name": "farda do Conselho", "Cloth": "3a1b2a", "Trim": "c8a24a", "Hat": "wide", "Cape": true, "Places": [13, 16]},
+              {"Name": "colete do cofre", "Cloth": "1f2a22", "Trim": "d8b24c", "Places": [12]},
+              {"Name": "avental de taverna", "Cloth": "6b4423", "Trim": "e3cfa4", "Places": [19]},
+              {"Name": "veste de estrelas", "Cloth": "1f2f6b", "Trim": "f0d878", "Hat": "pointed", "Cape": true, "Trait": "Openness"},
+              {"Name": "veste de folhas", "Cloth": "2f5a3a", "Trim": "c9d48a", "Hat": "wide", "Cape": true, "Trait": "Altruism"},
+              {"Name": "veste vinho", "Cloth": "5a1f33", "Trim": "d9b98a", "Hat": "pointed", "Trait": "Ambition"},
+              {"Name": "veste de chuva", "Cloth": "3d5563", "Trim": "cfdde3", "Hat": "wide", "Cape": true, "Trait": "EmotionalStability"},
+              {"Name": "veste de retalhos", "Cloth": "8a4b2a", "Trim": "e8c26b", "Hat": "pointed", "Trait": "Impulsivity"},
+              {"Name": "veste de festa", "Cloth": "6a2f7a", "Trim": "f2c6e0", "Hat": "wide", "Trait": "Extroversion"},
+              {"Name": "veste de estudo", "Cloth": "4a4438", "Trim": "d6cbb0", "Hat": "pointed", "Trait": "Conscientiousness"},
+              {"Name": "veste de andarilho", "Cloth": "4f5b3a", "Trim": "b98f5a", "Hat": "hood", "Cape": true, "Trait": "Loyalty"},
+              {"Name": "veste de lua", "Cloth": "59607a", "Trim": "e9ecf5", "Hat": "wide", "Cape": true, "Trait": "Agreeableness"}
+            ]
+          }
         }
       }
     },
@@ -820,10 +976,10 @@
       ["gente voando", "people flying"],
       ["Faísca", "Spark"],
       ["Voo de vassoura", "Broom Flight"],
-      ["juram que viram uma luz sair de um graveto", "swear they saw a light come out of a twig"],
-      ["apontam para o céu e chamam os outros", "point at the sky and call the others"],
-      ["trancam a porta e falam de um lobo do tamanho de gente", "lock their doors and talk about a wolf the size of a person"],
-      ["esfregam os olhos: havia alguém ali", "rub their eyes: there was someone there"],
+      ["juram que um graveto acendeu", "swear a twig lit up"],
+      ["apontam para o céu", "point at the sky"],
+      ["falam de um lobo enorme", "talk about a huge wolf"],
+      ["esfregam os olhos", "rub their eyes"],
       ["Bento", "Bento"],
       ["Xavier", "Xavier"],
       ["Pedro", "Pedro"],
@@ -855,20 +1011,20 @@
       ["Úrsula", "Úrsula"],
       ["Violeta", "Violeta"],
       ["lume, sobe", "glow, rise"],
-      ["a ponta para cima, sem pressa", "tip up, no rush"],
+      ["a ponta para cima", "tip up"],
       ["vem que eu levo", "come, I'll carry you"],
       ["um laço no ar", "a loop in the air"],
       ["dá licença", "if you please"],
-      ["meia volta, como chave", "a half turn, like a key"],
+      ["meia volta", "a half turn"],
       ["daqui não passa", "no further"],
       ["um círculo curto", "a short circle"],
       ["volta a ser um", "be one again"],
-      ["dois pontos e uma linha", "two dots and a line"],
+      ["dois pontos", "two dots"],
       ["um golpe seco de lado", "a sharp blow to the side"],
       ["sai de perto", "get away"],
-      ["a ponta reta, sem piscar", "tip straight, no blinking"],
+      ["a ponta reta", "tip straight"],
       ["fica comigo", "stay with me"],
-      ["uma volta larga, com uma lembrança boa", "a wide turn, with a happy memory"],
+      ["uma volta larga", "a wide turn"],
       ["a minha vontade", "my will"],
       ["dois dedos que puxam", "two fingers that pull"],
       ["dói mais", "hurt more"],
@@ -892,7 +1048,7 @@
       ["gente de fora", "outsider"],
       ["sóis", "suns"],
       ["Escola de Dentro", "Inner School"],
-      ["Traga uma varinha, roupa quente e coragem para errar. O portão só aparece para quem tem o dom.", "Bring a wand, warm clothes and the courage to make mistakes. The gate only appears to those with the gift."],
+      ["Traga varinha, roupa quente e coragem. O portão só aparece para quem tem o dom.", "Bring a wand, warm clothes and courage. The gate only appears to those with the gift."],
       ["Brasa", "Ember"],
       ["primeiro o passo", "first, the step"],
       ["Raiz", "Root"],
@@ -901,7 +1057,7 @@
       ["Lâmina", "Blade"],
       ["até o fim", "to the end"],
       ["Colégio do Vento Alto", "High Wind College"],
-      ["As aulas são de janela aberta. Venha com o cabelo preso e a cabeça solta.", "Classes are held with the windows open. Come with your hair tied back and your mind loose."],
+      ["As aulas são de janela aberta. Venha com a cabeça solta.", "Classes are held with the windows open. Come with your mind loose."],
       ["Gaivota", "Seagull"],
       ["alto e em bando", "high, and together"],
       ["aceso a noite inteira", "lit all night long"],
@@ -929,18 +1085,58 @@
       ["cobre", "copper"],
       ["Vidro", "Glass"],
       ["Farol", "Lighthouse"],
-      ["«lume, sobe», a ponta para cima, sem pressa", "“glow, rise”, tip up, no rush"],
-      ["«vem que eu levo», um laço no ar", "“come, I'll carry you”, a loop in the air"],
-      ["«dá licença», meia volta, como chave", "“if you please”, a half turn, like a key"],
-      ["«daqui não passa», um círculo curto", "“no further”, a short circle"],
-      ["«volta a ser um», dois pontos e uma linha", "“be one again”, two dots and a line"],
-      ["«larga», um golpe seco de lado", "“let go”, a sharp blow to the side"],
-      ["«sai de perto», a ponta reta, sem piscar", "“get away”, tip straight, no blinking"],
-      ["«fica comigo», uma volta larga, com uma lembrança boa", "“stay with me”, a wide turn, with a happy memory"],
-      ["«a minha vontade», dois dedos que puxam", "“my will”, two fingers that pull"],
-      ["«dói mais», a ponta que gira devagar", "“hurt more”, the tip turning slowly"],
-      ["«acabou a luz», um corte para baixo", "“lights out”, a downward cut"],
-      ["Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.", "People with a gift study wand spells, fly on brooms, brew potions and hide it all from the neighbors."]
+      ["«lume, sobe», a ponta para cima", "glow, rise: tip up"],
+      ["«vem que eu levo», um laço no ar", "come, I'll carry you: a loop in the air"],
+      ["«dá licença», meia volta", "if you please: a half turn"],
+      ["«daqui não passa», um círculo curto", "no further: a short circle"],
+      ["«volta a ser um», dois pontos", "be one again: two dots"],
+      ["«larga», um golpe seco de lado", "let go: a sharp blow to the side"],
+      ["«sai de perto», a ponta reta", "get away: tip straight"],
+      ["«fica comigo», uma volta larga", "stay with me: a wide turn"],
+      ["«a minha vontade», dois dedos que puxam", "my will: two fingers that pull"],
+      ["«dói mais», a ponta que gira devagar", "hurt more: the tip turning slowly"],
+      ["«acabou a luz», um corte para baixo", "lights out: a downward cut"],
+      ["Gente com um dom estuda feitiços, voa de vassoura, faz poções e esconde tudo dos vizinhos.", "Gifted people study spells, fly brooms, brew potions and hide it all from the neighbors."],
+      ["Some de vez", "Gone for Good"],
+      ["Voz do eco", "Echo's Voice"],
+      ["Primeiro raio", "First Bolt"],
+      ["manto antigo", "old cloak"],
+      ["pedra antiga", "old stone"],
+      ["vara antiga", "old rod"],
+      ["grão-mestre das escolas", "grand master of the schools"],
+      ["senhor do círculo", "lord of the circle"],
+      ["Dom Sem-Rosto", "Lord No-Face"],
+      ["as três pagas do viajante", "the traveler's three payments"],
+      ["a Vara do Primeiro Raio", "the Rod of the First Bolt"],
+      ["a Pedra do Eco", "the Echo Stone"],
+      ["o Manto da Hora Vazia", "the Cloak of the Empty Hour"],
+      ["veste", "robe"],
+      ["veste da escola", "school robe"],
+      ["Um viajante sem pegadas pagou a três vizinhos que o abrigaram: uma vara que não perde, uma pedra que devolve a voz e um manto que olho nenhum atravessa.", "A traveler with no footprints paid three neighbors who sheltered him: a rod that does not lose, a stone that gives back the voice and a cloak no eye can cross."],
+      ["veste do grande mestre", "grand master's robe"],
+      ["veste do senhor", "lord's robe"],
+      ["veste do círculo", "circle robe"],
+      ["veste de mestre", "teacher's robe"],
+      ["farda do Conselho", "Council uniform"],
+      ["colete do cofre", "vault vest"],
+      ["avental de taverna", "tavern apron"],
+      ["veste de estrelas", "star robe"],
+      ["veste de folhas", "leaf robe"],
+      ["veste vinho", "wine robe"],
+      ["veste de chuva", "rain robe"],
+      ["veste de retalhos", "patchwork robe"],
+      ["veste de festa", "party robe"],
+      ["veste de estudo", "study robe"],
+      ["veste de andarilho", "wanderer's robe"],
+      ["veste de lua", "moon robe"],
+      ["Chave de volta", "Homeward Key"],
+      ["Bolso sem fundo", "Bottomless Pocket"],
+      ["maleta sem fundo", "bottomless suitcase"],
+      ["maleta-sem-fundo", "bottomless-suitcase"],
+      ["me leva para casa", "take me home"],
+      ["três toques", "three taps"],
+      ["sono engarrafado", "bottled sleep"],
+      ["riso engarrafado", "bottled laughter"]
     ]
   }
 }

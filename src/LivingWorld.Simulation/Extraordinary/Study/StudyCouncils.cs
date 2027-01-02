@@ -59,7 +59,7 @@ internal static class StudyCouncils
             int days = guilty ? council.JailDays * Math.Clamp(page.Taint, 1, 5) : 0;
             ctx.LogEvent(WorldEventKind.PowerTrialHeld, $"{npc.Id.Value}|{charge.Power}|{charge.Seers}|{days}", StudySystem.SystemName);
             string spell = PowerEffects.Find(world, charge.Power)?.Name ?? charge.Power;
-            StudySocietyLife.Tell(world, ctx, guilty ? $"{council.Name} condenou {npc.Name} a {days} dias em {council.PrisonName}, por {spell}." : $"{council.Name} absolveu {npc.Name}, acusado de {spell}: faltou prova.");
+            StudySocietyLife.Tell(world, ctx, guilty ? $"{council.Name} condenou {npc.Name} a {days} dias em {council.PrisonName}, por {spell}." : $"{council.Name} absolveu {npc.Name}, acusado de {spell}: faltou prova.", npc);
             if (!guilty) { StudySocietyLife.Notify(world, npc, $"{council.Name} não achou prova bastante, e você foi solto."); continue; }
             StudySchools.Score(world, page, -20);
             PowerMobility.Land(world, ctx, npc);

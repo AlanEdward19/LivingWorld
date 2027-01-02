@@ -116,6 +116,7 @@ public static class DrawnPlanRules
         var (door, facing) = BuildingFootprintGenerator.DoorOf(footprint);
         var front = new CellCoord(at.X + door.X + facing.X, at.Y + door.Y + facing.Y);
         var own = footprint.Select(c => new CellCoord(at.X + c.Cell.X, at.Y + c.Cell.Y)).ToHashSet();
+        if (CityOccupancy.HiddenOf(world) is { } hidden && CityOccupancy.Secret(hidden, front)) return null; // #1371: a vila escondida tem o caminho dela, e da cidade se chega de trem
         return ReachesStreet(world, city, front, own, built) ? null : $"a porta não alcança a rua: não há caminho a partir de ({front.X}, {front.Y})";
     }
 
@@ -167,8 +168,11 @@ public static class DrawnPlanRules
     {
         static Result<(CellCoord, int, int)?> Fail(string error) => Result<(CellCoord, int, int)?>.Fail(error);
         if (family.Home is { } home) // #1369: o autor disse onde a casa fica
+        {
+            if (home.Shape?.Plan is { } inside && InteriorError(inside, world.ObjectCatalog) is { } wrongInside) return Fail($"{at}.Home.Plan.{wrongInside}");
             return SiteError(world, city, HomeShape(world, home), home.At, home.Orientation, new BuildingId(world.NextBuildingId)) is { } wrong
-                ? Fail($"{at}.Home: {wrong}") : Result<(CellCoord, int, int)?>.Ok((home.At, home.Orientation, 0));
+                ? home.OrAnyLot ? Result<(CellCoord, int, int)?>.Ok(null) /* #1371: o lugar não serve: a família mora onde a cidade der */ : Fail($"{at}.Home: {wrong}") : Result<(CellCoord, int, int)?>.Ok((home.At, home.Orientation, 0));
+        }
         if (family.Plan is not { } plan) return Result<(CellCoord, int, int)?>.Ok(null);
         if (InteriorError(plan, world.ObjectCatalog) is { } interior) return Fail($"{at}.Plan.{interior}");
         if (LotFor(world, city, plan, PopulationSeeder.InitialHouseBuildingTypeId, family.Members.Count) is not { } lot)

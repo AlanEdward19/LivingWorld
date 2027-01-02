@@ -46,12 +46,17 @@ public static partial class ArcanaGenesis
 
     internal static JsonObject Recipe() => HomeLifeLoader.Embedded(Catalog)?[ArcanaPackBlock.Key]?.AsObject() ?? throw new InvalidOperationException($"catálogo {Catalog} ausente");
 
+    private static bool IsLate(JsonNode? entry) => entry!["late"]?.GetValue<bool>() == true;
     internal static bool IsExtra(JsonNode? place) => place!["extra"]?.GetValue<bool>() == true;
 
     /// <summary>Os sorteios deste mundo: um fluxo próprio da semente, para não deslocar nenhum outro.</summary>
     private sealed class Draw(ulong seed)
     {
         private readonly WorldRng _rng = new(seed ^ 0xA2CA_7A13_71D0_0D1EUL);
+        private Draw? _late;
+
+        /// <summary>O fluxo do que entrou depois na receita (<c>late</c>): o mundo de uma semente conserva os nomes e o feitio que já tinha.</summary>
+        public Draw Late => _late ??= new Draw(seed ^ 0x3C6E_F372_FE94_F82BUL);
 
         public int Next(int count) => Math.Min(count - 1, (int)(_rng.NextDouble() * count));
         public bool Flag() => _rng.NextDouble() < 0.5;
@@ -85,7 +90,7 @@ public static partial class ArcanaGenesis
         }
         var places = all.Where(p => !IsExtra(p) || extras.Contains(p)).Select(p =>
         {
-            int cut = draw.Next(2), width = Math.Max(5, Int(p["shape"]!, 0) - cut), depth = Int(p["shape"]!, 1);
+            int cut = IsLate(p) ? 0 : draw.Next(2), width = Math.Max(5, Int(p["shape"]!, 0) - cut), depth = Int(p["shape"]!, 1);
             return new Place(p, Text(p["role"]), Int(p, "type"), Int(p["at"]!, 0), Int(p["at"]!, 1), Int(p, "turn"), width, depth, Int(p["shape"]!, 2));
         }).ToList();
         var street = Area(recipe["Hidden"]!.AsArray().First(h => Text(h!["Key"]) == "street")!);
@@ -145,7 +150,17 @@ public static partial class ArcanaGenesis
     }
 
     /// <summary>O mundo mágico já no mapa, em células dele: os lugares, o que cada nome de área esconde, as duas paradas e as pontas do trilho.</summary>
-    private sealed record Layout(IReadOnlyList<Place> Places, IReadOnlyList<(string Key, Rect At)> Hidden, (int X, int Y) From, (int X, int Y) To, (int X, int Y) Start, (int X, int Y) End, IReadOnlyList<Rect> Water);
+    private sealed record Layout(IReadOnlyList<Place> Places, IReadOnlyList<(string Key, Rect At)> Hidden, (int X, int Y) From, (int X, int Y) To, (int X, int Y) Start, (int X, int Y) End, IReadOnlyList<Rect> Water)
+    {
+        /// <summary>O chão das feras, e as casas de quem só vive aqui.</summary>
+        public Rect? Reserve { get; init; }
+        public (int X, int Y)? Meet { get; init; } // o largo da vila escondida
+        public IReadOnlyList<Place> Homes { get; init; } = [];
+    }
+
+    /// <summary>As casas da vila escondida, ainda nas células da receita.</summary>
+    private static IEnumerable<Place> Cottages(JsonObject recipe) => recipe["Hamlet"] is not JsonObject hamlet ? [] : hamlet["Homes"]!.AsArray().Select((h, i) =>
+        new Place(hamlet, "home", -1 - i, Int(h!, 0), Int(h!, 1), Int(h!, 2), hamlet["Plan"]!["Floors"]![0]!["Rows"]![0]!.GetValue<string>().Length, hamlet["Plan"]!["Floors"]![0]!["Rows"]!.AsArray().Count, 1));
 
     private static Rect Area(JsonNode node) => new(Int(node, "X"), Int(node, "Y"), Int(node, "Width"), Int(node, "Height"));
 
@@ -170,8 +185,21 @@ public static partial class ArcanaGenesis
             }
 
         (root["Cells"], root["Width"], root["Height"]) = (cells, map.Width + width, tall);
+        // o que se abre aqui é em metros: no mapa esquemático, em que cada célula custa horas, ninguém chegaria ao trabalho nem à escola
+        double pace = recipe["CellHours"]?.GetValue<double>() ?? 0;
+        if (pace > 0 && map.Cost.Base > pace * 100)
+        {
+            var cost = Child(root, "CostWeights", () => new JsonObject());
+            (cost["Base"], cost["AltitudeWeight"]) = (pace, pace);
+        }
+
         return new Layout([.. places.Select(p => p with { X = map.Width + p.X, Y = Top(p.Y, p.Depth), Turn = flipped ? 180 - p.Turn : p.Turn })], [.. recipe["Hidden"]!.AsArray().Select(h => (Text(h!["Key"]), At(Area(h))))],
-            Point("From"), Point("To"), Point("Track"), Point("Track", 2), water);
+            Point("From"), Point("To"), Point("Track"), Point("Track", 2), water)
+        {
+            Reserve = recipe["Beasts"] is null ? null : At(Area(recipe["Hidden"]!.AsArray().First(h => Text(h!["Key"]) == "reserve")!)),
+            Meet = recipe["Hamlet"]?["Meet"] is { } meet ? (map.Width + Int(meet, 0), Top(Int(meet, 1), 1)) : null,
+            Homes = [.. Cottages(recipe).Select(p => p with { X = map.Width + p.X, Y = Top(p.Y, p.Depth), Turn = flipped ? 180 - p.Turn : p.Turn })],
+        };
 
         static int Commonest(IEnumerable<int> ids) => ids.GroupBy(id => id).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
     }
@@ -206,7 +234,20 @@ public static partial class ArcanaGenesis
         (int X, int Y) from = Door(station), to = Door(school);
         // da segunda fileira em diante: a soleira da estação é de todos
         hidden.Add(("platform", station.Turn == 0 ? new Rect(from.X - 1, from.Y, 3, 2) : new Rect(from.X - 1, Math.Max(0, from.Y - 1), 3, Math.Min(2, from.Y + 1))));
-        return new Layout([.. places.Select(p => Of(p.Type))], hidden, from, to, from, to, []);
+        var homes = new List<Place>();
+        foreach (var cottage in Cottages(recipe))
+        {
+            if (near.Select(c => cottage with { X = c.X, Y = c.Y, Turn = 0 }).FirstOrDefault(Clear) is not { } lot) break; // serra sem canto livre: a vila escondida é menor
+            done.Add(lot);
+            homes.Add(lot);
+            hidden.Add(("hamlet", Around(lot)));
+        }
+
+        var reserve = Wild(recipe, near, map.Width, map.Height, r => bad[r.X + r.Width, r.Y + r.Height] - bad[r.X, r.Y + r.Height] - bad[r.X + r.Width, r.Y] + bad[r.X, r.Y],
+            r => (r.X > town.X + apart || r.X + r.Width < town.X - apart || r.Y > town.Y + apart || r.Y + r.Height < town.Y - apart)
+                && done.TrueForAll(o => r.X >= o.X + o.Width + Yard || o.X >= r.X + r.Width + Yard || r.Y >= o.Y + o.Depth + Yard || o.Y >= r.Y + r.Height + Yard));
+        if (reserve is { } wild) hidden.Add(("reserve", wild));
+        return new Layout([.. places.Select(p => Of(p.Type))], hidden, from, to, from, to, []) { Reserve = reserve, Homes = homes };
 
         Place Of(int type) => done.Find(d => d.Type == type)!;
         static Rect Around(Place p) => new(Math.Max(0, p.X - Yard), Math.Max(0, p.Y - Yard), p.Width + 2 * Yard, p.Depth + 2 * Yard);

@@ -72,6 +72,18 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
     private static CellCoord? Entrance(WorldState world, LivingWorld.Domain.Ecology.SpeciesBody body, int from)
     {
         int w = world.Map.Width, h = world.Map.Height, around = 2 * (w + h);
+        if (body.Habitat?.Areas is { } areas) // #1371: a fera da reserva não cruza a cidade: aparece lá dentro
+        {
+            var area = areas[from % areas.Count];
+            int cells = area.Width * area.Height, first = (int)(LivingWorld.Domain.Cities.Spatial.StableHash.Mix(from) % (ulong)cells);
+            for (int k = 0; k < cells; k++)
+            {
+                int at = (first + k) % cells;
+                var inside = new CellCoord(area.X + at % area.Width, area.Y + at / area.Width);
+                if (AnimalRoutine.Fits(world, body, inside)) return inside;
+            }
+            return null;
+        }
         for (int k = 0; k < around; k++)
         {
             int along = (from + k) % around;
