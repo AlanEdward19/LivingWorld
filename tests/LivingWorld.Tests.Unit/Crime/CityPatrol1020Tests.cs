@@ -251,7 +251,7 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
         home.CompleteRelocation(city.Id);
         Assert.True(Watching());
 
-        guard.SetWardrobe(new LivingWorld.Domain.Objects.WardrobeState([], 0, 0, 1) { Trip = new LivingWorld.Domain.Objects.ClothesTrip(1, 0, 10_000_000, true) });
+        guard.SetWardrobe(new LivingWorld.Domain.Objects.WardrobeState([], 0, 0, 1, Fresh: false, LastBuyDay: -1) { Trip = new LivingWorld.Domain.Objects.ClothesTrip(1, 0, 10_000_000, true) });
         Assert.Equal((false, false), (Watching(), Walking()));
     }
 
