@@ -266,7 +266,7 @@ public sealed class CrimeSystem : ISimulationSystem
         ScheduleFight(world, ctx, npc, target, "ofensa", rng);
     }
 
-    private static void ScheduleFight(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, WorldRng rng)
+    internal static void ScheduleFight(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, WorldRng rng)
     {
         // briga é de fim de tarde e de noite (convívio, volta do trabalho): entre as 17h e as 22h
         int hpd = world.Calendar.HoursPerDay;

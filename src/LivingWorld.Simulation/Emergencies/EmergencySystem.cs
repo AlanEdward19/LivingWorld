@@ -78,7 +78,7 @@ public sealed class EmergencySystem : ISimulationSystem
     internal static (double Press, string Cause) Need(WorldState world, Npc npc, long now, double far = 0)
     {
         if (CrimeSystem.FamilyHunger(world, npc, now) > 0) return (3, Hunger);
-        if (world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is not null) return (2.5, Debt);
+        if (world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is not null || Organizations.Loansharks.Pressing(world, npc.Id.Value) > 0) return (2.5, Debt);
         if (world.DoubleLives is not null && world.DoubleLifeOf(npc.Id.Value) is { Side: HiddenLife.Outlaw }) return (4, Trade); // #1505: o assalto é o ofício do mascarado
         return CrimeSystem.IsPoor(world, npc) ? (1, Poor) : npc.Wallet.Amount < far && npc.Employer is null ? (0.6, Poor) : (0, "");
     }

@@ -52,6 +52,9 @@ public sealed class Organization
     /// (fora do snapshot) quando não há reserva.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<long>? Heirs { get; private set; }
 
+    /// <summary>#1504: o que devem à família que empresta (<see cref="SharkLoanRules"/>), em ordem de quem deve; nulo (fora do snapshot) enquanto ninguém deve.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<SharkDebt>? Debts { get; set; }
+
     public void SetHeirs(IReadOnlyList<long>? heirs) => Heirs = heirs;
 
     [JsonConstructor]

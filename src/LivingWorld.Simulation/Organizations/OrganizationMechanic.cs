@@ -119,6 +119,11 @@ public static class OrganizationMechanic
     {
         into.Credit(from.Treasury);
         from.TryDebit(from.Treasury);
+        if (from.Debts is { } owed) // #1504: quem ficou com a caixa cobra
+        {
+            into.Debts = [.. (into.Debts ?? []).Concat(owed).OrderBy(d => d.Npc)];
+            from.Debts = null;
+        }
         var members = from.Members.ToList();
         world.Organizations!.End(from, ctx.CurrentTick);
         long ended = ctx.LogEvent(WorldEventKind.OrganizationDissolved, $"{from.Id}|{from.Type}|{from.City.Value}|{members.Count}",

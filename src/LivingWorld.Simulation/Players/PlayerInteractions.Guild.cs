@@ -34,6 +34,11 @@ public static partial class PlayerInteractions
             }
             else if (company && OrganizationMechanic.Ineligible(world, type, organization.City, organization.Profession, npc) is null)
                 uses.Add(new OfferUse("ask", $"Pedir para entrar na {name}", 0, null, false));
+            // #1504: quem empresta a juro alto fala disso com quem está no aperto; quem já deve pode pagar tudo de uma vez
+            if (company && Loansharks.OwedBy(world, npc.Id.Value) is { } owed && owed.Family == organization)
+                uses.Add(new OfferUse("repay", string.Create(CultureInfo.InvariantCulture, $"Pagar tudo o que deve: {owed.Debt.Balance}"), 0, null, false));
+            else if (company && Loansharks.Of(world, organization) is { } lends && Loansharks.Terms(world, organization, lends, npc) is { } loan)
+                uses.Add(new OfferUse("borrow", string.Create(CultureInfo.InvariantCulture, $"Pegar {loan} emprestado e devolver {Loansharks.Due(lends, loan)} em {lends.TermMonths} meses"), 0, null, false));
             // #1504: de quem vive escondido ninguém de fora pergunta: a pergunta já diria quem ele é
             if (member || company && type is { Racket: null, Side: null }) uses.Add(new OfferUse("news", $"Perguntar como vai a {name}", 0, null, false));
             if (uses.Count > 0) offers.Add(Offer(GuildKind, organization.Id, name, uses.Select(u => u.Id).ToList(), at) with { Uses = uses });
@@ -63,6 +68,12 @@ public static partial class PlayerInteractions
                 if (OrganizationMechanic.Refusal(world, ctx, type, organization, npc) is { } why) return Fail($"{PlayerCommands.Conflict} interact: {why}");
                 var admitted = OrganizationMechanic.Admit(world, ctx, organization.Id, npc);
                 return admitted.IsSuccess ? Said($"Você entrou na {offer.Label}") : Fail(admitted.Error!);
+            case "borrow": // #1504
+                return Loansharks.PlayerBorrows(world, ctx, npc, organization) is { } lent ? Said("O dinheiro é seu. Todo mês alguém vem buscar a parcela", lent)
+                    : Fail($"{PlayerCommands.Conflict} interact: a família já não empresta a você");
+            case "repay": // #1504
+                long whole = Loansharks.OwedBy(world, npc.Id.Value)?.Debt.Balance ?? 0;
+                return Loansharks.PlayerPays(world, ctx, npc, whole) is { } cannot ? Fail($"{PlayerCommands.Conflict} interact: {cannot}") : Said("Você não deve mais nada à família", whole);
             case "leave":
                 long left = ctx.LogEvent(WorldEventKind.OrganizationLeft, $"{organization.Id}|{npc.Id.Value}|{organization.Type}", sourceSystem: OrganizationMechanic.SourceSystem);
                 OrganizationMechanic.Depart(world, ctx, organization, npc.Id.Value, left);

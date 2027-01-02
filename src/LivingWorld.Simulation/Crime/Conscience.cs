@@ -74,7 +74,7 @@ internal static class Conscience
         var economy = world.EconomyRules;
         long day = 2 * Math.Max(1, economy.PriceFloor.GetValueOrDefault(economy.FoodResourceId, 1)); // comida e água de um dia
         long mouths = npc.Household is { } id && world.FindHousehold(id) is { } home ? Math.Max(1, home.Members.Count) : 1;
-        long due = world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is { } loan ? Math.Min(loan.Installment, loan.Balance) : 0;
+        long due = world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is { } loan ? Math.Min(loan.Installment, loan.Balance) : Organizations.Loansharks.Pressing(world, npc.Id.Value); // #1504: também a da família do crime
         long missing = Math.Max(due, mouths * day * ReliefDays) - npc.Wallet.Amount;
         if (missing <= 0 || world.Emergencies is not { } ledger) return 0;
         long today = ctx.CurrentTick / world.Calendar.HoursPerDay;

@@ -30,8 +30,12 @@ public sealed record RacketRules
     public int RecruitWalletDays { get; init; } = 20;
     public int MinAge { get; init; } = 18;
 
+    /// <summary>Empréstimo a juro alto; nulo = não empresta.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public SharkLoanRules? Loans { get; init; }
+
     public string? Validate()
     {
+        if (Loans?.Validate() is { } loans) return $"Loans.{loans}";
         foreach (var (name, value) in new[] { (nameof(ProtectionShare), ProtectionShare), (nameof(RefuseChance), RefuseChance), (nameof(SmashShare), SmashShare), (nameof(HushPower), HushPower) })
             if (!(value >= 0 && value <= 1)) return $"{name}: fora de [0,1]";
         if (!(WageShare >= 0 && BribeShare >= 0 && WageShare + BribeShare <= 1)) return "WageShare/BribeShare: somam mais que 1 ou são negativos";

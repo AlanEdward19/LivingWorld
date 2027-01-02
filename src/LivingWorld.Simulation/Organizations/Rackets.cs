@@ -29,7 +29,11 @@ internal static class Rackets
         foreach (var shop in world.Workplaces.Where(w => !w.Closed).OrderBy(w => w.Id.Value).ToList())
             if (Holder(world, families, shop) is { } family) Charge(world, ctx, family, Of(world, family)!, shop);
             else if (shop.TakenIn is not null) shop.CountTakings(); // ninguém cobra aqui: o que entrou nestes meses não se deve a quem vier depois
-        foreach (var family in families) Share(world, family, Of(world, family)!);
+        foreach (var family in families)
+        {
+            Loansharks.Month(world, ctx, family, family.Members.Select(m => Works(world, m.Npc)).OfType<Npc>().ToList());
+            Share(world, family, Of(world, family)!);
+        }
     }
 
     /// <summary>Chefe preso não manda: assume outro pela regra do tipo.</summary>
@@ -198,7 +202,7 @@ internal static class Rackets
     /// <summary>Quanto da chance de a queixa andar sobra (1 = toda): a guarda que a família do acusado comprou não anota.</summary>
     internal static double Heard(WorldState world, CrimeCase crime)
     {
-        if (crime.Motive != Motive || world.Organizations is not { } ledger) return 1;
+        if (crime.Motive is not (Motive or Loansharks.Motive) || world.Organizations is not { } ledger) return 1;
         foreach (var family in ledger.Of(crime.Accused))
         {
             if (!family.IsActive || family.Treasury.Amount <= 0 || Of(world, family) is not { } rules || world.Crime?.Court?.CityOf(crime.City) is not { Guards.Count: > 0 } court) continue;
