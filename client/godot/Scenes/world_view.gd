@@ -139,6 +139,10 @@ func build_next() -> bool:
 			buildings.building_shown.connect(far.building_shown)
 			buildings.building_hidden.connect(far.building_hidden)
 			add_child(far)
+			cities.crown_of = func(id: String, view: Basis, half: float) -> float:
+				var spot: Vector2i = store.cities[id].location if store != null and store.cities.has(id) else Vector2i.ZERO
+				return far.crown(id, Vector3(spot.x + 0.5, Grid.lift_of(spot), spot.y + 0.5), view, half)
+			far.changed.connect(cities.redrawn)
 			npcs = NpcRenderer.new()
 			npcs.name = "NpcRenderer"
 			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)

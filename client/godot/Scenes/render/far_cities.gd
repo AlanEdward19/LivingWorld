@@ -13,6 +13,8 @@ const FADING := preload("res://shaders/world/far_city_fading.gdshader")
 const GLOW := preload("res://shaders/world/far_glow.gdshader")
 
 const SLICE_MS := 2.0
+const TALL := 8 ## andares: daí para cima nenhuma placa tapa o prédio
+const CROWD := 0.85 ## a parte do casario que a placa não tapa
 const FADE_S := 0.3 ## o prédio simples se desfaz por cima do completo
 
 signal changed ## uma cidade entrou, mudou ou saiu do desenho
@@ -21,7 +23,7 @@ static var _night := 0.0
 static var _open: Array[Node] = [] ## as camadas na árvore (a luz da noite vai a todas)
 
 var is_full: Callable = func(_id: int) -> bool: return false ## o modelo completo do prédio já está na tela? (o `world_view` liga ao desenhista dos prédios)
-var cities: Dictionary = {} ## id -> {version, root, skin, fading, states, texture, index, seen, chunks, glow, standing, lit, top}
+var cities: Dictionary = {} ## id -> {version, root, skin, fading, states, texture, index, seen, chunks, glow, standing, lit}
 var _home: Dictionary = {} ## prédio -> cidade
 var _going: Dictionary = {} ## prédio -> quanto ainda aparece, enquanto dá lugar ao completo
 var _queue: Array = [] ## cidades que o motor mandou, à espera da vez
@@ -139,9 +141,23 @@ func drawn(id: String) -> bool:
 	return cities.has(id)
 
 
-## O ponto mais alto da cidade (unidades acima do chão); 0 se ela ainda não está desenhada.
-func top_of(id: String) -> float:
-	return float(cities[id].top) if cities.has(id) else 0.0
+## Até onde os prédios a menos de `half` do meio da cidade (`from`), medido ao longo da tela (`view`), sobem nela: o casario, sem o sítio perdido lá atrás, e todas as torres; 0 se
+## a cidade ainda não está desenhada.
+func crown(id: String, from: Vector3, view: Basis, half: float) -> float:
+	if not cities.has(id) or cities[id].seen.is_empty():
+		return 0.0
+	var low := PackedFloat32Array()
+	var high := 0.01
+	for one: Dictionary in cities[id].seen:
+		var at: Vector2 = Rect2(one.box).get_center()
+		var reach := Vector3(at.x, one.level + one.floors * Grid.floor_height(), at.y) - from
+		if absf(reach.dot(view.x)) > half + maxf(one.box.size.x, one.box.size.y) / 2.0:
+			continue
+		if one.floors >= TALL:
+			high = maxf(high, reach.dot(view.y))
+		low.append(reach.dot(view.y))
+	low.sort()
+	return high if low.is_empty() else maxf(high, low[int((low.size() - 1) * CROWD)])
 
 
 func _wake() -> void:
@@ -348,7 +364,7 @@ static func _mesh(arrays: Array) -> ArrayMesh:
 ## As texturas e os materiais da cidade nova, e o nó dela, ainda escondido.
 func _raise() -> void:
 	var seen: Array = _job.seen
-	var city := {"version": String(_job.raw.version), "raw": _job.raw, "rows": _job.read.rows, "seen": seen, "small": _job.small, "index": {}, "place": {}, "chunks": {}, "lit": {}, "glow": null, "standing": 0, "top": 0.0}
+	var city := {"version": String(_job.raw.version), "raw": _job.raw, "rows": _job.read.rows, "seen": seen, "small": _job.small, "index": {}, "place": {}, "chunks": {}, "lit": {}, "glow": null, "standing": 0}
 	var states := Image.create_empty(maxi(1, seen.size()), 1, false, Image.FORMAT_RG8)
 	for one: Variant in _job.raw.get("lit", []):
 		city.lit[int(one)] = true
@@ -356,7 +372,6 @@ func _raise() -> void:
 		var id: int = seen[i].id
 		city.index[id] = i
 		city.place[id] = Model.key_of(seen[i].box)
-		city.top = maxf(city.top, float(seen[i].floors) * Grid.floor_height())
 		states.set_pixel(i, 0, Color(1.0, 1.0 if city.lit.has(id) else 0.0, 0))
 	city.states = states
 	city.texture = ImageTexture.create_from_image(states)

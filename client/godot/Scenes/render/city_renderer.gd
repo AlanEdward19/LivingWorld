@@ -14,11 +14,20 @@ const MARK_COLOR := Color(0.98, 0.84, 0.48) ## #537: contorno e marco da cidade 
 const LABEL_SCREEN := 0.0009 ## #537: tamanho do pixel da placa por unidade de zoom (≈32 px por linha em 900 px de altura)
 const EDGE_SCREEN := 0.009 ## #537: espessura do contorno por unidade de zoom (≈8 px)
 const MARK_SCREEN := 0.05 ## #537: lado da casinha do marco por unidade de zoom (≈40 px)
+## #1600: com os prédios da cidade desenhados, ela mesma é o marco: a casinha encolhe, a placa também, as duas sobem para trás do casario e a chapa amarela sai.
+const DRAWN_LABEL := 0.62 ## partes do tamanho de antes
+const DRAWN_MARK := 0.55
+## Para onde a placa se afasta quando cobriria outra, em partes do tamanho dela, do mais perto ao mais longe.
+const ASIDE: Array[Vector2] = [Vector2.ZERO, Vector2(0.45, -0.3), Vector2(-0.45, -0.3), Vector2(0, 0.5), Vector2(0.6, -0.75), Vector2(-0.6, -0.75), Vector2(0.5, 0.5), Vector2(-0.5, 0.5), Vector2(0, 1.05),
+	Vector2(0.65, 1.05), Vector2(-0.65, 1.05), Vector2(0, 1.6), Vector2(0, 2.2)]
+const GAP := 0.012 ## folga entre a cidade, a casinha e a placa, por unidade de zoom
 
 var nodes: Dictionary = {} ## id -> Node3D
 var labels ## ActionLabels (rótulo da ação na placa); nulo = número
 var labels_visible := true ## #246: no modo jogador a placa gigante some (o nome do bairro vira um aviso discreto do HUD)
 var zoom := 22.0 ## #537: o zoom da isométrica (altura da vista em células) a que placa, contorno e marco se ajustam
+var crown_of: Callable = func(_id: String, _view: Basis, _half: float) -> float: return 0.0 ## #1600: até onde os prédios atrás da placa sobem na tela a partir do meio da cidade (`far_cities.gd`); 0 = sem prédios
+var _seen: Array = [] ## a câmera para a qual as placas foram arrumadas
 var _drawn := 0 ## as cidades desenhadas (hash): o mesmo mundo não refaz nada
 var _mark_material: StandardMaterial3D
 
@@ -63,6 +72,7 @@ func rebuild(store) -> void:
 	var world: bool = store.kind == "World"
 	visible = world
 	process_mode = Node.PROCESS_MODE_INHERIT if world else Node.PROCESS_MODE_DISABLED
+	set_process(world)
 	if not world:
 		return
 	var signature := hash([store.cities, labels != null])
@@ -137,7 +147,58 @@ func set_zoom(size: float) -> void:
 	if absf(size - zoom) < zoom * 0.02:
 		return
 	zoom = size
+	_seen = []
 	_fit(false)
+
+
+## #1600: uma cidade ganhou, mudou ou perdeu os prédios de longe.
+func redrawn() -> void:
+	_seen = []
+
+
+## #1600: a placa acompanha a câmera: acima do casario como ele aparece na tela, e sem cobrir a placa da outra. Só quando a vista muda.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+		return
+	var view := [camera.global_basis, camera.size, zoom, nodes.size(), labels_visible, _drawn]
+	if view == _seen:
+		return
+	_seen = view
+	_arrange(camera.global_basis.orthonormalized(), camera.size)
+
+
+func _arrange(view: Basis, size: float) -> void:
+	_fit(true)
+	var placed: Array[Rect2] = []
+	var ids := nodes.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return nodes[a].get_node("CityLabel").position.dot(view.y) < nodes[b].get_node("CityLabel").position.dot(view.y)) # de baixo para cima
+	for id: String in ids:
+		var root: Node3D = nodes[id]
+		var label: Label3D = root.get_node("CityLabel")
+		var mark: Node3D = root.get_node("CityMark")
+		var pixel := LABEL_SCREEN * DRAWN_LABEL * size
+		var font := label.font if label.font != null else ThemeDB.fallback_font
+		var wide := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size) * pixel
+		var crown: float = crown_of.call(id, view, wide.x / 2.0)
+		root.get_node("CityPlane").visible = crown <= 0.0 and not Grid.hilly()
+		var foot: Vector3 = mark.get_meta("foot")
+		mark.position = foot
+		if crown <= 0.0:
+			continue
+		mark.scale = Vector3.ONE * MARK_SCREEN * DRAWN_MARK * size
+		label.pixel_size = pixel
+		mark.position = foot + view.y * (crown + GAP * size)
+		var house := Rect2(mark.position.dot(view.x) - mark.scale.x / 2.0, mark.position.dot(view.y), mark.scale.x, mark.scale.y)
+		var spot := Rect2(house.get_center().x - wide.x / 2.0, house.end.y + mark.scale.y * 0.1, wide.x, wide.y)
+		var best := Vector2.ZERO
+		for aside: Vector2 in ASIDE: # o lugar livre mais perto da casinha
+			var there := Rect2(spot.position + aside * spot.size, spot.size)
+			if not placed.any(func(other: Rect2) -> bool: return other.intersects(there)):
+				best = aside * spot.size
+				break
+		placed.append_array([house, Rect2(spot.position + best, spot.size)])
+		label.position = mark.position + view.y * (mark.scale.y * 1.1 + best.y) + view.x * best.x
 
 
 func _fit(_fresh: bool) -> void:
@@ -212,6 +273,7 @@ func _mark(at: Vector3) -> Node3D:
 	var mark := Node3D.new()
 	mark.name = "CityMark"
 	mark.position = at
+	mark.set_meta("foot", at)
 	var wall := MeshInstance3D.new()
 	var body := BoxMesh.new()
 	body.size = Vector3(0.7, 0.55, 0.7)

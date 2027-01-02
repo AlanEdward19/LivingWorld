@@ -295,7 +295,7 @@ static func _tower(brush: Brush, one: Dictionary, middle: Vector3, size: Vector2
 	var base := 0.0
 	for step: Array in (steps if not steps.is_empty() else [[low, height, size]]):
 		top = step[2]
-		brush.box(Vector3(top.x, step[1] - base, top.y), middle + Vector3(0, (step[1] + base) / 2.0, 0), wall, FRONT, one.roof)
+		brush.box(Vector3(top.x, step[1] - base, top.y), middle + Vector3(0, (step[1] + base) / 2.0, 0), wall, FRONT, one.roof if step[1] >= height - 0.01 else wall)
 		base = step[1]
 	_crown(brush, one, middle, top, size, height, luck)
 
