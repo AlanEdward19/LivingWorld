@@ -1796,6 +1796,7 @@
 "Embarcar: %s, até %s (sai em %s s%s)": "Board: %s, to %s (leaves in %s s%s)",
 "Emergencies.Flights '%s': HeightM 40–2000, Mps 10–400, Hours 0–23, WearPm a partir de 0, FailsFromPm 1–1000, ServiceDays a partir de 1 e MassKg acima de 0": "Emergencies.Flights '%s': HeightM 40–2000, Mps 10–400, Hours 0–23, WearPm from 0, FailsFromPm 1–1000, ServiceDays from 1 and MassKg above 0",
 "Emergencies.Tills: CounterDays, BackDays e AlertDays vão de 0 a 365, StakeDays de 0 a 3650 e GuardCells a partir de 0": "Emergencies.Tills: CounterDays, BackDays and AlertDays go from 0 to 365, StakeDays from 0 to 3650 and GuardCells from 0",
+" %s são imposto sobre a poupança da casa.": " %s of it is tax on the household savings.",
 "Emergencies.Tills: StaffRisk, GuardRisk, AlertRisk e StreetRisk vão de 0 a 1000": "Emergencies.Tills: StaffRisk, GuardRisk, AlertRisk and StreetRisk go from 0 to 1000",
 "Emergencies.Tills.Types: cada tipo de lugar uma vez, com Days 0–365, Coins a partir de 0 e Risk 0–1000": "Emergencies.Tills.Types: each place type once, with Days 0–365, Coins from 0 and Risk 0–1000",
 "Emergencies: FarBelowMean e RobberyShare vão de 0 a 1, LedgeGrief acima de 0 até 1, LedgeFloors a partir de 2 e HelpCells a partir de 0": "Emergencies: FarBelowMean and RobberyShare go from 0 to 1, LedgeGrief above 0 up to 1, LedgeFloors from 2 and HelpCells from 0",
