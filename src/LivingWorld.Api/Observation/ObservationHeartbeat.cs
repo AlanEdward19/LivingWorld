@@ -10,7 +10,17 @@ public sealed class ObservationHeartbeat(TimeProvider clock, TimeSpan timeout) :
 {
     private readonly object _lock = new();
     private readonly Dictionary<string, DateTimeOffset> _lastHeartbeatBySource = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _here = new(StringComparer.Ordinal); // quem olha algum lugar do mundo; sobrevive à troca do mundo aberto
     private ITimer? _purgeTimer;
+
+    /// <summary>Alguém está no mundo, num corpo ou só olhando: o cliente no menu não olha lugar nenhum.</summary>
+    public bool Anyone
+    {
+        get { lock (_lock) return _here.Count > 0; }
+    }
+
+    /// <summary>O último que saiu não avisou: o sinal dele venceu.</summary>
+    public bool Lapsed { get; private set; }
 
     public TimeSpan Timeout { get; } = timeout;
 
@@ -38,6 +48,8 @@ public sealed class ObservationHeartbeat(TimeProvider clock, TimeSpan timeout) :
             if (scope is { } value) registry.SetScope(sourceId, value);
             else registry.ClearScope(sourceId);
             _lastHeartbeatBySource[sourceId] = clock.GetUtcNow();
+            if (scope is not null) _here.Add(sourceId);
+            else if (_here.Remove(sourceId)) Lapsed = false;
         }
     }
 
@@ -54,6 +66,7 @@ public sealed class ObservationHeartbeat(TimeProvider clock, TimeSpan timeout) :
         {
             _lastHeartbeatBySource.Remove(sourceId);
             registry.ClearScope(sourceId);
+            if (_here.Remove(sourceId)) Lapsed = true;
         }
     }
 
