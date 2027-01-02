@@ -565,6 +565,8 @@ west = [
     [person("Beto Alencar", M, 24, EXPERT, traits={"Altruism": 90, "Conscientiousness": 44, "Agreeableness": 82, "Openness": 86, "Impulsivity": 62, "RiskAversion": 28, "Loyalty": 88}, look={"SkinTone": 34, "HairTone": 40, "Build": 44, "BodyFrame": 44}, Skills={"1": 30}, Holds=["frasco-do-raio?"])],
     [person("Zé Oeste", M, 56, COP, 0, {"Loyalty": 90, "Conscientiousness": 86}, {"HairTone": 84}), person("Irene Oeste", F, 25, NEWS, 1, {"Openness": 88, "Ambition": 80, "RiskAversion": 20}, Father=0)],
     [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30, "Altruism": 12}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
+    couple(person("Jair Garrido", M, 74, traits={"Altruism": 92, "Conscientiousness": 84, "EmotionalStability": 88, "RiskAversion": 40, "Loyalty": 90}, look={"SkinTone": 30, "HairTone": 90, "Build": 42}, Skills={"1": 70}, Powers=["pe-de-raio-veterano?"]),
+           person("Joana Garrido", F, 71, traits={"Loyalty": 92, "EmotionalStability": 80}, look={"HairTone": 90}), person("Judite Garrido", F, 42, CARE, 1, Mother=1, Father=0)),
     couple(person("Dora Meireles", F, 31, LAB, 1, {"Openness": 92}), person("Nilo Meireles", M, 33, NEWS)),
 ]
 # #1426: nem todo fora da lei mata. Com estes números vai-se até o fim (Geada, Fornalha, Ventania, Volteio, e o Poços lá em cima); quem rouba por vaidade, por graça ou por desespero tem os seus mais altos e para antes
@@ -757,6 +759,8 @@ LIVES = [
      "Secret": "o herói do museu é você, e a sua base fica no último andar dele.", "Dilemmas": ["Contar a Irene quem você é?", "Confiar em Haroldo, que sabe demais sobre você?"]},
     {"Id": "valter", "Person": "Valter Oeste", "Phase": "18 anos, o aprendiz", "Text": "Você mora com a mãe em Pedra-Chave, serve mesas e acabou de descobrir que corre como o seu ídolo.",
      "Secret": "a onda daquela noite também passou por você.", "Dilemmas": ["Correr escondido da sua mãe?", "Enfrentar o bando sozinho, ou pedir ajuda?"]},
+    {"Id": "jair", "Person": "Jair Garrido", "Phase": "74 anos, o que correu primeiro", "Text": "Você foi o mais rápido muito antes do museu. Aposentou-se da perícia, da mesa que hoje é de Beto, e mora com a esposa e a filha.",
+     "Secret": "de capacete de aço, você era o Primeiro Lampejo, e as pernas ainda obedecem.", "Dilemmas": ["Ensinar a Beto o que só você sabe?", "Correr mais uma vez, ou poupar o fôlego, que hoje acaba cedo?"]},
     {"Id": "leonardo", "Person": "Leonardo Neves", "Phase": "41 anos, o chefe do bando", "Text": "Você tem uma irmã, um bando e uma ferramenta que congela o que toca. Nada de poder no corpo: só um plano.",
      "Secret": "de máscara, você é o Capitão Geada.", "Dilemmas": ["Mais um assalto, ou parar enquanto dá?", "Entregar quem corre, agora que você sabe quem ele é?"]},
 ]

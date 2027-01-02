@@ -140,6 +140,13 @@ public static class CityScenarioLoader
                 return Result<CityRules>.Fail("AbsorptionRingCells: inteiro em [0,64]");
             rules = rules with { AbsorptionRingCells = ring };
         }
+        // #1426: "MigrationOpeningWaitDays" opcional (quanto a vaga aberta segura quem veio por ela e está sem casa); sem ele, o padrão
+        if (root["MigrationOpeningWaitDays"] is not null)
+        {
+            if (!TryGetInt(root, "MigrationOpeningWaitDays", out var wait) || wait is < 0 or > 3650)
+                return Result<CityRules>.Fail("MigrationOpeningWaitDays: inteiro em [0,3650]");
+            rules = rules with { MigrationOpeningWaitDays = wait };
+        }
         // AD-173: "CityLayout" opcional (ruas e lotes); sem ele, o padrão ligado.
         if (root["CityLayout"] is not JsonObject layoutNode) return Result<CityRules>.Ok(rules);
         var layout = CityLayoutRanges.Read(layoutNode);
