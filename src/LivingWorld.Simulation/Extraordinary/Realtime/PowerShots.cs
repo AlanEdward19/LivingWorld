@@ -259,7 +259,8 @@ public static class PowerShots
     {
         var from = Muzzle(world, npc);
         double flat = Meters(world, from, new ShotPoint(x, y, from.H));
-        var aim = new ShotPoint(x, y, from.H + flat * Math.Tan(Math.Clamp(pitchDeg, -MaxPitchDeg, MaxPitchDeg) * Math.PI / 180));
+        double turns = Math.Clamp(pitchDeg, -MaxPitchDeg, MaxPitchDeg) / 360;
+        var aim = new ShotPoint(x, y, from.H + flat * DeterministicMath.SinTurns(turns) / DeterministicMath.CosTurns(turns));
         double meters = Meters(world, from, aim);
         return flat <= rangeM && meters > rangeM ? Lerp(from, aim, rangeM * 0.999 / meters) : aim;
     }
