@@ -299,8 +299,9 @@ internal static class Justice
         long maxAge = (long)rules.CaseLifeDays * world.Calendar.HoursPerDay;
         var court = world.CrimeRules.CourtOn;
         long AgeLimit(CrimeCase c) => court is not null && c.SilentTick is not null ? Math.Max(maxAge, (long)court.LateCaseLifeDays * world.Calendar.HoursPerDay) : maxAge;
-        foreach (var crime in ledger.Cases.ToList())
+        for (int i = 0, known = ledger.Cases.Count; i < known; i++) // o caso que nasce hoje entra no fim e fica para amanhã
         {
+            var crime = ledger.Cases[i];
             if (crime.Closed || now - crime.Tick > AgeLimit(crime)) continue;
             // AD-154: o que aconteceu em casa ou às escondidas não corre de boca em boca enquanto ninguém denuncia
             bool quiet = IsPersonal(crime.Kind) && crime.ReportedBy < 0 && crime.Witnesses == 0;
@@ -379,7 +380,7 @@ internal static class Justice
         }
 
         // a vítima de dentro de casa não cala por ser da família (a norma e a dependência já cortam a chance, abaixo)
-        bool kin = (!IsPersonal(crime.Kind) || who.Id.Value != crime.Victim) && Violence.KinOf(world, accused).Exists(n => n.Id == who.Id);
+        bool kin = (!IsPersonal(crime.Kind) || who.Id.Value != crime.Victim) && Violence.IsKin(accused, who);
         double affection = world.Relationships.TryGetValue(new RelationshipKey(who.Id, accused.Id), out var bond) ? bond.Affection : 0;
         // #165: a vítima do crime contra a pessoa que cala não cala de vez: o caso espera a coragem, outra testemunha ou outra vítima
         var late = IsPersonal(crime.Kind) && who.Id.Value == crime.Victim ? world.CrimeRules.CourtOn : null;

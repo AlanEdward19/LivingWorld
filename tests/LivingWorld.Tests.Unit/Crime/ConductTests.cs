@@ -542,6 +542,23 @@ public class ConductTests
         Assert.Equal(takesIn ? 20 : 0, fled);
     }
 
+    /// <summary>A pergunta "é parente?" da denúncia, sem montar a lista, responde o mesmo que a lista dos parentes vivos.</summary>
+    [Fact]
+    public void Asking_if_someone_is_kin_agrees_with_the_list_of_living_kin()
+    {
+        var (world, clock) = ScenarioRunner.Create(3);
+        clock.Run(world, 2 * world.Calendar.HoursPerYear);
+        var people = world.Npcs.ToList();
+        int kin = 0;
+        foreach (var one in people)
+        {
+            var list = Violence.KinOf(world, one).Select(n => n.Id).ToHashSet();
+            kin += list.Count;
+            Assert.All(people, other => Assert.Equal(list.Contains(other.Id), Violence.IsKin(one, other)));
+        }
+        Assert.True(kin > 50, $"só {kin} parentescos: nada foi medido");
+    }
+
     /// <summary>#164: o crime, a busca e a taverna passam pela mesma porta: quem está de cama, o idoso que depende de cuidado e a parida no resguardo não saem.</summary>
     [Fact]
     public void Nobody_bedridden_dependent_or_lying_in_sets_out_on_foot()

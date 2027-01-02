@@ -191,6 +191,12 @@ internal static class Violence
         if (!defense) LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }
 
+    /// <summary>Se <paramref name="other"/>, vivo, está entre os <see cref="KinOf"/> de <paramref name="npc"/>, sem montar a lista.</summary>
+    internal static bool IsKin(Npc npc, Npc other) =>
+        other.IsAlive && other.Id != npc.Id
+        && (npc.Spouse == other.Id || npc.MotherId == other.Id || npc.FatherId == other.Id || other.MotherId == npc.Id || other.FatherId == npc.Id
+            || (npc.MotherId is { } mother && other.MotherId == mother) || (npc.FatherId is { } father && other.FatherId == father));
+
     /// <summary>Parentes vivos próximos (cônjuge, pais, filhos, irmãos), em ordem de id. Uma passada pelos vivos: só em briga.</summary>
     public static List<Npc> KinOf(WorldState world, Npc npc)
     {
