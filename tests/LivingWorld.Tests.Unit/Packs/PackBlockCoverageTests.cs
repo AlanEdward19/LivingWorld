@@ -137,6 +137,7 @@ public class PackBlockCoverageTests
         ["FamilyBeds"] = new("""{"3":{"object":"bed","max":2}}""", Sandbox: true),
         ["FurnishingSwaps"] = new("""{"bigpainting":["painting"]}""", Sandbox: true, Invalid: """{"bigpainting":["nada-disto"]}"""),
         ["HomesBySize"] = new("""[{"id":"sala-larga","has":["sala"],"fromCells":900,"furniture":["plant"]}]""", Sandbox: true),
+        ["Organizations"] = new("""{"Types":[{"Id":"confraria","Name":"Confraria","FoundingMembers":3,"FoundingTrust":70,"MinMembers":2,"AdmissionTrust":30,"JoinPerMonth":0.1,"Succession":"trusted"}]}""", Invalid: """{"Types":[{"Id":"x","FoundingMembers":1,"MinMembers":3}]}"""),
         ["Railways"] = new("""{"Lines":[{"Id":"linha","Name":"Linha","Path":[[0,10],[60,10]],"Stops":[{"Name":"A","At":[2,11]},{"Name":"B","At":[58,11]}]}]}""", Invalid: """{"StayHours":-1}"""),
         ["Rooms"] = new("""{"kinds":[{"id":"adega","weight":0.2}]}""", Sandbox: true),
         ["Needs"] = new("""[{"id":"calma","name":"Calma","start":80,"decayPerHour":1,"urgentBelow":20}]""", Sandbox: true),

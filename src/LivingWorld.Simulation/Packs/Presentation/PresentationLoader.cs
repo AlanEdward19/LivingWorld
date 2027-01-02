@@ -64,7 +64,7 @@ public static partial class PresentationLoader
 
     private static WorldPresentation? Read(JsonObject block, string at)
     {
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null && block["places"] is null && block["rails"] is null && block["plots"] is null && block["houseStyles"] is null) return null;
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null && block["places"] is null && block["rails"] is null && block["plots"] is null && block["houseStyles"] is null && block["districts"] is null) return null;
         var effects = List(block["effects"], $"{at}.effects", MaxEffects, Effect);
         var forms = List(block["forms"], $"{at}.forms", MaxForms, Form);
         Unique(effects.Select(e => e.Id), $"{at}.effects");
@@ -84,8 +84,10 @@ public static partial class PresentationLoader
         Unique((stones ?? []).Select(s => s.Type), $"{at}.stones");
         var plots = block["plots"] is null ? null : List(block["plots"], $"{at}.plots", MaxPlots, Plot);
         var styles = block["houseStyles"] is null ? null : HouseStylesOf(block["houseStyles"], $"{at}.houseStyles");
-        return effects.Count + forms.Count + (styles?.Count ?? 0) + (plots?.Count ?? 0) + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
-            : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null, Plots: plots is { Count: > 0 } ? plots : null, HouseStyles: styles is { Count: > 0 } ? styles : null);
+        var districts = block["districts"] is null ? null : List(block["districts"], $"{at}.districts", MaxDistricts, District);
+        Unique((districts ?? []).Select(d => d.Id), $"{at}.districts");
+        return effects.Count + forms.Count + (districts?.Count ?? 0) + (styles?.Count ?? 0) + (plots?.Count ?? 0) + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
+            : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null, Plots: plots is { Count: > 0 } ? plots : null, HouseStyles: styles is { Count: > 0 } ? styles : null, Districts: districts is { Count: > 0 } ? districts : null);
     }
 
     public const int MaxStones = 32;

@@ -10,7 +10,9 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -28,7 +30,7 @@ public class HeroPacksTests
 {
     private const int Fine = 50;
 
-    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente", "noite-do-raio"];
+    private static readonly string[] Ids = ["brasa-interior", "doze-vidas", "fio-e-telhado", "filho-do-poente", "noite-do-raio", "noite-de-goteira"];
 
     public static TheoryData<string> Packs => new(Ids);
 
@@ -147,10 +149,10 @@ public class HeroPacksTests
         var card = PeriodCards.From(period, "", text);
         Assert.NotEmpty(card.Name);
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
-        Assert.Equal(period == "campina-do-poente" ? [id, "noite-do-raio"] : [id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
+        Assert.Equal(period == "campina-do-poente" ? [id, "noite-do-raio", "noite-de-goteira"] : [id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        bool big = period == "campina-do-poente"; // #1369, #1505: este mundo tem quatro cidades e a parada da estrada, toda a gente delas declarada
-        Assert.InRange(card.InitialPopulation, 60, big ? 240 : 80);
+        bool big = period == "campina-do-poente"; // #1369, #1505, #1504: este mundo tem seis cidades e a parada da estrada, toda a gente delas declarada
+        Assert.InRange(card.InitialPopulation, 60, big ? 330 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -162,10 +164,10 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 37 : 5, staffed.Count(w => w.LocationType.Id < 310)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 e os de Centrolândia e Pedra-Chave (#1505)
+        Assert.Equal(big ? 64 : 5, staffed.Count(w => w.LocationType.Id < 310)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 os sete de Pedra-Chave (#1505) e os 27 de Goteira e Blefaven (#1504)
         Assert.Contains(staffed, w => w.LocationType.Id == 310); // loja de roupa
         Assert.Contains(staffed, w => w.LocationType.Id == 315); // bar
-        Assert.Equal(big ? 3 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
+        Assert.Equal(big ? 5 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
         Assert.All(staffed.Where(w => w.LocationType.Id != 316), w => Assert.NotNull(w.Building)); // #1367: a garagem de ônibus fica fora do mapa
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
@@ -1044,6 +1046,35 @@ public class HeroPacksTests
                 Go(null, wall, 2);
                 s.Fast(3000);
                 Assert.True(PowerMobility.HeightM(world, hero) > 1, $"{power.Id}: {PowerMobility.HeightM(world, hero)} m");
+                break;
+            case "movement.glide": // #1504: do telhado de uma casa até o chão
+                var (roof, below) = world.Buildings.Where(b => b.Position is not null && PowerMobility.HeightM(b) > 3)
+                    .Select(b => (b, Street: PlayerGround.DoorOf(b)!.Value.Doorstep)).First(b => world.Map.TryGetCell(b.Street, out _) && PowerMobility.ObstacleM(world, b.Street) <= 0);
+                Place(world, hero, below);
+                var wall_ = BuildingFootprintGenerator.Generate(roof).Select(c => new CellCoord(roof.Position!.Value.X + c.Cell.X, roof.Position.Value.Y + c.Cell.Y)).MinBy(c => Math.Abs(c.X - below.X) + Math.Abs(c.Y - below.Y));
+                Assert.True(PowerCommands.Use(world, s.Ctx, hero, "subir-pelo-cabo", null, wall_) is { IsSuccess: true, Value.Applied: true });
+                s.Fast(5000);
+                Assert.True(PowerMobility.OnRoof(world, hero), power.Id);
+                int far = Math.Min(8, (int)(PowerMobility.HeightM(world, hero) * 2 / world.Players.CellM)); // quem plana pousa adiante, não ao pé da parede
+                var (ax, ay) = (Math.Sign(below.X - wall_.X), Math.Sign(below.Y - wall_.Y));
+                Go(null, new CellCoord(below.X + ax * far, below.Y + ay * far));
+                s.Fast(6000);
+                Assert.Null(PowerMobility.AirOf(world, hero));
+                Assert.Equal(0, PowerMobility.HeightM(world, hero));
+                break;
+            case "stealth.shadow" or "stealth.smoke":
+                SpellDark.Veil(world, hero, 0);
+                if (key == "stealth.shadow" && !HomeTending.IsDark(world)) world.Weather!.DaylightMinutes = 0;
+                Assert.True(PowerWitness.InView(world, s.Other, hero));
+                Go(null, null);
+                s.Fast((int)power.Cast!.WindupMs + 100);
+                Assert.False(PowerWitness.InView(world, s.Other, hero), power.Id);
+                SpellDark.Veil(world, hero, 0);
+                break;
+            case "spell.torment":
+                Go(s.Other.Id, null);
+                s.Fast((int)power.Cast!.WindupMs + 100);
+                Assert.True(s.Other.Health < 100, $"{power.Id} não assusta");
                 break;
             case "npc.teleport":
                 var there = new CellCoord(s.Start.X + 4, s.Start.Y);

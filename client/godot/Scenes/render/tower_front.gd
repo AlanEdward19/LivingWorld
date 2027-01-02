@@ -29,7 +29,7 @@ static func takes(info: Dictionary, form: Dictionary) -> bool:
 static func front(index: int, lofty := false) -> ShaderMaterial:
 	var key := index * 2 + int(lofty)
 	if not _fronts.has(key):
-		var face: Array = Urban.FACES[index]
+		var face: Array = Urban.face(index)
 		var material := ShaderMaterial.new()
 		material.shader = FRONT
 		material.set_meta("own_paint", true) # `building_mesh.OWN`: o lote guarda a fachada
@@ -39,11 +39,19 @@ static func front(index: int, lofty := false) -> ShaderMaterial:
 		material.set_shader_parameter("ribs", face[3])
 		material.set_shader_parameter("bay", face[4])
 		material.set_shader_parameter("brick", face[5])
+		material.set_shader_parameter("grime", face[6] if face.size() > 6 else 0.0)
 		_fronts[key] = material
 	var material := _fronts[key] as ShaderMaterial
 	material.set_shader_parameter("story", Grid.floor_height())
 	material.set_shader_parameter("lift", Grid.units(Urban.LIFT_M) if lofty else 0.0)
 	return material
+
+
+## #1504: as fachadas a partir deste índice mudaram de dono (outro mundo, outros bairros).
+static func forget(from: int) -> void:
+	for index in _fronts.keys():
+		if int(index) / 2 >= from: # a chave guarda também se o térreo é alto
+			_fronts.erase(index)
 
 
 ## A luz das janelas segue a noite, como a das casas (`day_cycle.gd`).
@@ -94,7 +102,7 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var floors := int(info.floors)
 	var index := Urban.face_of(info, form)
 	var skin := front(index, Urban.lofty(floors, kind))
-	var wall: Color = Urban.FACES[index][0]
+	var wall: Color = Urban.face(index)[0]
 	var trim := _flat(wall.darkened(0.25))
 	var story := Grid.floor_height()
 	var foot := Urban.ground(floors, kind)
@@ -103,7 +111,7 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var luck := absf(float(hash([int(info.id), 5]) % 1000) / 1000.0)
 	_box(root, Vector3(wide.x + 0.14, 0.14, wide.y + 0.14), middle + Vector3(0, foot, 0), trim, "TowerBand") # a cinta em cima do térreo
 	var tiers: Array = [[1.0, 1.0]] # [largura, até que parte da altura]
-	if kind == "press":
+	if kind in ["press", "stone"]:
 		tiers = [[1.0, 0.34], [0.84, 0.7], [0.68, 1.0]]
 	elif kind == "corp":
 		tiers = [[1.0, 0.16], [0.86, 0.72], [0.72, 1.0]]
@@ -126,6 +134,8 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
 		from = to
 	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
+	if floors >= 3 and Urban.District.has_gargoyles(info):
+		Urban.District.perch(root, middle, top, height, trim)
 	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))
 
 
@@ -181,6 +191,35 @@ static func _crown(root: Node3D, kind: String, floors: int, luck: float, middle:
 				letters.modulate = Color("f4dc9a")
 				letters.outline_modulate = Color("2a2113")
 				root.add_child(letters)
+			return
+		"stone": # #1504: degraus de pedra, quatro pináculos e a agulha
+			_box(root, Vector3(small * 0.72, foot * 1.4, small * 0.72), roof + Vector3(0, foot * 0.7, 0), _flat(wall), "TowerHouse")
+			_spire(root, small * 0.5, foot * 3.2, roof + Vector3(0, foot * 3.0, 0), _flat(wall.darkened(0.4), 0.2))
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					_spire(root, 0.7, foot * 1.5, roof + Vector3(x * (top.x * 0.5 - 0.6), foot * 0.75, z * (top.y * 0.5 - 0.6)), _flat(wall.darkened(0.25)))
+			_mast(root, roof + Vector3(0, foot * 4.4, 0), foot * 1.2)
+			return
+		"cathedral": # o telhado da nave, as duas torres da frente com agulha e a rosácea
+			var along_out := out.abs()
+			var side_way := Vector3(out.z, 0, out.x).abs()
+			var deep: float = top.x if out.x != 0.0 else top.y
+			var broad: float = top.y if out.x != 0.0 else top.x
+			var nave := MeshInstance3D.new()
+			var ridge := PrismMesh.new()
+			ridge.size = Vector3(broad, foot * 2.2, deep)
+			nave.mesh = ridge
+			nave.material_override = _flat(Color("2f3538"), 0.1)
+			nave.basis = Basis(Vector3.UP, atan2(out.x, out.z))
+			nave.position = roof + Vector3(0, foot * 1.1, 0)
+			_named(root, nave, "TowerNave")
+			for hand: float in [-1.0, 1.0]:
+				var bell: Vector3 = roof + out * (deep * 0.5 - broad * 0.13) + side_way * hand * broad * 0.37
+				_box(root, Vector3(broad * 0.26, foot * 3.0, broad * 0.26), bell + Vector3(0, foot * 1.5, 0), _flat(wall), "TowerHouse")
+				_spire(root, broad * 0.19, foot * 3.4, bell + Vector3(0, foot * 4.7, 0), _flat(Color("2f3538"), 0.2))
+			_round(root, broad * 0.17, 0.3, roof + out * (deep * 0.5) + Vector3(0, -foot * 1.2, 0), out, _flat(wall.darkened(0.35)))
+			_round(root, broad * 0.14, 0.4, roof + out * (deep * 0.5) + Vector3(0, -foot * 1.2, 0), out, _flat(Color("5a3f6e"), 0.4))
+			_box(root, along_out * 0.24 + side_way * 0.24 + Vector3(0, foot * 0.9, 0), roof + Vector3(0, foot * 2.6, 0), grey, "TowerMast")
 			return
 		"corp": # a cunha de vidro negro, as quatro arestas acesas e o emblema com a inicial do dono
 			var peak := foot * 5.0

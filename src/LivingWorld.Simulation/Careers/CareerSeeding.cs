@@ -18,6 +18,8 @@ public static class CareerSeeding
 
     public static Result<Unit> Seed(WorldState world, JsonObject root)
     {
+        var owned = SeedOwners(world, root);
+        if (!owned.IsSuccess) return owned;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);
         if (node is not JsonArray list) return Result<Unit>.Fail("CareerStart: precisa ser uma lista");
         if (CareerWork.CatalogOf(world) is not { } catalog) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
@@ -39,6 +41,29 @@ public static class CareerSeeding
         if (catalog.Rules.OpeningStaffIsPost && world.Careers is { } ledger) // #1426: o quadro de cada local é a equipe com que ele abre
             ledger.Posts = [.. ledger.Jobs.Where(j => catalog.Find(j.Career) is { OnSite: true }).GroupBy(j => (j.Employer, j.Career)).OrderBy(g => g.Key.Employer).ThenBy(g => g.Key.Career, StringComparer.Ordinal)
                 .Select(g => new StaffPost { Employer = g.Key.Employer, Career = g.Key.Career, People = g.Count() })];
+
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#1504: o bloco opcional <c>Owners</c> = [{Member, Workplace, Purse}]: de quem é o lugar (o mesmo índice de <c>CareerStart[].Employer</c>) e, se dito, quanto essa pessoa tem na bolsa quando o mundo abre.</summary>
+    private static Result<Unit> SeedOwners(WorldState world, JsonObject root)
+    {
+        if (root["Owners"] is not { } node) return Result<Unit>.Ok(Unit.Value);
+        if (node is not JsonArray list) return Result<Unit>.Fail("Owners: precisa ser uma lista");
+        for (int i = 0; i < list.Count; i++)
+        {
+            var at = $"Owners[{i}]";
+            if (list[i] is not JsonObject o || o["Member"]?.ToString() is not { Length: > 0 } member || o["Workplace"] is not JsonValue v || !v.TryGetValue(out int index) || index < 0)
+                return Result<Unit>.Fail($"{at}: {{Member, Workplace}}");
+            if (world.Npcs.FirstOrDefault(n => n.Name == member) is not { } npc) return Result<Unit>.Fail($"{at}.Member: '{member}' não existe nas famílias autoradas");
+            if (npc.AgeYears(world.CurrentDate) < 18) return Result<Unit>.Fail($"{at}.Member: '{member}' é menor de idade");
+            if (world.Workplaces.Skip(index).FirstOrDefault() is not { } shop) return Result<Unit>.Fail($"{at}.Workplace: {index} não existe em Workplaces[]");
+            if (shop.Owner is not null) return Result<Unit>.Fail($"{at}.Workplace: {index} já tem dono");
+            long purse = 0;
+            if (o["Purse"] is { } coins && (coins is not JsonValue c || !c.TryGetValue(out purse) || purse < 0)) return Result<Unit>.Fail($"{at}.Purse: moedas, 0 ou mais");
+            shop.AssignOwner(npc.Id);
+            if (purse > 0) npc.CreditWallet(new Money(purse));
+        }
 
         return Result<Unit>.Ok(Unit.Value);
     }

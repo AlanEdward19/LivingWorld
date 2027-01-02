@@ -37,6 +37,8 @@ public class PackLimitsTests
     [InlineData("""{"CityLayout":{"SquareRadiusCells":1000000}}""", "CityLayout.SquareRadiusCells: número em [0,32]")]
     [InlineData("""{"CityLayout":{"MaxStreetCells":1000000}}""", "CityLayout.MaxStreetCells: número em [0,512]")]
     [InlineData("""{"CityLayout":{"StreetWidthCells":1000000}}""", "CityLayout.StreetWidthCells: número em [1,9]")]
+    [InlineData("""{"CityLayout":{"Streets":{"ClearAreas":[[4,4,8,8],[4,4,0,8]]}}}""", "CityLayout.Streets.ClearAreas[1]: use [x, y, largura, fundo]")]
+    [InlineData("""{"CityLayout":{"Streets":{"ClearAreas":[[4,4,8]]}}}""", "CityLayout.Streets.ClearAreas[0]: use [x, y, largura, fundo]")]
     [InlineData("""{"CityLayout":{"Streets":{"HistoryRounds":1000000}}}""", "CityLayout.Streets.HistoryRounds: número em [0,12]")]
     [InlineData("""{"CityLayout":{"Streets":{"TrailPm":-1}}}""", "CityLayout.Streets.TrailPm: número em [1,10000]")]
     [InlineData("""{"CityLayout":{"SquareRadiusCells":"x"}}""", "CityLayout: valor inválido em $.SquareRadiusCells")]

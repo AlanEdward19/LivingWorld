@@ -271,8 +271,10 @@ public static class CityOccupancy
     {
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
+        // #1504: a cidade desenhada é dona de todos os seus prédios, mesmo colados na vizinha: barrados por ela, existiam no motor e sumiam da tela
+        bool alone = IsOnlyCity(world, city) || (absorbAll && StreetReach(world, city) > 0);
         if (newcomer is { } box) boxes = [.. boxes, box];
-        else if (IsOnlyCity(world, city)) return GrowthAlone(world, city, population, boxes, absorbAll); // sem vizinha que a aperte, a conta guardada (o passeio a pede a cada hora)
+        else if (alone) return GrowthAlone(world, city, population, boxes, absorbAll); // sem vizinha que a aperte, a conta guardada (o passeio a pede a cada hora)
 
         // Post-ship fix (cross-city bounds clamp): each other city's OWN un-clamped growth
         // (population box unioned with ITS OWN overflow boxes only, via OwnGrowthBoundsIgnoringOtherCities
@@ -283,7 +285,7 @@ public static class CityOccupancy
         // from its own buildings" is a cheap, non-recursive, still-correct-enough approximation to
         // stop THIS city's growth at the gap boundary -- it doesn't need to also know whether that
         // neighbor is itself being clamped by a third city.
-        var otherCityBounds = world.ActiveCities()
+        List<CityBounds> otherCityBounds = alone ? [] : world.ActiveCities()
             .Where(c => c.Id != city.Id)
             .Select(other => OwnGrowthBoundsIgnoringOtherCities(world, other).Bounds)
             .ToList();

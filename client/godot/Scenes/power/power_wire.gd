@@ -46,6 +46,7 @@ static func load_into(app, mine: int) -> void:
 	HighwayLayer.open(app, response.body if response.ok else null) # #1369: e as rodovias
 	EmergencyLayer.open(app) # #1369
 	PlotLayer.open(app, response.body if response.ok else null) # #1505: as praças e os terrenos sem prédio
+	preload("res://Scenes/render/urban_district.gd").open(app, response.body if response.ok else null) # #1504: a cara de cada bairro
 	RailLayer.open(app, response.body if response.ok else null) # #1505: o trem
 	StoneLayer.open(app, response.body if response.ok else null) # #1369: os cacos que enfraquecem
 	FieldLayer.plant(app, response.body if response.ok else null) # #1369: as plantações do mesmo bloco

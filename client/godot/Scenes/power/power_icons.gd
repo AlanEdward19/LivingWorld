@@ -3,7 +3,7 @@ extends RefCounted
 
 ## #1361: o desenho que diz o que o poder faz, pela família do efeito do motor. Os que movem o corpo valem mais que o efeito visual deles (o rastro de um voo é um voo).
 const MOVES := {"movement.sprint": "run", "movement.speed-multiplier": "run", "movement.leap": "leap", "movement.ascend": "wings", "movement.flight": "wings",
-	"movement.climb": "climb", "movement.tether": "tether", "multiverse.cross": "portal", "multiverse.jump": "portal", "multiverse.tear": "portal", "multiverse.mend": "portal"}
+	"movement.climb": "climb", "movement.tether": "tether", "movement.glide": "wings", "multiverse.cross": "portal", "multiverse.jump": "portal", "multiverse.tear": "portal", "multiverse.mend": "portal"}
 const DOES := {"combat.beam": "beam", "combat.projectile": "projectile", "combat.burst": "burst", "combat.strike": "fist", "combat.grab": "fist", "attribute.strength": "fist",
 	"combat.resist": "shield", "perception.see-through": "eyes", "attribute.perception": "eyes", "combat.danger-sense": "eyes", "movement.trail": "trail", "health": "heal"}
 

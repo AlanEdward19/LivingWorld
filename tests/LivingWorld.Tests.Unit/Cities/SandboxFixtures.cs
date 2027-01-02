@@ -326,6 +326,12 @@ public static class SandboxFixtures
             else start["Employer"] = at - goes.Take(at).Count(g => g); // o emprego aponta o lugar pela posição na lista
         }
 
+        foreach (var owner in root["Owners"] as JsonArray ?? []) // #1504: o dono também aponta o lugar pela posição
+        {
+            int at = owner!["Workplace"]!.GetValue<int>();
+            owner["Workplace"] = at - goes.Take(at).Count(g => g);
+        }
+
         return root;
     }
 

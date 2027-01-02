@@ -49,11 +49,11 @@ Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelo
 | Hormônios, puberdade, ciclo, sexo fora da união, doença genética, contracepção | [hormones-and-reproduction.md](domain/hormones-and-reproduction.md) |
 | Freio preventivo: casar e 1º filho por meios, ajuda da família, esmola racionada, emigração | [population-pressure.md](domain/population-pressure.md) |
 | Terra finita, braços que a terra paga, ceifa da vila toda | [land-and-harvest.md](domain/land-and-harvest.md) |
-| Furto, briga, homicídio, boato, denúncia, julgamento, punição, herança | [crime-and-justice.md](domain/crime-and-justice.md) |
+| Furto, briga, homicídio, boato, denúncia, julgamento, punição, herança | [crime-and-justice.md](domain/crime-and-justice.md) · famílias do crime, [crime-families.md](domain/crime-families.md) |
 | Memória operacional/episódica/semântica/social, compactação, crenças | [memory.md](domain/memory.md) |
 | Recursos, produção, empregos, salários, preços, comércio | [economy.md](domain/economy.md) |
 | Cidades, edifícios, crescimento, migração, fundação de assentamentos | [cities.md](domain/cities.md) |
-| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) · análise: cidade moderna gerada, [generated-modern-city.md](domain/generated-modern-city.md) |
+| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) · análise: cidade moderna gerada, [generated-modern-city.md](domain/generated-modern-city.md) · a cara de cada bairro, [city-districts.md](domain/city-districts.md) |
 | Toda construção é obra: casa, oficina, jornal que disputa a mão (AD-184) | [build-works.md](domain/build-works.md) |
 | Material de verdade no canteiro e o dia perdido pelo tempo (AD-194) | [work-material.md](domain/work-material.md) |
 | Bairro denso: sujeira da casa, higiene na doença, como cada um vê o bairro, onde morar (AD-192) | [dense-quarter.md](domain/dense-quarter.md) |

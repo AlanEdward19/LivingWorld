@@ -89,9 +89,6 @@ public static class CareerWork
         return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
     }
 
-    /// <summary>A ida em linha reta: nenhum caminho leva menos.</summary>
-    private static long StraightMs(WorldState world, CellCoord from, CellCoord to) => StepsMs(world, Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y)));
-
     /// <summary>#468 (custo): os passos da rota de uma soleira a outra (<see cref="HomeFreight.Path"/>), ou -1 sem caminho. A busca varre o bairro inteiro, e cada empregado a refazia todo dia: com os
     /// mesmos prédios de pé (a foto <see cref="WorldState.GroundCover"/>) a resposta é a mesma, seja quem for que anda. Com mina no mundo o poço e o monte crescem fora da foto: ali a busca é refeita.</summary>
     internal static int StepsBetween(WorldState world, Npc npc, CellCoord from, CellCoord to)
@@ -965,6 +962,10 @@ public static class CareerWork
     /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
     private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
 
+    /// <summary>#1504: quatro semanas dos turnos de quem tem cargo aqui: a parte do caixa que já tem dono.</summary>
+    internal static long MonthOfWages(WorldState world, Workplace shop) =>
+        world.Careers is { } ledger && CatalogOf(world) is { } catalog ? 4 * WeeklyWages(ledger, catalog, shop.Id.Value) : 0;
+
     /// <summary>#694: o que a loja não gasta com o fornecedor: o salário de duas semanas do posto que paga o próprio salário, o mesmo caixa que a deixa contratá-lo. Sem isto a loja punha a última moeda em
     /// estoque, ficava sem quem fizesse as encomendas e não saía do zero.</summary>
     internal static long WorkingCash(WorldState world, Workplace shop)
@@ -1173,14 +1174,9 @@ public static class CareerWork
     {
         if (CatalogOf(world) is not { } catalog) return null;
         // #1367 (custo): a ida em linha reta dá o melhor que a vaga pode valer. Começa pela mais promissora e para quando nenhuma das que faltam ganha: o caminho até a cidade vizinha quase nunca se traça
-        var door = npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home ? PlayerGround.DoorOf(home) : null;
+        var door = npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home ? PlayerGround.DoorOf(home)?.Doorstep : null;
         Span<double> most = list.Count <= 128 ? stackalloc double[list.Count] : new double[list.Count];
-        for (int i = 0; i < most.Length; i++)
-        {
-            long least = door is { } from && list[i].Employer.Building is { } at && world.FindBuilding(at) is { } work && PlayerGround.DoorOf(work) is { } to
-                ? Math.Min(StraightMs(world, from.Doorstep, to.Doorstep), list[i].Career.CommuteMin * 60_000L) : 0; // sem caminho a pé vale o tempo do dado, que pode ser menor
-            most[i] = Worth(list[i], least);
-        }
+        for (int i = 0; i < most.Length; i++) most[i] = Worth(list[i], CommuteFloorMs(world, list[i], door));
 
         int best = -1;
         double bestScore = double.MinValue;
@@ -1197,6 +1193,14 @@ public static class CareerWork
         return best < 0 ? null : list[best];
 
         double Worth(Vacancy v, long commuteMs) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (commuteMs / (double)WorldMillis.PerHour));
+    }
+
+    /// <summary>O menos que <see cref="CommuteMsOf"/> pode dar: a linha reta entre as soleiras ou, se menor, o tempo do cargo, que vale quando não há rota.</summary>
+    private static long CommuteFloorMs(WorldState world, Vacancy v, CellCoord? from)
+    {
+        if (from is not { } at || v.Employer.Building is not { } id || world.FindBuilding(id) is not { } work || PlayerGround.DoorOf(work) is not { } door) return 0;
+        int cells = Math.Max(Math.Abs(door.Doorstep.X - at.X), Math.Abs(door.Doorstep.Y - at.Y));
+        return Math.Min(v.Career.CommuteMin * 60_000L, (long)(Math.Max(0, cells - 1) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
     }
 
     /// <summary>#281: o lugar do tipo <paramref name="locationType"/> atende em <paramref name="atMs"/>? Cada tipo tem o seu horário e os seus dias (<c>Careers.places</c>); sem horário no dado, está sempre aberto. O horário que atravessa a meia-noite

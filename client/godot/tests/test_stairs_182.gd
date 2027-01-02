@@ -22,17 +22,21 @@ func _floors(at: Vector2i, count := 2, shut := {}, busy := {}) -> Array:
 	return out
 
 
-var _before := [Grid.cell_meters, Grid.floor_meters]
+var _kept := [] ## a medida de antes: outro teste na mesma rodada usa a dele
 
 
 func _scale() -> void:
+	if _kept.is_empty():
+		_kept = [Grid.cell_meters, Grid.floor_meters]
 	Grid.cell_meters = 1.5
 	Grid.floor_meters = 3.0
 
 
-func after() -> void: ## a escala é do cliente inteiro: o teste seguinte a recebe como estava
-	Grid.cell_meters = _before[0]
-	Grid.floor_meters = _before[1]
+func after() -> void:
+	if not _kept.is_empty():
+		Grid.cell_meters = _kept[0]
+		Grid.floor_meters = _kept[1]
+		_kept = []
 
 
 func _house(at: Vector2i, count := 2, elevator := false) -> Dictionary:

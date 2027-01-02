@@ -108,6 +108,15 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
 
 
+## #1504: a cara dos bairros chegou depois dos prédios: todos entram outra vez na fila, do mais perto.
+func repaint(store) -> void:
+	if store == null or store.kind != "City" or nodes.is_empty():
+		return
+	for id in nodes:
+		_stale[id] = true
+	rebuild(store, get_viewport().get_camera_3d().global_position if is_inside_tree() and get_viewport().get_camera_3d() != null else Vector3.INF)
+
+
 ## #308: o chão mudou de altura (um lote novo foi nivelado): só o prédio que ficou fora do patamar dele é redesenhado.
 func settle(store) -> void:
 	for id in nodes.keys():

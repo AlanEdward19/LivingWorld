@@ -58,7 +58,7 @@ internal static class CityWatch
     public static void Review(WorldState world, TickContext ctx)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (rules.GuardsPerHundred <= 0 && world.Crime!.Court is null) return;
+        if (rules.GuardsPerHundred <= 0 && rules.GuardPlaces is null && world.Crime!.Court is null) return;
         long now = ctx.CurrentTick;
         var residents = new Dictionary<Guid, int>();
         foreach (var npc in world.AliveNpcIndex.Alive) residents[npc.City.Value] = residents.GetValueOrDefault(npc.City.Value) + 1;
@@ -67,6 +67,14 @@ internal static class CityWatch
         {
             int people = residents.GetValueOrDefault(city.Id.Value);
             var court = world.Crime!.Court?.CityOf(city.Id.Value);
+            if (rules.GuardPlaces is { } places && Police(world, city.Id, places) is { Count: > 0 } police) // #1504: quem é da polícia é a guarda
+            {
+                court ??= (world.Crime.Court ??= new CourtLedger()).EnsureCity(city.Id.Value);
+                court.Residents = people;
+                court.Guards.Clear();
+                court.Guards.AddRange(police.Where(id => Serves(world, city.Id, id, court, now)));
+                continue;
+            }
             int posts = (int)Math.Round(people * rules.GuardsPerHundred / 100.0, MidpointRounding.AwayFromZero);
             if (posts == 0 && court is not { Guards.Count: > 0 }) { if (court is not null) court.Residents = people; continue; }
             court ??= (world.Crime.Court ??= new CourtLedger()).EnsureCity(city.Id.Value);
@@ -87,6 +95,13 @@ internal static class CityWatch
                 ctx.LogEvent(WorldEventKind.OfficeTaken, $"{recruit.Id.Value}|{city.Id.Value}|guarda|contratado", Theft.SourceName);
             }
         }
+    }
+
+    /// <summary>Quem tem cargo num destes lugares da cidade, em ordem de id.</summary>
+    private static List<long> Police(WorldState world, CityId city, IReadOnlyList<int> places)
+    {
+        var shops = world.Workplaces.Where(w => !w.Closed && w.City == city && places.Contains(w.LocationType.Id)).Select(w => w.Id.Value).ToHashSet();
+        return shops.Count == 0 || world.Careers is not { } careers ? [] : [.. careers.Jobs.Where(j => shops.Contains(j.Employer)).Select(j => j.Npc).Order()];
     }
 
     private static long LowestWage(WorldState world)

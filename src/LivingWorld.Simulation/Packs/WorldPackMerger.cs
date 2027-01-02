@@ -49,20 +49,15 @@ public static class WorldPackMerger
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
             var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
             foreach (var drawn in Map) mapless.Remove(drawn);
-            WithoutShapes(mapless, before);
-            var shown = mapless; // os desenhos do cartão e da tela só o bloco deles lê
-            if (pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block)) mapless = shown.DeepClone().AsObject();
-            if (mapless[Presentation.PresentationLoader.Block] is JsonObject card)
-                foreach (var drawn in Shown) card.Remove(drawn);
-            JsonObject For(string key) => registry.Find(key)!.ReadsMap ? root! : key == Presentation.PresentationLoader.Block ? shown : mapless;
-            long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length, drawings = ReferenceEquals(shown, mapless) ? length : shown.ToJsonString().Length;
+            WithoutDrawings(mapless, before, pack);
+            long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
             if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
             {
                 cancel.ThrowIfCancellationRequested();
                 var block = registry.Find(key)!;
-                if (!budget.Spend(block.ReadsMap ? whole : key == Presentation.PresentationLoader.Block ? drawings : length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
-                if (Guard(() => { var valid = block.Validate(For(key)); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
+                if (!budget.Spend(block.ReadsMap ? whole : length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
+                if (Guard(() => { var valid = block.Validate(block.ReadsMap ? root : mapless); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
                     return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, merge.Locate(error, key, block.Shape)));
             }
 
@@ -72,7 +67,7 @@ public static class WorldPackMerger
             if (PackProbe.HasTooManyFields(pack.Blocks))
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
             string? Fields(PackProbe.Budget left) =>
-                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, For(b.Key), registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
+                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, registry.Find(b.Key)!.ReadsMap ? root : mapless, registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
             bool shared = trustScenario && registry == PackBlockRegistry.Default;
             if ((shared ? Unread(pack, Fields, before, budget, cancel) : Fields(budget)) is { } unread)
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, unread == PackProbe.Budget.Over ? unread : $"blocks.{unread}"));
@@ -84,7 +79,7 @@ public static class WorldPackMerger
     /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
     private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
     private static readonly string[] GroundIds = ["TerrainIds", "BiomeIds", "ResourceIds", "CostWeights"]; // o que um pacote escreve e o leitor do mapa lê
-    private static readonly string[] Shown = ["films", "fields", "highways", "stones", "plots", "houseStyles"];
+    private static readonly string[] Shown = ["films", "fields", "highways", "stones", "plots", "houseStyles", "districts"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
     internal static string? Sum(string scenarioJson, IReadOnlyList<WorldPack> packs)
@@ -109,9 +104,18 @@ public static class WorldPackMerger
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
+    private static readonly string[] Seeded = ["CareerStart", "Owners"]; // #1504: o emprego de partida e o dono de cada lugar são de quem cria o mundo (NotForPacks): nenhum pacote os muda, e a abertura do mundo os confere inteiros
+
     /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
-    private static void WithoutShapes(JsonObject scenario, JsonObject before)
+    private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
     {
+        var brought = pack.Blocks[Presentation.PresentationLoader.Block];
+        foreach (var read in new[] { scenario, before }) // #1504: o que este pacote não desenha sai também de onde ele escreve
+            if (read[Presentation.PresentationLoader.Block] is JsonObject shown)
+                foreach (var drawn in Shown)
+                    if (brought?[drawn] is null) shown.Remove(drawn);
+        if (scenario["Settlements"] is JsonArray towns) foreach (var town in towns.OfType<JsonObject>()) town.Remove("Streets"); // #1504: quem lê a rua lê o mapa inteiro
+        foreach (var seeded in Seeded) scenario.Remove(seeded);
         if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
         var ids = known.OfType<JsonObject>().Select(o => o["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var item in objects.OfType<JsonObject>()) // o que não é ficha de móvel quem recusa é o leitor
@@ -157,34 +161,70 @@ public static class WorldPackMerger
     {
         var block = registry.Find(key)!;
         var old = pack.Replaces.Contains(key) ? null : before[key]; // trocado por inteiro, o de antes não entra na conta
-        long own = value.ToJsonString().Length + (old?.ToJsonString().Length ?? 0);
-        var tries = new JsonObject();
-        var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
-        var scenario = block.ReadsItself ? [] : merged.DeepClone().AsObject();
-        scenario.Remove(key);
-        bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
-        string? Read(JsonNode tried)
-        {
-            var first = asWritten ? report : null;
-            asWritten = false;
-            cancel.ThrowIfCancellationRequested();
-            if (!ReferenceEquals(tries[key], tried)) tries[key] = tried.Parent is null ? tried : tried.DeepClone();
-            scenario.Remove(key);
-            if (before.ContainsKey(key)) scenario[key] = old?.DeepClone();
-            string? portrait = null;
-            Guard(() =>
-            {
-                try { new PackMerge(scenario).Apply(only, registry); }
-                catch (PackMerge.Refused) { return null; }
-                if (block.Read(scenario) is { } read) portrait = PackProbe.Portrait(read);
-                return null;
-            }, $"campos do bloco {key} do pacote {pack.Id} ficaram sem conferir", first);
-            return portrait;
-        }
+        // #1504: primeiro só com o que o pacote cita do bloco; quem passa assim passou. Só o que não passar é conferido com tudo.
+        if (block.ReadsItself && old is not null && Cited(old, value) is { } light && Probe(light, null, out bool read) is var found && (found == PackProbe.Budget.Over || (read && found is null))) return found;
+        return Probe(old, report, out _);
 
-        // o bloco sozinho é copiado, escrito e relido a cada tentativa: são três passadas nele; no cenário inteiro, a releitura do resto é que pesa
-        long cost = block.ReadsItself ? 3 * own : scenario.ToJsonString().Length + own;
-        return new PackProbe(Read, cost, budget).FirstUnread(value, key, trustScenario ? before[key] : null);
+        string? Probe(JsonNode? old, Action<string, Exception>? report, out bool accepted)
+        {
+            bool any = false;
+            long own = value.ToJsonString().Length + (old?.ToJsonString().Length ?? 0);
+            var tries = new JsonObject();
+            var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
+            var scenario = block.ReadsItself ? [] : merged.DeepClone().AsObject();
+            scenario.Remove(key);
+            bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
+            string? Read(JsonNode tried)
+            {
+                var first = asWritten ? report : null;
+                asWritten = false;
+                cancel.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(tries[key], tried)) tries[key] = tried.Parent is null ? tried : tried.DeepClone();
+                scenario.Remove(key);
+                if (before.ContainsKey(key)) scenario[key] = old?.DeepClone();
+                string? portrait = null;
+                Guard(() =>
+                {
+                    try { new PackMerge(scenario).Apply(only, registry); }
+                    catch (PackMerge.Refused) { return null; }
+                    if (block.Read(scenario) is { } seen) portrait = PackProbe.Portrait(seen);
+                    return null;
+                }, $"campos do bloco {key} do pacote {pack.Id} ficaram sem conferir", first);
+                any |= portrait is not null;
+                return portrait;
+            }
+
+            // o bloco sozinho é copiado, escrito e relido a cada tentativa: são três passadas nele; no cenário inteiro, a releitura do resto é que pesa
+            long cost = block.ReadsItself ? 3 * own : scenario.ToJsonString().Length + own;
+            string? unread = new PackProbe(Read, cost, budget).FirstUnread(value, key, trustScenario ? before[key] : null);
+            accepted = any;
+            return unread;
+        }
+    }
+
+    /// <summary>O bloco que já estava no cenário, só com os itens de lista que o pacote cita pelo <c>Id</c> ou <c>Type</c> (e os que esses citam). Nulo se nada sai.</summary>
+    private static JsonNode? Cited(JsonNode old, JsonNode value)
+    {
+        var all = new List<(JsonArray List, JsonNode Item, string Mark, string Text)>();
+        void Find(JsonNode? node)
+        {
+            if (node is JsonObject o) foreach (var (_, child) in o) Find(child);
+            else if (node is JsonArray list)
+                foreach (var item in list)
+                    if (item is JsonObject named && (named["Id"] ?? named["Type"]) is { } id) all.Add((list, item, id.ToJsonString(), item.ToJsonString()));
+        }
+        var light = old.DeepClone();
+        Find(light);
+        var texts = new Queue<string>([value.ToJsonString()]);
+        while (texts.TryDequeue(out string? text))
+            for (int i = all.Count - 1; i >= 0; i--)
+                if (text.Contains(all[i].Mark, StringComparison.Ordinal))
+                {
+                    texts.Enqueue(all[i].Text);
+                    all.RemoveAt(i);
+                }
+        foreach (var (list, item, _, _) in all) list.Remove(item);
+        return all.Count > 0 ? light : null;
     }
 
     private static string? Selection(IReadOnlyList<WorldPack> packs)

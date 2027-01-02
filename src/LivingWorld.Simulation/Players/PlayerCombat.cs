@@ -36,7 +36,7 @@ public static class PlayerCombat
 
     private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
-    private static double Capacity(WorldState world, Npc npc) => Math.Clamp(BodyMechanic.WorkCapacityMultiplier(world, npc), 0.8, 1.2);
+    internal static double Capacity(WorldState world, Npc npc) => Math.Clamp(BodyMechanic.WorkCapacityMultiplier(world, npc), 0.8, 1.2);
 
     /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose. #722: dentro de um prédio a célula é a
     /// do cômodo em que está (o lugar da pessoa no mapa é o do prédio inteiro).</summary>
@@ -209,7 +209,8 @@ public static class PlayerCombat
         }
         var (harm, lethal) = Violence.Fight(world, ctx, attacker, victim, motive,
             ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor,
-            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs));
+            defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs),
+            held: attacker.ControllerId is null ? Violence.Held(world, attacker, victim, blocked: outcome == CombatOutcome.Blocked) : 1); // #1504: o forte demais não mata com um tapa quem é só gente
         if (victim.IsAlive) NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         return (outcome, harm, lethal);
     }
