@@ -59,6 +59,7 @@ static func night(glow: float) -> void:
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
 	Urban.night(glow)
+	preload("res://Scenes/render/night_marks.gd").night(glow) # #1504
 	Urban.Gazette.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)

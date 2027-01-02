@@ -113,6 +113,7 @@ OLDTOWN = Island("Cidade Velha", 1714, 520, 1956, 628)
 ASYLUM = Island("Ilha Arcana", 1670, 278, 1712, 342, 3.5, 1.5)
 JAIL = Island("Ilha da Tranca", 1962, 550, 2005, 612, 3.5, 1.5)
 BIG = (HIGH, MID, OLDTOWN)
+ISLES = BIG + (ASYLUM, JAIL)  # Goteira inteira
 coast = lambda y: 1648 + 7 * math.sin((y - DOWN) * .06) + 3 * math.sin((y - DOWN) * .19)
 shore = lambda x: DOWN + 604 + 3 * math.sin(x * .07) if x < 1150 else DOWN + 586 + 3 * math.sin(x * .11) if x < 1452 else DOWN + 540 + 6 * math.sin(x * .08)
 for y in range(SOUTH, BOTTOM):
@@ -532,11 +533,20 @@ def clear(d):
     jobs["publicServices"] = [c for c in jobs["publicServices"] if str(c["employerType"]) not in ids]
     d.pop("Organizations", None)
     d.pop("Owners", None)
+    d["Climate"]["Weather"].pop("Places", None)
     d["Crime"]["Court"].pop("GuardPlaces", None)
     d["Presentation"].pop("districts", None)
     d["Packs"] = [k for k in d["Packs"] if k != PACK]
     d["Presentation"]["Lives"] = [v for v in d["Presentation"]["Lives"] if v["Id"] not in {k["Id"] for k in LIVES}]
     d["Emergencies"]["Flights"] = [f for f in d["Emergencies"]["Flights"] if f["Id"] not in {k["Id"] for k in FLIGHTS}]
+
+
+def rain():
+    """Goteira é a cidade da garoa: chove nela mais do que no resto do mapa. O retângulo cobre as ilhas e o que é dela em terra firme (a mansão), e anda com a cidade."""
+    houses = [(b["X"], b["Y"]) for b in buildings if b["CityIndex"] == 0]
+    edges = [i.box[:2] for i in ISLES] + [i.box[2:] for i in ISLES] + [(x - 16, y - 16) for x, y in houses] + [(x + 16, y + 16) for x, y in houses]
+    (x0, x1), (y0, y1) = ((min(e[k] for e in edges), max(e[k] for e in edges)) for k in (0, 1))
+    return {"X": x0, "Y": y0, "Width": x1 - x0, "Depth": y1 - y0, "WetDays": 1.6, "Rain": 1.9}
 
 
 def put_in_the_world(d):
@@ -637,6 +647,7 @@ def put_in_the_world(d):
             {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110, "Look": {"Paper": {"Back": "efd98f", "Ink": "33240b", "Name": "8a1c12"}, "Screen": {"Back": "f3e2a6", "Ink": "33240b", "Name": "8a1c12"}, "Heavy": True, "Motto": "Uma moeda, todos os escândalos", "MottoEn": "One coin, every scandal"}}]
     d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
+    d["Climate"]["Weather"]["Places"] = [rain()]
     d["Presentation"]["highways"] += highways
 
 
