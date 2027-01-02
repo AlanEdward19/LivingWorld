@@ -78,7 +78,7 @@ public sealed class SpellDisarmMechanic() : SpellMechanic(Key, "spell.disarm:<al
         ctx.Target.Id == ctx.Carrier.Id ? No("npcId: diga em quem")
         : SpellActs.ReachRefusal(ctx.World, ctx.Carrier, ctx.Target, n[0]) is { } far ? No(far)
         : !SpellActs.Armed(ctx.World, ctx.Target) ? No($"npcId: {ctx.Target.Name} não tem na mão nada que o feitiço tire")
-        : Do(() => SpellActs.Disarm(ctx.World, ctx.Carrier, ctx.Target, (long)(n[1] * 1000)));
+        : Do(() => SpellActs.Disarm(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target, (long)(n[1] * 1000)));
 }
 
 /// <summary><c>spell.ward:&lt;segundos&gt;:&lt;%&gt;</c>: por esse tempo, quem usa só recebe o resto do dano, seja qual for o tipo.</summary>
@@ -123,4 +123,23 @@ public sealed class SpellVeilMechanic() : SpellMechanic(Key, "spell.veil:<segund
 {
     public const string Key = "spell.veil";
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Veil(ctx.World, ctx.Carrier, (long)(n[0] * 1000)));
+}
+
+/// <summary><c>spell.waykey:&lt;passos&gt;</c>: faz de um objeto qualquer uma chave andante para casa: leva quem usa e, até esse número de passos, os de casa e os amigos.</summary>
+public sealed class SpellWaykeyMechanic() : SpellMechanic(Key, "spell.waykey:<passos>", 1, "carrier")
+{
+    public const string Key = "spell.waykey";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
+        StudyWaykeysLife.HomeRefusal(ctx.World, ctx.Carrier) is { } why ? No(why)
+        : Do(() => StudyWaykeysLife.Carry(ctx.World, ctx.Tick, ctx.Carrier, ctx.World.FindHousehold(ctx.Carrier.Household!.Value)!.Location, (int)n[0]));
+}
+
+/// <summary><c>spell.echo:&lt;alívio %&gt;</c>: traz por um instante a voz de quem a pessoa mais perdeu; o luto dela alivia essa parte.</summary>
+public sealed class SpellEchoMechanic() : SpellMechanic(Key, "spell.echo:<alívio %>", 1, "carrier")
+{
+    public const string Key = "spell.echo";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
+        n[0] > 100 ? No(string.Create(CultureInfo.InvariantCulture, $"Effects: '{Key}' alivia até 100% (veio {n[0]})"))
+        : StudyLegends.Missed(ctx.Carrier) is not { } dead ? No($"npcId: {ctx.Carrier.Name} não perdeu ninguém que responda")
+        : Do(() => StudyLegends.Hear(ctx.World, ctx.Tick, ctx.Carrier, dead, n[0]));
 }

@@ -51,6 +51,7 @@ public static class AnimalRoutine
     {
         if (!world.Map.TryGetCell(cell, out var here)) return false;
         var habitat = body.Habitat;
+        if (habitat?.Allows(cell.X, cell.Y) == false) return false; // #1371
         switch (habitat?.Medium ?? AnimalMedium.Land)
         {
             case AnimalMedium.Water when !Swims(world, habitat!, here.HasWater, cell): return false;

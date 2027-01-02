@@ -5,8 +5,10 @@ extends "res://Scenes/render/arcane_places.gd"
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const Look := preload("res://Scenes/render/arcane_look.gd")
 const KINDS := ["longtable", "bench", "dais", "lectern", "desk", "board", "dummy", "cauldron", "jars", "books", "globe", "bunk", "trunk", "hearth", "trophies", "candles", "wands", "counter",
-	"brooms", "robes", "scales", "vault", "bar", "cage", "bars", "ward"]
+	"brooms", "robes", "scales", "vault", "bar", "cage", "bars", "ward", "larder", "nest", "cases", "portrait"]
+const Moving := preload("res://Scenes/pictures/moving_pictures.gd")
 const VARIATIONS := 3
+const PORTRAIT_M := 1.1 ## a altura da moldura do retrato
 
 static var _kept: Dictionary = {}
 
@@ -34,6 +36,20 @@ static func add(parent: Node3D, what: String, size: Vector3, style: Dictionary, 
 		if part == "glow":
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(piece)
+	if what == "arcana-portrait": # a foto é de gente do mundo e se mexe: o material é o da moldura de mesmo número
+		var photo := MeshInstance3D.new()
+		photo.mesh = _pane(Vector2(size.x - 0.2, PORTRAIT_M - 0.2))
+		photo.position = Vector3(0, size.y - PORTRAIT_M / 2, -size.z / 2 + 0.056)
+		photo.material_override = Moving.frame(variation)
+		photo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(photo)
+
+
+static func _pane(size: Vector2) -> QuadMesh:
+	if not _kept.has(size):
+		_kept[size] = QuadMesh.new()
+		_kept[size].size = size
+	return _kept[size]
 
 
 static func meshes(what: String, size: Vector3, style: Dictionary, variation: int) -> Dictionary:
@@ -402,6 +418,59 @@ func _make_cage() -> void:
 		lathe(Transform3D(Basis(Vector3.RIGHT, PI / 2), bird.origin + Vector3(s * 0.035, 0.36, 0.07)), [Vector2(0.026, 0), Vector2(0.02, 0.014), Vector2(0, 0.016)], [Color("ffc24a"), Color("1a1512")], 8)
 		box(bird * Transform3D(Basis(Vector3.BACK, s * 0.2), Vector3(s * 0.1, 0.17, -0.01)), Vector3(0.03, 0.2, 0.12), feather.darkened(0.15))
 	box(bird * _at(0, 0.325, 0.09), Vector3(0.02, 0.04, 0.03), Color("d08a2c"))
+
+
+# --- a casa das feras e a cozinha --------------------------------------------------------------------------------------------------------------
+
+func _make_larder() -> void: # o armário que o gelo nunca deixa: madeira com geada nas frestas
+	_slab(0, 0, 0, w, h, d * 0.92, wood)
+	_slab(0, h - 0.06, 0.01, w * 1.05, 0.08, d, wood.lightened(0.08))
+	for k in 2:
+		_slab(0, 0.1 + k * (h * 0.48), d * 0.47, w * 0.86, h * 0.42, 0.03, wood.lightened(0.12))
+		_slab(0, 0.06 + k * (h * 0.48), d * 0.47, w * 0.88, 0.02, 0.035, tone, true)
+		_slab(w * 0.34, h * 0.28 + k * h * 0.46, d * 0.5, 0.03, 0.16, 0.05, iron)
+	for k in 7:
+		lathe(Transform3D(Basis(Vector3.RIGHT, PI), Vector3(-w * 0.42 + k * w * 0.14, h * 0.5 + 0.06, d * 0.48)), [Vector2(0.014, 0), Vector2(0, 0.05 + 0.03 * (k % 3))], [tone.lightened(0.5)], 5)
+
+
+func _make_nest() -> void: # pedras em roda, brasa no meio e os ovos que ela choca
+	var rock := kind(Color(wood, 1.0), Detail.ROCK)
+	var r := minf(w, d) * 0.5 - 0.2
+	for k in 11:
+		var a := TAU * k / 11
+		lathe(Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.BACK, 0.2 * sin(k * 2.3)), Vector3(cos(a) * r, 0, sin(a) * r)), [Vector2(0.15, 0), Vector2(0.17, 0.14), Vector2(0.11, 0.26 + 0.05 * (k % 3)), Vector2(0, 0.32 + 0.05 * (k % 3))], [rock.darkened(0.1 * (k % 3)), rock], 6)
+	lathe(_at(0, 0.05, 0), [Vector2(r * 0.9, 0), Vector2(r * 0.6, 0.05), Vector2(0, 0.08)], [tone.darkened(0.25), tone], 12, 0.0, true)
+	for k in 3:
+		var a := TAU * k / 3 + 0.4
+		var shell := kind([Color("3f5a4a"), Color("7a3326"), Color("c9b27a")][k], Detail.ROCK)
+		lathe(Transform3D(Basis(Vector3.BACK, 0.18 * (k - 1)), Vector3(cos(a) * r * 0.36, 0.1, sin(a) * r * 0.36)), [Vector2(0.03, 0), Vector2(0.13, 0.1), Vector2(0.14, 0.2), Vector2(0.08, 0.34), Vector2(0, 0.4)], [shell, shell.lightened(0.12), shell.lightened(0.2)], 10)
+
+
+func _make_cases() -> void: # prateleiras de maletas; a de cima está entreaberta e há luz dentro dela
+	for s: float in [-1.0, 1.0]:
+		_slab(s * (w / 2 - 0.03), 0, 0, 0.06, h, d, wood)
+	for k in 4:
+		_slab(0, k * (h - 0.05) / 3, 0, w, 0.05, d, wood.lightened(0.05))
+	for k in 6:
+		var hide := kind([Color("6b3f22"), Color("2f3b46"), Color("5a2a2a"), Color("7a6238"), Color("35402c"), Color("4a3550")][k], Detail.FABRIC)
+		var at := Vector3((k % 2 - 0.5) * w * 0.46, 0.05 + (k / 2) * (h - 0.05) / 3, 0.02)
+		box(_at(at.x, at.y + 0.17, at.z), Vector3(w * 0.38, 0.32, d * 0.7), hide)
+		for s: float in [-1.0, 1.0]:
+			box(_at(at.x + s * w * 0.13, at.y + 0.17, at.z), Vector3(0.03, 0.33, d * 0.72), brass)
+		box(_at(at.x, at.y + 0.17, at.z + d * 0.37), Vector3(0.14, 0.05, 0.03), iron)
+	box(_at(w * 0.23, h * 0.965 - 0.28, d * 0.36), Vector3(w * 0.36, 0.025, 0.04), tone, true)
+
+
+func _make_portrait() -> void: # a moldura entalhada; a foto entra por cima
+	var mid := h - PORTRAIT_M / 2
+	var gilt := kind(tone, Detail.METAL)
+	box(_at(0, mid, -d / 2 + 0.02), Vector3(w - 0.04, PORTRAIT_M - 0.04, 0.04), wood.darkened(0.3))
+	for s: float in [-1.0, 1.0]:
+		box(_at(s * (w / 2 - 0.05), mid, -d / 2 + 0.045), Vector3(0.1, PORTRAIT_M, 0.07), gilt)
+		box(_at(0, mid + s * (PORTRAIT_M / 2 - 0.05), -d / 2 + 0.045), Vector3(w, 0.1, 0.07), gilt.darkened(0.06))
+		for t: float in [-1.0, 1.0]:
+			lathe(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(s * (w / 2 - 0.05), mid + t * (PORTRAIT_M / 2 - 0.05), -d / 2 + 0.07)), [Vector2(0.075, 0), Vector2(0.06, 0.03), Vector2(0, 0.045)], [gilt.lightened(0.1)], 8)
+	box(_at(0, h - PORTRAIT_M - 0.05, -d / 2 + 0.03), Vector3(0.3, 0.06, 0.02), brass)
 
 
 # --- a prisão -----------------------------------------------------------------------------------------------------------------------------

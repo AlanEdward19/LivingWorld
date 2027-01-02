@@ -52,6 +52,7 @@ public static class PlayerBody
         ("workshop" or "field" or PlayerInteractions.JobKind or PlayerInteractions.BillsKind or PlayerInteractions.RepairKind
             or PlayerInteractions.FreightKind, _) => ActionType.Work,
         ("bed", _) => ActionType.Sleep,
+        (PlayerInteractions.EateryKind, _) => ActionType.Eat,
         _ => ActionType.Travel,
     };
 

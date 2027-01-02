@@ -4,6 +4,7 @@ extends RefCounted
 ## e o porte saem do id da pessoa, sempre os mesmos, como o corte de cabelo e a roupa já saíam (`Look.style_of`).
 
 const Look := preload("res://Scenes/npc_look.gd")
+const Garb := preload("res://Scenes/people/mage_garb.gd")
 const CUTS_F := {"long": ["long", "wavy", "curls"], "ponytail": ["tail", "tail", "braid"], "bun": ["bun", "bun", "bun"], "bob": ["bob", "bob", "curls"]}
 const CUTS_M := {"short": ["short", "messy", "curly"], "buzz": ["crop", "crop", "tuft"], "curly": ["messy", "curly", "afro"], "fringe": ["ring", "ring", "ring"]}
 const FACE := ["jaw", "chin", "chin_wide", "chin_long", "cheek", "long", "wide", "middle", "nose_long", "nose_wide", "nose_out", "nose_hump", "nose_up", "nose_tip", "nose_low", "eye_big", "eye_apart", "eye_tilt",
@@ -95,6 +96,7 @@ static func of(a) -> Dictionary:
 		"wear": {"top": top, "sleeve": 2.0 if bool(style.get("long_sleeves", true)) else 0.66, "boots": medieval and not child, "hat": hat, "belt": bool(style.get("belt", true)),
 			"apron": medieval and not child and tool in ["peel", "hammer", "needle"], "dirt": clampf(float(worn.get("dirt", 20)) / 120.0, 0.0, 1.0), "worn": 1.0 - clampf(float(worn.get("condition", 80)) / 100.0, 0.0, 1.0),
 			"colors": {"top": cloth, "pants": a._pants_color, "shoe": style.get("shoe", Color("4a3626"))}}}
+	Garb.dress(out.wear, a.get_meta("garb", {}), String(a.worn.get("kind", "")) == "sleep", a._wears_hat()) # #1371
 	if a.power != null and not a.power.form.is_empty():
 		_in_form(out, a.power.form, a._skin_color, a.power, curl)
 	var given: Dictionary = a.look.get("person", {}) if a.power == null or a.power.form.is_empty() or a.power.form.hair.style == "" else _but_hair(a.look.get("person", {}))
