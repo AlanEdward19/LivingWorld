@@ -1140,14 +1140,27 @@ public static class CareerWork
         if (CatalogOf(world) is not { } catalog) return null;
         Vacancy? best = null;
         double bestScore = double.MinValue;
+        // #1504 (custo): a rota até cada vaga é a parte cara. A mais promissora em linha reta é contada primeiro, e quem nem em linha reta a alcança não precisa de rota.
+        double Score(Vacancy v, long ms) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (ms / (double)WorldMillis.PerHour));
+        var at = list.Count > 1 && npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } d && world.FindBuilding(d) is { } home ? PlayerGround.DoorOf(home)?.Doorstep : null;
+        double Most(Vacancy v) => Score(v, CommuteFloorMs(world, v, at));
+        double floor = list.Count > 1 && list.MaxBy(Most) is { } first ? Score(first, CommuteMsOf(world, npc, first.Career, first.Employer.Id.Value)) : double.MinValue;
         foreach (var v in list)
         {
-            double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
-            double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
+            if (Most(v) < floor) continue;
+            double score = Score(v, CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value));
             if (score > bestScore || score == bestScore && v.Short > best!.Short) (best, bestScore) = (v, score);
         }
 
         return best;
+    }
+
+    /// <summary>O menos que <see cref="CommuteMsOf"/> pode dar: a linha reta entre as soleiras ou, se menor, o tempo do cargo, que vale quando não há rota.</summary>
+    private static long CommuteFloorMs(WorldState world, Vacancy v, CellCoord? from)
+    {
+        if (from is not { } at || v.Employer.Building is not { } id || world.FindBuilding(id) is not { } work || PlayerGround.DoorOf(work) is not { } door) return 0;
+        int cells = Math.Max(Math.Abs(door.Doorstep.X - at.X), Math.Abs(door.Doorstep.Y - at.Y));
+        return Math.Min(v.Career.CommuteMin * 60_000L, (long)(Math.Max(0, cells - 1) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
     }
 
     /// <summary>#281: o lugar do tipo <paramref name="locationType"/> atende em <paramref name="atMs"/>? Cada tipo tem o seu horário e os seus dias (<c>Careers.places</c>); sem horário no dado, está sempre aberto. O horário que atravessa a meia-noite
