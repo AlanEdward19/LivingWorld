@@ -70,6 +70,7 @@ internal static class CarTraffic
         var clock = Clocks.GetValue(trip.Waits ?? (object)trip.Route, _ => new Clock(trip, mine)); // a viagem de hora marcada tem sempre as mesmas paradas
         foreach (var (other, course) in others)
         {
+            if (!clock.Together(trip, other, course.At.Length - 1)) continue; // parado longe, no trabalho, enquanto esta passa
             double reach = mine.Body.Half + mine.Body.Side + course.Body.Half + course.Body.Side;
             for (int j = 0, last = course.At.Length - 1; j <= last; j++)
             {
@@ -127,6 +128,15 @@ internal static class CarTraffic
         private readonly (long In, long Out)[] _go = Of(trip, false), _back = Of(trip, true);
 
         private static (long In, long Out)[] Of(CarTrip trip, bool back) => [.. Enumerable.Range(0, trip.Route.Count).Select(i => (trip.ArriveMs(i, back), trip.LeaveMs(i, back)))];
+
+        /// <summary>Alguma perna de <paramref name="other"/> acontece durante uma perna desta? Quem espera dentro do mapa (<c>Off</c> falso) conta o tempo todo.</summary>
+        public bool Together(CarTrip trip, CarTrip other, int last)
+        {
+            if (!other.Off) return true;
+            long step = other.CellMs;
+            return !other.Fetch && Crosses(other.OutMs - step, other.OutMs + other.LeaveMs(last, false) + step) || Crosses(other.HomeMs - other.LeaveMs(last, true) - step, other.HomeMs + step);
+            bool Crosses(long from, long to) => from <= trip.OutMs + _go[^1].Out && to >= trip.OutMs || from <= trip.HomeMs && to >= trip.HomeMs - _back[^1].Out;
+        }
 
         public bool Meets(CarTrip trip, int i, (long From, long To) span) =>
             span.From <= trip.OutMs + _go[i].Out && span.To >= trip.OutMs + _go[i].In || span.From <= trip.HomeMs - _back[i].In && span.To >= trip.HomeMs - _back[i].Out;
