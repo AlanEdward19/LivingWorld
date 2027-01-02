@@ -67,7 +67,12 @@ public class NightlifeTests
     [Fact]
     public void The_bar_serves_by_the_hour_and_by_the_purse()
     {
-        var run = Couple(body: false, 11, 275);
+        var run = Couple(body: false, 11, 275, root => // Paulo no balcão do bar, em vez da oficina: quem serve e falta é ele
+        {
+            var places = root["Workplaces"]!.AsArray();
+            var paulo = root["CareerStart"]!.AsArray().Single(s => (string)s!["Member"]! == "Paulo")!;
+            (paulo["Career"], paulo["Employer"]) = ("bar", places.IndexOf(places.Single(w => (int)w!["LocationTypeId"]! == Bar)));
+        });
         var (world, marina) = (run.World, run.Marina);
         var bar = world.Workplaces.Single(w => w.LocationType.Id == Bar);
         var building = world.FindBuilding(bar.Building!.Value)!;
@@ -93,6 +98,18 @@ public class NightlifeTests
         Assert.Equal("não há ninguém para atender agora", Ask("bar-beer"));
         job.ArriveMs = arrive;
         Assert.Contains(careers.OutsideSales!, o => o.Career == "bar"); // o freguês do resto da cidade paga as horas de quem atendeu
+    }
+
+    /// <summary>Na cidade pequena em que todo adulto já tem emprego, o bar não fica semanas fechado à espera de garçom: o dono atende, no horário.</summary>
+    [Fact]
+    public void With_nobody_to_hire_the_owner_serves()
+    {
+        var run = Couple(body: false, 11, 275);
+        var bar = run.World.Workplaces.Single(w => w.LocationType.Id == Bar);
+        Assert.DoesNotContain(run.World.Careers!.Jobs, j => j.Employer == bar.Id.Value);
+        Assert.False(Serving(run.World, bar)); // 11 h: fechado
+        for (int h = 0; h < 48 && !Serving(run.World, bar); h++) run.Clock.Run(run.World, 1);
+        Assert.True(Serving(run.World, bar));
     }
 
     /// <summary>O dado torto é recusado com o lugar do erro.</summary>
