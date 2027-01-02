@@ -136,11 +136,10 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 		_box(root, Vector3(top.x, to - from, top.y), middle + Vector3(0, (to + from) / 2.0, 0), skin, "Tower")
 		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
 		from = to
+	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
 	if kind == "gazette":
-		root.set_meta("tower_top", Urban.Gazette.ROOF_CUT)
 		Urban.Gazette.crown(root, info, middle, wide, foot, height, door_out, String(urban.get("name", "")), skin, _flat)
 		return
-	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
 	if floors >= 3 and Urban.District.has_gargoyles(info):
 		Urban.District.perch(root, middle, top, height, trim)
 	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))

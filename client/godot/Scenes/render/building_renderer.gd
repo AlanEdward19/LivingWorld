@@ -1134,7 +1134,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		if share < 1.0:
 			for node in root.get_children():
 				if String(node.name).begins_with("Roof") and node is MeshInstance3D:
-					node.scale *= Vector3(share, 1.0 if share > Urban.Gazette.ROOF_CUT else share, share)
+					node.scale *= Vector3(share, 1.0, share)
 	else:
 		for cell in cells:
 			var pyramid := CylinderMesh.new()

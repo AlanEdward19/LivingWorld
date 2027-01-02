@@ -5,9 +5,10 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const FACE := 99 ## o índice desta fachada, entre as sorteadas (`urban_front.FACES`) e as de bairro (`urban_district.FROM`)
 const LOOK := [Color("46474c"), Color("23262a"), 0.0, 1.0, 0.75, 0.0, 0.4] ## no formato de `urban_front.FACES`, mais a fuligem
-const TIERS := [[1.0, 0.16], [0.72, 0.7]] ## [largura, até que parte da altura]
+const TIERS := [[1.0, 0.16], [0.72, 1.0]] ## [largura, até que parte da altura]
 const TOWER := 0.34 ## a largura da torre, em partes do lado menor da planta
-const ROOF_CUT := 0.01 ## a laje de cima do motor some: o telhado daqui é outro
+const NECK := 3.0 ## quantos andares a torre sobe acima da laje antes do relógio
+const LETTER := 0.3 ## u: letra menor que isto não se lê: o prédio baixo fica sem o letreiro em pé
 const GILT := Color("d8b25a")
 const LINE := 68.0 ## a altura de uma letra do letreiro, em pontos da fonte
 
@@ -89,43 +90,45 @@ static func crown(root: Node3D, info: Dictionary, middle: Vector3, wide: Vector2
 	var hand := 1.0 if posmod(int(info.id), 2) == 0 else -1.0 # de que lado da porta fica a torre
 	var front := (wide.x if out.x != 0.0 else wide.y) / 2.0
 	var flank := (wide.y if out.x != 0.0 else wide.x) / 2.0
-	var side := maxf(small * TOWER, 2.0)
-	var eaves := story + roundf((height - story) / story * float(TIERS[-1][1])) * story
-	var body := (wide * float(TIERS[-1][0]) / 2.0).round() * 2.0 # o mesmo arredondado de `tower_front.raise`
+	var side := minf(maxf(small * TOWER, 2.0), small * 0.6)
+	var body := wide * float(TIERS[-1][0])
+	if minf(body.x, body.y) > 4.0: # o mesmo arredondado de `tower_front.raise`
+		body = (body / 2.0).round() * 2.0
 	var podium := story + roundf((height - story) / story * float(TIERS[0][1])) * story
 	var slate: Material = paint.call(Color("20262b"))
 	var trim := stone(paint, -0.25)
 	var roof := _tool()
-	_hip(roof, middle + Vector3(0, eaves, 0), body * 0.5 + Vector2(0.12, 0.12), story * 2.4, 0.42)
+	_hip(roof, middle + Vector3(0, height, 0), body * 0.34, story * 2.4, 0.42) # em volta dele fica a laje onde se pisa
 	_commit(root, roof, slate, "GazetteRoof")
 	# a torre: sobe do primeiro andar, um palmo à frente das duas fachadas da quina
 	var at := middle + out * (front - side / 2.0 + 0.14) + along * hand * (flank - side / 2.0 + 0.14)
 	var shaft := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(side, height - foot, side)
+	var neck := height + story * NECK
+	box.size = Vector3(side, neck - foot, side)
 	shaft.mesh = box
 	shaft.material_override = skin
-	shaft.position = at + Vector3(0, (height + foot) / 2.0, 0)
+	shaft.position = at + Vector3(0, (neck + foot) / 2.0, 0)
 	_named(root, shaft, "GazetteTower")
 	var carved := _tool()
 	var head := story * 1.9 # o andar do relógio
-	_block(carved, Transform3D(Basis(), at + Vector3(0, height + head / 2.0, 0)), Vector3(side * 0.94, head, side * 0.94))
-	for level in [foot, height, height + head]:
+	_block(carved, Transform3D(Basis(), at + Vector3(0, neck + head / 2.0, 0)), Vector3(side * 0.94, head, side * 0.94))
+	for level in [foot, height, neck, neck + head]:
 		_block(carved, Transform3D(Basis(), at + Vector3(0, level, 0)), Vector3(side + 0.3, 0.24, side + 0.3))
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]: # o contraforte em cada quina e o pináculo dele
 			var corner := at + Vector3(x, 0, z) * side * 0.5
-			_block(carved, Transform3D(Basis(), corner + Vector3(0, (foot + height + head) / 2.0, 0)), Vector3(0.34, height + head - foot, 0.34))
-			_needle(carved, Transform3D(Basis(), corner + Vector3(0, height + head, 0)), 0.24, story * 1.3)
+			_block(carved, Transform3D(Basis(), corner + Vector3(0, (foot + neck + head) / 2.0, 0)), Vector3(0.34, neck + head - foot, 0.34))
+			_needle(carved, Transform3D(Basis(), corner + Vector3(0, neck + head, 0)), 0.24, story * 1.3)
 	_commit(root, carved, stone(paint, 0.08), "GazetteStone")
 	var spire := _tool()
-	_needle(spire, Transform3D(Basis(), at + Vector3(0, height + head + 0.1, 0)), side * 0.46, story * 4.2)
+	_needle(spire, Transform3D(Basis(), at + Vector3(0, neck + head + 0.1, 0)), side * 0.46, story * 4.2)
 	_commit(root, spire, slate, "GazetteSpire")
 	var dials := _tool()
 	var marks := _tool()
 	for turn in 4:
 		var look := Vector3(sin(turn * PI / 2.0), 0, cos(turn * PI / 2.0))
-		var face := Transform3D(Basis(Vector3.UP.cross(look), Vector3.UP, look), at + Vector3(0, height + head * 0.52, 0) + look * (side * 0.47 + 0.03))
+		var face := Transform3D(Basis(Vector3.UP.cross(look), Vector3.UP, look), at + Vector3(0, neck + head * 0.52, 0) + look * (side * 0.47 + 0.03))
 		_disc(marks, face, side * 0.43, 0.0)
 		_disc(dials, face, side * 0.38, 0.03)
 		for hour in 12:
@@ -137,15 +140,17 @@ static func crown(root: Node3D, info: Dictionary, middle: Vector3, wide: Vector2
 	_commit(root, dials, _dial, "GazetteDial")
 	_commit(root, marks, paint.call(Color("15171a")), "GazetteHands")
 	var District := preload("res://Scenes/render/urban_district.gd")
-	District.perch(root, middle, body, eaves, trim)
-	District.perch(root, at, Vector2(side, side) * 1.05, height - 0.2, trim)
-	_sign(root, middle + out * (body.x if out.x != 0.0 else body.y) * 0.5 - along * hand * ((body.y if out.x != 0.0 else body.x) * 0.5 - 0.4), out, along, podium + 0.5, eaves - 0.3, name, paint)
+	District.perch(root, middle, body, height, trim)
+	District.perch(root, at, Vector2(side, side) * 1.05, neck - 0.2, trim)
+	_sign(root, middle + out * (body.x if out.x != 0.0 else body.y) * 0.5 - along * hand * ((body.y if out.x != 0.0 else body.x) * 0.5 - 0.4), out, along, podium + 0.5, height - 0.3, name, paint)
 
 
 ## O letreiro em pé: uma lâmina que sai da fachada, com o nome de cima para baixo dos dois lados.
 static func _sign(root: Node3D, at: Vector3, out: Vector3, along: Vector3, low: float, high: float, name: String, paint: Callable) -> void:
 	var said := name.to_upper()
 	var tall := minf((high - low) / maxi(said.length(), 1), 1.05)
+	if tall < LETTER:
+		return
 	var long := tall * said.length()
 	var broad := tall * 1.12
 	var middle := at + out * (broad / 2.0 + 0.2) + Vector3(0, low + long / 2.0, 0)
@@ -186,7 +191,12 @@ static func _tool() -> SurfaceTool:
 
 static func _commit(root: Node3D, tool: SurfaceTool, material: Material, part: String) -> void:
 	var node := MeshInstance3D.new()
-	node.mesh = tool.commit()
+	var mesh := tool.commit()
+	var centre := mesh.get_aabb().get_center() # o nó fica no meio da peça: o corte junto do vizinho e a casca de quem escala medem dali
+	var moved := SurfaceTool.new()
+	moved.append_from(mesh, 0, Transform3D(Basis(), -centre))
+	node.mesh = moved.commit()
+	node.position = centre
 	node.material_override = material
 	_named(root, node, part)
 
