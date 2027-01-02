@@ -9,7 +9,7 @@ const REACH := 3 ## a quantas células da planta a calçada ainda é a do prédi
 ## palavras do nome -> [jeito, cor do letreiro, cor do toldo ("" = sem toldo)]
 const LOOKS := [
 	[["catedral"], "cathedral", "", ""], [["cassino"], "hotel", "8c1c2b", "8c1c2b"],
-	[["corporação", "indústrias", "conglomerado"], "corp", "", ""], [["diário", "jornal", "gazeta"], "press", "1d2b3a", ""],
+	[["corporação", "indústrias", "conglomerado"], "corp", "", ""], [["gazeta"], "gazette", "", ""], [["diário", "jornal"], "press", "1d2b3a", ""],
 	[["casa", "vila", "sobrado", "celeiro", "sítio", "capela", "igreja"], "home", "", ""],
 	[["mercado", "venda", "feira"], "shop", "b3392f", "c9463a"], [["padaria", "confeitaria"], "shop", "8a4f22", "d8963e"],
 	[["farmácia", "drogaria"], "shop", "1f7a4d", "2f9a63"], [["restaurante", "lanchonete", "bar"], "shop", "7a2230", "9c2f3f"],
@@ -47,6 +47,7 @@ const GLASS: Array[int] = [2, 5, 9, 11, 13, 14, 1]
 const PLASTER := [Color("c9a98a"), Color("d8cdb8"), Color("a9b8b4"), Color("c98f73"), Color("b8a7a0"), Color("dcc48f"), Color("8fa3ab"), Color("b5bfa0")]
 
 const District := preload("res://Scenes/render/urban_district.gd") ## #1504
+const Gazette := preload("res://Scenes/render/gazette_front.gd") ## #1504
 
 static var _vitrines := {} ## o que há atrás do vidro (`vitrine.gdshader`) -> material
 static var roads: Dictionary = {} ## as ruas do escopo desenhado (`building_renderer.rebuild`)
@@ -93,6 +94,8 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 			return 1
 		"corp":
 			return DARK
+		"gazette":
+			return Gazette.FACE
 	var own := District.face_of(info) # #1504: o bairro com cara própria
 	if own >= 0:
 		return own
@@ -103,7 +106,7 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 
 
 static func face(index: int) -> Array:
-	return District.face(index) if index >= District.FROM else FACES[index]
+	return District.face(index) if index >= District.FROM else (Gazette.LOOK if index == Gazette.FACE else FACES[index])
 
 
 ## O vidro do térreo: a loja mostra mercadoria; o teatro e o cinema, os cartazes; o banco, o hotel, o jornal e a estação, o saguão.
@@ -195,6 +198,8 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 				+ Vector3(0, low - 0.04 - reach / 2.0 * tan(AWNING_LEAN), 0), flat.call(cloth if i % 2 == 0 else Color("efe9dc")), 0, "Trim")
 			strip.rotation = Vector3(AWNING_LEAN, atan2(out.x, out.z), 0)
 	match String(urban.kind):
+		"gazette":
+			Gazette.portal(root, flat, door, out, low)
 		"civic", "bank":
 			var stone: Material = flat.call(Color("d9d2c2"))
 			var columns := maxi(int(wide / 1.7), 4)
