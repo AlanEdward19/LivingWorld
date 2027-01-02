@@ -577,7 +577,7 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 		"zoom":
 			return "" if PlayPrefs.on_pad else PlayPrefs.zoom_label()
 		"slots":
-			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9 ou roda" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else "Roda")
+			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else PlayPrefs.fill("{slot_1} a {slot_9}"))
 		"use":
 			return PlayPrefs.label("strike") if PlayPrefs.on_pad else "Clique"
 		"time":
@@ -1648,11 +1648,14 @@ func inventory_open() -> bool:
 
 
 ## As linhas do menu do E no modo de jogo: sem "Bater" (é o clique), as coisas primeiro e só as pessoas mais perto de `at`.
-static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO) -> Array:
+static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO, focus: Dictionary = {}) -> Array:
 	var near := {}
 	for offer in offers:
 		if String(offer.get("kind", "")) == "person":
 			near[int(offer.id)] = at.distance_squared_to(Vector2(float(offer.get("x", 0)), float(offer.get("y", 0)))) if at != Vector2.INF else 0.0
+	var who := int(focus.get("id", -1)) # #1504: a pessoa da mira (person_aim.gd): entra mesmo numa multidão, e em primeiro
+	if near.has(who):
+		near[who] = -1.0
 	var people: Array = near.keys()
 	people.sort_custom(func(a, b): return near[a] < near[b] or (near[a] == near[b] and a < b))
 	people = people.slice(0, PEOPLE_MAX)
@@ -1667,7 +1670,11 @@ static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 =
 		else:
 			things.append(entry)
 	persons.sort_custom(func(a, b): return people.find(int(a.id)) < people.find(int(b.id)))
-	return aimed_first(things + persons, offers, at, look)
+	var out := aimed_first(things + persons, offers, at, look)
+	var mine := func(e): return String(e.kind) == "person" and int(e.id) == who
+	if out.any(mine) and (bool(focus.get("strong", false)) or String(out[0].kind) == "person"):
+		out = out.filter(mine) + out.filter(func(e): return not mine.call(e))
+	return out
 
 
 const AIM_CONE := 0.6 ## cosseno mínimo entre o olhar e a direção do alvo (≈53°) para valer como "sob a mira"

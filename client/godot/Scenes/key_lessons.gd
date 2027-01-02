@@ -8,7 +8,7 @@ const RECALL_S := 10.0 ## segundos com a faixa inteira depois de uma tecla errad
 ## As dicas da faixa (`player_frame.HINTS_*`) que se aprendem, pela ação. "Subir", "parar" e o resto do que só vale num momento não saem.
 const TAUGHT := ["move", "run", "jump", "interact", "person_menu", "camera", "zoom", "help", "time", "slots", "use", "strike", "block", "dodge", "interact_hold"]
 const MOMENT := ["subir", "descer", "parar"] ## as palavras das que ficam
-const SAME := {"zoom_in": "zoom", "zoom_out": "zoom", "time_up": "time", "time_down": "time", "slot_next": "slots", "slot_prev": "slots", "zoom_hold": "zoom"}
+const SAME := {"zoom_in": "zoom", "zoom_out": "zoom", "time_up": "time", "time_down": "time", "slot_next": "slots", "slot_prev": "slots"}
 
 var settings ## game_settings.gd: guarda `lessons`
 var recalled_until := 0 ## ms de relógio: até quando a faixa mostra tudo

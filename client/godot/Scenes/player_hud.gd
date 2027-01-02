@@ -150,6 +150,7 @@ var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o c
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
 const PadPlay := preload("res://Scenes/pad_play.gd")
 const WheelTurn := preload("res://Scenes/wheel_turn.gd")
+const AimPick := preload("res://Scenes/aim_pick.gd")
 const Hotbar := preload("res://Scenes/hotbar.gd")
 var run := RunIntent.new() ## #1361: corrida comum ou por poder, do que a pessoa segura
 var pad := PadPlay.new() ## #1361: o controle conduzindo o corpo
@@ -779,17 +780,89 @@ static func hint_line(entry: Dictionary, busy_now: bool) -> String:
 	return "Na fila · " + text if busy_now and String(entry.get("kind", "")) == "object" else text
 
 
+## #1504: o móvel atrás de uma parede (`behind`, do motor) não é alvo: fora do anel, do E, da roda e do clique.
+static func in_sight(from: Array) -> Array:
+	return from.filter(func(offer): return not bool(offer.get("behind", false)))
+
+
 ## #543: a dica do E nomeia o que está ao alcance, sob a mira; ir a outro lugar ("Ir à loja de móveis", que o motor oferece de qualquer
 ## ponto da cidade) é escolha da roda, nunca a dica de quem não mira nada.
 static func aimed_only(entries: Array) -> Array:
-	return entries.filter(func(e): return not String(e.get("verb", "")).begins_with("goto:"))
+	return entries.filter(func(e): return not String(e.get("verb", "")).begins_with("goto:") and not LifeMenu.is_life(String(e.get("kind", "")))) # #1504: «Sua vida» é do corpo, não um alvo
+
+
+## #1504: a seleção é manual. `target_screen(oferta)` diz onde ela está na tela em relação à mira (o app liga; sem ligar, vale a ordem de
+## sempre); `far_name()` diz o nome do que está sob a mira sem estar ao alcance.
+var target_screen: Callable = Callable()
+var far_name: Callable = func() -> String: return ""
+var manual_aim := AimPick.new()
+var _e_aimed := true
+var _far_said := ""
+
+
+static func _key_of(entry: Dictionary) -> String:
+	return "%s:%d" % [String(entry.get("kind", "")), int(entry.get("id", -1))]
+
+
+static func _gap_of(from: Array, screen: Callable) -> Callable:
+	return func(key: String) -> Dictionary:
+		for offer in from:
+			if _key_of(offer) == key:
+				return screen.call(offer)
+		return {}
+
+
+## As coisas do mundo que a mira pode escolher. O resto (a vida, o livre-arbítrio, o trabalho, o jornal...) é do corpo de quem joga: nunca
+## ganha anel nem dica do E, e fica no Tab e na roda de segurar E.
+const AIMABLE := ["person", "object", "door", "stairs", "elevator", "stall", "eatery", "stock", "bed", "field", "workshop", "water", "woods",
+	"nature", "item", "leaving", "fire", "fallen", "lone-child", "emergency"]
+
+
+func _aimable(offer: Dictionary) -> bool:
+	var kind := String(offer.get("kind", ""))
+	if not kind in AIMABLE or (kind == "person" and int(offer.get("id", -1)) == npc_id):
+		return false
+	return not (kind == "bed" and String(offer.get("label", "")) == "Chão") # o chão é onde o próprio corpo está
+
+
+## O que está sob a mira, entre o que o motor ofereceu: "tipo:id", ou "".
+func aimed_key(from: Array) -> String:
+	if not target_screen.is_valid():
+		return ""
+	return manual_aim.pick(from.filter(_aimable).map(func(o): return _key_of(o)), _gap_of(from, target_screen))
+
+
+## #1504: o clique no que está ao alcance o escolhe; falso se não está na oferta da dica.
+func choose_target(kind: String, id: int) -> bool:
+	var keys := _hint_from.map(func(o): return _key_of(o))
+	var key := "%s:%d" % [kind, id]
+	if not target_screen.is_valid() or not key in keys:
+		return false
+	manual_aim.choose(key, keys, _gap_of(_hint_from, target_screen))
+	set_reach_hint(_hint_from)
+	return true
+
+
+## As linhas do E: o que está sob a mira vem na frente (a pessoa mirada entra mesmo numa multidão); a roda segue com tudo.
+func _game_list(menu: Array, from: Array, key: String) -> Array:
+	var focus := {"id": int(key.get_slice(":", 1))} if key.begins_with("person:") else {}
+	var out := PlayerFrame.game_entries(menu, from, fine, aim_look.call(), focus)
+	if key == "":
+		return out
+	return out.filter(func(e): return _key_of(e) == key) + out.filter(func(e): return _key_of(e) != key)
 
 
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
-	var entries := [] if body_asleep or climb.active() else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance; #182: nem quem está no lance
+	var key := aimed_key(from)
+	var entries := [] if body_asleep or climb.active() else aimed_only(without_sale(without_own_door(_game_list(menu_entries(from, resource_name_of), from, key), building_id), building_id)) # #289: quem dorme não tem o que o E alcance; #182: nem quem está no lance
+	if target_screen.is_valid():
+		entries = entries.filter(func(e): return _key_of(e) == key) # #1504: nada sob a mira, nada escolhido
 	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
+	_far_said = String(far_name.call()) if target_screen.is_valid() and entries.is_empty() and key == "" else ""
+	if _far_said != "":
+		reach_hint.text = "%s · longe" % _far_said
 	_hint_offer = {}
 	if not entries.is_empty():
 		for offer in from:
@@ -843,6 +916,10 @@ func _refresh_reach_hint(delta: float) -> void:
 	reach_clock += delta
 	if rpg and not _hint_from.is_empty() and not _busy and _look_turned():
 		set_reach_hint(_hint_from) # #243: a câmera girou: o alvo do E é o que está sob a mira agora, sem nova leitura do motor
+	elif rpg and not _busy and target_screen.is_valid() and reach_clock >= 0.1:
+		var was := manual_aim.who
+		if aimed_key(_hint_from) != was or (was == "" and String(far_name.call()) != _far_said):
+			set_reach_hint(_hint_from) # #1504: a mira (ou o alvo) andou na tela
 	if rpg and hint_out_of_reach():
 		set_reach_hint([]) # #237: saiu do alcance: a dica some agora, e a próxima leitura já pode vir
 		_reach_at = Vector2.INF
@@ -860,7 +937,7 @@ func _refresh_reach_hint(delta: float) -> void:
 	if not rpg or _aloft != asked_aloft: # #1368: saiu do chão ou pousou no meio da pergunta: a resposta é de outra altura
 		return
 	if response.ok and response.body is Dictionary:
-		set_reach_hint(response.body.get("offers", []))
+		set_reach_hint(in_sight(response.body.get("offers", [])))
 	else:
 		set_reach_hint([])
 		_reach_at = Vector2.INF
@@ -3034,6 +3111,8 @@ func _e_step() -> void:
 		_e_quick = false
 		if _e_entries.is_empty():
 			warning.emit("Nada ao alcance.")
+		elif not _e_aimed:
+			warning.emit(PlayPrefs.fill("Mire no que quer usar; segure {interact} para ver tudo ao alcance.")) # #1504
 		else:
 			interact(_e_entries[0])
 
@@ -3059,7 +3138,7 @@ func click_target(hit: Dictionary, label: String = "", arrived: bool = false) ->
 	_busy = false
 	if not is_active or not response.ok or not (response.body is Dictionary):
 		return
-	offers = response.body.get("offers", [])
+	offers = in_sight(response.body.get("offers", []))
 	var offer := offer_for_hit(offers, hit)
 	if offer.is_empty():
 		if kind == "person" and not arrived:
@@ -3165,11 +3244,13 @@ func _reach_entries() -> Array:
 		if response.status == 404 and is_active:
 			_lost_control()
 		return []
-	offers = response.body.get("offers", [])
-	var out := without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id), building_id)
+	offers = in_sight(response.body.get("offers", []))
+	var key := aimed_key(offers)
+	var out := without_sale(without_own_door(_game_list(menu_entries(offers, resource_name_of), offers, key), building_id), building_id)
 	var with := chat_offer()
 	if with >= 0 and offers.any(func(offer: Dictionary) -> bool: return String(offer.get("kind", "")) == "person" and int(offer.get("id", -1)) == with):
 		out.push_front(talk_entry(with)) # #1308: acabou de bater papo com ela e ela segue ali: a mesma tecla abre a conversa por texto
+	_e_aimed = not target_screen.is_valid() or (key != "" and not out.is_empty() and _key_of(out[0]) == key)
 	return out
 
 
@@ -3208,9 +3289,9 @@ func open_interactions() -> void:
 		if response.status == 404:
 			_lost_control()
 		return
-	offers = response.body.get("offers", [])
+	offers = in_sight(response.body.get("offers", []))
 	if rpg and frame != null:
-		_root_entries = without_sale(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id)
+		_root_entries = without_sale(_game_list(menu_entries(offers, resource_name_of), offers, aimed_key(offers)), building_id)
 		_root_entries = place_entries(_root_entries)
 		frame.show_menu(_root_entries)
 		_show_relation_of(_root_entries)

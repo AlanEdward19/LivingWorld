@@ -36,6 +36,7 @@ const DevSteps := preload("res://Scenes/dev/step_args.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
 const AppUi := preload("res://Scenes/app_ui.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
+const AimPick := preload("res://Scenes/aim_pick.gd")
 const Session := preload("res://Scenes/session.gd")
 const Selection := preload("res://Scenes/selection.gd")
 const WindowRouter := preload("res://Scenes/window_router.gd")
@@ -1816,8 +1817,8 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 func _step_glide(delta: float) -> void:
 	if _switch_frame_left >= 0.0:
 		_switch_frame_left -= delta
-		if _switch_frame_left < 0.0 and (player_hud == null or not player_hud.busy.active()):
-			rig.set_scene_framing(false) # só solta se nenhum uso/interação enquadra a cena agora
+		if _switch_frame_left < 0.0:
+			rig.set_scene_framing(false)
 	if _glide_t < 0.0:
 		return
 	_glide_t += delta
@@ -2083,6 +2084,34 @@ func aim_point() -> Vector2:
 	return get_viewport().get_visible_rect().size / 2.0
 
 
+## #1504: o que o motor ofereceu, como está na tela em relação à mira: a pessoa (o boneco), o móvel (a caixa da peça), o resto (a célula).
+func target_on_screen(offer: Dictionary) -> Dictionary:
+	var inside: bool = stage != null and stage.active
+	var camera: Camera3D = stage.camera() if inside else rig.camera
+	var id := int(offer.get("id", -1))
+	if String(offer.get("kind", "")) == "person":
+		var actor: Node3D = stage.interior_view.occupant_nodes.get(id) if inside else world_view.npc_nodes.get(id)
+		return AimPick.body_on_screen(actor, camera, aim_point())
+	if inside and String(offer.get("kind", "")) == "object":
+		var piece: AABB = stage.interior_view.piece_box(id % 1000)
+		if piece.has_volume():
+			return AimPick.box_on_screen(piece, camera, aim_point())
+	var own := player_actor()
+	var floor_y: float = own.global_position.y if own != null and own.is_inside_tree() else 0.0
+	var low := Vector3(float(offer.get("x", 0)) * Grid.CELL, floor_y, float(offer.get("y", 0)) * Grid.CELL)
+	return AimPick.box_on_screen(AABB(low, Vector3(Grid.CELL, Grid.units(1.2), Grid.CELL)), camera, aim_point())
+
+
+## #1504: o nome de quem (ou do que) está sob a mira sem estar ao alcance; "" se não há ou é o próprio corpo. Ninguém anda até lá por isso.
+func aimed_far_name() -> String:
+	if not player_hud.is_active:
+		return ""
+	var hit: Dictionary = selection.hit_at(aim_point())
+	if String(hit.get("kind", "")) != Registry.PERSON or int(hit.id) == player_hud.npc_id:
+		return ""
+	return registry.person_name(int(hit.id))
+
+
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
@@ -2102,14 +2131,13 @@ func _on_player_acted(verb: String) -> void:
 		node.play_gesture(GESTURE_BY_VERB[verb])
 
 
-## O que a câmera enquadra (`action`: a do corpo; "" = nenhuma): com a conversa aberta, o par dela (#631/#665: o corpo que ia pegar um lanche
-## tirava o outro do quadro); senão os corpos do uso ou da interação (#246), já no "ir até".
-func _frame_scene(action: String) -> void:
+## O que a câmera enquadra: só o par de uma conversa aberta (#631/#665). #1504: usar um móvel ou interagir não gira, não inclina e não
+## desliza a câmera de quem joga.
+func _frame_scene(_action: String) -> void:
 	if _talk_framed and conversation != null and conversation.is_open:
 		rig.set_scene_framing(true, talk_actor(conversation.npc_id))
 		return
-	var social := action.begins_with("social:")
-	rig.set_scene_framing(social or action.begins_with("use:"), _actor_by_id(player_hud.busy.partner) if social else null)
+	rig.set_scene_framing(false)
 
 
 ## #241: a ação que ocupa o corpo (cortar madeira...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
@@ -2813,9 +2841,7 @@ func _unframe_conversation() -> void:
 	if stage != null:
 		stage.interior_view.also_seen = null
 	if rig != null:
-		rig.set_scene_framing(false) # solta o par; se o corpo está num uso, a cena volta a ser a dele
-		if player_hud != null and player_hud.busy.active():
-			_frame_scene(player_hud.busy.kind())
+		rig.set_scene_framing(false) # solta o par
 
 
 ## Criar família com o mundo rodando (ADR-0033): o mesmo criador de pessoas, enviado ao servidor família a família.

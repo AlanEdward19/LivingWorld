@@ -75,7 +75,7 @@ var tap_dodge := false ## #1308: dois toques numa direção também esquivam
 var bindings_before := {} ## #1308: as trocas como estavam antes do esquema novo: nunca se perdem
 var retired_told := {} ## #1308: tecla aposentada -> quantas vezes já se disse onde aquilo está
 const RETIRED_TIMES := 3
-const KEYS_VERSION := 3 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc
+const KEYS_VERSION := 4 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc; #1504: 4 = a roda é do zoom
 var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
 var run_toggles := false ## #1361: alternar a corrida em vez de segurar
 var _keys_from := KEYS_VERSION ## o esquema com que este arquivo foi gravado
@@ -196,12 +196,17 @@ func tell_keys() -> String:
 	if not keys_changed:
 		return ""
 	keys_changed = false
-	for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
-		lessons.erase(lesson)
-	var said := PackedStringArray([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
-		PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
-		PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
-		PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	var said := PackedStringArray()
+	if _keys_from < 3:
+		for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
+			lessons.erase(lesson)
+		said.append_array([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
+			PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
+			PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
+			PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	lessons.erase("zoom")
+	lessons.erase("slots")
+	said.append(PlayPrefs.fill("A roda do mouse agora aproxima e afasta; {slot_1} a {slot_9} escolhem na barra; {run} + roda regula o esforço da corrida por poder."))
 	if _keys_from < 2:
 		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
 			PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")])

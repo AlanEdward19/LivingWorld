@@ -66,6 +66,10 @@ public sealed record InteractionOffer(
     /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LifeOfferView? Proposal { get; init; }
+
+    /// <summary>#1504: há parede (ou porta fechada) entre o corpo e o móvel: não é alvo daqui; usá-lo é ir até lá.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Behind { get; init; }
 }
 
 /// <summary>#205: o tempo de mundo do corte oferecido (<c>Ms</c>). Sem ferramenta, o tempo com uma (<c>TooledMs</c>) e o motivo (<c>NoTool</c>): <c>none</c>, a casa não
@@ -204,6 +208,7 @@ public static partial class PlayerInteractions
             offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
         if (IncursionActs.InHand(world, npc) is { } rift) // #695: o artefato que rasga a fronteira, o remédio que fecha a fenda
             offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
+        if (!aloft) DropBehindWalls(world, npc, offers); // #1504: no alto, quem confere é o HandReach
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
         if (aloft) // #1368; #1369: o socorro confere o próprio alcance, e quem voa é quem o alcança no alto
