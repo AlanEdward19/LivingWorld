@@ -50,7 +50,7 @@ static func _cable(director, state: Dictionary, air: Dictionary, now_ms: float) 
 	_stretch.call_deferred(line, state) # o corpo e o esqueleto ainda andam neste quadro: sem refazer depois, o cabo fica um quadro atrás da mão
 
 
-static func _stretch(line: Node3D, state: Dictionary) -> void:
+static func _stretch(line: Variant, state: Dictionary) -> void: # sem tipo: o nó pode ter sido solto até a chamada adiada
 	if not is_instance_valid(line) or state.get("cable_to") == null or not is_instance_valid(state.actor):
 		return
 	var from := hand(state)

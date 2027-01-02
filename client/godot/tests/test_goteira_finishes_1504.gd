@@ -114,7 +114,8 @@ func test_the_cable_goes_from_the_hand_to_the_hold_while_it_pulls() -> void:
 	if cable != null:
 		var end: Vector3 = cable.global_transform * Vector3(0, 0.5, 0)
 		check(end.distance_to(Vector3(4, 6, 1)) < 0.05, "a ponta no ponto preso (%s)" % end)
-		check((cable.global_transform * Vector3(0, -0.5, 0)).distance_to(actor.global_position) < 2.0, "a outra na mão")
+		var grip: Vector3 = cable.global_transform * Vector3(0, -0.5, 0) # no ar o desenho sobe e o nó fica no chão: mede-se no plano
+		check(Vector2(grip.x - actor.global_position.x, grip.z - actor.global_position.z).length() < 1.0 and grip.y > actor.global_position.y, "a outra na mão (%s)" % grip)
 		_run(1.5)
 		check(not cable.visible, "chegou: o cabo some")
 	_end()
