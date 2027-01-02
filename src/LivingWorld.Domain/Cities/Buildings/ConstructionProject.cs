@@ -43,6 +43,10 @@ public sealed class ConstructionProject(
     /// <summary>AD-179: horas de carregar o material do estoque da cidade (o largo) até o lote, ainda por fazer.</summary>
     public long HaulHoursLeft { get; set; }
 
+    /// <summary>#169: a obra da vez na fila da cidade (<c>StreetRules.Queue</c>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Current { get; set; }
+
     /// <summary>AD-184: id da obra (o mesmo contador das obras do chão), dado quando o lote é escolhido; nulo antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? WorkId { get; set; }

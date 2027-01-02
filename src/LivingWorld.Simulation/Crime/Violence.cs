@@ -24,7 +24,36 @@ internal static class Violence
         double pow = 1.0;
         for (int i = 0; i < (int)rules.SexAgeExponent; i++) pow *= body;
         var p = PersonalityMechanic.AgainstPeers(world, npc); // a idade já está no corpo: aqui conta só a diferença para os da mesma idade
-        return pow * (0.5 + p.Impulsivity / 100.0) * (1.5 - p.EmotionalStability / 100.0);
+        return pow * (0.5 + p.Impulsivity / 100.0) * (1.5 - p.EmotionalStability / 100.0) * Nurture(world, npc, now);
+    }
+
+    /// <summary>#164: o que a vida fez com a propensão: a violência da casa em que cresceu (só no adulto) e a bebida de agora. 1 sem nenhuma das duas.</summary>
+    internal static double Nurture(WorldState world, Npc npc, long now)
+    {
+        if (world.Crime is not { } ledger || (ledger.Upbringing is null && ledger.Drunk is null)) return 1.0;
+        double factor = 1.0;
+        if (world.CrimeRules!.AftermathOn is { LearnedGain: > 0 } after && ledger.MarkOf(npc.Id.Value) is var mark and > 0
+            && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child)
+            factor *= 1 + after.LearnedGain * mark / 100.0;
+        if (world.CrimeRules.DrinkOn is { } drink && CrimeLedger.Active(ledger.Drunk, npc.Id.Value, now)) factor *= 1 + drink.PropensityGain;
+        return factor;
+    }
+
+    /// <summary>O maior <see cref="Nurture"/> possível hoje: o teto das chances do dia cresce com ele (1 sem marcas nem embriagados).</summary>
+    internal static double NurtureCeiling(WorldState world)
+    {
+        if (world.Crime is not { } ledger) return 1.0;
+        double factor = 1.0;
+        if (ledger.Upbringing is not null && world.CrimeRules!.AftermathOn is { } after) factor *= 1 + after.LearnedGain;
+        if (ledger.Drunk is not null && world.CrimeRules!.DrinkOn is { } drink) factor *= 1 + drink.PropensityGain;
+        return factor;
+    }
+
+    /// <summary>#164: quem acabou de agredir é de quem a vizinhança foge por algumas horas.</summary>
+    internal static void MarkAggressor(WorldState world, Npc aggressor, long now)
+    {
+        if (world.CrimeRules?.Danger is { Enabled: true } danger)
+            world.Crime!.Aggressors = CrimeLedger.Until(world.Crime.Aggressors, aggressor.Id.Value, now + danger.AggressorHours);
     }
 
     /// <summary>O casal e quem mora junto: não brigam na rua; a agressão entre eles é a doméstica (AD-154).</summary>
@@ -138,6 +167,7 @@ internal static class Violence
         LivingWorld.Simulation.Players.PlayerStance.Fought(world, victim, world.CurrentDate.TotalMilliseconds);
         if (!defense) defense = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, aggressor, victim, world.CurrentDate.TotalMilliseconds); // ADR-0073
         var where = victim.CurrentLocation;
+        if (!defense) MarkAggressor(world, aggressor, now);
         var outcome = defense
             ? new CrimeOutcome(-1, 0, -1)
             : Justice.OnCrime(world, ctx, lethal ? CrimeKind.Homicide : CrimeKind.Assault, aggressor, victim,
@@ -182,6 +212,12 @@ internal static class Violence
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounded(world, ctx, victim);
         if (!defense) LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }
+
+    /// <summary>Se <paramref name="other"/>, vivo, está entre os <see cref="KinOf"/> de <paramref name="npc"/>, sem montar a lista.</summary>
+    internal static bool IsKin(Npc npc, Npc other) =>
+        other.IsAlive && other.Id != npc.Id
+        && (npc.Spouse == other.Id || npc.MotherId == other.Id || npc.FatherId == other.Id || other.MotherId == npc.Id || other.FatherId == npc.Id
+            || (npc.MotherId is { } mother && other.MotherId == mother) || (npc.FatherId is { } father && other.FatherId == father));
 
     /// <summary>Parentes vivos próximos (cônjuge, pais, filhos, irmãos), em ordem de id. Uma passada pelos vivos: só em briga.</summary>
     public static List<Npc> KinOf(WorldState world, Npc npc)

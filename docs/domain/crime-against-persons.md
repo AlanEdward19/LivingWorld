@@ -7,16 +7,16 @@ do dia não muda (stream próprio `crime-person-day-N`).
 
 ## Limite de apresentação (firme)
 - Doméstica e sequestro aparecem como acontecem: autor, vítima, vínculo ou motivo, desfecho.
-- Violência sexual é um **evento abstrato do motor**: autor, vítima, categoria (adulto/criança), caso, concepção. Nenhum
-  campo descreve o ato; o cliente mostra uma frase factual curta que nomeia o crime. Contra criança, só o fato e as
-  consequências; a criança nunca engravida (a concepção exige mulher adulta fértil).
+- Violência sexual é um **evento abstrato do motor**: autor, vítima, caso, concepção. Nenhum campo descreve o ato; o
+  cliente mostra uma frase factual curta que nomeia o crime. **Só entre adultos**: ninguém com menos de 18 anos entra nela, como autor
+  ou vítima, nem no sequestro por posse; o motor recusa por cima do cenário e do mundo salvo, e idade menor é erro de validação.
 
 ## Violência doméstica (`DomesticViolenceRules`)
 - Chance/ano = taxa (0,012) × propensão da violência (corpo³ × impulsividade × instabilidade) × (1 + fome + miséria + desemprego)
   × (1 + ciúme: mágoa conjugal) × (1 + histórico: lembrança de violência sofrida, inclusive na infância) × (1 − dissuasão).
 - Alvo: o morador que a pessoa menos estima (idade mínima 3); no ciúme, o cônjuge. Ato no fim da tarde.
 - Desfecho: dano menor que o da rua, golpe mortal raro (homicídio pelo caminho das mortes). Medo e mágoa na vítima,
-  mágoa conjugal que leva à separação do AD-136, e lembrança de violência nas crianças da casa (o ciclo). AD-162: a norma
+  mágoa conjugal que leva à separação do AD-136, e lembrança de violência nas crianças da casa (o ciclo; a marca que não decai e a fuga de casa: #164). AD-162: a norma
   tolerava o "castigo moderado" e a separação por crueldade era rara (exigia violência excessiva provada): a agressão leve e
   isolada soma só 1/4 dos +20 (`ToleratedGrievanceShare`); a grave (dano ≥ 25) ou repetida (a vítima ainda guarda mágoa ≥ 10 do
   mesmo agressor) soma os +20.
@@ -43,12 +43,12 @@ do dia não muda (stream próprio `crime-person-day-N`).
 
 ## Sequestro (`KidnappingRules`)
 - Motivo do estado: **vingança** (mágoa ≥ 60: leva o filho pequeno do inimigo, ou ele), **resgate** (sequestrador pobre;
-  criança de família com ≥ 60 moedas; pede metade, até 400), **posse** (solteiro que gosta muito de quem não gosta dele).
-  `PossessionMinVictimAgeYears` é a idade mínima da vítima na posse (zero = quem já não é criança; 18 em Porto Aurora e Serra Clara).
+  criança de família com ≥ 60 moedas; pede metade, até 400), **posse** (adulto solteiro que gosta muito de quem não gosta dele).
+  `PossessionMinVictimAgeYears` é a idade mínima da vítima na posse: nunca menos de 18, e o cenário pode pedir mais.
 - Cativeiro: a vítima fica num cômodo do térreo da casa do sequestrador (`CaptiveRoom`, #1123): longe da porta da rua, em piso livre, o banheiro por
   último; a casa sem prédio no mapa usa a célula dela. Fora da rotina (`Kidnapping.Hold` na decisão), dorme no chão e come e bebe do que aquela casa tem; sem comida, morre de fome ou sede (causa explícita).
-- Cada dia: fuga (adulto ousado; criança 0,3×), busca de cada parente (4× se desconfia do sequestrador), resgate pago pela
-  família (moeda passa, nunca é criada), e no prazo (21 dias) soltura ou morte (mais na vingança). Sequestrador banido ou
+- Cada dia: fuga (adulto ousado; criança 0,3×), busca a pé dos parentes, resgate negociado
+  ([crime-journeys-and-aftermath.md](crime-journeys-and-aftermath.md), #164; sem os blocos, o sorteio e o tudo ou nada de antes), pago pela família (moeda passa, nunca é criada), e no prazo (21 dias) soltura ou morte (mais na vingança). Sequestrador banido ou
   morto solta a vítima.
 - Ao voltar, a vítima e a família sabem quem foi: caso aberto (flagrante quando achada), mágoa de vingança dos parentes.
 
@@ -57,10 +57,10 @@ do dia não muda (stream próprio `crime-person-day-N`).
 - Oportunidade: entre conhecidos e moradores da casa na cidade, sorteio pela fraqueza relativa (músculo); o do mesmo sexo
   pesa 0,1. Na hora, qualquer pessoa acordada no lugar faz o autor desistir.
 - Consequências: trauma (lembrança de saliência 95: medo, vergonha; marca a estabilidade para sempre), confiança no
-  autor desfeita, gravidez possível pelas regras de concepção (fração 0,25 do ciclo, sem casamento forçado), revelação a
-  cada parente (0,3): raiva, mágoa de vingança, e quem sabe pode denunciar pela criança.
+  autor desfeita, gravidez possível pelas regras de concepção (fração 0,25 do ciclo; a reação da mãe, do marido e da casa: #164), revelação a
+  cada parente (0,3): raiva, mágoa de vingança, e quem sabe pode denunciar.
 - Justiça: má fama só quando alguém de fora viu ou quando é denunciado; denúncia rara (0,3, uma decisão, cortada pelo
-  medo); condenação 0,5× a comum; punição forca 15%, banimento 40%, senão multa e açoite; contra criança, nunca só multa.
+  medo); condenação 0,5× a comum; punição forca 15%, banimento 40%, senão multa e açoite.
 
 ## Justiça comum para os três
 `Justice.OnCrime(victimKnows)`: a vítima viva entra como quem sabe e aponta o autor (sem contar como testemunha); a palavra

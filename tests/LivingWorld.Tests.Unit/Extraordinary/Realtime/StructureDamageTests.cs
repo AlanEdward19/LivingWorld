@@ -107,6 +107,23 @@ public class StructureDamageTests
         Assert.Equal(GroundSurface.Gravel, ground.PavingAt(cell));
     }
 
+    /// <summary>#317: o idoso que mora só responde pelo reparo da casa dele (a obra abria e era desfeita todo dia); casa nova, não encomenda, e sem ninguém na casa a obra fica sem dono.</summary>
+    [Fact]
+    public void An_elder_living_alone_answers_for_the_repair_of_the_house()
+    {
+        var world = Streets().World;
+        bool Elder(NpcId id) => world.FindNpc(id) is { IsAlive: true } n && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Elder;
+        var home = world.Households.First(h => h.Dwelling is not null && h.Members.Any(Elder));
+        var elder = home.Members.First(Elder);
+        foreach (var other in home.Members.Where(m => m != elder).ToList()) home.RemoveMember(other);
+        BuildWork Work(BuildKind kind) => new() { Kind = kind, Household = home.Id.Value, Building = home.Dwelling!.Value.Value };
+
+        Assert.False(BuildWorks.OwnerGone(world, Work(BuildKind.Repair)));
+        Assert.True(BuildWorks.OwnerGone(world, Work(BuildKind.House)));
+        home.RemoveMember(elder);
+        Assert.True(BuildWorks.OwnerGone(world, Work(BuildKind.Repair)));
+    }
+
     [Fact]
     public void The_damage_survives_the_snapshot_and_an_unhurt_building_writes_nothing()
     {

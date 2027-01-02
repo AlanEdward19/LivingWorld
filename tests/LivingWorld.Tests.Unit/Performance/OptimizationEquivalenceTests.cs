@@ -49,7 +49,7 @@ public class OptimizationEquivalenceTests
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
     // #1338 (#189, #167, #210, #674, #684): canônico e volátil regravados de propósito: a vila padrão ganha lenha, roupa de inverno, caça, celeiro que decide, fogo e quintal
     // cercado; sem as regras os hashes são os de antes (o teste das regras da Economia, logo abaixo, desliga todas)
-    [InlineData(1UL, "835934c3627bacf2501c1a797ef468817201200ec0031bce47974a2d014e7325", "0032b9e02f61301eb952d0e52188025683461b67fb3d13806858b058e71493e2")]
+    [InlineData(1UL, "77f0ac4c875d6f7dcc3ff07864b74d7e354290edcafb25a4b528ce9a0e12586f", "cef17732a28f459ef49d32e9a2ca8eec1e2de7b984c31de031305af7f5f8af68")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
@@ -58,7 +58,7 @@ public class OptimizationEquivalenceTests
     // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
     // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "6ccb18e85f63043510b951f94ca09ddb792284a279b9757cbc5a021e9a9745f2", "b40b84c445c92dfe9d640c4631ccd08e518ddbc9c9c48cea5495e136733faaba")]
+    [InlineData(2UL, "8606070ffeae148869745de94bd132557f07964354a482674c066bdd70857a79", "6a6c88472943444de47065ada2f9010a9c550055bd8d0c40af13e15fa2c89f56")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -96,11 +96,12 @@ public class OptimizationEquivalenceTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
+            crimeRules: LivingWorld.Tests.Unit.Cognition.WorldWithout.CrimeBeforeConduct, // #164 também
             diseaseRules: LivingWorld.Tests.Unit.Cognition.WorldWithout.BeforeTheFlight, // #764 também
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
             needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases"), SelfCare = null }); // #163, #146 e #150 também; e o cuidado de si (#1358)
         clock = new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]); // #1444: nem os pedidos entre moradores
         clock.Run(world, 90 * 24);
@@ -404,15 +405,20 @@ public class OptimizationEquivalenceTests
     private static ActionType ReferencePerception(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
-        bool threat = false, otherNpc = false;
+        bool chased = false, threat = false, otherNpc = false;
         foreach (var other in world.Npcs.Where(n => n.IsAlive))
         {
             if (other.Id == npc.Id) continue;
             if (Math.Max(Math.Abs(npc.CurrentLocation.X - other.CurrentLocation.X),
                     Math.Abs(npc.CurrentLocation.Y - other.CurrentLocation.Y)) > radius) continue;
             otherNpc = true;
+            // #164: com a regra, quem acabou de agredir (fora os da casa e o que a parede esconde) também é perigo; quem está com a saúde no fim, sempre
+            if (world.CrimeRules?.Danger is { Enabled: true }
+                && LivingWorld.Simulation.Crime.CrimeLedger.Active(world.Crime!.Aggressors, other.Id.Value, world.CurrentDate.TotalHours)
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) && npc.Spouse != other.Id && other.Spouse != npc.Id && (npc.Household is null || npc.Household != other.Household)) chased = true;
             if (other.Health <= 1) threat = true;
         }
+        if (chased) return ActionType.Travel; // #164: do agressor foge até quem trabalha
         if (threat) // #1214: o trabalho segue, e ninguém foge da própria casa
             return candidate == ActionType.Work || npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == npc.CurrentLocation
                 ? candidate : ActionType.Travel;
@@ -439,6 +445,20 @@ public class OptimizationEquivalenceTests
                             BehaviorDecisionSystem.ApplyPerceptionWithin(world, npc, candidate, radius));
         }
 
+        var crime = world.CrimeRules!;
+        AssertAllMatch();                                   // #164: ninguém agrediu
+        LivingWorld.Simulation.Crime.Violence.MarkAggressor(world, alive[5], world.CurrentDate.TotalHours);
+        alive[0].SetHealth(1);                              // um ferido e um agressor ao mesmo tempo
+        AssertAllMatch();
+        var bystander = alive.First(n => n.IsAlive && n.Id != alive[5].Id && !LivingWorld.Simulation.Crime.Violence.Domestic(n, alive[5]));
+        var street = alive[5].CurrentLocation;
+        while (LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, street) is not null) street = new(street.X + 1, street.Y);
+        foreach (var npc in new[] { alive[5], bystander }) { npc.ExitBuilding(); npc.MoveTo(street, world.CurrentDate.TotalHours); } // os dois na rua: à vista
+        AssertAllMatch();
+        Assert.Equal(ActionType.Travel, BehaviorDecisionSystem.ApplyPerceptionWithin(world, bystander, ActionType.Work, 60));
+        alive[0].SetHealth(80);
+
+        world.CrimeRules = crime with { Danger = null };    // sem a regra, só o ferido
         AssertAllMatch();                                   // ninguém em perigo
         alive[0].SetHealth(1);                              // um em perigo
         AssertAllMatch();

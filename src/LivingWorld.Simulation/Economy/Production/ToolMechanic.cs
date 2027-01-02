@@ -50,7 +50,8 @@ internal static class ToolMechanic
                 + (long)Math.Ceiling(workers * tool.WearPerWorkerYear / world.CurrentDate.Calendar.MonthsPerYear);
         }
 
-        return book + LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.OrdersOf(world, city, resourceId); // #168: as casas também encomendam
+        return book + LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.OrdersOf(world, city, resourceId) // #168: as casas também encomendam
+            + LivingWorld.Simulation.Cities.Works.Felling.Orders(world, city, resourceId); // #205: e quem corta na mata sem ela
     }
 
     /// <summary>O artesão por encomenda só toma mais uma mão se a encomenda do dia passa do que a lotação atual faz (AD-144). O

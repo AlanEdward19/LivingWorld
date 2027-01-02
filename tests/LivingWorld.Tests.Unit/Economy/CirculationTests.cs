@@ -34,7 +34,10 @@ public sealed class CirculationTests
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
         var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family, needsRules: needs,
             hearthRules: before189 ? LivingWorld.Domain.Hearth.HearthRules.Disabled : null, wildlifeRules: before189 ? LivingWorld.Domain.Ecology.WildlifeRules.Disabled : null,
-            agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null);
+            agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null,
+            // a vila de antes também não tinha o trabalho de obra (#205) nem as regras novas do crime (#164); a de hoje roda com tudo ligado
+            cityLayout: before189 ? ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") } : null,
+            crimeRules: before189 ? LivingWorld.Tests.Unit.Cognition.WorldWithout.CrimeBeforeConduct : null);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -82,15 +85,21 @@ public sealed class CirculationTests
 
     /// <summary>O laço entre a #168 e a #170: o salário segue o preço, esvazia o caixa, e o caixa vazio sobe o preço outra vez. Com
     /// <c>PriceRecoversRaises</c> os dois se empurram; sem ela, a fazenda paga acima da tabela só com o caixa na reserva. No mundo de hoje
-    /// (#189, #167) o corte segura o preço e o salário do mesmo jeito; em 3 a 5 das 20 vilas a venda do celeiro enche o caixa até a reserva, e aí a fazenda paga acima da tabela porque pode.</summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    /// (#189, #167) o corte segura o preço e o salário do mesmo jeito; em 3 a 5 de 20 vilas a venda do celeiro enche o caixa até a reserva, e aí a fazenda paga acima da tabela porque pode.</summary>
+    [Fact]
     [Trait("Speed", "Slow")]
-    public void The_common_farm_price_and_wage_stop_pushing_each_other_up(bool before189)
+    public void The_common_farm_price_and_wage_stop_pushing_each_other_up_before_189() => TheLoopIsCut(before189: true, seeds: 20);
+
+    /// <summary>A mesma prova no mundo de hoje, em 80 vilas (#164): a mediana de 20 vilas ia de 1037 a 1133 conforme o grupo, com a de 80 em 1062. Não cabe na CI das PRs; roda na suíte dos cenários.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    [Trait("Speed", "Slow")]
+    public void The_common_farm_price_and_wage_stop_pushing_each_other_up() => TheLoopIsCut(before189: false, seeds: 80);
+
+    private static void TheLoopIsCut(bool before189, int seeds)
     {
-        const int Seeds = 20, Years = 12, Last = 4;
-        var arms = ParallelSeeds.Map(1, Seeds, seed =>
+        const int Years = 12, Last = 4;
+        var arms = ParallelSeeds.Map(1, (ulong)seeds, seed =>
         {
             (double Price, double Wage) Run(bool loop)
             {
@@ -116,12 +125,12 @@ public sealed class CirculationTests
         // média pareada com intervalo de 95%: em algumas vilas o laço só começa depois do ano 12, e aí os dois lados andam juntos
         Assert.True(LowerBound([.. arms.Select(a => a.Loop.Wage - a.Cut.Wage)]) > 0, seen);
         Assert.True(LowerBound([.. arms.Select(a => a.Loop.Price - a.Cut.Price)]) > 0, seen);
-        Assert.True((before189 ? arms.Average(a => a.Cut.Wage) : arms.Select(a => a.Cut.Wage).Order().ElementAt(Seeds / 2)) < 1100, seen); // com o corte o salário para na tabela (1000), sem ele vai ao teto (1600)
+        Assert.True((before189 ? arms.Average(a => a.Cut.Wage) : arms.Select(a => a.Cut.Wage).Order().ElementAt(seeds / 2)) < 1100, seen); // com o corte o salário para na tabela (1000), sem ele vai ao teto (1600)
 
         static double LowerBound(double[] d)
         {
             double mean = d.Average(), sd = Math.Sqrt(d.Sum(x => (x - mean) * (x - mean)) / (d.Length - 1));
-            return mean - 2.093 * sd / Math.Sqrt(d.Length); // t de Student, 19 graus de liberdade
+            return mean - 2.093 * sd / Math.Sqrt(d.Length); // t de Student, 19 graus de liberdade; com 79 seria 1,99, e fica o mais exigente
         }
     }
 

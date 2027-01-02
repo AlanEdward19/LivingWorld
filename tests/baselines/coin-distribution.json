@@ -1,11 +1,12 @@
 {
-  "carteiras": [[72.95, 75.05], [83.85, 89.95], [81.75, 90.55], [79.65, 92.05], [81.15, 94.45], [75.75, 89.75], [79.85, 89.55], [81.75, 89.05], [80.95, 91.15], [79.5708, 88.0708], [80.25, 90.25]],
+  "carteiras": [[72.95, 75.05], [83.85, 89.95], [81.75, 90.55], [79.65, 92.05], [81.15, 94.45], [75.75, 89.75], [79.85, 89.55], [81.75, 89.05], [80.95, 91.15], [79.5708, 88.0708], [77.9535, 87.9535]],
   "fazenda": [[6.55, 8.85], [3.75, 6.75], [3.75, 6.25], [3.05, 7.55], [1.25, 7.55], [3.15, 7.65], [2.95, 8.15], [3.95, 7.85], [1.55, 9.95], [3.05, 10.15], [3.05, 10.25]],
   "ferraria": [[5.25, 5.35], [3.85, 5.05], [2.15, 5.75], [2.25, 5.65], [2.25, 5.95], [2.25, 6.35], [2.55, 6.35], [1.75, 6.85], [1.25, 6.45], [1.25, 6.25], [1.35, 6.75]],
   "cidade": [[12.85, 13.25], [1.55, 7.65], [0, 5.8781], [1.45, 10.75], [1.25, 7.95], [1.25, 13.25], [1.15, 8.95], [1.15, 6.95], [1.15, 5.45], [1.05, 6.15], [1.51, 5.8]],
   "gini": [[0.3345, 0.4935], [0.4195, 0.5715], [0.5145, 0.6595], [0.4945, 0.7025], [0.4645, 0.8025], [0.5535, 0.8015], [0.4825, 0.7635], [0.5625, 0.7675], [0.5435, 0.8175], [0.5525, 0.7755], [0.5225, 0.8315]],
   "_why": {
     "carteiras:9": "#1394: sem causa provada numa regra. Sem a casa aberta (#186) saem outros pontos da moeda, também por pouco, e os donos nascidos pobres vão de 4,1% a 3,0% (diferença de 1,1 ± 0,7): é o sorteio das vinte vilas",
-    "cidade:2": "#1394: sem causa provada numa regra. Sem a casa aberta (#186) saem outros pontos da moeda, também por pouco, e os donos nascidos pobres vão de 4,1% a 3,0% (diferença de 1,1 ± 0,7): é o sorteio das vinte vilas"
+    "cidade:2": "#1394: sem causa provada numa regra. Sem a casa aberta (#186) saem outros pontos da moeda, também por pouco, e os donos nascidos pobres vão de 4,1% a 3,0% (diferença de 1,1 ± 0,7): é o sorteio das vinte vilas",
+    "carteiras:10": "#205: sem causa provada numa regra. Em quarenta vilas pareadas por cem anos, com e sem as regras da obra, a moeda nas carteiras muda -0,4 ± 0,4 pontos e a parte dos nascidos pobres que têm oficina -0,7 ± 0,7 ponto: é o sorteio das vinte vilas"
   }
 }

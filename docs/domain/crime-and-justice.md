@@ -19,7 +19,7 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
   comparado com o esperado para a idade (`PersonalityRules.AgainstPeers`). A diferença entre pessoas e as marcas da vida (#150) seguem valendo.
 - Furto miúdo (valor < 40) quase não vai à corte. Bens: moeda de quem está ao lado (só se há onde comprar o que falta), moeda guardada em casa, comida da despensa de outra casa, comida da banca
   e do celeiro, caixa e estoque de oficina (o ferro é a ferramenta da lavoura). Animal de criação não existe
-  no mundo; peça inventada fica fora (a invenção é de outra fatia).
+  no mundo. O caminho até o alvo, o espólio de que se ouviu falar e a peça inventada: [crime-journeys-and-aftermath.md](crime-journeys-and-aftermath.md) (#164).
 - O que foi levado falta à vítima (sai do estoque ou da carteira). Comida vai à despensa do ladrão; moeda à
   carteira; ferramenta é vendida a um receptador (a oficina que a usa) pela metade do valor, senão fica em casa.
   A moeda nunca é criada nem destruída.
@@ -36,10 +36,10 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
   Parentes do morto (e do muito ferido) guardam mágoa de vingança.
 - Quem tem força fora do comum mede o golpe, ou não, pelo que é e pelo que sente: [mercy.md](mercy.md) (#1426).
 - A briga daqui é fora de casa; violência doméstica, sequestro e violência sexual estão em
-  [crime-against-persons.md](crime-against-persons.md) (AD-154). Bebida e dívida em dinheiro não existem no mundo.
+  [crime-against-persons.md](crime-against-persons.md) (AD-154). A briga por bebida existe onde o cenário tem taverna (#164).
 
 ## Justiça (`CrimeRules.Justice`)
-1. **Testemunha**: quem está no lugar na hora vê (acordado bem mais que dormindo) e às vezes aponta a pessoa
+1. **Testemunha**: quem está no lugar na hora vê (acordado bem mais que dormindo; #164: ou viu o ladrão no caminho) e às vezes aponta a pessoa
    errada (um conhecido de má fama ou outro passante). Sem ninguém, a vítima desconfia de quem tem má fama.
    Sem acusado: impunidade.
 2. **Boato** (achado 26): quem sabe conta a um conhecido por dia, na chance do cenário; cada passagem pode

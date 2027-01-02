@@ -49,6 +49,20 @@ public class EventSentencesTests
         Assert.Equal([WorldEventKind.DomesticViolence, WorldEventKind.SexualAssault], same.OrderBy(k => k.ToString()));
     }
 
+    /// <summary>#164: o que veio da violência é reservado: a lista não cita ninguém nem chama de crime a decisão de uma família.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.FledHome, "Alguém saiu de casa e foi morar em outro lugar")]
+    [InlineData(WorldEventKind.UnwantedPregnancy, "Uma gravidez pesou numa casa")]
+    [InlineData(WorldEventKind.UnwantedChild, "Uma família decidiu quem cria uma criança")]
+    public void What_followed_the_violence_is_told_without_names_and_not_as_a_crime(WorldEventKind kind, string said)
+    {
+        var told = Show(kind, string.Join('|', Adults.Take(6).Select(n => n.Id.Value))).Told!;
+        Assert.StartsWith(said, told.Text);
+        Assert.Equal("familia", told.Topic);
+        Assert.Null(told.People);
+        Assert.DoesNotContain(Adults.Take(6), n => told.Text.Contains(n.Name));
+    }
+
     /// <summary>Sem nada no payload, com lixo ou com gente de verdade em todos os campos, nenhuma frase sai com cara de defeito.</summary>
     [Fact]
     public void No_sentence_ever_shows_a_hole_a_code_or_a_missing_place()

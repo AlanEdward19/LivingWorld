@@ -83,6 +83,13 @@ internal static class CaptiveRoom
         BuildingGroundIndex.Covering(world, cell) is { Position: { } origin } building
             && BuildingLayoutCache.Of(building).IsWalkable(0, new CellCoord(cell.X - origin.X, cell.Y - origin.Y)) ? building : null;
 
+    /// <summary>#164: a vítima está na casa <paramref name="home"/>: na célula dela ou em qualquer cômodo do prédio. É o que acha quem bate à porta.</summary>
+    internal static bool IsIn(WorldState world, Captivity held, Household home)
+    {
+        var cell = new CellCoord(held.HoldX, held.HoldY);
+        return cell == home.Location || (BuildingCraft.HomeOf(world, home) is { } building && BuildingGroundIndex.Covering(world, cell)?.Id == building.Id);
+    }
+
     /// <summary>A vítima no cômodo do cativeiro: a lotação dos prédios (que só põe para dentro quem dorme em casa ou trabalha) não a leva para a rua.</summary>
     internal static bool Keeps(WorldState world, Npc npc) =>
         npc.ControllerId is null && world.Crime?.Captives is { Count: > 0 } && world.Crime.CaptivityOf(npc.Id.Value) is not null;

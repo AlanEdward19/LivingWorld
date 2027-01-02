@@ -101,6 +101,7 @@ public sealed class FireOwnersTests
         Deeds.Transfer(world, ctx, title, HomeTitle.Commune, "venda", 0);
         var work = Burn(world, clock, ctx, house);
         world.FindActiveCity(house.City)!.CreditTreasury(new Money(200_000));
+        // e com ferramenta (#205) e a mata longe (duas árvores perto da vila) a obra desta vila vai a 420 dias; sem essa regra, 225
         // dois anos de folga (#1444): aqui importa quem paga, não a pressa; em 48 vilas a obra leva de 100 a 900 dias com ou sem os pedidos
         for (int d = 0; d < 720 && house.UnderWork is not null; d++) clock.Run(world, Day);
         Assert.Null(house.UnderWork);

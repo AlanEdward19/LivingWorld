@@ -28,6 +28,13 @@ internal static class SexualViolence
     public static double ChancePerYear(WorldState world, SexualViolenceRules rules, ViolenceRules violence, Npc npc, long now, double deterrence) =>
         rules.PerYear * Violence.Propensity(world, violence, npc, now) * Callousness(PersonalityMechanic.AgainstPeers(world, npc)) * Math.Max(0, 1 - deterrence);
 
+    /// <summary>Só adultos: 18 anos ou mais e já fora da infância do cenário. Vale por cima do que o cenário ou um mundo salvo antigo declarar.</summary>
+    public static bool IsAdult(WorldState world, Npc npc)
+    {
+        int age = npc.AgeYears(world.CurrentDate);
+        return age >= SexualViolenceRules.AdultYears && world.LifeStageRules.LifeStageOf(age) != LifeStage.Child;
+    }
+
     /// <summary>A oportunidade: entre conhecidos e moradores da casa na mesma cidade (na idade mínima), sorteio pesado pela fraqueza
     /// relativa (força do autor contra a da vítima) e pelo sexo (o do mesmo sexo pesa pouco). Nulo sem ninguém.</summary>
     public static Npc? Target(WorldState world, SexualViolenceRules rules, Npc offender, WorldRng rng)
@@ -36,7 +43,7 @@ internal static class SexualViolence
         void Consider(Npc? other)
         {
             if (other is not { IsAlive: true } || other.Id == offender.Id || other.City != offender.City) return;
-            if (other.AgeYears(world.CurrentDate) < rules.MinVictimAgeYears) return;
+            if (!IsAdult(world, other) || other.AgeYears(world.CurrentDate) < rules.MinVictimAgeYears) return;
             if (world.Crime!.Holds(other.Id.Value)) return;
             pool[other.Id.Value] = other;
         }
@@ -74,16 +81,18 @@ internal static class SexualViolence
     /// <summary>O fato e as consequências. Nada aqui descreve o ato.</summary>
     public static void Commit(WorldState world, TickContext ctx, Npc offender, Npc victim, WorldRng rng)
     {
+        if (!IsAdult(world, offender) || !IsAdult(world, victim)) return; // um ato já marcado num mundo salvo antes da regra não acontece
         var crime = world.CrimeRules!;
         var rules = crime.SexualViolence!;
         long now = ctx.CurrentTick;
-        bool child = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child;
-        string category = child ? "crianca" : "adulto";
-        bool conceived = !child && NatalitySystem.TryConceiveByAssault(world, ctx, victim, offender, rules.SingleActFecundability, rng);
+        const string category = "adulto";
+        bool conceived = NatalitySystem.TryConceiveByAssault(world, ctx, victim, offender, rules.SingleActFecundability, rng);
         var outcome = Justice.OnCrime(world, ctx, CrimeKind.SexualAssault, offender, victim, victim.Id.Value, victim.CurrentLocation,
             0, category, "temperamento", caught: false, rng, victimKnows: true);
         ctx.LogEvent(WorldEventKind.SexualAssault,
             $"{offender.Id.Value}|{victim.Id.Value}|{category}|{outcome.Seers}|{outcome.CaseId}|{(conceived ? 1 : 0)}", Theft.SourceName);
+
+        if (conceived) UnwantedPregnancies.Conceived(world, ctx, victim, offender); // #164
 
         var tie = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, offender.Id), now);
         tie.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
