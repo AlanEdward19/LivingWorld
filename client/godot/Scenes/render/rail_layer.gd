@@ -299,10 +299,11 @@ func _station(line: Dictionary, index: int) -> void:
 					kit.box(Vector3(wide - 0.5, 0.5, 0.12), Vector3.ZERO, DARK, Detail.METAL)
 				kit.sign_text(String(stop.name), wide - 0.7, 0.34, Vector3(0, 0, 0.07))
 			kit.here = rule
-		if outer > 5.5: # a torre do elevador
-			kit.glass.append([kit.base * kit.here * Transform3D(Basis.IDENTITY, Vector3(mid, (foot + FLOOR_M + 2.8) / 2.0, -14.0)), Vector3(1.9, FLOOR_M + 2.8 - foot, 1.9)])
+		if outer > 5.5: # a torre do elevador; na avenida, a pista chega a 6 m do trilho, e a torre fica encostada na beira de fora
+			var lift := side * (outer - 1.05) if outer > 7.0 else mid
+			kit.glass.append([kit.base * kit.here * Transform3D(Basis.IDENTITY, Vector3(lift, (foot + FLOOR_M + 2.8) / 2.0, -14.0)), Vector3(1.9, FLOOR_M + 2.8 - foot, 1.9)])
 			for c in 4:
-				kit.box(Vector3(0.14, FLOOR_M + 2.8 - foot, 0.14), Vector3(mid + (0.95 if c % 2 == 0 else -0.95), (foot + FLOOR_M + 2.8) / 2.0, -14.0 + (0.95 if c < 2 else -0.95)), tint, Detail.METAL)
+				kit.box(Vector3(0.14, FLOOR_M + 2.8 - foot, 0.14), Vector3(lift + (0.95 if c % 2 == 0 else -0.95), (foot + FLOOR_M + 2.8) / 2.0, -14.0 + (0.95 if c < 2 else -0.95)), tint, Detail.METAL)
 		for z: float in [-34.0, -12.0, 12.0, 34.0]:
 			kit.bar(Vector3(side * 3.9, -2.4, z), Vector3(side * (outer - 0.6), FLOOR_M - 0.5, z), 0.3, CONCRETE, Detail.STONE)
 	# o letreiro da fachada, virado para a rua
