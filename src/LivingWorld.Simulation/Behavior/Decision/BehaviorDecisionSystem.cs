@@ -337,11 +337,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     var probe = world.DecisionProbe is { Listening: true } listening ? listening : null; // #143: só no observatório
                     bool logTrace = ShouldRecordCognitionTrace(world, npc), recordTrace = logTrace || probe is not null;
                     var provision = ProvisionViewFor(world, npc, marketIndex); // AD-148
-                    var decision = SelectByUtility(
-                        DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
+                    var context = DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
                             foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger,
-                            reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
+                            reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner); // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
+                    var decision = SelectByUtility(
+                        context,
                         rules,
                         world.EconomyRules,
                         continuityAction,
@@ -352,6 +353,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         brainGains: brainOn ? BrainMechanic.GainsFor(world.BrainRules!, npc, now) : null,
                         recountWinner: brainOn);
                     candidate = decision.Action;
+                    if (caring && bodyNeed) candidate = CareOverLeisure(context, rules, world.EconomyRules, EligibilityOf(world, npc), candidate); // #1442
                     pendingPower = decision.PendingPower;
                     // #246 (6º teste): com sono urgente à noite o Work da utilidade (base + personalidade) vencia o sono: o parceiro "trabalhava" de madrugada até o sono chegar a 8
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)

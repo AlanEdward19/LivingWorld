@@ -430,6 +430,26 @@ public sealed partial class BehaviorDecisionSystem
         return shortfall <= 0 ? 0 : 55 + 75 * Math.Min(1.0, shortfall);
     }
 
+    /// <summary>#1442: o corpo que o jogador deixou se cuidar não tem lazer a escolher: "à toa" é só a falta de ordem, e a viagem sem motivo também. O jeito da pessoa (até 3×), o cérebro e o que já
+    /// fazia punham o à toa acima de uma necessidade urgente (com sono 23, 77,5 contra 77), e sem a rotina do morador ninguém a levava à cama. Aqui vale a necessidade urgente que tem como ser
+    /// atendida (a despensa, a compra que se paga, o sono); sem nenhuma, fica a escolha da utilidade.</summary>
+    private static ActionType CareOverLeisure(DecisionContext ctx, NeedsRules rules, EconomyRules economy, ActionEligibility eligibility, ActionType choice)
+    {
+        if (choice is not (ActionType.Idle or ActionType.Travel)) return choice;
+        double most = rules.UrgencyThreshold;
+        void Weigh(ActionType action, double value)
+        {
+            if (value > most && eligibility.Allows(action)) (most, choice) = (value, action);
+        }
+        if (IsUrgent(ctx.Needs.Hunger, rules) || IsUrgent(ctx.Needs.Thirst, rules))
+        {
+            Weigh(ActionType.Eat, EatUtilityOf(ctx, economy));
+            Weigh(ActionType.Buy, BuyUtilityOf(ctx, economy));
+        }
+        if (IsUrgent(ctx.Needs.Sleep, rules)) Weigh(ActionType.Sleep, SurvivalDeficit(ctx.Needs.Sleep));
+        return choice;
+    }
+
     private static int Deficit(int need) => 100 - need;
 
     /// <summary>Déficit linear até <see cref="CriticalDeficit"/>; acima dele cada ponto vale
