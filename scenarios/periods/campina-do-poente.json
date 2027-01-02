@@ -994,6 +994,7 @@
   "Shopping": {"fragment": true, "groceries": {"aloneMinAgeYears": 10}},
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28, "openingStaffIsPost": true},
+    "cityBudget": {"fragment": true, "reserveDays": 1440, "stepPm": 100, "companyPerYear": 0.12},
     "outsideSales": [
       {"career": "escritorio", "markup": 1.5, "fundsShare": 0.02},
       {"career": "redacao", "markup": 0.45, "fundsShare": 0.02},
