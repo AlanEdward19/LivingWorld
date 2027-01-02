@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Emergencies;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -20,16 +19,6 @@ internal static class Holdups
 {
     private const double SightCells = 60, TouchCells = 3, LostCells = 8;
     internal const long MaskedMs = 20 * 60_000;
-
-    /// <summary>O caixa mais cheio da cidade que não é dele nem de onde trabalha.</summary>
-    internal static Workplace? Till(WorldState world, EmergencyRules rules, Npc npc)
-    {
-        Workplace? best = null;
-        foreach (var shop in world.Workplaces)
-            if (shop.City == npc.City && shop.Owner != npc.Id && !shop.Employees.Contains(npc.Id) && shop.Treasury.Amount >= rules.RobberyTill
-                && (best is null || shop.Treasury.Amount > best.Treasury.Amount) && shop.Building is { } at && world.FindBuilding(at)?.Position is not null) best = shop;
-        return best;
-    }
 
     private static Npc? Mark(WorldState world, EmergencyRules rules, Npc npc)
     {
@@ -54,7 +43,7 @@ internal static class Holdups
         EmergencyScene scene;
         if (kind == EmergencyScene.Robbery)
         {
-            if (Till(world, rules, npc) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
+            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble()) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
             to = door.Door;
             scene = new EmergencyScene(id, kind, npc.Id.Value, to.X, to.Y, now, 0, cause) { Building = building.Id.Value, Held = [] };
         }
@@ -154,7 +143,7 @@ internal static class Holdups
             {
                 if (world.Workplaces.FirstOrDefault(w => w.Building?.Value == scene.Building) is { } shop)
                 {
-                    coin = (long)(shop.Treasury.Amount * rules.RobberyShare);
+                    coin = (long)(Tills.OnPremises(world, rules, shop) * rules.RobberyShare); // #1426: o que está no prédio, não o que a empresa tem
                     if (coin <= 0 || !shop.TryDebitTreasury(new Money(coin)).IsSuccess) coin = 0;
                     owner = shop.Owner?.Value ?? -1;
                     victim = shop.Owner is { } boss ? world.FindNpc(boss) : null;

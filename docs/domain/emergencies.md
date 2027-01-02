@@ -11,7 +11,7 @@ Nenhuma nasce do nada. A causa é um estado que o motor já simula, e a frase do
 | Cena | De onde vem | Se ninguém ajuda |
 |---|---|---|
 | `holdup` (assalto na rua) | fome em casa, parcela atrasada, pobreza, ou ter muito menos que os outros sem emprego | leva 70% do que há no bolso da vítima |
-| `robbery` (roubo a caixa, com gente dentro) | parcela atrasada | leva `RobberyShare` do caixa |
+| `robbery` (roubo a caixa, com gente dentro) | parcela atrasada, ou o crime como ofício | leva `RobberyShare` do que está na gaveta |
 | `ledge` (alguém no telhado) | luto acima de `LedgeGrief` | quase sempre desce sozinha; às vezes perde o equilíbrio |
 | `plane` (avião em pane) | desgaste sem revisão | pousa no lugar mais vazio que alcança; perto de prédio, estrago e fogo |
 
@@ -22,6 +22,18 @@ propensão à violência, a dureza (o contrário do altruísmo) e o que falta pa
 
 O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`, `Hours`) gasta `WearPm` por voo. A cada `ServiceDays`, a cidade paga `ServicePrice` a uma oficina do tipo
 `Workshop` que tenha gente; sem dinheiro ou sem oficina não há revisão. Acima de `FailsFromPm`, cada voo pode ser o último.
+
+## O dinheiro que se rouba
+
+O tesouro de um negócio é tudo o que ele tem, e quase tudo está no banco. Um assalto só alcança o que fica no prédio:
+
+- quem vende no balcão (tem preço à mostra) junta o movimento de `TillCounterDays` dias; a fábrica, o escritório e o serviço público, `TillBackDays`. O dia se mede pela
+  folha do lugar: casa com mais gente gira mais. Nunca passa do que o negócio tem;
+- `TillTypes[]` (`LocationType`, `Days`, `Coins`, `Risk`) diz quem foge à regra: o banco ou a joalheria guardam `Coins` a mais e são mais vigiados; a delegacia não guarda nada.
+  Um golpe grande só existe onde o dado põe um cofre.
+
+Quem rouba não sabe o saldo de ninguém. Ele sorteia um lugar da cidade dele pelo que se vê de fora: o tipo e o tamanho dizem quanto se imagina na gaveta; cada pessoa que
+trabalha ali (`TillStaffRisk`) e a vigilância (`Risk`) tiram atrativo. Abaixo de `RobberyTill` não vale o risco. Não rouba o negócio dele nem o lugar onde trabalha.
 
 ## A cena
 
