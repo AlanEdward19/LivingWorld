@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Emergencies;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -20,16 +19,6 @@ internal static class Holdups
 {
     private const double SightCells = 60, TouchCells = 3, LostCells = 8;
     internal const long MaskedMs = 20 * 60_000;
-
-    /// <summary>O caixa mais cheio da cidade que não é dele nem de onde trabalha.</summary>
-    internal static Workplace? Till(WorldState world, EmergencyRules rules, Npc npc)
-    {
-        Workplace? best = null;
-        foreach (var shop in world.Workplaces)
-            if (shop.City == npc.City && shop.Owner != npc.Id && !shop.Employees.Contains(npc.Id) && shop.Treasury.Amount >= rules.RobberyTill
-                && (best is null || shop.Treasury.Amount > best.Treasury.Amount) && shop.Building is { } at && world.FindBuilding(at)?.Position is not null) best = shop;
-        return best;
-    }
 
     private static Npc? Mark(WorldState world, EmergencyRules rules, Npc npc)
     {
@@ -54,7 +43,7 @@ internal static class Holdups
         EmergencyScene scene;
         if (kind == EmergencyScene.Robbery)
         {
-            if (Till(world, rules, npc) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
+            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble(), w => Tills.LooksOpen(world, npc, w, SightCells)) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
             to = door.Door;
             scene = new EmergencyScene(id, kind, npc.Id.Value, to.X, to.Y, now, 0, cause) { Building = building.Id.Value, Held = [] };
         }
@@ -154,8 +143,9 @@ internal static class Holdups
             {
                 if (world.Workplaces.FirstOrDefault(w => w.Building?.Value == scene.Building) is { } shop)
                 {
-                    coin = (long)(shop.Treasury.Amount * rules.RobberyShare);
+                    coin = (long)(Tills.OnPremises(world, rules, shop) * rules.RobberyShare); // #1426: o que está no prédio, não o que a empresa tem
                     if (coin <= 0 || !shop.TryDebitTreasury(new Money(coin)).IsSuccess) coin = 0;
+                    world.SetEmergencies(world.Emergencies!.Put(new RobbedTill(shop.Id.Value, now)));
                     owner = shop.Owner?.Value ?? -1;
                     victim = shop.Owner is { } boss ? world.FindNpc(boss) : null;
                 }
@@ -163,7 +153,7 @@ internal static class Holdups
             }
             else if (victim is not null)
             {
-                coin = Math.Max(1, victim.Wallet.Amount * 7 / 10);
+                coin = Tills.Carried(world, rules, victim); // #1426: o que ela leva consigo, não a poupança
                 if (!victim.TryDebitWallet(new Money(coin)).IsSuccess) coin = 0;
                 if (coin > 0) PsycheMechanic.Experience(world, victim, LifeEventKind.Robbed, npc.Id.Value, ctx.CurrentTick);
             }
@@ -187,6 +177,7 @@ internal static class Holdups
     {
         var victims = (scene.Held ?? []).Select(id => world.FindNpc(new NpcId(id))).OfType<Npc>().Where(v => v.IsAlive).ToList();
         if (npc is { IsAlive: true }) Judge(world, ctx, scene, npc, victims.FirstOrDefault(), victims.FirstOrDefault()?.Id.Value ?? -1, 0, caught: true);
+        if (scene.Kind == EmergencyScene.Robbery) Tills.Alert(world, scene.Building, now);
         string what = scene.Kind == EmergencyScene.Robbery ? "o roubo ao caixa" : victims.Count > 0 ? $"o assalto a {victims[0].Name}" : "um assalto";
         if (hero is not null) foreach (var saved in victims) if (saved.Id != hero.Id) Scenes.Thank(world, ctx, saved, hero);
         Scenes.End(world, ctx, scene, hero is null ? $"Não deu certo {what}" : $"{Scenes.Called(world, hero)} impediu {what}", true, now, [npc, hero, .. victims]);
