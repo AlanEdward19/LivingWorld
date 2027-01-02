@@ -323,7 +323,7 @@ public sealed class CityBudget1426Tests
         var world = Town("campina-do-poente");
         var catalog = CareerWork.CatalogOf(world)!;
         var service = catalog.PublicServices!.Single(s => s.EmployerType == 30);
-        var stations = world.Workplaces.Where(w => w.LocationType.Id == 30 && w.MaxVacancies <= 8).OrderBy(w => w.MaxVacancies).ToList();
+        var stations = world.Workplaces.Where(w => w.LocationType.Id == 30 && w.MaxVacancies is 6 or 8).OrderBy(w => w.MaxVacancies).ToList();
         long week = catalog.Rules.WeekDays;
         long Payroll(Workplace w) => CareerWork.WeeklyWages(world.Careers!, catalog, w.Id.Value) * service.EveryDays / week;
         long Share(Workplace w)

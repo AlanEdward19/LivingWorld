@@ -305,6 +305,32 @@ public class WorldPackTests
         Assert.Contains(expected, error);
     }
 
+    /// <summary>#1504: no mundo grande o pacote é conferido primeiro só contra o que ele cita. A recusa é a mesma do mundo pequeno, em que não há atalho.</summary>
+    [Theory]
+    [InlineData("""{"Extraordinary":{"Enabled":true,"Descriptors":[{"Id":"x","Source":"y","Effects":["npc.hunger:+5"],"Mode":"Active","Reliability":"Guaranteed","Forca":3}]}}""", "Descriptors[0].Forca: campo desconhecido")]
+    [InlineData("""{"Extraordinary":{"Enabled":true,"Descriptors":[{"Id":"x","Source":"y","Effects":["npc.hunger:+5"],"Mode":"Active","Reliability":"Guaranteed"},{"Id":"x","Source":"y","Effects":["npc.hunger:+5"],"Mode":"Active","Reliability":"Guaranteed"}]}}""", "'x'")]
+    public void The_large_world_refuses_with_the_same_words(string blocks, string expected)
+    {
+        var pack = PackFixtures.Pack("ruim", blocks);
+        string large = PackFixtures.Refusal(PackFixtures.Read("periods", "campina-do-poente.json"), Hero("noite-de-goteira"), pack);
+
+        Assert.Contains(expected, large);
+        Assert.Equal(PackFixtures.Refusal(PackFixtures.Sandbox, pack), large);
+    }
+
+    /// <summary>Um poder com o nome de outro que o pacote de antes já trouxe é recusado, mesmo que nada mais o cite.</summary>
+    [Fact]
+    public void A_power_of_the_large_world_is_not_written_twice()
+    {
+        var hero = Hero("noite-de-goteira");
+        string known = hero.Blocks["Extraordinary"]!["Descriptors"]![0]!["Id"]!.ToString();
+        var copy = new JsonObject { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(new JsonObject { ["Id"] = known, ["Source"] = "y", ["Effects"] = new JsonArray("npc.hunger:+5"), ["Mode"] = "Active", ["Reliability"] = "Guaranteed" }) } };
+
+        Assert.Contains($"'{known}'", PackFixtures.Refusal(PackFixtures.Read("periods", "campina-do-poente.json"), hero, PackFixtures.Pack("ruim", copy.ToJsonString())));
+    }
+
+    private static WorldPack Hero(string id) => WorldPack.Parse(PackFixtures.Read("packs", id, "pack.json")).Value!;
+
     [Fact]
     public void A_scenario_that_is_already_broken_does_not_blame_the_pack()
     {

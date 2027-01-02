@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -9,6 +10,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Phones;
 using LivingWorld.Simulation.Population.Family;
@@ -369,6 +371,8 @@ public sealed class LeavesHome1426Tests
         npc.MoveTo(home.Location, now);
         npc.SetCurrentAction(ActionType.Sleep, now);
         npc.SetSleep(sleep, now);
+        Wardrobe.LieDown(world, npc, world.CurrentDate.TotalMilliseconds); // de pijama, como quem se deita no jogo
+        npc.SetWardrobe(npc.Wardrobe! with { Items = [.. npc.Wardrobe.Items.Select(g => g.Place == GarmentPlace.Worn ? g with { WornMs = 0 } : g)] }); // e limpo: com o sujo no corpo, ela levanta quatro minutos quando o limpo seca no varal, e a hora disso muda de mundo para mundo
         npc.SetHunger(15, now);
         npc.SetThirst(100, now);
         foreach (var (id, need) in npc.ExtraNeeds!.ToList()) npc.SetExtraNeed(id, new LazyNeed(100, world.CurrentDate.TotalMilliseconds, need.DecayRatePerHour));

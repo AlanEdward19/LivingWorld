@@ -403,6 +403,137 @@
         ]
       },
       {
+        "Id": "planar",
+        "Name": "Planar",
+        "Description": "Do alto de um telhado, abre a capa e desce devagar, longe. Do chão, não sai.",
+        "Icon": "wings",
+        "Effects": ["movement.glide:{planeio}:{velocidade}"],
+        "Mode": "Active",
+        "Matter": "sombra",
+        "Call": "Planeio",
+        "Price": 2,
+        "Cast": {"WindupMs": 0, "DurationMs": 900, "CooldownMs": 0},
+        "Shapes": [{"Id": "rastro", "Name": "Rastro no ar", "Kind": "trail", "Width": 0.3, "Scale": 1}],
+        "Controls": [
+          {"Id": "planeio", "Name": "Quanto a capa segura", "Min": 1, "Max": 12, "Step": 0.5, "Start": 3, "Unit": "m à frente por m de altura", "Weight": 0.6, "Measure": "distancia"},
+          {"Id": "velocidade", "Name": "Velocidade", "Min": 3, "Max": 30, "Step": 1, "Start": 11, "Unit": "m/s", "Weight": 0.3, "Measure": "velocidade"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 120,
+            "Step": 0.1,
+            "Start": 1,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.1,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0, "fov": 3, "hitStopMs": 0}
+      },
+      {
+        "Id": "sumir",
+        "Name": "Sumir na sombra",
+        "Description": "No escuro, ninguém o vê. Quem ataca aparece.",
+        "Icon": "ground",
+        "Effects": ["stealth.shadow:{tempo}"],
+        "Mode": "Active",
+        "Matter": "sombra",
+        "Call": "Sombra",
+        "Price": 3,
+        "Cast": {"WindupMs": 0, "DurationMs": 600, "CooldownMs": 0},
+        "Shapes": [{"Id": "vulto", "Name": "Vulto", "Kind": "aura", "Width": 0.4, "Scale": 1}],
+        "Controls": [
+          {"Id": "tempo", "Name": "Quanto tempo", "Min": 3, "Max": 300, "Step": 1, "Start": 30, "Unit": "s", "Weight": 0.5, "Measure": "espera"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 120,
+            "Step": 0.1,
+            "Start": 8,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.3,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0, "fov": 0, "hitStopMs": 0}
+      },
+      {
+        "Id": "fumaca",
+        "Name": "Soltar fumaça",
+        "Description": "Uma nuvem que esconde quem está dentro.",
+        "Icon": "burst",
+        "Effects": ["stealth.smoke:{raio}:{tempo}"],
+        "Mode": "Active",
+        "Matter": "sombra",
+        "Call": "Fumaça",
+        "Price": 2,
+        "Cast": {"WindupMs": 0, "DurationMs": 1200, "CooldownMs": 0},
+        "Shapes": [{"Id": "nuvem", "Name": "Nuvem", "Kind": "burst", "Width": 0.6, "Scale": 1.6}],
+        "Controls": [
+          {"Id": "raio", "Name": "Tamanho em volta", "Min": 1, "Max": 12, "Step": 1, "Start": 4, "Unit": "m", "Weight": 0.5, "Measure": "distancia"},
+          {"Id": "tempo", "Name": "Quanto tempo", "Min": 2, "Max": 30, "Step": 1, "Start": 8, "Unit": "s", "Weight": 0.3, "Measure": "espera"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 120,
+            "Step": 0.1,
+            "Start": 12,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.15,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.1, "fov": 0, "hitStopMs": 0}
+      },
+      {
         "Id": "correr",
         "Name": "Correr demais",
         "Description": "Corre muito mais que qualquer pessoa. Cansa, e o fôlego volta sozinho.",

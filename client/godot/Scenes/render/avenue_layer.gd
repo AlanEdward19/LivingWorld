@@ -322,6 +322,7 @@ const SIGNAL_SIDE_M := 2.4 ## e da calçada à caixa do poste
 const SIGNAL_HEAD_M := 0.93
 const BIN_M := Vector3(0.45, 1.0, 0.45)
 const BACK := Color("7d8285")
+const District := preload("res://Scenes/render/urban_district.gd")
 const LEAF := [Color("5d7f3f"), Color("6d8c46"), Color("4f7239")]
 
 
@@ -355,7 +356,7 @@ func furniture(walls: Dictionary) -> Array:
 		var step := cell.y if curb.x != 0 else cell.x
 		var luck := Scenery.cell_hash(cell, 72)
 		if step % 6 == 0 and luck < 0.8:
-			if bare.has(cell):
+			if bare.has(cell) or luck < District.grime_at(cell) * 0.7: # #1504: no bairro sujo, menos árvore
 				continue
 			var share := luck / 0.8
 			var trunk := Grid.units(lerpf(TREE_TRUNK_M.x, TREE_TRUNK_M.y, share))
@@ -363,7 +364,7 @@ func furniture(walls: Dictionary) -> Array:
 			boxes.append([Transform3D(Basis.from_scale(Vector3(0.62, 0.03, 0.62)), at + Vector3(0, 0.005, 0)), Color("5b4a38")])
 			plates.trunk.append([Transform3D(Basis.from_scale(Vector3(0.12, trunk + half * 0.4, 0.12)), at + Vector3(0, (trunk + half * 0.4) / 2.0, 0)), Color("5e4b3a")])
 			var wide := Grid.units(TREE_TIGHT_M if walls.has(cell - curb) or walls.has(cell - curb * 2) else lerpf(TREE_WIDE_M.x, TREE_WIDE_M.y, share))
-			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, half, wide)), at + Vector3(0, trunk + half, 0)), LEAF[int(luck * 97.0) % 3]])
+			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, half, wide)), at + Vector3(0, trunk + half, 0)), District.soot(LEAF[int(luck * 97.0) % 3], cell)])
 		elif step % 23 == 11:
 			var bin := BIN_M * Grid.units(1.0)
 			boxes.append([Transform3D(Basis.from_scale(bin), at + Vector3(0, bin.y / 2.0, 0)), Color("3f6b52")])

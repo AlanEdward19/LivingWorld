@@ -464,9 +464,10 @@ kerb = {(x + a, y + b) for x, y in driven for a in (-1, 0, 1) for b in (-1, 0, 1
 built = (taken - under) | set(span(PX - 7, PY - 14, 15, 20))
 
 
-def leftovers(x0, y0, x1, y1, least=4):
+def leftovers(x0, y0, x1, y1, least=4, shut=None):
     """Os maiores retângulos livres de uma quadra, do maior para o menor."""
-    open_ = {c for c in span(x0, y0, x1 - x0, y1 - y0) if c not in kerb and c not in built and c not in water}
+    shut = shut or (lambda c: c in kerb or c in built or c in water)
+    open_ = {c for c in span(x0, y0, x1 - x0, y1 - y0) if not shut(c)}
     while True:
         best, tall = None, dict.fromkeys(range(x0, x1), 0)
         for y in range(y0, y1):
@@ -607,10 +608,11 @@ def towns_people():
             home.append([person(her, F, age, job())])
             home.append([person(him, M, r.randint(24, 66), job())])
             continue
-        family = couple(person(her, F, age, job()), person(him, M, age + r.randint(-3, 5), job() if i % 3 else None))
+        his = max(24, age + r.randint(-3, 5))
+        family = couple(person(her, F, age, job()), person(him, M, his, job() if i % 3 else None))
         for _ in range(r.randint(0, 2) if age < 44 else 0):
             if kids:
-                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, age - 19)), Mother=0, Father=1))
+                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, min(age, his) - 20)), Mother=0, Father=1))
         home.append(family)
 
 
@@ -904,11 +906,5 @@ def lay(v, pad="  "):
 EX, EY = Q["b", 2, 3].x + 11, ys[4] - 6
 
 if __name__ == "__main__":
-    before = BASE.read_text(encoding="utf-8")
-    world = json.loads(before)
-    put_in_the_world(world)
-    done = write(before, world)
-    if "--check" in sys.argv:  # o arquivo do repositório é mesmo o que este programa escreve
-        sys.exit(0 if before == done else f"{BASE.name} está diferente do que scripts/twin_cities.py escreve")
-    BASE.write_text(done, encoding="utf-8")
-    print(BASE.name, len(done) // 1024, "KB,", world["Width"] * world["Height"], "células; aqui:", len(buildings), "prédios,", sum(len(h["Members"]) for h in households), "pessoas em", len(households), "casas,", len(fields), "talhões e", len(plots), "terrenos")
+    from dark_city import main  # a cidade do vigilante entra depois destas, no mesmo arquivo
+    main()

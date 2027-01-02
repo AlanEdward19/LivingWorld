@@ -25,7 +25,7 @@ toma nada de ninguém por aperto comum: pesa a partir de 50 em 100 e fecha a por
 as saídas de sempre: a esmola, a procura de trabalho e, na fome, o furto de comida. Só um filho passando fome abre a porta para ele, e rara (2% da chance). Quem é frio com os outros fica como estava,
 mesmo leal aos seus, e o mascarado fora da lei também: já escolheu essa vida.
 
-O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`, `Hours`) gasta `WearPm` por voo. A cada `ServiceDays`, a cidade paga `ServicePrice` a uma oficina do tipo
+O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`, `Hours`; `Craft: "airship"` o desenha como dirigível, lento e baixo) gasta `WearPm` por voo. A cada `ServiceDays`, a cidade paga `ServicePrice` a uma oficina do tipo
 `Workshop` que tenha gente; sem dinheiro ou sem oficina não há revisão. Acima de `FailsFromPm`, cada voo pode ser o último.
 
 ## O dinheiro que se rouba
