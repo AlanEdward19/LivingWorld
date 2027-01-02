@@ -69,7 +69,6 @@ public class BackgroundPeople257Tests(BackgroundPeople257Tests.Seen seen, Xunit.
         text.AppendLine($"vagas (já existiam): {first.ElapsedMilliseconds} ms");
         first.Restart();
         BackgroundTraffic.Between(world, city, Day + 10 * Hour, Day + 10 * Hour);
-        text.AppendLine(BackgroundTraffic.Describe(world, city));
         text.AppendLine($"primeira pergunta: carros {first.ElapsedMilliseconds} ms");
         var (ten, six, three) = (Around(10), Around(18), Around(3));
         output.WriteLine(text.ToString());
@@ -198,6 +197,7 @@ public class BackgroundPeople257Tests(BackgroundPeople257Tests.Seen seen, Xunit.
         var city = Goteira(world);
         var bare = CarBays1418Tests.World("campina-do-poente");
         Assert.Equal(CityPopulationQuery.Population(bare, Goteira(bare).Id), CityPopulationQuery.Population(world, city.Id));
+        Assert.Equal(bare.Npcs.Select(n => (n.Id, n.Name, n.Wallet)), world.Npcs.Select(n => (n.Id, n.Name, n.Wallet))); // os mesmos ids, logo os mesmos sorteios
         var (without, with) = (CityOccupancy.ResolveGrownBounds(bare, Goteira(bare), CityPopulationQuery.Population(bare, Goteira(bare).Id)).Bounds, CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds);
         Assert.Equal((without.Origin, without.Width, without.Height), (with.Origin, with.Width, with.Height));
         Assert.DoesNotContain("Background", JsonSerializer.Serialize(Goteira(bare), WorldSnapshot.PersistedJson)); // sem o bloco, o save e o hash são os de antes

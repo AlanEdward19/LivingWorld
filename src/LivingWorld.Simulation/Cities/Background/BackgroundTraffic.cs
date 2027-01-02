@@ -285,14 +285,6 @@ public static class BackgroundTraffic
         return cars;
     }
 
-    /// <summary>Para a medida: quantos itinerários, o tamanho deles e quantos carros saem por dia.</summary>
-    internal static string Describe(WorldState world, City city)
-    {
-        lock (Nets)
-            return NetOf(world, city) is not { Ways.Length: > 0 } net ? "sem itinerário"
-                : $"{net.Ways.Length} itinerários de {net.Ways.Min(w => w.Line.Length)} a {net.Ways.Max(w => w.Line.Length)} passos; {DayOf(world, city, net, 1).Length} carros no dia";
-    }
-
     /// <summary>Os mesmos, como idas: é assim que o carro de uma casa os vê ao escolher quando sair (<see cref="CarTraffic"/>).</summary>
     internal static IEnumerable<(CarTrip Trip, CarGround.Body Body)> TripsBetween(WorldState world, City city, long fromMs, long toMs)
     {

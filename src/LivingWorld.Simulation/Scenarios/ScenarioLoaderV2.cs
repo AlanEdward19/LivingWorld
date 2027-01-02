@@ -222,8 +222,6 @@ public static class ScenarioLoaderV2
             var createdCity = new City(
                 world.NextCityId(), city.Location, city.FoundedAtTick, foundedFromCityId: null, city.AggregatePool,
                 name: name, poolNpcIds: poolNpcIds, treasury: city.Treasury);
-            if (city.Background is { } background)
-                createdCity.Settle(new BackgroundPeople(world.ReserveNpcIdRange(background.Population), background.Population, background.CarsPerHour, background.Homes, background.Population * background.CoinsEach));
             world.AddCity(createdCity);
             createdCityIds.Add(createdCity.Id);
         }
@@ -443,6 +441,9 @@ public static class ScenarioLoaderV2
 
         LivingWorld.Simulation.Objects.Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds); // #1426: cada casa já começa com o veículo dela: escolhido na primeira hora, a vaga pularia de lugar
 
+        for (int i = 0; i < createdCityIds.Count; i++) // #257: depois de todos: quem é pessoa inteira fica com o id (e os sorteios) que tinha sem o bloco
+            if (definition.City.Cities[i].Background is { } background)
+                world.FindCity(createdCityIds[i])!.Settle(new BackgroundPeople(world.ReserveNpcIdRange(background.Population), background.Population, background.CarsPerHour, background.Homes, background.Population * background.CoinsEach));
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
     }
 
