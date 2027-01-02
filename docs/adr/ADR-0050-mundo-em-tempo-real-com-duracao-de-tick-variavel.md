@@ -62,6 +62,7 @@ decorrido) e a decisão é por despertar agendado (`NpcWakeScheduler`), não var
 ## Decisões do dono (2026-11-23)
 1. Aprovada a opção (b): tempo de mundo em segundos inteiros, Δ variável por modo.
 2. Sem jogador: rápido, no ritmo do admin; configurável por mundo.
+   Adendo (2027-01-02): no servidor ligado pelo jogo, enquanto ninguém entrou num mundo (todos no menu) o tempo não passa.
 3. Contrato: versão nova (`openapi.v2`), campos em tick passam a segundos na versão nova; sem campos irmãos. O cliente Godot
    migra na mesma fatia; a versão antiga não é mantida em paralelo.
 4. **Milissegundos em vez de segundos** (2026-11-23, durante a AD-197b): o tempo de mundo é guardado em **milissegundos inteiros**,

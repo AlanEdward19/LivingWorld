@@ -3,6 +3,7 @@
   "achievedHoursPerSecond?": "number",
   "advance?": "string",
   "atMs": "number",
+  "awaitsEntry?": "boolean",
   "incursion?": "boolean",
   "isPaused": "boolean",
   "longPaces?": [

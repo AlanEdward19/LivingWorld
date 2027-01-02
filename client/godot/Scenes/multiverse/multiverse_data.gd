@@ -213,6 +213,7 @@ static func refusal(response: Dictionary) -> String:
 	var error := String(body.get("error", "")) if body is Dictionary else ""
 	if error == "":
 		return _without_words(response)
+	error = preload("res://Scenes/body_busy.gd").strip_command(error)
 	var cut := error.find(": ")
 	while cut > 0 and not " " in error.substr(0, cut): # o nome do campo (e o do tipo de recusa) é para quem lê o contrato
 		error = error.substr(cut + 2)
