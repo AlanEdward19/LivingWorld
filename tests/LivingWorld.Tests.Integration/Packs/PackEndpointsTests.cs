@@ -189,6 +189,10 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
         string root = Directory.CreateTempSubdirectory("lw-packs-").FullName;
         try
         {
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var client = factory.CreateClient();
+            // a pasta ainda vazia: só os pacotes do jogo, que crescem a cada mundo novo e não contam no teto
+            var empty = await client.GetStringAsync("/packs");
             string huge = new('x', 900_000);
             for (int i = 0; i < 20; i++)
             {
@@ -197,9 +201,8 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
                 File.WriteAllText(Path.Combine(root, $"p{i}", "pack.json"),
                     $"{{\"format\":1,\"id\":\"p{i}\",\"version\":1,\"name\":\"P\",\"replaces\":{replaces}{field},\"blocks\":{{\"Theft\":{{\"Enabled\":false}}}}}}");
             }
-            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
-            var answer = await factory.CreateClient().GetStringAsync("/packs");
-            Assert.InRange(answer.Length, 1, 30_000);
+            var answer = await client.GetStringAsync("/packs");
+            Assert.InRange(answer.Length - empty.Length, 1, 6_000); // o que os 20 quebrados acrescentam
             Assert.Equal(20, JsonNode.Parse(answer)!.AsArray().Count(p => p!["error"] is not null));
         }
         finally

@@ -147,6 +147,9 @@ public static class Groceries
 
     // ------------------------------------------------------------------------------------------------ onde comprar (#349)
 
+    /// <summary>#1505: o nome da placa: o que o mundo deu a este tipo de lugar; sem ele, o do catálogo de empregos.</summary>
+    internal static string SignOf(WorldState world, Workplace store) => world.DeclaredNames?.LocationTypes?.GetValueOrDefault(store.LocationType.Id) ?? PlaceName(world, store);
+
     internal static string PlaceName(WorldState world, Workplace store) => CareerWork.CatalogOf(world)?.PlaceOf(store.LocationType.Id)?.Name ?? "mercado";
 
     private static GroceryStore? StoreRule(GroceryRules g, int locationType)

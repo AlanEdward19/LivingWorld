@@ -69,12 +69,13 @@ public static class PeriodDefinitionValidator
     public static Result<PeriodDefinition> Validate(string json) => Validate(json, null);
 
     /// <param name="codeRules">Regras prontas em código no lugar do bloco <c>Rules</c> (só o teste de paridade usa).</param>
-    internal static Result<PeriodDefinition> Validate(string json, ScenarioRules? codeRules)
+    /// <param name="ground">O mapa deste mesmo cenário, já lido: quem soma pacotes confere o cenário a cada um, e o chão não muda entre eles.</param>
+    internal static Result<PeriodDefinition> Validate(string json, ScenarioRules? codeRules, WorldMap? ground = null)
     {
         if (LivingWorld.Simulation.Scenarios.Epochs.Missing(json) is { } incomplete)
             return Result<PeriodDefinition>.Fail(incomplete); // #183: o período que se diz inteiro e não é
 
-        var mapResult = MapScenarioLoader.Load(json);
+        var mapResult = ground is null ? MapScenarioLoader.Load(json) : Result<WorldMap>.Ok(ground);
         if (!mapResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(mapResult.Error!);
 
