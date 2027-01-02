@@ -226,6 +226,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return Result<StrikeResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<StrikeResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
+        LivingWorld.Simulation.Cities.Background.BackgroundPromotion.Meet(world, Context(world), target); // #257
         var result = PlayerCommands.StrikeWithResult(world, Context(world), npc.Id, playerId, target);
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal);
         if (result.IsSuccess || refused)
@@ -255,6 +256,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<InteractionResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+        if (kind == "person") LivingWorld.Simulation.Cities.Background.BackgroundPromotion.Meet(world, Context(world), new NpcId(id)); // #257
         bool speaks = kind == "person" && (verb == "talk" || verb.StartsWith("social:", StringComparison.Ordinal)) && HandReach.Speaks(world, npc, id);
         if (verb != LiftedPeople.LetVerb && (AwayRefusal(world, npc, PlayerBody.ForInteraction(kind, verb), speaks) ?? (verb == "strike" ? null : LiftedPeople.Refusal(world, npc, PlayerBody.ForInteraction(kind, verb)))) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde; #1361: caído, ainda diz se deixa que o levem
         if (PlayerCustody.InteractRefusal(world, npc, kind) is { } held) return Result<InteractionResult>.Fail(held); // #165

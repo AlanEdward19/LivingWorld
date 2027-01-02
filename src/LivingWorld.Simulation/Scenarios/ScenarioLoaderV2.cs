@@ -222,6 +222,8 @@ public static class ScenarioLoaderV2
             var createdCity = new City(
                 world.NextCityId(), city.Location, city.FoundedAtTick, foundedFromCityId: null, city.AggregatePool,
                 name: name, poolNpcIds: poolNpcIds, treasury: city.Treasury);
+            if (city.Background is { } background)
+                createdCity.Settle(new BackgroundPeople(world.ReserveNpcIdRange(background.Population), background.Population, background.CarsPerHour, background.Homes, background.Population * background.CoinsEach));
             world.AddCity(createdCity);
             createdCityIds.Add(createdCity.Id);
         }

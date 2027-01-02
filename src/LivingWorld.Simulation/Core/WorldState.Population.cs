@@ -97,6 +97,14 @@ public sealed partial class WorldState
         return ids;
     }
 
+    /// <summary>#257: reserva uma faixa contígua de <paramref name="count"/> ids e devolve o primeiro.</summary>
+    internal long ReserveNpcIdRange(long count)
+    {
+        long first = _nextNpcId;
+        AdvanceNpcIdTo(first + count);
+        return first;
+    }
+
     /// <summary>Sincroniza o contador depois de um lote gerado fora do tick (seed inicial),
     /// que consome ids diretamente do <see cref="PopulationGenerator"/> em vez de um por vez.</summary>
     internal void AdvanceNpcIdTo(long value)

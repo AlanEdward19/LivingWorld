@@ -89,6 +89,13 @@ public sealed class City
     /// <summary>O livro para escrever (criado na primeira vez).</summary>
     public CityCommons OpenCommons() => Commons ??= new CityCommons();
 
+    /// <summary>#257: os moradores de fundo (<see cref="BackgroundPeople"/>); nulo sem o bloco no dado.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BackgroundPeople? Background { get; private set; }
+
+    public void Settle(BackgroundPeople people) => Background = people;
+
     private readonly List<ConstructionProject> _constructionQueue;
 
     /// <summary>Fila FIFO de obras em progresso — <see

@@ -95,6 +95,8 @@ internal static class Justice
         _ => 0,
     };
 
+    private const int CrowdSight = 8; // células: até onde quem passa repara
+
     /// <summary>O crime aconteceu: quem estava na célula vê (acordado ou dormindo) e aponta alguém (às vezes a pessoa errada);
     /// sem ninguém, a vítima suspeita de quem tem má fama; sem acusado, impunidade. Com acusado, o caso abre, o boato começa
     /// com quem viu e a má fama do apontado sobe.</summary>
@@ -124,6 +126,15 @@ internal static class Justice
             named[pointed] = named.GetValueOrDefault(pointed) + 1;
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
+        // #257: quem passa na rua também vê; aponta quem foi, mas não guarda lembrança (não é pessoa inteira)
+        if (!IsPersonal(kind) && world.FindCity(offender.City) is { Background: not null } street && !LivingWorld.Simulation.Players.DoubleLife.Masked(world, offender)
+            && Cities.BuildingGroundIndex.Covering(world, where) is null)
+            foreach (var passer in Cities.Background.BackgroundCrowd.Passing(world, street, where, CrowdSight))
+            {
+                if (passer.Value == victimId && !caught || rng.NextDouble() >= rules.WitnessSeeChance) continue;
+                seers++;
+                named[offender.Id.Value] = named.GetValueOrDefault(offender.Id.Value) + 1;
+            }
         // #165: a ronda que passa na hora vê quem foi (o crime de dentro de casa ou às escondidas a rua não vê)
         if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, where, offender, victim, rng) is { } guard && !LivingWorld.Simulation.Players.DoubleLife.Fools(world, guard, offender) && !knowers.Exists(k => k.Npc == guard.Id.Value))
         {

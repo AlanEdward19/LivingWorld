@@ -26,7 +26,10 @@ public sealed record CityScenarioData(
 /// divide o restante de <c>Population.InitialPopulation</c> igualmente entre as cidades sem
 /// valor explícito, exatamente como fazia antes desse campo existir (não muda a fórmula de
 /// crescimento de <see cref="CityBoundsResolver"/>, só a população com que cada cidade nasce).</summary>
-public sealed record InitialCity(CellCoord Location, long FoundedAtTick, AggregatePopulationPool AggregatePool, string Name = "", int? InitialPopulation = null, Money Treasury = default);
+public sealed record InitialCity(CellCoord Location, long FoundedAtTick, AggregatePopulationPool AggregatePool, string Name = "", int? InitialPopulation = null, Money Treasury = default, BackgroundSeed? Background = null);
+
+/// <summary>#257: o bloco <c>Cities[].Background</c>: quantos moradores de fundo, a moeda de cada um, os tipos de prédio em que moram e quantos carros por hora cruzam a cidade no pico.</summary>
+public sealed record BackgroundSeed(int Population, long CoinsEach, int CarsPerHour, IReadOnlyList<int> Homes);
 
 /// <summary>Prédio autorado no World Creator — ainda sem <see
 /// cref="BuildingId"/>/<see cref="CityId"/> reais: <see cref="CityIndex"/> referencia a posição
@@ -284,7 +287,19 @@ public static class CityScenarioLoader
             if (treasury < 0)
                 return Result<IReadOnlyList<InitialCity>>.Fail("Cities[].Treasury: não pode ser negativo");
 
-            cities.Add(new InitialCity(new CellCoord(x, y), foundedAtTick, new AggregatePopulationPool(count, wealthSum, healthSum), name, initialPopulation, new Money(treasury)));
+            BackgroundSeed? background = null;
+            if (city["Background"] is { } node257)
+            {
+                if (node257 is not JsonObject block || !TryGetInt(block, "Population", out var people) || people is < 0 or > 30_000)
+                    return Result<IReadOnlyList<InitialCity>>.Fail("Cities[].Background.Population: inteiro de 0 a 30000");
+                int cars = TryGetInt(block, "CarsPerHour", out var perHour) ? perHour : 0;
+                long coins = TryGetLong(block, "CoinsEach", out var each) ? each : 0;
+                if (cars is < 0 or > 2000 || coins < 0) return Result<IReadOnlyList<InitialCity>>.Fail("Cities[].Background: CarsPerHour de 0 a 2000 e CoinsEach não negativo");
+                var homes = (block["Homes"] as JsonArray)?.Select(h => h!.GetValue<int>()).ToArray() ?? [];
+                background = new BackgroundSeed(people, coins, cars, homes);
+            }
+
+            cities.Add(new InitialCity(new CellCoord(x, y), foundedAtTick, new AggregatePopulationPool(count, wealthSum, healthSum), name, initialPopulation, new Money(treasury), background));
         }
 
         return Result<IReadOnlyList<InitialCity>>.Ok(cities);

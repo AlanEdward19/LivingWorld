@@ -135,6 +135,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Crime.CrimeSystem(), // AD-150: furto planejado, briga, boato, denúncia e corte
         new RelocationArrivalSystem(),
         new MaterializationSystem(),
+        new LivingWorld.Simulation.Cities.Background.BackgroundEconomySystem(), // #257: o que os moradores de fundo gastam no comércio
         new SettlementFoundingSystem(),
         new SpatialSettlementFoundingSystem(),
         new LivingWorld.Simulation.Cultures.IdeologySystem(), // #61: lê o ano que a cultura vai virar logo a seguir (só com CultureValues.Ideologies)

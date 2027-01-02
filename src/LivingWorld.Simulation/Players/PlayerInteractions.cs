@@ -176,6 +176,7 @@ public static partial class PlayerInteractions
                 Relation = SocialInteractions.RelationOf(world, npc, other) is { } tie && unnamed ? tie with { Last = PossessorLore.Mask(world, npc, other, tie.Last) } : SocialInteractions.RelationOf(world, npc, other),
             });
         }
+        if (inside is null) CrowdOffers(world, npc, at, offers); // #257
         WorldOffers(world, npc, at, floor, inside, household, offers);
         FireOffers(world, npc, at, inside, offers); // #746
         CareerOffers(world, npc, at, inside, household, offers); // #263

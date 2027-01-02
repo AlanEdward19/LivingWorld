@@ -217,7 +217,13 @@ public sealed class MaterializationSystem : ISimulationSystem
             return npc.IsAlive ? Result<Unit>.Ok(Unit.Value) : Result<Unit>.Fail("Npc: não existe ou está morto");
 
         var city = world.ActiveCities().FirstOrDefault(c => c.PoolNpcIds.Contains(npcId));
-        if (city is null) return Result<Unit>.Fail("Npc: não existe ou está morto");
+        if (city is null)
+        {
+            var met = Background.BackgroundPromotion.Bring(world, new TickContext(world, world.Rng, world.Scheduler), npcId); // #257
+            if (!met.IsSuccess) return Result<Unit>.Fail("Npc: não existe ou está morto");
+            ApplyCosmeticLayer(world, met.Value!, world.CurrentDate.TotalHours);
+            return Result<Unit>.Ok(Unit.Value);
+        }
 
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var materialized = MaterializeOne(world, ctx, city.Id, npcId);

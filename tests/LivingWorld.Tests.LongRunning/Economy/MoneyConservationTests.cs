@@ -17,7 +17,7 @@ public class MoneyConservationTests
 
     private static long TotalMoney(WorldState world) =>
         world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
-        + world.Cities.Sum(c => c.Treasury.Amount)
+        + world.Cities.Sum(c => c.Treasury.Amount + (c.Background?.Purse ?? 0))
         + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // AD-184: o capital que o fundador guardou na obra da oficina
 
     [Fact]

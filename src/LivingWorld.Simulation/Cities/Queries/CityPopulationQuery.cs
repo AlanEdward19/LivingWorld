@@ -29,6 +29,9 @@ public static class CityPopulationQuery
         return alive + PoolOf(world, city).Count;
     }
 
+    /// <summary>#257: quantos moram na cidade, com os moradores de fundo: o número que se mostra. O tamanho da cidade, a obra e a mudança seguem <see cref="Population"/>, sem eles.</summary>
+    public static long Residents(WorldState world, CityId city) => Population(world, city) + (world.FindCity(city)?.Background?.Alive ?? 0);
+
     public static long Wealth(WorldState world, CityId city) =>
         MaterializedAlive(world, city).Sum(n => n.Wallet.Amount) + PoolOf(world, city).WealthSum;
 

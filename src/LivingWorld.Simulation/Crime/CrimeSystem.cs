@@ -305,7 +305,9 @@ public sealed class CrimeSystem : ISimulationSystem
             if (Find(world, parts[1]) is not { IsAlive: true } thief || Held(world, thief) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, thief)) return; // #1368
             var motive = (TheftMotive)int.Parse(parts[2], CultureInfo.InvariantCulture);
             int resource = parts.Length > 3 && int.TryParse(parts[3], CultureInfo.InvariantCulture, out int r) ? r : -1;
-            if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target && (motive == TheftMotive.Hunger || !Watched(world, thief, target, rng)))
+            if ((motive == TheftMotive.Hunger ? null : Theft.CrowdPocket(world, thief)) is { } pocket) // #257: na rua cheia, o bolso de quem passa
+                Theft.Commit(world, ctx, thief, motive, pocket, rng);
+            else if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target && (motive == TheftMotive.Hunger || !Watched(world, thief, target, rng)))
                 Theft.Commit(world, ctx, thief, motive, target, rng);
         }
         else if (parts[0] == "F" && parts.Length >= 4 && world.CrimeOn && world.CrimeRules!.Violence.Enabled)

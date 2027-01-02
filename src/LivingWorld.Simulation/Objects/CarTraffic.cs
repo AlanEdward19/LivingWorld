@@ -33,9 +33,11 @@ internal static class CarTraffic
     /// <summary>Quanto se espera na rua, no máximo; nulo sem o bloco da batida no dado: o mundo de antes.</summary>
     private static long? MostMs(WorldState world) => CarCrash.RulesOf(world) is { WaitS: > 0 } rules ? (long)(rules.WaitS * 1000) : null;
 
-    private static Course? CourseOf(WorldState world, Building home, CarTrip trip)
+    private static Course? CourseOf(WorldState world, Building home, CarTrip trip) => CourseOf(trip, CarGround.BodyOf(world, home));
+
+    private static Course? CourseOf(CarTrip trip, CarGround.Body? size)
     {
-        if (trip.Route.Count < 2 || CarGround.BodyOf(world, home) is not { } body) return null;
+        if (trip.Route.Count < 2 || size is not { } body) return null;
         var key = trip.Line ?? trip.Route;
         if (Courses.TryGetValue(key, out var known) && known.Body == body) return known;
         var course = new Course(body, [.. Enumerable.Range(0, trip.Route.Count).Select(trip.PointAt)], body.Axle * (trip.Line is null ? 1 : 2));
@@ -86,6 +88,13 @@ internal static class CarTraffic
     {
         var others = new List<(CarTrip, Course)>();
         Course? mine = null;
+        if (world.FindCity(home.City) is { Background.CarsPerHour: > 0 } busy && (mine = CourseOf(world, home, trip)) is not null) // #257: os de passagem, só enquanto este está na rua
+        {
+            long slack = (MostMs(world) ?? 0) * LaterTimes, back = trip.HomeMs - trip.LegMs(true);
+            var passing = trip.Fetch ? [] : Cities.Background.BackgroundTraffic.TripsBetween(world, busy, trip.OutMs, trip.OutMs + trip.LegMs(false) + slack);
+            foreach (var (going, size) in passing.Concat(Cities.Background.BackgroundTraffic.TripsBetween(world, busy, back - slack, trip.HomeMs)))
+                if (CourseOf(going, size) is { } course) others.Add((going, course));
+        }
         foreach (var (other, going) in DailyCar.Going(world))
         {
             if (other.Id == home.Id || other.City != home.City || going.HomeMs < trip.OutMs || going.OutMs > trip.HomeMs) continue;

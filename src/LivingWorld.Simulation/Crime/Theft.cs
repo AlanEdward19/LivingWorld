@@ -33,18 +33,22 @@ internal enum TheftTargetKind : byte
 
     /// <summary>A comida que a cozinha do celeiro pôs para fora hoje, com a banca vazia (#191).</summary>
     Barn = 7,
+
+    /// <summary>#257: o bolso de um morador de fundo que passa ao lado: a moeda sai da bolsa deles.</summary>
+    Crowd = 8,
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde
 /// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo).</summary>
 internal readonly record struct TheftTarget(
     TheftTargetKind Kind, Npc? Person, Household? House, Workplace? Shop, int ResourceId, long Units, long Coin, long Value,
-    CellCoord Where, long LeavingId = 0, long ItemId = 0)
+    CellCoord Where, long LeavingId = 0, long ItemId = 0, LivingWorld.Domain.Cities.City? Crowd = null)
 {
     public long VictimId => Kind switch
     {
         TheftTargetKind.Person => Person!.Id.Value,
         TheftTargetKind.House or TheftTargetKind.Artifact => Person?.Id.Value ?? House!.Head.Value,
+        TheftTargetKind.Crowd => ItemId,
         TheftTargetKind.Ground => Person?.Id.Value ?? House?.Head.Value ?? -1,
         _ => Shop!.Owner?.Value ?? -1,
     };
@@ -189,6 +193,17 @@ internal static class Theft
     /// <summary>A parte da moeda que se leva (a fração do cenário), até o teto do que se acha e carrega num furto.</summary>
     private static long CoinTaken(TheftRules rules, long amount) =>
         Math.Min(rules.MaxCoinTaken, Math.Min(amount, Math.Max(1, (long)(amount * rules.MaxLootFraction))));
+
+    private const int PocketReach = 3; // células até quem passa
+
+    /// <summary>#257: o bolso de alguém da multidão que passa por <paramref name="thief"/> na rua; nulo sem ninguém por perto.</summary>
+    internal static TheftTarget? CrowdPocket(WorldState world, Npc thief)
+    {
+        if (world.FindCity(thief.City) is not { Background: { Share: > 0 } people } city || thief.Interior is not null) return null;
+        if (Cities.Background.BackgroundCrowd.Passing(world, city, thief.CurrentLocation, PocketReach) is not [var who, ..]) return null;
+        long coin = CoinTaken(world.TheftRules, people.Share);
+        return new TheftTarget(TheftTargetKind.Crowd, null, null, null, 0, 0, coin, coin, thief.CurrentLocation, ItemId: who.Value, Crowd: city);
+    }
 
     /// <summary>Quem tem mais moeda na mesma célula, fora da própria casa (empate: menor id).</summary>
     private static TheftTarget? Pocket(WorldState world, Npc thief)
@@ -425,7 +440,7 @@ internal static class Theft
 
     private static string KindName(TheftTargetKind kind) => kind switch
     {
-        TheftTargetKind.Person => "pessoa",
+        TheftTargetKind.Person or TheftTargetKind.Crowd => "pessoa",
         TheftTargetKind.House => "casa",
         TheftTargetKind.Stall => "banca",
         TheftTargetKind.Ground => "espolio",
@@ -457,7 +472,11 @@ internal static class Theft
         if (target.ResourceId == 0)
         {
             long coin = target.Coin;
-            if (target.Kind == TheftTargetKind.Till)
+            if (target.Kind == TheftTargetKind.Crowd)
+            {
+                if ((coin = target.Crowd!.Background!.Take(coin)) == 0) return (0, 0);
+            }
+            else if (target.Kind == TheftTargetKind.Till)
             {
                 if (!target.Shop!.TryDebitTreasury(new Money(coin)).IsSuccess) return (0, 0);
             }
