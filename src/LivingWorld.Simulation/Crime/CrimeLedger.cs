@@ -20,6 +20,9 @@ public enum CrimeKind : byte
 
     /// <summary>#210: fogo posto na casa de alguém.</summary>
     Arson = 10,
+
+    /// <summary>#1566: cobrar para calar um segredo. Vai à corte como o furto: devolve o que tomou e paga a multa.</summary>
+    Extortion = 11,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

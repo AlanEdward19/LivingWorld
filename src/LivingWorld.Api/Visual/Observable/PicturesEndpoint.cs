@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Press;
 
 namespace LivingWorld.Api.Visual.Observable;
 
@@ -25,7 +26,7 @@ public static class PicturesEndpoint
                 var world = host.Current;
                 if (playerNpcId is null || StudyPictures.Of(world, ScopeVeil.PlacesFor(world, playerNpcId)) is not { } shown) return Results.NoContent();
                 var ctx = new ObservableContext(world, names.For(world));
-                var ids = shown.Stories.Concat(shown.Wanted).Select(p => p.Who).OfType<long>().Concat(shown.Portraits).Distinct().Order();
+                var ids = shown.Stories.Concat(shown.Wanted).Select(p => p.Who).OfType<long>().Concat(shown.Portraits).Concat(PressViews.Pictured(world)).Distinct().Order();
                 var people = ids.Select(id => world.FindNpc(new NpcId(id))).OfType<Npc>().Select(n => new PicturePerson(n.Id.Value, n.Appearance, ObservableProjector.Npc(ctx, n), StudyPictures.GarbOf(world, n))).ToList();
                 return Results.Ok(new PicturesView(shown, people, StudyPictures.Mask(world)));
             }

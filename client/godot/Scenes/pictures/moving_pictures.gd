@@ -11,6 +11,7 @@ const FRAMES := 12 ## molduras diferentes ao mesmo tempo
 const MASKED := "mascarado"
 
 static var people: Dictionary = {} ## id -> {id, look, obs, garb}
+static var refresh := Callable() ## pergunta de novo ao motor quem aparece; só existe enquanto a ligação das fotos vive
 static var shown: Dictionary = {}
 static var studio: Node
 static var _frames: Dictionary = {} ## número da moldura -> material

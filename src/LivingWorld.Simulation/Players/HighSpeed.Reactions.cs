@@ -64,6 +64,7 @@ public static partial class HighSpeed
             if (kind == NoticeKind.Startle) Flinch(world, ctx, other, at);
             if (beside is not null && other.ControllerId is null && !ids.Contains(beside.Id.Value)) Gossip.Converse(world, other, beside, tick, ctx); // "você viu aquilo?"
         }
+        if (world.Press is not null) LivingWorld.Simulation.Press.PressIntake.Ran(world, ctx, npc, seen.ConvertAll(s => (s.Who, s.Face || Follows(world, s.Who, mps))), shown); // #1566
         if (tellers.Count == 0 || tellers.MaxBy(t => t.Weight) is not { Weight: > 0 } most) return;
         ctx.LogEvent(WorldEventKind.RunnerSeen, string.Create(CultureInfo.InvariantCulture,
             $"{(most.Knows ? npc.Id.Value : -1)}|{most.Who.Id.Value}|{most.At.X}|{most.At.Y}|{(int)Math.Round(mps)}|{most.Kind}"), ImpactSystem.SystemName);

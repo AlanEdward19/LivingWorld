@@ -23,12 +23,8 @@ pública e a beleza existiam na lista de carreiras e no desenho da cidade, mas n
 A nota de fora e o serviço público estão em [service-income](service-income.md). Ninguém saiu do trabalho com comida.
 
 ## De onde a cidade tira o dinheiro
-Os seis ofícios custam à bolsa de Megalópolis uns 0,3 milhão por ano. Quem cobre é quem guardava lucro pago por ela:
-- a redação recebia 1,5 da folha e recebe 1,0: o caixa dela fica onde começou;
-- a corporação recebia 1,5 e recebe 0,8: banca o resto com os 6 milhões que tem;
-- os bombeiros de `campina-do-poente` recebiam 45 por morador, quase o dobro da folha, e recebem 26.
-
-Com isso a bolsa não cai mais depressa do que caía antes dos ofícios (ver Limites).
+Os seis ofícios custam à bolsa de Megalópolis uns 0,3 milhão por ano. Como o dinheiro volta (o gasto de quem tem folga, o imposto que segue a
+reserva) e quanto cada um recebe de fora está em [city-budget](city-budget.md).
 
 ## O que muda no mundo
 - O doente paga a consulta ao hospital se há alguém de plantão (`consults`). O tratamento é o mesmo com ou sem enfermeiro.
@@ -37,8 +33,4 @@ Com isso a bolsa não cai mais depressa do que caía antes dos ofícios (ver Lim
 
 ## Limites
 - A delegacia só tem emprego e salário: a ronda e a investigação não olham quem trabalha nela.
-- Um segundo posto vago no mesmo local só reabre quando não há ninguém do cargo ali (regra de `onSite`).
 - O Centro Médico e a Delegacia de Miudópolis continuam só desenho: a bolsa da cidade pequena não paga as duas folhas.
-- **A bolsa de Megalópolis ainda cai**, como já caía: de 0,55 a 0,61 milhão no primeiro ano, de 4 milhões. Nesse ritmo seca no sétimo ou no
-  oitavo ano. O imposto não sobe: a cidade paga aposentadoria, hospital e delegacia antes, e quem vive da nota de fora corta posto. O restaurante
-  fica sem cozinheiro em meses; a redação, que só empata, perde de 240 a 270 mil por ano e tem 900 mil em caixa.

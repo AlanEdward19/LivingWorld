@@ -7,6 +7,9 @@ public sealed record SecretKnower(long Npc, int Percent, long Day)
 {
     /// <summary>Não guarda o segredo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tells { get; init; }
+
+    /// <summary>#1566: de quem soube, quando alguém lhe contou ou vendeu.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? From { get; init; }
 }
 
 /// <summary>#1369: uma vida dupla: de quem é, como chamam o mascarado e de que lado ele diz estar.</summary>
@@ -28,6 +31,9 @@ public sealed record HiddenLife(long Npc, string Name, string Side)
 
     /// <summary>Quem sabe ou desconfia, em ordem de id; nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<SecretKnower>? Knowers { get; init; }
+
+    /// <summary>#1566: as cidades cujo jornal já disse quem é; nulo = nenhuma. Ali todos sabem; noutra, só quem leu ou ouviu a notícia .</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<Guid>? Public { get; init; }
 
     /// <summary>Quando se confere de novo quem olha; nulo = nada à mostra.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? LookMs { get; init; }

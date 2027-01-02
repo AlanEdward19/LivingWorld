@@ -1,4 +1,11 @@
 {
+  "Press": {
+    "Outlets": [
+      {"Id": "diario", "Name": "Diário de Megalópolis", "Career": "redacao", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 0.7, "Price": 2, "Readers": 0.5, "AwayReaders": 0.12, "Sensation": 0.35, "TipPay": 60},
+      {"Id": "gazeta", "Name": "Gazeta de Miudópolis", "City": "Miudópolis", "Voice": true, "Channels": ["paper"], "Hour": 7, "Slots": 3, "PerStaff": 3, "Price": 1, "Readers": 0.6, "Sensation": 0.3, "TipPay": 0},
+      {"Id": "ja", "Name": "Centrolândia Já", "Career": "redacao-margens", "Channels": ["tv", "computer", "phone"], "Hour": 7, "Slots": 4, "PerStaff": 1, "Readers": 0.5, "AwayReaders": 0.08, "Sensation": 0.75, "TipPay": 120}
+    ]
+  },
   "Home": {
     "haul": {
       "fleet": ["sedan", "compact", "wagon", "pickup", "van", "truck", "bus", "motorcycle", "scooter", "bicycle", "cart"],
@@ -977,8 +984,8 @@
     {"LocationTypeId": 179, "X": 623, "Y": 295, "Orientation": 0, "MaxVacancies": 16, "Treasury": 1200000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 178, "X": 663, "Y": 313, "Orientation": 0, "MaxVacancies": 24, "Treasury": 6000000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 30, "X": 715, "Y": 302, "Orientation": 0, "MaxVacancies": 10, "Treasury": 900000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 182, "X": 574, "Y": 313, "Orientation": 270, "MaxVacancies": 16, "Treasury": 1700000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 183, "X": 505, "Y": 273, "Orientation": 0, "MaxVacancies": 20, "Treasury": 3200000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 182, "X": 574, "Y": 313, "Orientation": 270, "MaxVacancies": 8, "Treasury": 1700000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 183, "X": 505, "Y": 273, "Orientation": 0, "MaxVacancies": 10, "Treasury": 3200000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 176, "X": 623, "Y": 254, "Orientation": 0, "MaxVacancies": 6, "Treasury": 300000, "Stock": {"3": 60}, "Prices": {"3": 9}},
     {"LocationTypeId": 177, "X": 623, "Y": 365, "Orientation": 0, "MaxVacancies": 8, "Treasury": 450000, "Stock": {"3": 60}, "Prices": {"3": 15}},
     {"LocationTypeId": 180, "X": 643, "Y": 364, "Orientation": 0, "MaxVacancies": 6, "Treasury": 60000, "Stock": {"1": 2400, "2": 2400, "4": 480, "47": 80, "60": 160, "62": 40}, "Prices": {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}},
@@ -987,7 +994,7 @@
     {"LocationTypeId": 185, "X": 940, "Y": 313, "Orientation": 180, "MaxVacancies": 40, "Treasury": 5000000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 186, "X": 831, "Y": 347, "Orientation": 0, "MaxVacancies": 8, "Treasury": 300000, "Stock": {"3": 60}, "Prices": {"3": 9}},
     {"LocationTypeId": 187, "X": 899, "Y": 296, "Orientation": 0, "MaxVacancies": 16, "Treasury": 1600000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 188, "X": 900, "Y": 313, "Orientation": 180, "MaxVacancies": 10, "Treasury": 900000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 188, "X": 900, "Y": 313, "Orientation": 180, "MaxVacancies": 7, "Treasury": 900000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 189, "X": 945, "Y": 359, "Orientation": 180, "MaxVacancies": 20, "Treasury": 2000000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 190, "X": 831, "Y": 326, "Orientation": 0, "MaxVacancies": 4, "Treasury": 200000, "Stock": {}, "Prices": {}}
   ],
@@ -995,21 +1002,22 @@
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
   "Shopping": {"fragment": true, "groceries": {"aloneMinAgeYears": 10}},
   "Careers": {
-    "rules": {"fragment": true, "cashReserveDays": 28},
+    "rules": {"fragment": true, "cashReserveDays": 28, "openingStaffIsPost": true},
+    "cityBudget": {"everyDays": 28, "firstDay": 112, "reserveDays": 1440, "stepPm": 100, "companyKeepDays": 360, "companyKeep": 60000, "companyPerYear": 0.12, "houseBill": "iptu", "houseKeepPerPerson": 8000, "housePerYear": 0.04, "contractCut": 0.1},
     "outsideSales": [
       {"career": "escritorio", "markup": 1.5, "fundsShare": 0.02},
-      {"career": "redacao", "markup": 1.0, "fundsShare": 0.02},
-      {"career": "corporacao", "markup": 0.8, "fundsShare": 0.02},
-      {"career": "cozinha", "markup": 1.0, "fundsShare": 0.02},
-      {"career": "lanchonete", "markup": 1.0, "fundsShare": 0.02},
+      {"career": "redacao", "markup": 0.45, "fundsShare": 0.02},
+      {"career": "corporacao", "markup": 0.1, "fundsShare": 0.02},
+      {"career": "cozinha", "markup": 0.7, "fundsShare": 0.02},
+      {"career": "lanchonete", "markup": 0.65, "fundsShare": 0.02},
       {"career": "supermercado", "markup": 0.2, "fundsShare": 0.02},
       {"career": "beleza", "markup": 1.2, "fundsShare": 0.03},
-      {"career": "corporacao-margens", "markup": 0.8, "fundsShare": 0.02},
-      {"career": "cozinha-margens", "markup": 1.0, "fundsShare": 0.02},
-      {"career": "enfermagem-margens", "markup": 1.0, "fundsShare": 0.02},
+      {"career": "corporacao-margens", "markup": 0.1, "fundsShare": 0.02},
+      {"career": "cozinha-margens", "markup": 0.7, "fundsShare": 0.02},
+      {"career": "enfermagem-margens", "markup": 0.5, "fundsShare": 0.02},
       {"career": "escritorio-margens", "markup": 1.5, "fundsShare": 0.02},
-      {"career": "lanchonete-margens", "markup": 1.0, "fundsShare": 0.02},
-      {"career": "redacao-margens", "markup": 1.0, "fundsShare": 0.02},
+      {"career": "lanchonete-margens", "markup": 0.65, "fundsShare": 0.02},
+      {"career": "redacao-margens", "markup": 0.45, "fundsShare": 0.02},
       {"career": "montadora-pedra", "markup": 1.2, "fundsShare": 0.02},
       {"career": "siderurgia-pedra", "markup": 1.2, "fundsShare": 0.02},
       {"career": "vidraria-pedra", "markup": 1.2, "fundsShare": 0.02},
@@ -1018,14 +1026,14 @@
       {"career": "brinquedos-pedra", "markup": 1.0, "fundsShare": 0.02}
     ],
     "publicServices": [
-      {"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17},
-      {"employerType": 30, "perPerson": 26, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
-      {"employerType": 40, "perPerson": 43, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150, "consults": true},
-      {"employerType": 43, "perPerson": 48, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
-      {"employerType": 173, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17},
-      {"employerType": 182, "perPerson": 60, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
-      {"employerType": 188, "perPerson": 60, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
-      {"employerType": 183, "perPerson": 30, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}
+      {"employerType": 3, "perPerson": 100, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17},
+      {"employerType": 30, "perPerson": 36, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
+      {"employerType": 40, "perPerson": 43, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150, "consults": true},
+      {"employerType": 43, "perPerson": 48, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
+      {"employerType": 173, "perPerson": 40, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17},
+      {"employerType": 182, "perPerson": 60, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
+      {"employerType": 188, "perPerson": 60, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150},
+      {"employerType": 183, "perPerson": 30, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}
     ],
     "careers": [
       {"id": "escritorio", "name": "Escritório", "employerType": 2, "commuteMin": 5, "skillId": 1, "skillName": "Administração", "awayMood": {"fun": 0.9, "social": 0.3}, "search": {"baseChance": 0.55, "perSkill": 0.01}, "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.6, "fun": 0.5, "bladder": 0.3, "thirst": 0.3}, "skill": 0.8, "practice": 0.8, "mood": 0.6}, "levels": [{"id": "auxiliar", "title": "Auxiliar administrativo", "titleFemale": "Auxiliar administrativa", "wagePerHour": 9, "startHour": 9, "hours": 8, "days": [0, 1, 2, 3, 4], "promoteAt": 65, "promoteAfter": 3, "demoteBelow": 35, "demoteAfter": 3, "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "fun", "perHour": 1.2}, {"need": "social", "perHour": 2}], "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]}, {"name": "Almoço", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "social", "amount": 4}]}, {"name": "Pausa da tarde", "afterHours": 6, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}]}, {"id": "analista", "title": "Analista", "wagePerHour": 14, "startHour": 9, "hours": 8, "days": [0, 1, 2, 3, 4], "minSkill": 15, "promoteAt": 70, "promoteAfter": 4, "demoteBelow": 40, "demoteAfter": 3, "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "fun", "perHour": 1.2}, {"need": "social", "perHour": 2}], "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]}, {"name": "Almoço", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "social", "amount": 4}]}, {"name": "Pausa da tarde", "afterHours": 6, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}]}, {"id": "coordenador", "title": "Coordenador", "titleFemale": "Coordenadora", "wagePerHour": 21, "startHour": 9, "hours": 8, "days": [0, 1, 2, 3, 4], "minSkill": 40, "promoteAt": 101, "demoteBelow": 45, "demoteAfter": 3, "awayEffects": [{"need": "bladder", "perHour": 8}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "fun", "perHour": 1.2}, {"need": "social", "perHour": 2}], "breaks": [{"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]}, {"name": "Almoço", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "social", "amount": 4}]}, {"name": "Pausa da tarde", "afterHours": 6, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}]}], "onSite": true},
