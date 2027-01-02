@@ -1,6 +1,5 @@
-using LivingWorld.Simulation.Climate;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Objects;
