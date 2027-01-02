@@ -4,12 +4,14 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
 /// <summary>#1369: o elevador que atende: em todo prédio alto da Campina do Poente chega-se a ele andando, ele leva a cada andar e traz de volta ao térreo.</summary>
+[Trait("Speed", "Slow")]
 public sealed class Lifts1369Tests(ITestOutputHelper output)
 {
     private const int Museum = 100;
