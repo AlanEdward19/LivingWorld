@@ -55,7 +55,7 @@ public sealed class EmigrationSystem : ISimulationSystem
             // #148: quem quer viver noutro lugar parte também empregado ou com vaga aqui: para a cidade do mundo que o contrata ou, sem nenhuma, para fora dele
             double fear = FearIn(world, fears, npc.City); // #166: foge da doença temida quem não tem o que o prenda
             if (!wants && fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
-            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc)
+            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc) * (wants ? 1 : 1 - rules.HomeHold * Kept(world, npc))
                 * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move);
             if (fear > 0) chance *= 1 + world.DiseaseRules.Evolution!.FlightPerFear * fear;
             if (ctx.DrawFor("emigration", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
@@ -121,6 +121,23 @@ public sealed class EmigrationSystem : ISimulationSystem
         return push * (1 - rules.TiesHold * Math.Clamp(ties, 0, 1))
             * LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, npc)
             * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, static other => other.Emigrated); // #163: quem viu os seus partirem parte mais
+    }
+
+    /// <summary>#1426: quanto a casa da família segura quem ainda não tem trabalho (0 = nada). Nas casas de hoje, onde o filho crescido mora com os pais: a casa existe, não passa aperto, alguém dela
+    /// trabalha, e ele é apegado aos seus. Nos outros mundos 0: ali partia mesmo o jovem que a terra não sustentava.</summary>
+    internal static double Kept(WorldState world, Npc npc)
+    {
+        if (!LivingWorld.Simulation.Objects.Groceries.Handles(world, npc) || npc.Household is not { } id || world.FindHousehold(id) is not { Dwelling: not null } home
+            || !LivingWorld.Simulation.Crime.Conscience.HasFamily(world, npc) || LivingWorld.Simulation.Crime.CrimeSystem.IsPoor(world, npc)) return 0;
+        bool earns = false;
+        double bond = npc.Personality.Loyalty;
+        foreach (var memberId in home.Members)
+        {
+            if (memberId == npc.Id || world.FindNpc(memberId) is not { IsAlive: true } member) continue;
+            earns |= world.HasWork(member);
+            if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, memberId), out var tie)) bond = Math.Max(bond, tie.Affection);
+        }
+        return earns ? Math.Clamp(bond / 100.0, 0, 1) : 0;
     }
 
     /// <summary>A cidade ativa de menor id, que não seja a dele, onde uma oficina do ofício dele o contrataria; só com cidades ligadas.</summary>

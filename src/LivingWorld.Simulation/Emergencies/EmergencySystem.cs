@@ -42,6 +42,12 @@ public sealed class EmergencySystem : ISimulationSystem
                     * Hard(npc) * Violence.Propensity(world, world.CrimeRules!.Violence, npc, now) * Math.Max(0, 1 - CrimeSystem.DeterrenceOf(world, npc, now));
                 if (u < yearly / days)
                 {
+                    // #1426: o caráter e a família pesam de verdade; o mascarado fora da lei já escolheu essa vida
+                    if (cause != Trade && u >= yearly / days * Conscience.Yields(world, npc, cause == Hunger, now, lacksNothing: press < 1))
+                    {
+                        Conscience.AskOwn(world, ctx, npc);
+                        continue;
+                    }
                     bool till = debt && Holdups.Till(world, rules, npc) is not null;
                     int hour = till ? 10 + (int)(rng.NextDouble() * 7) : 17 + (int)(rng.NextDouble() * 6); // o caixa, no meio do expediente; a rua, ao escurecer
                     ctx.ScheduleEvent(now - now % hpd + (hour * hpd / 24 <= now % hpd ? hpd : 0) + hour * hpd / 24, SystemName, $"{Go}|{(till ? EmergencyScene.Robbery : EmergencyScene.Holdup)}|{npc.Id.Value}|{cause}");

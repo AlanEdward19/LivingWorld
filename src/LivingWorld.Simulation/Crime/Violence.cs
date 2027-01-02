@@ -78,6 +78,7 @@ internal static class Violence
         // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
         strength *= LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor) * passes;
+        strength = Conscience.Measured(world, aggressor, victim, strength, ctx.CurrentTick); // #1426: quem é forte demais sabe disso, e dosa
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
