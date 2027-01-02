@@ -631,8 +631,8 @@ def put_in_the_world(d):
     d["Presentation"]["plots"] += plots
     if "Press" in d:  # #1566: cada cidade da noite tem o seu jornal: o de Goteira é sério e mal pago, o de Blefaven vive de escândalo
         d["Press"]["Outlets"] = [o for o in d["Press"]["Outlets"] if o["Id"] not in ("gazeta-goteira", "diario-blefe")] + [
-            {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80},
-            {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110}]
+            {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Style": "somber", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80, "Look": {"Paper": {"Back": "b4b2ab", "Ink": "14120f", "Name": "080706"}, "Screen": {"Back": "17171a", "Ink": "d9d5cc", "Name": "efe9da"}, "Serif": True, "Heavy": True, "Rule": "double", "Motto": "O que a noite esconde, a manhã conta", "MottoEn": "What the night hides, the morning tells"}},
+            {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110, "Look": {"Paper": {"Back": "efd98f", "Ink": "33240b", "Name": "8a1c12"}, "Screen": {"Back": "f3e2a6", "Ink": "33240b", "Name": "8a1c12"}, "Heavy": True, "Motto": "Uma moeda, todos os escândalos", "MottoEn": "One coin, every scandal"}}]
     d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
     d["Presentation"]["highways"] += highways

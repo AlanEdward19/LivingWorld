@@ -29,7 +29,7 @@ internal static class PressEditor
         foreach (var lead in world.Press!.Leads)
         {
             if (lead.Known.Find(k => k.Outlet == outlet.Id) is not { Stage: PressKnown.Sent or PressKnown.Reported } known) continue;
-            if (lead.Topic == "identity" && world.FindNpc(new NpcId(lead.Actor)) is { } who && PressIntake.Child(world, who)) continue; // de menor não se publica quem é
+            if (lead.Topic == "identity" && world.FindNpc(new NpcId(lead.Actor)) is { } who && PressIntake.Unnamed(world, who) && DoubleLife.NameOf(world, who) is null) continue; // menor sem vida dupla não tem segredo de máscara
             if (lead.Topic == "identity" && desk.StoryOf(lead.Actor) is { LastLevel: PressLevel.Name }) continue; // este jornal já disse quem é
             if (lead.Actor >= 0 && known.Level == PressLevel.None && !lead.Official) continue; // ninguém quis falar
             if (PressWaves.Joins(world, desk, lead, known, now) is { } wave) // mais um igual não é notícia; muitos juntos são
@@ -54,7 +54,7 @@ internal static class PressEditor
         desk.Editions.Add(edition);
         foreach (var (lead, known, score) in picked)
         {
-            edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
+            edition.Articles.Add(Write(world, outlet, desk, lead, known, (int)Math.Round(score), now));
             PressWaves.Told(world, desk, lead);
         }
         foreach (var a in edition.Articles) // a capa que fica na memória, e o nome de um mascarado, são fatos desde que a edição sai
@@ -118,18 +118,18 @@ internal static class PressEditor
     private static bool Waits(WorldState world, PressRules rules, PressDesk desk, PressLead lead, PressKnown known, double score, long now) =>
         !known.There && score < rules.Urgent && lead.City == desk.City && lead.Seers.Exists(s => s.Npc >= 0) && PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) <= 1;
 
-    private static PressArticle Write(WorldState world, PressDesk desk, PressLead lead, PressKnown known, int score, long now)
+    private static PressArticle Write(WorldState world, PressOutlet outlet, PressDesk desk, PressLead lead, PressKnown known, int score, long now)
     {
         var press = world.Press!;
         var actor = lead.Actor >= 0 ? world.FindNpc(new NpcId(lead.Actor)) : null;
         var victim = lead.Victim >= 0 ? world.FindNpc(new NpcId(lead.Victim)) : null;
         var reporter = world.FindNpc(new NpcId(known.Reporter));
         var story = StoryOf(world, desk, lead);
-        bool child = actor is not null && PressIntake.Child(world, actor);
+        bool child = actor is not null && PressIntake.Unnamed(world, actor);
         bool reveals = lead.Topic == "identity";
         var level = lead.Masked && !reveals && known.Level > PressLevel.Suit ? PressLevel.Suit : known.Level;
         if (level == PressLevel.Name && !reveals && actor is not null && PressTalk.Hidden(world, lead, actor)) level = PressLevel.Face; // o poder de quem tem um segredo: um rosto e a descrição
-        if (child && level > PressLevel.Face) level = PressLevel.Face; // menor não tem o nome publicado
+        if (child && !reveals && level > PressLevel.Face) level = PressLevel.Face; // menor não tem o nome publicado, salvo o mascarado de quem se descobriu a identidade
         var (spot, of) = PressPlaces.At(world, lead);
         bool speaks = known.Spoke && lead.Topic is ("holdup" or "theft" or "rescue-holdup") && victim is not null && !PressIntake.Child(world, victim);
         var article = new PressArticle
@@ -145,7 +145,7 @@ internal static class PressEditor
             Victim = lead.Victim,
             Who = actor is not null && level == PressLevel.Name ? actor.Name : null,
             Persona = actor is not null && (reveals || level == PressLevel.Suit) ? DoubleLife.NameOf(world, actor) : null,
-            Whom = victim is not null && !lead.Child && !lead.Nameless && !PressIntake.Child(world, victim) && (speaks || Named(lead.Topic) && (lead.Topic != "kidnap-end" || Told(desk, lead.Victim))) ? victim.Name : null,
+            Whom = victim is not null && !lead.Nameless && !PressIntake.Unnamed(world, victim) && (!lead.Child || PressIntake.Child(world, victim)) && (speaks || Named(lead.Topic) && (lead.Topic != "kidnap-end" || Told(desk, lead.Victim))) ? victim.Name : null,
             Woman = actor?.Sex == Sex.Female,
             WhomWoman = victim?.Sex == Sex.Female,
             Age = actor?.AgeYears(world.CurrentDate) ?? 0,
@@ -166,7 +166,7 @@ internal static class PressEditor
             Claimed = known.Claimed && !reveals,
             Spot = spot,
             SpotOf = of,
-            Way = NextWay(desk, lead),
+            Way = NextWay(outlet, desk, lead),
             Recent = Lately(world, desk, lead, now),
         };
         known.Stage = PressKnown.Printed;
@@ -177,7 +177,8 @@ internal static class PressEditor
             desk.Stories.Add(story = new PressStory { Actor = lead.Actor });
             if (desk.Stories.Count > PressLedger.MaxStories) desk.Stories.Remove(desk.Stories.OrderBy(s => s.Fame).ThenBy(s => s.Ms).First(s => s != story));
         }
-        else (article.Before, article.BeforeMs, article.BeforeLevel, article.BeforeTopic) = (story.Article, story.Ms, story.LastLevel, story.Topic);
+        else if (!(child && level == PressLevel.Face && DoubleLife.NameOf(world, actor) is null)) // de um menor sem máscara não se dá nem o rastro
+            (article.Before, article.BeforeMs, article.BeforeLevel, article.BeforeTopic) = (story.Article, story.Ms, story.LastLevel, story.Topic);
         (story.Article, story.Ms, story.Topic, story.Reporter) = (article.Id, now, lead.Topic, known.Reporter);
         story.LastLevel = PressTalk.Max(story.LastLevel, level);
         story.Level = story.LastLevel;
@@ -186,9 +187,9 @@ internal static class PressEditor
     }
 
     /// <summary>Outro modelo, diferente do que este jornal usou da última vez no mesmo assunto.</summary>
-    private static int NextWay(PressDesk desk, PressLead lead)
+    private static int NextWay(PressOutlet outlet, PressDesk desk, PressLead lead)
     {
-        int ways = PressWords.Default.Topics[lead.Topic].Also.Count + 1;
+        int ways = PressWords.Default.Ways(outlet, lead.Topic).Count;
         for (int i = desk.Editions.Count - 1; i >= 0 && ways > 1; i--)
             if (desk.Editions[i].Articles.FindLast(a => a.Topic == lead.Topic) is { } last) return (last.Way + 1 + (int)(lead.Id % (ways - 1))) % ways;
         return (int)(lead.Id % ways);

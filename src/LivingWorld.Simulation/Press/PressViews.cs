@@ -20,7 +20,8 @@ public sealed record PressArticleView(long Id, string Topic, bool Cover, string 
 public sealed record PressEditionView(int No, long Ms, bool Read, IReadOnlyList<PressArticleView> Articles);
 
 /// <summary>Um jornal: por onde esta pessoa pode lê-lo agora (<see cref="Channels"/> vazio = não tem onde ler) e as edições guardadas, da mais nova à mais velha.</summary>
-public sealed record PressOutletView(string Id, string Name, string Style, string City, int Price, IReadOnlyList<string> Channels, IReadOnlyList<PressEditionView> Editions);
+public sealed record PressOutletView(string Id, string Name, string Style, string City, int Price, IReadOnlyList<string> Channels, IReadOnlyList<PressEditionView> Editions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PressLook? Look = null);
 
 /// <summary>Uma decisão que espera por ela: a chantagem que recebeu, ou o segredo que descobriu como repórter.</summary>
 public sealed record PressDealView(long Id, bool Victim, string Who, string Persona, long Amount, long DueMs, IReadOnlyList<string> Verbs);
@@ -48,7 +49,7 @@ public static class PressViews
             var editions = new List<PressEditionView>();
             if (desk is not null && channels.Count > 0)
                 for (int i = desk.Editions.Count - 1; i >= 0 && editions.Count < Shown; i--) editions.Add(View(world, npc, outlet, desk.Editions[i], Free(outlet, channels), place));
-            outlets.Add(new PressOutletView(outlet.Id, outlet.Name, outlet.Style, desk is null ? outlet.City ?? "" : world.FindCity(new CityId(desk.City))?.Name ?? "", outlet.Price, channels, editions));
+            outlets.Add(new PressOutletView(outlet.Id, outlet.Name, outlet.Style, desk is null ? outlet.City ?? "" : world.FindCity(new CityId(desk.City))?.Name ?? "", outlet.Price, channels, editions, outlet.Look));
         }
         return new PressView(outlets, [.. Deals(world, npc)], [.. Scenes(world, npc).Select(l => l.Id)]);
     }
