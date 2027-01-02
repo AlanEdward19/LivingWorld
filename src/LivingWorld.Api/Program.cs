@@ -194,10 +194,13 @@ app.MapOpenApi();
 
 app.MapGet("/", () => "Hello World!");
 
+var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
+    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
+
 // Calendário do cenário: o cliente não assume mais dia de 24 h nem mês de 30 dias (godot-server-deltas, contrato congelado).
 // Identidade do mundo em andamento: o cliente descobre o período (nomes de catálogo) e os rótulos dos eixos de tecnologia sem
 // depender de ter criado o mundo nesta sessão (ADR-0027). `periodId` vazio = mundo criado sem informar o período.
-app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver) =>
+app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver, HttpContext http, string? playerId) =>
 {
     var world = worldHost.Current;
     return Results.Ok(new
@@ -207,6 +210,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         veil = LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) ? true : (bool?)null, // #1371: há lugar que nem todos acham: o cliente diz com que corpo olha
+        own = playerId is not null && LivingWorld.Api.Players.PlayerEndpoints.Identify(http, playerTokens, playerPolicy.Required, playerId) is null ? playerGateway.OwnOf(playerId) : null, // #1442: o personagem de quem pergunta, também o que espera fora do mundo
         names = resolver.OwnNames(world), // #732: os nomes que o cenário deste mundo soma aos do período, e o da habilidade de obra (#205); nulo sem diferença
         technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
@@ -295,8 +299,6 @@ var orchestrator = new ConversationOrchestrator(
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget);
-var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
-    builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
 app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, claudeAccount, playerGateway, playerTokens, playerPolicy);
 app.MapLlmStatusEndpoints(llm, claudeAccount);
 // #207: a mente presa pensa com as frases do motor; uma LLM só reescreve a resposta dela à fala do jogador (o que sair do estado é recusado).

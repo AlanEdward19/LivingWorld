@@ -242,6 +242,22 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>#690: por que um personagem que atravessou para outro universo não volta mais (nulo = volta); quem sabe é o multiverso.</summary>
     public Func<NpcId, string?>? LostAbroad { get; set; }
 
+    /// <summary>#1442: o personagem próprio de quem joga neste mundo, se ele pode voltar a ser dele (também o que espera fora do mundo); nulo se não há.</summary>
+    public object? OwnOf(string playerId)
+    {
+        if (playerId.Length == 0) return null;
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            if (!world.Players.Enabled) return null;
+            foreach (var npc in world.Npcs)
+                if (npc.PlayerCharacterOf == playerId && (npc.IsAlive || npc.IsAway) && (npc.ControllerId is null || npc.ControllerId == playerId)
+                    && world.Multiverse?.IsAbsent(npc.Id) != true && LostAbroad?.Invoke(npc.Id) is null)
+                    return new { npcId = npc.Id.Value, name = npc.Name, away = npc.IsAway };
+            return null;
+        }
+    }
+
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
         Presence.Touch(playerId); // #271: todo comando é sinal de vida (o do incarnate traz o id no corpo, não na rota)

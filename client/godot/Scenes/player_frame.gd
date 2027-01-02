@@ -143,6 +143,14 @@ var busy_panel: PanelContainer ## #252: a troca de corpo disponível ("" = ningu
 var will_label: Label ## #268: "Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
 
 
+var back_label: Label ## #1442: possuindo outra pessoa: o personagem próprio espera, e onde voltar a ele
+
+
+func set_way_back(name: String) -> void:
+	back_label.visible = name != ""
+	back_label.text = "Voltar como %s: %s" % [name, PlayPrefs.label("person_menu")]
+
+
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
 func set_free_will(on: Variant, own := false) -> void:
 	will_label.visible = on is bool
@@ -300,6 +308,9 @@ func _init() -> void:
 	will_label = _wrap(_label(12, Color(1, 1, 1, 0.55)), TEXT_W) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
 	will_label.visible = false
 	life.add_child(will_label)
+	back_label = _wrap(_label(13, Color("ffe9a6")), TEXT_W) # #1442
+	back_label.visible = false
+	life.add_child(back_label)
 	for spec in BARS:
 		var made := _make_bar_row(String(spec[0]), String(spec[1]), spec[2], String(NeedIcon.DEFAULT_ICONS.get(spec[0], "")), box)
 		bars[spec[0]] = made.bar
