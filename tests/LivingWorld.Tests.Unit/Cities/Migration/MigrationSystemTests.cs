@@ -83,7 +83,7 @@ public class MigrationSystemTests
             ScenarioRunner.DefaultCalendar, seed, map,
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: economyRules, cityRules: rules);
+            economyRules: economyRules, economyCatalog: tenure ? ScenarioRunner.DefaultEconomyCatalog : null, cityRules: rules);
     }
 
     private static void CompletePendingMigrations(WorldState world, int maxHours = 300)
@@ -865,6 +865,55 @@ public class MigrationSystemTests
         }
 
         AssertNobodyMovesForTwoMonths(world);
+    }
+
+    /// <summary>#1426: mapa cheio, trabalho na outra cidade: a família vai, chega sem casa, e a que deixou vazia não a chama de volta, esteja o chefe já contratado, a mulher dele
+    /// contratada, ou a vaga ainda aberta; esta, só até o prazo do dado. Sem trabalho nem vaga onde está, volta para o teto.</summary>
+    [Theory]
+    [InlineData("chefe", true, null, null)]
+    [InlineData("mulher", true, null, null)]
+    [InlineData("", true, null, 60)]
+    [InlineData("", true, 10, 10)]
+    [InlineData("", false, null, 0)]
+    public void Who_moved_for_work_on_a_full_map_is_not_called_back_by_the_empty_old_house(string hired, bool opening, int? waitDays, int? leavesOnDay)
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(employmentWeight: 1, foodWeight: 0) with { MigrationOpeningWaitDays = waitDays }, width: w, height: h, seed: 705, tenure: true);
+        var (origin, destination) = MakeTwoCities(world);
+        var house = new BuildingId(1);
+        world.AddBuilding(new Building(house, origin.Id, LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId, completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
+        var head = MakeNpc(world, 1, origin.Id, profession: Farmer);
+        world.AddNpc(head);
+        var wife = MakeNpc(world, 2, origin.Id);
+        world.AddNpc(wife);
+        var home = new Household(new HouseholdId(1), origin.Location, head.Id, [head.Id, wife.Id], city: origin.Id);
+        head.JoinHousehold(home.Id);
+        wife.JoinHousehold(home.Id);
+        home.LiveIn(house);
+        home.Deposit(Food, 1000);
+        world.AddHousehold(home);
+        if (opening) AddShop(world, 50, destination, FieldType, vacancies: 1, food: 0);
+
+        home.BeginRelocation(destination.Id);
+        head.MoveTo(destination.Location, 0);
+        new RelocationArrivalSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, head.City);
+        Assert.Null(home.Dwelling);
+        if (hired.Length > 0) // a única vaga fica tomada: só o emprego os segura
+        {
+            var worker = hired == "chefe" ? head : wife;
+            Assert.True(world.FindWorkplace(new WorkplaceId(50))!.Hire(worker.Id).IsSuccess);
+            worker.Hire(new WorkplaceId(50));
+        }
+
+        for (int day = 0; day < 90 && home.PendingRelocationCity is null; day++)
+        {
+            new MigrationSystem().Tick(world, MakeCtx(world));
+            if (home.PendingRelocationCity is null) world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+        }
+
+        Assert.Equal(leavesOnDay is null ? null : origin.Id, home.PendingRelocationCity);
+        Assert.Equal(leavesOnDay ?? 90, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay);
     }
 
     /// <summary>#141: só a vaga do ofício de quem procura conta como emprego do outro lado.</summary>
