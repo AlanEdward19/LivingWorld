@@ -815,7 +815,7 @@ static func _gap_of(from: Array, screen: Callable) -> Callable:
 ## As coisas do mundo que a mira pode escolher. O resto (a vida, o livre-arbítrio, o trabalho, o jornal...) é do corpo de quem joga: nunca
 ## ganha anel nem dica do E, e fica no Tab e na roda de segurar E.
 const AIMABLE := ["person", "object", "door", "stairs", "elevator", "stall", "eatery", "stock", "bed", "field", "workshop", "water", "woods",
-	"nature", "item", "leaving", "fire", "fallen", "lone-child", "emergency"]
+	"nature", "item", "leaving", "fire", "fallen", "lone-child", "emergency", "car", "visit", "repair", "rite", "crossing", "rift"]
 
 
 func _aimable(offer: Dictionary) -> bool:
