@@ -43,6 +43,10 @@ public sealed record TillRules
     public double StreetRisk { get; init; } = 0.3;
     public double StakeDays { get; init; } = 3;
 
+    /// <summary>Quantos dias do próprio ganho uma pessoa carrega na rua: o assalto só leva isso. Sem o valor, leva sete décimos do que ela tem (o mundo em que não se guarda dinheiro fora do corpo).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PocketDays { get; init; }
+
     /// <summary>Os tipos de lugar que fogem à regra: o banco e a joalheria guardam mais e são mais vigiados; a delegacia é o posto da guarda.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TillType>? Types { get; init; }
@@ -50,6 +54,7 @@ public sealed record TillRules
     public string? Problem()
     {
         if (CounterDays is < 0 or > 365 || BackDays is < 0 or > 365 || StakeDays is < 0 or > 3650 || AlertDays is < 0 or > 365 || GuardCells < 0) return "Emergencies.Tills: CounterDays, BackDays e AlertDays vão de 0 a 365, StakeDays de 0 a 3650 e GuardCells a partir de 0";
+        if (PocketDays is < 0 or > 365) return "Emergencies.Tills: PocketDays vai de 0 a 365";
         if (StaffRisk is < 0 or > 1000 || GuardRisk is < 0 or > 1000 || AlertRisk is < 0 or > 1000 || StreetRisk is < 0 or > 1000) return "Emergencies.Tills: StaffRisk, GuardRisk, AlertRisk e StreetRisk vão de 0 a 1000";
         var types = Types ?? [];
         return types.Any(t => t.LocationType < 0 || t.Days is < 0 or > 365 || t.Coins < 0 || t.Risk is < 0 or > 1000) || types.GroupBy(t => t.LocationType).Any(g => g.Count() > 1)
