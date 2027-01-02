@@ -9,7 +9,7 @@ const UseFx := preload("res://Scenes/render/use_fx.gd")
 
 const COUNT := [0, 3, 14] ## por nível
 const RANGES := [0.0, 3.0, 4.2] ## o custo é por ponto da tela que elas tocam: seis de 4,2 levavam 0,5 ms de placa na praça
-const BULB_Y := 0.9
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const ENERGY := 0.85
 const COLOR := Color("ffb066")
 const DUSK := Vector2(0.80, 0.98) ## a falta de luz no céu (sol baixo, inverno, nuvem pesada) em que a luz de verdade começa a subir e está cheia; antes disso só a mancha pintada
@@ -55,7 +55,7 @@ func bulbs() -> PackedVector3Array:
 	for id in glow.posts._lamps:
 		if id != glow.covered:
 			for at: Vector2 in glow.posts._lamps[id]:
-				out.append(Vector3(at.x, Grid.lift_at(at.x, at.y) + BULB_Y, at.y))
+				out.append(Vector3(at.x, Grid.lift_at(at.x, at.y) + LampPosts.bulb_y(), at.y))
 	return out
 
 

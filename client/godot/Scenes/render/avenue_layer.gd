@@ -3,6 +3,8 @@ extends Node3D
 ## velocidade, árvore e lixeira). O traçado sai das células do motor: nada aqui decide rua. O chão inteiro é uma malha só, pintada no shader por uma imagem de um ponto por
 ## célula; o mobiliário são poucas `MultiMesh`. Filho do `ground_renderer.gd`, que diz a loja e onde há prédio.
 
+const Veil := preload("res://Scenes/render/arm_veil.gd")
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
@@ -11,6 +13,9 @@ const PAINT := preload("res://shaders/world/avenue.gdshader")
 const Y := 0.026
 const BROAD := 8 ## mais larga que isto nos dois rumos, a célula é um cruzamento
 const APRON := 2 ## células de chão livre depois da calçada que também são cimento, no meio da quadra
+const OPEN_BALL := 2.6 ## o que `arm_veil.gd` abre: em volta do olho...
+const OPEN_TUBE := 1.15 ## ... e no caminho até o corpo
+const OPEN_SLACK := 1.5 ## quanto o olho e o corpo andam dentro do passo de uma unidade sem nova escolha
 const FAR := 90.0 ## o mobiliário some a esta distância
 const KIND := {"": 0, "a": 1, "c": 2, "+": 3}
 
@@ -22,6 +27,8 @@ var _spans := -1
 var _highways := 0
 var _paint: ShaderMaterial
 var _floor: MeshInstance3D
+var _eye := Vector3i.MIN ## onde o olho estava na última escolha das peças que se abrem
+var _end := Vector3i.MIN ## e onde o caminho dele até o corpo acabava
 
 
 func _init() -> void:
@@ -45,6 +52,7 @@ var _until := 0 ## µs: até quando este quadro trabalha; 0 = tudo de uma vez
 
 
 func _process(delta: float) -> void:
+	_veil_near()
 	var ground = get_parent()
 	var store = ground.get("store")
 	if store == null:
@@ -100,6 +108,7 @@ func _renew(roads: Dictionary, walls: Dictionary, rivers: Dictionary) -> void:
 	plan = twin.plan
 	_paint = twin._paint
 	_floor = twin._floor
+	_eye = Vector3i.MIN
 	twin.free()
 
 
@@ -299,11 +308,29 @@ static func _at(x: float, z: float) -> Vector3:
 # --- mobiliário ---------------------------------------------------------------
 
 const POLE := Color("4a4f54")
+## #214: o mobiliário em metros de rua de verdade (`Grid.units` leva à unidade do desenho): escrito direto em unidades, tudo saía 1,5 vez a conta
+const TREE_TRUNK_M := Vector2(3.1, 3.7) ## até onde a copa começa: acima do toldo, do ônibus e de quem passa
+const TREE_CROWN_M := Vector2(1.9, 2.5) ## meia altura da copa
+const TREE_WIDE_M := Vector2(1.5, 1.9) ## raio da copa com a calçada livre atrás
+const TREE_TIGHT_M := 1.05 ## ... e com a fachada logo ali: não entra na parede
+const PLATE_LOW_M := 2.1 ## da calçada à borda de baixo da placa
+const STOP_M := 0.36 ## raio do octógono
+const SPEED_M := 0.30
+const SIGNAL_LOW_M := 5.0 ## da pista à caixa do semáforo que pende sobre ela
+const SIGNAL_SIDE_M := 2.4 ## e da calçada à caixa do poste
+const SIGNAL_HEAD_M := 0.93
+const BIN_M := Vector3(0.45, 1.0, 0.45)
 const BACK := Color("7d8285")
 const LEAF := [Color("5d7f3f"), Color("6d8c46"), Color("4f7239")]
 
 
 func _furnish(walls: Dictionary) -> void:
+	for kind: Array in await furniture(walls):
+		await _scatter(kind[0], kind[1], kind[2], kind[0] == "Lamps")
+
+
+## O mobiliário da rua: [nome, malha, [[Transform3D, cor], ...]] de cada espécie.
+func furniture(walls: Dictionary) -> Array:
 	var boxes: Array = [] # [Transform3D, Color]
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
 	await _breathe()
@@ -329,29 +356,28 @@ func _furnish(walls: Dictionary) -> void:
 		if step % 6 == 0 and luck < 0.8:
 			if bare.has(cell):
 				continue
-			var tall := 1.35 + luck * 0.6
+			var share := luck / 0.8
+			var trunk := Grid.units(lerpf(TREE_TRUNK_M.x, TREE_TRUNK_M.y, share))
+			var half := Grid.units(lerpf(TREE_CROWN_M.x, TREE_CROWN_M.y, share))
 			boxes.append([Transform3D(Basis.from_scale(Vector3(0.62, 0.03, 0.62)), at + Vector3(0, 0.005, 0)), Color("5b4a38")])
-			plates.trunk.append([Transform3D(Basis.from_scale(Vector3(0.09, tall * 1.3, 0.09)), at + Vector3(0, tall * 0.65, 0)), Color("5e4b3a")])
-			var wide := 0.75 + luck * 0.35
-			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, wide * 1.15, wide)), at + Vector3(0, tall * 1.3 + wide * 0.8, 0)), LEAF[int(luck * 97.0) % 3]])
+			plates.trunk.append([Transform3D(Basis.from_scale(Vector3(0.12, trunk + half * 0.4, 0.12)), at + Vector3(0, (trunk + half * 0.4) / 2.0, 0)), Color("5e4b3a")])
+			var wide := Grid.units(TREE_TIGHT_M if walls.has(cell - curb) or walls.has(cell - curb * 2) else lerpf(TREE_WIDE_M.x, TREE_WIDE_M.y, share))
+			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, half, wide)), at + Vector3(0, trunk + half, 0)), LEAF[int(luck * 97.0) % 3]])
 		elif step % 23 == 11:
-			boxes.append([Transform3D(Basis.from_scale(Vector3(0.24, 0.52, 0.24)), at + Vector3(0, 0.26, 0)), Color("3f6b52")])
+			var bin := BIN_M * Grid.units(1.0)
+			boxes.append([Transform3D(Basis.from_scale(bin), at + Vector3(0, bin.y / 2.0, 0)), Color("3f6b52")])
 		elif step % 41 == 9 and int(plan.get(cell + curb, {}).get("wide", 0)) >= 4: # a placa de velocidade
-			_pole(boxes, at, 1.55)
+			var round := Grid.units(SPEED_M)
+			var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + round, 0)
+			_pole(boxes, at, Grid.units(PLATE_LOW_M) + round * 1.8)
 			var face := Vector3(0, 0, 1) if curb.x != 0 else Vector3(1, 0, 0)
-			_back(boxes, plates.round, at + Vector3(0, 1.5, 0), face, 0.25)
-			plates.round.append([_facing(at + Vector3(0, 1.5, 0), face, Vector3(0.25, 0.25, 0.03)), Color("c22a22")])
-			plates.round.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.012, face, Vector3(0.20, 0.20, 0.03)), Color("f2f2ee")])
-			plates.speed.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.032, face, Vector3.ONE), Color("15181b")])
+			_back(boxes, plates.round, plate, face, round)
+			plates.round.append([_facing(plate, face, Vector3(round, round, 0.03)), Color("c22a22")])
+			plates.round.append([_facing(plate + face * 0.012, face, Vector3(round * 0.8, round * 0.8, 0.03)), Color("f2f2ee")])
+			plates.speed.append([_facing(plate + face * 0.032, face, Vector3.ONE), Color("15181b")])
 	var cube := BoxMesh.new()
-	await _scatter("Poles", cube, boxes)
-	await _scatter("StopPlates", _disc(8), plates.stop)
-	await _scatter("StopWords", _word("PARE", 0.13), plates.word)
-	await _scatter("RoundPlates", _disc(24), plates.round)
-	await _scatter("SpeedWords", _word("40", 0.16), plates.speed)
-	await _scatter("Trunks", _tube(), plates.trunk)
-	await _scatter("Crowns", _crown(), plates.crown)
-	await _scatter("Lamps", cube, plates.red, true)
+	return [["Poles", cube, boxes], ["StopPlates", _disc(8), plates.stop], ["StopWords", _word("PARE", Grid.units(0.16)), plates.word], ["RoundPlates", _disc(24), plates.round],
+		["SpeedWords", _word("40", Grid.units(0.2)), plates.speed], ["Trunks", _tube(), plates.trunk], ["Crowns", _crown(), plates.crown], ["Lamps", cube, plates.red]]
 
 
 ## Os cantos em que uma rua chega a um cruzamento, um por sentido de chegada: a célula de calçada à direita de quem chega.
@@ -387,8 +413,8 @@ func _near_corner(cell: Vector2i) -> bool:
 	return road.is_empty() or int(road.wide) == 0 or int(road.ahead) <= 2 or int(road.behind) <= 2
 
 
-func _pole(boxes: Array, at: Vector3, tall: float) -> void:
-	boxes.append([Transform3D(Basis.from_scale(Vector3(0.05, tall, 0.05)), at + Vector3(0, tall / 2.0, 0)), POLE])
+func _pole(boxes: Array, at: Vector3, tall: float, thick := 0.05) -> void:
+	boxes.append([Transform3D(Basis.from_scale(Vector3(thick, tall, thick)), at + Vector3(0, tall / 2.0, 0)), POLE])
 
 
 static func _facing(at: Vector3, face: Vector3, size: Vector3) -> Transform3D:
@@ -403,11 +429,13 @@ func _spot(spot: Dictionary) -> Vector3:
 func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
-	_pole(boxes, at, 1.6)
-	_back(boxes, plates.stop, at + Vector3(0, 1.55, 0), face, 0.30)
-	plates.stop.append([_facing(at + Vector3(0, 1.55, 0), face, Vector3(0.30, 0.30, 0.03)), Color("f2f2ee")])
-	plates.stop.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.01, face, Vector3(0.265, 0.265, 0.03)), Color("b3221c")])
-	plates.word.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.03, face, Vector3.ONE), Color("ffffff")])
+	var wide := Grid.units(STOP_M)
+	var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + wide, 0)
+	_pole(boxes, at, Grid.units(PLATE_LOW_M) + wide * 1.8)
+	_back(boxes, plates.stop, plate, face, wide)
+	plates.stop.append([_facing(plate, face, Vector3(wide, wide, 0.03)), Color("f2f2ee")])
+	plates.stop.append([_facing(plate + face * 0.01, face, Vector3(wide * 0.88, wide * 0.88, 0.03)), Color("b3221c")])
+	plates.word.append([_facing(plate + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
 ## O verso da placa: chapa cinza fosca, com as duas travessas que a prendem ao poste.
@@ -422,16 +450,112 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
 	var over := Vector3(-spot.right.x, 0, -spot.right.y)
-	_pole(boxes, at, 3.1)
+	var head_tall := Grid.units(SIGNAL_HEAD_M)
+	var high := Grid.units(SIGNAL_LOW_M) + head_tall
+	_pole(boxes, at, high + 0.05, 0.1)
 	var reach := 1.7
-	boxes.append([Transform3D(Basis.from_scale(over.abs() * reach + Vector3(0.05, 0.05, 0.05)), at + Vector3(0, 3.05, 0) + over * reach / 2.0), POLE])
-	for head in [at + over * reach + Vector3(0, 2.75, 0), at + Vector3(0, 1.9, 0) + face * 0.08]:
-		boxes.append([_facing(head, face, Vector3(0.24, 0.62, 0.14)), Color("1d2023")])
+	boxes.append([Transform3D(Basis.from_scale(over.abs() * reach + Vector3(0.06, 0.06, 0.06)), at + Vector3(0, high, 0) + over * reach / 2.0), POLE])
+	for head in [at + over * reach + Vector3(0, high - head_tall / 2.0, 0), at + Vector3(0, Grid.units(SIGNAL_SIDE_M) + head_tall / 2.0, 0) + face * 0.11]:
+		boxes.append([_facing(head, face, Vector3(0.24, head_tall, 0.14)), Color("1d2023")])
 		var stop: bool = spot.street.down
 		for i in 3:
 			var on: bool = i == (0 if stop else 2)
 			var tone: Color = [Color("ff3524"), Color("ffb21e"), Color("2fe06b")][i]
 			(plates.red if on else boxes).append([_facing(head + Vector3(0, 0.19 - i * 0.19, 0) + face * 0.075, face, Vector3(0.13, 0.13, 0.02)), tone if on else tone.darkened(0.75)])
+
+
+## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`). Só a peça que está ali sai do bloco e vai para
+## o material que recorta: recortar ponto a ponto tira da placa a rejeição antecipada, mesmo onde nada se abre, e o bloco inteiro pagava por um poste.
+func _veil_near() -> void:
+	var arm := Veil.told()
+	var camera := get_viewport().get_camera_3d() if arm > 0.0 else null
+	var from := camera.global_position if camera != null else Vector3.ZERO
+	var to := from - camera.global_basis.z * arm if camera != null else Vector3.ZERO
+	var eye := Vector3i(from.floor()) if camera != null else Vector3i.MAX
+	var end := Vector3i(to.floor())
+	if eye == _eye and end == _end:
+		return
+	_eye = eye
+	_end = end
+	for child in get_children():
+		if child.has_meta("spots"):
+			_open_pieces(child, _pieces_at(child, Vector2(from.x, from.z), Vector2(to.x, to.z)) if camera != null else PackedInt32Array())
+
+
+## As peças do bloco, vistas de cima, na esfera do olho ou no caminho até o corpo.
+static func _pieces_at(node: MultiMeshInstance3D, from: Vector2, to: Vector2) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var middle := Vector2(node.position.x, node.position.z)
+	var wide: float = 16.0 + OPEN_BALL + OPEN_SLACK + float(node.get_meta("reach"))
+	if not (Rect2(middle, Vector2.ZERO).grow(wide).has_point(from) or Rect2(middle, Vector2.ZERO).grow(wide).has_point(to)):
+		return out
+	var spots: PackedVector3Array = node.get_meta("spots") # x, z e raio, no bloco
+	from -= middle
+	to -= middle
+	for i in spots.size():
+		var at := Vector2(spots[i].x, spots[i].y)
+		var grown := spots[i].z + OPEN_SLACK
+		if at.distance_to(from) < OPEN_BALL + grown or at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to)) < OPEN_TUBE + grown:
+			out.append(i)
+	return out
+
+
+## Como a peça `i` fica no bloco: no lugar dela, ou encolhida a nada enquanto está em `picked` (desenhada à parte). Pura.
+static func in_block(home: Array, picked: PackedInt32Array, i: int) -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3.ZERO), home[i].origin) if picked.has(i) else home[i]
+
+
+## Tira do bloco as peças `picked` (e devolve as de antes) e as desenha à parte, com o material que se abre.
+func _open_pieces(node: MultiMeshInstance3D, picked: PackedInt32Array) -> void:
+	var before: PackedInt32Array = node.get_meta("opened", PackedInt32Array())
+	if before == picked:
+		return
+	node.set_meta("opened", picked)
+	var block := node.multimesh
+	var home: Array = node.get_meta("home")
+	for i in before:
+		if not picked.has(i):
+			block.set_instance_transform(i, in_block(home, picked, i))
+	var apart: MultiMeshInstance3D = node.get_node_or_null("Opened")
+	if apart == null:
+		apart = MultiMeshInstance3D.new()
+		apart.name = "Opened"
+		apart.multimesh = MultiMesh.new()
+		apart.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		apart.multimesh.use_colors = true
+		apart.multimesh.mesh = block.mesh
+		apart.material_override = _street_paint(node.get_meta("glowing"), true)
+		apart.cast_shadow = node.cast_shadow
+		node.add_child(apart)
+	apart.visible = not picked.is_empty()
+	apart.multimesh.instance_count = picked.size()
+	for k in picked.size():
+		var i := picked[k]
+		apart.multimesh.set_instance_transform(k, home[i])
+		apart.multimesh.set_instance_color(k, block.get_instance_color(i))
+		if not before.has(i):
+			block.set_instance_transform(i, in_block(home, picked, i))
+
+
+static func _street_paint(glowing: bool, near: bool) -> Material:
+	return Shared.once("street%d%d" % [int(glowing), int(near)], func() -> Material:
+		if not near:
+			var plain := StandardMaterial3D.new()
+			plain.vertex_color_use_as_albedo = true
+			plain.vertex_color_is_srgb = true
+			plain.roughness = 0.75
+			if glowing:
+				plain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			return plain
+		var shader := Shader.new()
+		shader.code = "shader_type spatial;\n" + ("render_mode unshaded;\n" if glowing else "") + Veil.CHUNK + "void fragment() {\n" + Veil.CUT + """
+	ALBEDO = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	ROUGHNESS = 0.75;
+}
+"""
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		return material)
 
 
 func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> void:
@@ -441,12 +565,8 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 	for piece in pieces:
 		var key := Vector2i((Vector2(piece[0].origin.x, piece[0].origin.z) / 32.0).floor())
 		(chunks.get_or_add(key, []) as Array).append(piece)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.75
-	if glowing:
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var material := _street_paint(glowing, false)
+	var bounds := mesh.get_aabb()
 	for key in chunks:
 		await _breathe()
 		var multi := MultiMesh.new()
@@ -455,20 +575,33 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		multi.mesh = mesh
 		multi.instance_count = chunks[key].size()
 		var middle := Vector3((key.x + 0.5) * 32.0, 0, (key.y + 0.5) * 32.0)
+		var spots := PackedVector3Array()
+		var home: Array = []
+		var reach := 0.0
 		for i in chunks[key].size():
 			var at: Transform3D = chunks[key][i][0]
 			at.origin -= middle
+			var box: AABB = at * bounds
+			var round := Vector2(box.size.x, box.size.z).length() / 2.0
+			spots.append(Vector3(box.get_center().x, box.get_center().z, round))
+			home.append(at)
+			reach = maxf(reach, round)
 			multi.set_instance_transform(i, at)
 			multi.set_instance_color(i, chunks[key][i][1])
 		var node := MultiMeshInstance3D.new()
 		node.name = label
 		node.multimesh = multi
 		node.material_override = material
+		node.set_meta("glowing", glowing)
+		node.set_meta("spots", spots)
+		node.set_meta("home", home)
+		node.set_meta("reach", reach)
 		node.position = middle
 		node.visibility_range_end = FAR if label != "Crowns" else FAR * 2.0
 		if label not in ["Crowns", "Trunks"]:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node, true)
+		_eye = Vector3i.MIN # a peça nasce aos poucos: `_veil_near` olha de novo
 
 
 ## Um disco (ou octógono) de pé, de raio 1, com a face para +Z.
