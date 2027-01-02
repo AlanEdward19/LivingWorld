@@ -76,7 +76,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (scarce) Attend(world, ctx, household, count, unitPrice, dailyCostPerPerson, day, food, water, only);
         }
 
-        GiveRationedAlms(world, ctx);
+        GiveAlms(world, ctx);
     }
 
     /// <summary>A casa em necessidade: a água de quem não pode buscar, a moeda da casa na mão de quem compra e, se ainda falta, a ajuda dos seus.</summary>
@@ -132,34 +132,33 @@ public sealed class MutualAidSystem : ISimulationSystem
         return members;
     }
 
-    /// <summary>Pedidos de esmola do dia (quem recebe, quanto falta, cidade que dá), em ordem de casa. Só vive dentro do tick.</summary>
-    private readonly List<(Npc Recipient, long Deficit, LivingWorld.Domain.Cities.City City, Household House, long DayCost)> _alms = [];
+    /// <summary>Pedidos de esmola do dia (quem recebe, quanto falta para a semana, a casa e a comida de um dia dela), em ordem de casa. Só vive dentro do tick.</summary>
+    private readonly List<Ask> _alms = [];
 
-    /// <summary>Quem dá a esmola: a cidade da casa se tiver caixa; senão a cidade do mercado mais próximo, que é onde a casa
-    /// compra. Povoado recém-fundado nasce sem tesouro e continua na órbita da vila de onde saiu.</summary>
-    private static LivingWorld.Domain.Cities.City? AlmsGiver(WorldState world, Household household) =>
-        world.FindCity(household.City) is { } own && own.Treasury.Amount > 0 ? own : MarketCity(world, household);
+    private readonly record struct Ask(Npc Recipient, long Deficit, Household House, long DayCost);
 
-    /// <summary>A cidade vizinha do mercado mais próximo da casa que tem caixa; #1426: só ao alcance de quem vai às compras (<c>AidMarketReachHours</c>; sem a regra, qualquer distância).</summary>
-    private static LivingWorld.Domain.Cities.City? MarketCity(WorldState world, Household household)
+    /// <summary>#1426: as cidades de mercado ao alcance de quem faz as compras da casa (<c>AidMarketReachHours</c>; sem a regra, qualquer distância), fora a dela: a que completa a esmola é a mais próxima cuja
+    /// <paramref name="quota"/> de hoje cobre <paramref name="need"/>; se nenhuma cobre, a de maior cota. Um povoado recém-fundado, sem tesouro, continua assim na órbita da vila de onde saiu.</summary>
+    private static LivingWorld.Domain.Cities.City? NeighbourGiver(WorldState world, Household household, long need, Func<LivingWorld.Domain.Cities.City, long> quota)
     {
-        LivingWorld.Domain.Cities.City? best = null;
-        var at = household.Location;
-        long bestDistance = long.MaxValue, bestId = long.MaxValue;
+        var near = new SortedDictionary<Guid, (long Distance, long Market, CellCoord At, LivingWorld.Domain.Cities.City City)>();
         foreach (var market in world.Workplaces)
         {
-            if (market.Prices.Count == 0 || market.City == household.City || world.FindCity(market.City) is not { } city || city.Treasury.Amount <= 0) continue;
+            if (market.Prices.Count == 0 || market.City == household.City || world.FindCity(market.City) is not { } city || quota(city) <= 0) continue;
             long distance = Math.Abs(market.Location.X - household.Location.X) + Math.Abs(market.Location.Y - household.Location.Y);
-            if (distance < bestDistance || (distance == bestDistance && market.Id.Value < bestId))
-            {
-                bestDistance = distance;
-                bestId = market.Id.Value;
-                best = city;
-                at = market.Location;
-            }
+            if (!near.TryGetValue(city.Id.Value, out var known) || distance < known.Distance || (distance == known.Distance && market.Id.Value < known.Market))
+                near[city.Id.Value] = (distance, market.Id.Value, market.Location, city);
         }
 
-        return best is null || world.FamilyRules.Pressure is not { } pressure || LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, household.Location, at) <= pressure.AidMarketReachHours ? best : null;
+        LivingWorld.Domain.Cities.City? richest = null;
+        foreach (var (_, _, at, city) in near.Values.OrderBy(n => n.Distance).ThenBy(n => n.Market))
+        {
+            if (world.FamilyRules.Pressure is { } pressure && LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, household.Location, at) > pressure.AidMarketReachHours) continue;
+            if (quota(city) >= need) return city;
+            if (richest is null || quota(city) > quota(richest)) richest = city;
+        }
+
+        return richest;
     }
 
     private static bool CanBuy(WorldState world, Npc npc) =>
@@ -326,9 +325,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         if (world.Organizations is not null && deficit > 0)
             deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
         if (deficit <= 0 || AtHand(world, members).Where(m => m.Service is null).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return; // #192: a soldada do criado não tira a esmola da casa
-        if (AlmsGiver(world, household) is not { } city) return;
-        if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city, household, members.Count * dailyCostPerPerson));
-        else GiveAlms(world, ctx, city, recipient, deficit);
+        _alms.Add(new Ask(recipient, deficit, household, members.Count * dailyCostPerPerson));
     }
 
     /// <summary>AD-190: as <paramref name="houses"/> casas mais perto da necessitada na mesma cidade (distância de quadra, empate
@@ -506,60 +503,58 @@ public sealed class MutualAidSystem : ISimulationSystem
     /// parentes e amigos pede ao tesouro o que falta para a semana. O tesouro só se enche na virada do mês (imposto e dízimo), então
     /// a cidade reparte o caixa pelos dias que faltam até lá: cada pedido do dia leva a mesma fração do que falta, até a cota do
     /// dia. Antes a primeira casa a pedir levava a semana inteira e o tesouro secava no meio do mês. A moeda só muda de dono;
-    /// tesouro vazio, não há esmola.</summary>
-    /// <summary>Esmola de antes do AD-145: a casa leva do tesouro o que falta para a semana, até o caixa acabar.</summary>
-    private static void GiveAlms(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, Npc recipient, long deficit)
-    {
-        long give = Math.Min(deficit, city.Treasury.Amount);
-        if (give <= 0 || !city.TryDebitTreasury(new Money(give)).IsSuccess) return;
-        recipient.CreditWallet(new Money(give));
-        world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: give);
-        ctx.LogEvent(WorldEventKind.AidGiven, $"city-{city.Id.Value}|{recipient.Id.Value}|{give}", sourceSystem: SystemName);
-    }
-
-    /// <summary>A rodada do dia: cada cidade reparte a cota dela pelos pedidos. #1426: a casa que não levou nem a comida de um dia (o povoado com umas moedas no cofre dava migalhas por anos, e a cidade ao lado nunca
-    /// era chamada) pede o que falta à cidade vizinha, que reparte do mesmo jeito. Se ela também não tem, a casa fica com o que levou.</summary>
-    private void GiveRationedAlms(WorldState world, TickContext ctx)
+    /// tesouro vazio, não há esmola. Sem <c>RationedAlms</c>, a cota é o caixa inteiro, e quem pede primeiro leva o que falta.
+    /// #1426: a casa que não levou da cidade dela nem a comida de um dia (o povoado com umas moedas no cofre dava migalhas por anos, e a cidade ao lado nunca era chamada) recebe de uma vizinha o que falta para
+    /// esse dia, do que sobrou da cota depois dos pobres de lá. Se ninguém tem, ela fica com o que levou.</summary>
+    private void GiveAlms(WorldState world, TickContext ctx)
     {
         if (_alms.Count == 0) return;
-        var given = Ration(world, ctx);
-        for (int i = _alms.Count - 1; i >= 0; i--)
+        bool rationed = world.FamilyRules.Pressure?.RationedAlms == true;
+        long daysLeft = rationed ? Math.Max(1, world.CurrentDate.Calendar.DaysPerMonth - world.CurrentDate.Day) : 1;
+        var left = new Dictionary<CityId, long>(); // a cota do dia é uma só: o que a cidade já deu aos seus não se dá de novo aos de fora
+        long Quota(LivingWorld.Domain.Cities.City city) => left.TryGetValue(city.Id, out long coins) ? coins : left[city.Id] = (city.Treasury.Amount + daysLeft - 1) / daysLeft;
+
+        var asks = new List<(int Index, LivingWorld.Domain.Cities.City City, long Coins)>();
+        for (int i = 0; i < _alms.Count; i++)
+            if (world.FindCity(_alms[i].House.City) is { } own) asks.Add((i, own, _alms[i].Deficit));
+        var given = new long[_alms.Count];
+        Ration(world, ctx, asks, given, left, Quota, rationed);
+
+        asks.Clear();
+        for (int i = 0; i < _alms.Count; i++)
         {
-            var ask = _alms[i];
-            if (given[i] < Math.Min(ask.DayCost, ask.Deficit) && ask.City.Id == ask.House.City && MarketCity(world, ask.House) is { } neighbour) _alms[i] = ask with { Deficit = ask.Deficit - given[i], City = neighbour };
-            else _alms.RemoveAt(i);
+            long goal = world.FamilyRules.Pressure is null ? _alms[i].Deficit : Math.Min(_alms[i].DayCost, _alms[i].Deficit), need = goal - given[i];
+            if (need > 0 && NeighbourGiver(world, _alms[i].House, need, Quota) is { } neighbour) asks.Add((i, neighbour, need));
         }
 
-        if (_alms.Count > 0) Ration(world, ctx);
+        Ration(world, ctx, asks, given, left, Quota, rationed);
         _alms.Clear();
     }
 
-    /// <summary>Quanto cada pedido levou, na ordem deles.</summary>
-    private long[] Ration(WorldState world, TickContext ctx)
+    /// <summary>Cada cidade reparte a cota que ainda tem hoje pelos pedidos feitos a ela, e soma em <paramref name="given"/> o que cada casa levou.</summary>
+    private void Ration(WorldState world, TickContext ctx, List<(int Index, LivingWorld.Domain.Cities.City City, long Coins)> asks, long[] given, Dictionary<CityId, long> left,
+        Func<LivingWorld.Domain.Cities.City, long> quota, bool rationed)
     {
-        var given = new long[_alms.Count];
-        long daysLeft = Math.Max(1, world.CurrentDate.Calendar.DaysPerMonth - world.CurrentDate.Day);
-        foreach (var city in _alms.Select(a => a.City).DistinctBy(c => c.Id).OrderBy(c => c.Id.Value).ToList())
+        foreach (var city in asks.Select(a => a.City).DistinctBy(c => c.Id).OrderBy(c => c.Id.Value).ToList())
         {
             long asked = 0;
-            foreach (var request in _alms)
-                if (request.City.Id == city.Id) asked += request.Deficit;
-            long budget = Math.Min(asked, (city.Treasury.Amount + daysLeft - 1) / daysLeft);
+            foreach (var ask in asks)
+                if (ask.City.Id == city.Id) asked += ask.Coins;
+            long budget = Math.Min(asked, quota(city));
             if (budget <= 0) continue;
-            for (int i = 0; i < _alms.Count; i++)
+            foreach (var (index, giver, coins) in asks)
             {
-                var (recipient, deficit, giver, _, _) = _alms[i];
                 if (giver.Id != city.Id) continue;
-                long give = Math.Min(city.Treasury.Amount, (long)Math.Ceiling(deficit * (double)budget / asked));
+                long give = Math.Min(city.Treasury.Amount, rationed ? (long)Math.Ceiling(coins * (double)budget / asked) : coins);
                 if (give <= 0 || !city.TryDebitTreasury(new Money(give)).IsSuccess) continue;
-                given[i] = give;
+                given[index] += give;
+                left[city.Id] = Math.Max(0, left[city.Id] - give);
+                var recipient = _alms[index].Recipient;
                 recipient.CreditWallet(new Money(give));
                 world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: give);
                 ctx.LogEvent(WorldEventKind.AidGiven, $"city-{city.Id.Value}|{recipient.Id.Value}|{give}", sourceSystem: SystemName);
             }
         }
-
-        return given;
     }
 
     /// <summary>1 para parente; senão afeto (0–1) a partir do mínimo; 0 se não há laço que chame à ajuda.</summary>

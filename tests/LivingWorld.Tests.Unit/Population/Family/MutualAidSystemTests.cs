@@ -43,13 +43,13 @@ public class MutualAidSystemTests
     /// <summary>Casa necessitada: mãe adulta (recipient) e filho, sem comida e sem dinheiro. Ajudante: a avó,
     /// adulta, com casa própria e <paramref name="helperWallet"/> na carteira.</summary>
     private static Scene Build(int helperAltruism, long helperWallet, bool helperIsKin = true, double? affection = null,
-        long foodForSale = 1000, int? neighbourHouses = null, ulong seed = 7, int? aidReach = null)
+        long foodForSale = 1000, int? neighbourHouses = null, ulong seed = 7, int? aidReach = null, bool rationedAlms = true)
     {
         var world = new WorldState(
             Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Rules,
-            familyRules: aidReach is { } reach ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { AidMarketReachHours = reach } } : neighbourHouses is { } nh ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { NeighbourAidHouses = nh } } : ScenarioRunner.DefaultFamilyRules,
+            familyRules: aidReach is not null || !rationedAlms ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { AidMarketReachHours = aidReach ?? 4, RationedAlms = rationedAlms } } : neighbourHouses is { } nh ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { NeighbourAidHouses = nh } } : ScenarioRunner.DefaultFamilyRules,
             economyCatalog: new EconomyCatalog(new Dictionary<int, ProductionRecipe>(), [1], new Dictionary<int, int>()));
         // AD-166: o mercado da vila, ao lado da casa; a moeda só conta para a ajuda se ele tem comida à venda
         world.AddWorkplace(new Workplace(
@@ -263,51 +263,103 @@ public class MutualAidSystemTests
         Assert.DoesNotContain(RunDays(off, days: 10), e => e.Kind == WorldEventKind.AidGiven);
     }
 
-    /// <summary>#1426: a esmola do povoado quase sem moeda. A casa fica no povoado <paramref name="ownPurse"/> no cofre, e a cidade do mercado, ao lado, tem <paramref name="nearPurse"/>; <paramref name="reach"/> = horas de caminho até onde se vai às compras.</summary>
-    private static (long Own, long Near, long Got, long Created) Alms(long ownPurse, long nearPurse, int? reach = null)
+    private const long DayOfFood = 4; // mãe e filho, comida e água
+
+    /// <summary>#1426: a esmola de um dia. A casa fica num povoado com <paramref name="ownPurse"/> no cofre; cada cidade vizinha, a 2, 4, 6... células, tem mercado e o cofre de <paramref name="towns"/>.
+    /// <paramref name="reach"/> = horas de caminho até onde se vai às compras; <paramref name="poorNear"/> = a cidade mais próxima tem uma casa pobre igual. Devolve quanto cada cofre deu e quanto a casa recebeu.</summary>
+    private static (long Own, long[] Towns, long Got, long PoorNear) Alms(long ownPurse, long[] towns, int? reach = null, bool rationed = true, bool poorNear = false)
     {
-        var scene = Build(helperAltruism: 0, helperWallet: 1000, aidReach: reach); // a avó tem o que comer e não ajuda: só a esmola chega
+        var scene = Build(helperAltruism: 0, helperWallet: 1000, aidReach: reach, rationedAlms: rationed); // a avó tem o que comer e não ajuda: só a esmola chega
         var world = scene.World;
-        var hamlet = new City(world.NextCityId(), Home, 0, null, AggregatePopulationPool.Empty);
-        var town = new City(world.NextCityId(), new CellCoord(Home.X + 2, Home.Y), 0, null, AggregatePopulationPool.Empty);
-        world.AddCity(hamlet);
-        world.AddCity(town);
-        hamlet.CreditTreasury(new Money(ownPurse));
-        town.CreditTreasury(new Money(nearPurse));
+        City Found(int x, long purse)
+        {
+            var city = new City(world.NextCityId(), new CellCoord(Home.X + x, Home.Y), 0, null, AggregatePopulationPool.Empty);
+            world.AddCity(city);
+            city.CreditTreasury(new Money(purse));
+            return city;
+        }
+
+        var hamlet = Found(0, ownPurse);
         foreach (var npc in world.Npcs) npc.JoinCity(hamlet.Id);
         foreach (var house in world.Households) house.JoinCity(hamlet.Id);
-        world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(1), town.Location, 5, employees: [],
-            stock: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1000 }, treasury: Money.Zero,
-            prices: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1 }, city: town.Id));
+        var cities = towns.Select((purse, i) => Found(2 * (i + 1), purse)).ToList();
+        foreach (var town in cities)
+            world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(1), town.Location, 5, employees: [],
+                stock: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1000 }, treasury: Money.Zero,
+                prices: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1 }, city: town.Id));
+        Npc? poor = null;
+        if (poorNear)
+        {
+            poor = new Npc(world.NextNpcIdAndAdvance(), "pobre", Sex.Female, WorldDate.Epoch(Calendar).AddYears(-30), new CultureId(1), cities[0].Location, motherId: null, fatherId: null, household: null, health: 100,
+                personality: WithAltruism(0), profession: new ProfessionType(1), currentLocation: cities[0].Location, wallet: Money.Zero);
+            world.AddNpc(poor);
+            poor.JoinCity(cities[0].Id);
+            var home = new Household(new HouseholdId(3), cities[0].Location, poor.Id, [poor.Id]);
+            poor.JoinHousehold(home.Id);
+            home.JoinCity(cities[0].Id);
+            world.AddHousehold(home);
+        }
 
         long Coins() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
         long before = Coins();
         RunDays(scene, days: 1);
-        return (ownPurse - hamlet.Treasury.Amount, nearPurse - town.Treasury.Amount, scene.Recipient.Wallet.Amount, Coins() - before);
+        Assert.Equal(before, Coins()); // só mudou de mão
+        return (ownPurse - hamlet.Treasury.Amount, cities.Select((c, i) => towns[i] - c.Treasury.Amount).ToArray(), scene.Recipient.Wallet.Amount, poor?.Wallet.Amount ?? 0);
     }
 
-    [Fact]
-    public void A_hamlet_with_a_few_coins_gives_what_it_can_and_the_town_next_to_it_completes_the_alms()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_hamlet_with_a_few_coins_gives_what_it_can_and_the_town_next_to_it_completes_the_day(bool rationed)
     {
-        var rich = Alms(ownPurse: 1_000_000, nearPurse: 1_000_000);
-        Assert.True(rich.Own > 0 && rich.Near == 0, rich.ToString()); // quem pode dar sozinho não chama a vizinha
+        var rich = Alms(1_000_000, [1_000_000], rationed: rationed);
+        Assert.True(rich.Own == 7 * DayOfFood && rich.Towns is [0], $"{rich}"); // quem pode dar sozinho não chama a vizinha
 
-        var poor = Alms(ownPurse: 20, nearPurse: 1_000_000);
-        Assert.True(poor.Own is > 0 and < 4 && poor.Near > 0, poor.ToString());
-        Assert.Equal(rich.Got, poor.Got);
-        Assert.Equal(poor.Own + poor.Near, poor.Got);
-        Assert.Equal(0, poor.Created);
+        var poor = Alms(rationed ? 20 : 1, [1_000_000], rationed: rationed);
+        Assert.Equal((1, DayOfFood - 1, DayOfFood), (poor.Own, poor.Towns[0], poor.Got));
     }
 
+    /// <summary>O povoado que deu quase um dia e o que deu um dia exato deixam a casa no mesmo lugar.</summary>
     [Fact]
-    public void Without_a_town_in_reach_or_with_its_purse_empty_the_house_goes_hungry_with_the_crumbs()
+    public void Who_got_almost_a_day_and_who_got_a_whole_day_end_up_with_the_same()
     {
-        var broke = Alms(ownPurse: 20, nearPurse: 0);
-        var away = Alms(ownPurse: 20, nearPurse: 1_000_000, reach: 0);
+        var almost = Alms(3, [1_000_000], rationed: false);
+        var whole = Alms(DayOfFood, [1_000_000], rationed: false);
 
-        Assert.True(broke.Near == 0 && broke.Got == broke.Own && broke.Got < 4, broke.ToString());
-        Assert.True(away.Near == 0 && away.Got == away.Own && away.Got < 4, away.ToString());
+        Assert.Equal((3, 1, DayOfFood), (almost.Own, almost.Towns[0], almost.Got));
+        Assert.Equal((DayOfFood, 0, DayOfFood), (whole.Own, whole.Towns[0], whole.Got));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_town_almost_out_of_coins_does_not_stand_before_the_rich_one_beyond_it(bool rationed)
+    {
+        var aid = Alms(0, [2, 1_000_000], rationed: rationed);
+        Assert.Equal((0, 0, DayOfFood), (aid.Own, aid.Towns[0], aid.Towns[1]));
+
+        var nobody = Alms(0, rationed ? [20, 60] : [1, 3], rationed: rationed); // nenhuma cobre o dia: a de maior cota dá o que tem
+        Assert.True(nobody.Towns[0] == 0 && nobody.Towns[1] > 0 && nobody.Got == nobody.Towns[1] && nobody.Got < DayOfFood, $"{nobody}");
+    }
+
+    /// <summary>A cota do dia da vizinha é uma só: os pobres dela primeiro, e a casa de fora com o que sobrar.</summary>
+    [Fact]
+    public void The_neighbour_gives_its_own_poor_first_and_never_two_quotas_in_a_day()
+    {
+        var aid = Alms(0, [60], poorNear: true); // cota de 2 a 3 moedas, menos que a semana do pobre dela
+
+        Assert.True(aid.PoorNear is > 0 and <= 3, $"{aid}");
+        Assert.Equal((0, aid.PoorNear), (aid.Got, aid.Towns[0]));
+    }
+
+    /// <summary>Sem vizinha ao alcance ou com ela sem caixa, a casa fica com a migalha. O alcance vale também para o povoado sem moeda nenhuma.</summary>
+    [Theory]
+    [InlineData(20, 0, null, 1)]
+    [InlineData(20, 1_000_000, 0, 1)]
+    [InlineData(0, 1_000_000, 0, 0)]
+    [InlineData(0, 1_000_000, null, DayOfFood)]
+    public void Without_a_town_in_reach_or_with_its_purse_empty_the_house_goes_hungry_with_the_crumbs(long own, long town, int? reach, long got) =>
+        Assert.Equal(got, Alms(own, [town], reach).Got);
 
     private sealed class RecordingSink : IWorldEventSink
     {
