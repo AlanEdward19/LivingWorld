@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Population.Family;
 
 /// <summary>Saída de quem não tem lugar na terra (AD-145): o adulto jovem, solteiro e sem filhos, sem trabalho e sem vaga na
@@ -19,8 +21,9 @@ public sealed record EmigrationRules
     /// <summary>Quanto os laços (pais vivos na cidade, o afeto mais forte por alguém dela) seguram: 0 = nada, 1 = prendem de vez.</summary>
     public double TiesHold { get; init; } = 0.5;
 
-    /// <summary>#1426: quanto a casa da família que o sustenta segura o filho crescido sem trabalho: 0 = nada, 1 = o mais apegado não parte.</summary>
-    public double HomeHold { get; init; } = 0.95;
+    /// <summary>#1426: quanto a casa da família que o sustenta segura o filho crescido sem trabalho: 0 = nada, 1 = o mais apegado não parte. Nulo = a medida de sempre (<see cref="HomeHoldNow"/>), e o save de antes da regra não muda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HomeHold { get; init; }
+    [JsonIgnore] public double HomeHoldNow => HomeHold ?? 0.95;
 
     public static EmigrationRules Default { get; } = new();
 

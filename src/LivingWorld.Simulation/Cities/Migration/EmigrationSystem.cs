@@ -55,7 +55,7 @@ public sealed class EmigrationSystem : ISimulationSystem
             // #148: quem quer viver noutro lugar parte também empregado ou com vaga aqui: para a cidade do mundo que o contrata ou, sem nenhuma, para fora dele
             double fear = FearIn(world, fears, npc.City); // #166: foge da doença temida quem não tem o que o prenda
             if (!wants && fear <= 0 && EmploymentSystem.WorkplaceThatHires(world, vacancies, npc) is not null) continue; // há lugar: a vida está aqui
-            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc) * (wants ? 1 : 1 - rules.HomeHold * Kept(world, npc))
+            double chance = rules.DecisionPerYear / now.Calendar.MonthsPerYear * Drive(world, rules, npc) * (wants ? 1 : 1 - rules.HomeHoldNow * Kept(world, npc))
                 * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move);
             if (fear > 0) chance *= 1 + world.DiseaseRules.Evolution!.FlightPerFear * fear;
             if (ctx.DrawFor("emigration", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
