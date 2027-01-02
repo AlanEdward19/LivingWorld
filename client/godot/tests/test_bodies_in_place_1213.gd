@@ -317,22 +317,27 @@ func test_the_bearing_of_the_bed_survives_an_illness_and_leaves_with_the_house()
 	app.queue_free()
 
 
+const CHILD := {"stage": "Child", "age": 9, "sex": "Female", "height_cm": 135}
+
 ## #1067: quem sobe pela parede onde está o poste do lampião (posto direto na casa, fora do nó `Dress`) passa por fora dele.
 func test_the_climber_goes_around_the_lamp_post() -> void:
 	NpcActor.frozen = false
-	for form: Array in [["gable", 1], ["flat", 1], ["cottage", 2], ["shed", 2], ["hipped", 2]]:
+	for form: Array in [["gable", 1, {}], ["flat", 1, {}], ["cottage", 2, {}], ["shed", 2, {}], ["hipped", 2, {}], ["gable", 1, CHILD], ["hipped", 2, CHILD]]:
 		var scene := ClimbScene.new()
 		scene.doors = [{"a": Vector2i(2, 3), "b": Vector2i(2, 4)}]
 		scene.build(tree, form[0], form[1], Vector2i(6, 4))
+		if not form[2].is_empty():
+			scene.actor.apply_observable(form[2])
 		var pole: Vector3 = (scene.house.get_node("LampPost") as Node3D).position
 		var bulb: Vector3 = (scene.house.get_node("Lamp") as Node3D).position # #214: a altura é a do poste desenhado (ele cresceu)
 		var worst := [0.0, ""]
-		var seen := [0, 0] # quadros medidos; dos quais, com os pés abaixo do lampião
+		var seen := [0, 0, 0] # quadros medidos; dos quais, com os pés abaixo do lampião; e destes, na descida
 		scene.play(Vector2(pole.x, 14), Vector2(0, 1), Vector2(pole.x, 11.5), func(name: String, i: int, k: int) -> bool:
-			if k in [1, 2, 3]:
+			if k in [1, 2, 3, 9]:
 				seen[0] += 1
 				if scene.actor.power.climb.at.y < bulb.y:
 					seen[1] += 1
+					seen[2] += 1 if k == 9 else 0
 				for part in ClipProbe.body_meshes(scene.actor):
 					for p in ClipProbe.mesh_points(part.mesh):
 						var q: Vector3 = part.global_transform * p
@@ -342,8 +347,8 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 						if deep > worst[0]:
 							worst[0] = deep
 							worst[1] = "%s, %s, quadro %d" % [ClipProbe.part_label(scene.actor, part), name, i]
-			return k > 3)
-		check(seen[0] > 30 and seen[1] > 20, "%s: houve o que medir, e rente ao poste (%s)" % [form, seen])
+			return k > 9)
+		check(seen[0] > 30 and seen[1] > 20 and seen[2] > 20, "%s: houve o que medir, e rente ao poste, subindo e descendo (%s)" % [form, seen])
 		check(worst[0] <= 0.02, "%s: %.3f u dentro do poste (%s)" % [form, worst[0], worst[1]])
 		var out: Array = scene.house.get_meta("roof").fronts
 		check(out.all(func(box: AABB) -> bool: return box.end.y > 0.15), "%s: o degrau não empurra ninguém" % [form])
