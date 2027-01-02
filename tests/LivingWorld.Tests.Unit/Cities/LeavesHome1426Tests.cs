@@ -92,30 +92,52 @@ public sealed class LeavesHome1426Tests
         return home;
     }
 
+    /// <summary>Vinte mães saem de casa com os filhos pequenos no mesmo dia, em três sementes; são 28 crianças em cada. Nenhuma morre e nenhuma fica sem água.
+    /// Antes valia um teto de 18 h com fome para uma criança só: a mesma criança passa de 0 a 19 h conforme a semente, na main e na #1562, e o teto media o acaso. O teto de agora é a média por criança:
+    /// nestas sementes as duas deram 3,1 h.</summary>
     [Fact]
     public void The_children_who_go_along_eat_and_drink_too()
     {
-        var (world, clock) = Town();
-        clock.Run(world, 30);
-        var child = world.Npcs.First(c => c.IsAlive && c.AgeYears(world.CurrentDate) < 12 && c.MotherId is { } m && world.FindNpc(m) is { IsAlive: true, Spouse: not null } mother && mother.Household == c.Household);
-        var mother = world.FindNpc(child.MotherId!.Value)!;
-        var left = mother.Household!.Value;
-        // a guarda do filho maior é sorteada; a regra da idade tenra manda o pequeno com a mãe
-        world.FamilyRules = world.FamilyRules with { Unions = world.FamilyRules.Unions with { TenderYearsAge = 12 } };
-        UnionDissolution.Separate(world, Ctx(world), mother, world.FindNpc(mother.Spouse!.Value)!, UnionEndMode.Separation);
-        Assert.NotEqual(left, child.Household);
-        Assert.Equal(mother.Household, child.Household);
-
-        int starving = 0, dry = 0;
-        for (int hour = 0; hour < Days * 24; hour++)
+        int starving = 0, children = 0;
+        foreach (ulong? seed in new ulong?[] { null, 301, 302 })
         {
-            clock.Tick(world);
-            Assert.True(child.IsAlive && mother.IsAlive, $"morte na hora {hour}");
-            if (child.HungerAt(world.CurrentDate.TotalHours) <= 0) starving++;
-            if (child.ThirstAt(world.CurrentDate.TotalHours) <= 0) dry++;
+            var (world, clock) = Town(seed);
+            clock.Run(world, 30);
+            // a guarda do filho maior é sorteada; a regra da idade tenra manda o pequeno com a mãe
+            world.FamilyRules = world.FamilyRules with { Unions = world.FamilyRules.Unions with { TenderYearsAge = 12 } };
+            var going = new List<(Npc Child, Npc Mother)>();
+            foreach (var child in world.Npcs)
+            {
+                if (child.IsAlive && child.AgeYears(world.CurrentDate) < 12 && child.MotherId is { } m && world.FindNpc(m) is { IsAlive: true, Spouse: not null } mother && mother.Household == child.Household) going.Add((child, mother));
+            }
+
+            foreach (var mother in going.Select(g => g.Mother).Distinct().ToList())
+            {
+                var left = mother.Household!.Value;
+                UnionDissolution.Separate(world, Ctx(world), mother, world.FindNpc(mother.Spouse!.Value)!, UnionEndMode.Separation);
+                Assert.NotEqual(left, mother.Household);
+            }
+
+            Assert.All(going, g => Assert.Equal(g.Mother.Household, g.Child.Household));
+            int dry = 0;
+            for (int hour = 0; hour < Days * 24; hour++)
+            {
+                clock.Tick(world);
+                long now = world.CurrentDate.TotalHours;
+                foreach (var (child, _) in going)
+                {
+                    Assert.True(child.IsAlive, $"{child.Name} morreu na hora {hour}, semente {seed}");
+                    if (child.HungerAt(now) <= 0) starving++;
+                    if (child.ThirstAt(now) <= 0) dry++;
+                }
+            }
+
+            children += going.Count;
+            Assert.Equal(0, dry);
         }
 
-        Assert.True(starving <= Days * 3 && dry <= Days, $"{child.Name}: {starving} h com a fome e {dry} h com a sede no limite, em {Days * 24} h");
+        Assert.True(children >= 60, $"só {children} crianças foram junto");
+        Assert.True(starving <= children * 4.0, $"{starving} h com a fome no limite para {children} crianças, em {Days * 24} h cada");
     }
 
     /// <summary>O ex ainda gosta de quem saiu e seria quem mais quer recebê-lo: mesmo assim, não é para lá que ele volta de favor.</summary>
