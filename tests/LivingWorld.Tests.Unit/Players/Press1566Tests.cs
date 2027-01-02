@@ -268,6 +268,24 @@ public class Press1566Tests
         Assert.False(PressTrips.OnCall(a.Other));
     }
 
+    /// <summary>#1504: o avião caiu fora do mapa: ninguém vai a pé até lá, e o mundo segue.</summary>
+    [Theory]
+    [InlineData(5, -3)]
+    [InlineData(-1, 2)]
+    [InlineData(10_000, 2)]
+    public void Nobody_walks_to_a_place_outside_the_map(int x, int y)
+    {
+        var a = Arena();
+        Is(a.Other);
+        var lead = Lead(a, "power", a.Hero, PressLevel.Face, 8, power: true);
+        (lead.X, lead.Y) = (x, y);
+        a.Other.SetBodyTask(null);
+        a.Other.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, a.Ctx.CurrentMs);
+        PressTrips.Step(a.World, a.Ctx, a.World.PressRules! with { WalkCells = int.MaxValue }, Gazette, lead, a.Other, PressSystem.Trip, a.Ctx.CurrentMs);
+        Assert.False(PressTrips.OnCall(a.Other));
+        Assert.NotEmpty(LivingWorld.Simulation.Fire.FireExit.Path(a.World, a.Other, a.Other.CurrentLocation, new CellCoord(x, y))); // e a rota até lá não quebra
+    }
+
     // ---------------- quem lê ----------------
 
     [Fact]
