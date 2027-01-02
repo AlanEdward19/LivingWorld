@@ -26,6 +26,7 @@ const LEAD_MS := 150.0 ## a pose do disparo começa antes de ele sair: o braço 
 const CUT_MS := 400.0 ## o motor tirou o uso a menos disto do golpe: ele aconteceu (o relógio daqui é que vinha atrás); antes, foi interrompido
 const STRIKE_MS := 250.0 ## sem a hora do motor: do disparo ao golpe
 const SHORT_MS := 300.0 ## o que sobra do uso depois do golpe é curto demais para um estouro: vale a duração do dado
+const FIRST_MS := 1500.0 ## o primeiro uso de quem acabou de mostrar poder chega atrasado: acabou a menos disto, ainda se vê
 const AT_HIT: Array[String] = ["burst", "ground"] ## estouram onde e quando o golpe chega
 const REACH_U := 2.2 ## em volta do corpo: o que a pose mais larga alcança, com folga para um quadro de voo
 const RELOOK_U := 0.5 ## andou isto: olha de novo o que está em volta
@@ -153,7 +154,7 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			elif state.casts[key].has("cast"):
 				_go_on(state, state.casts[key], cast, data.kind, now_ms)
 			continue
-		if first and cast.duration > 0.0 and cast.start + cast.duration < now_ms:
+		if first and cast.duration > 0.0 and cast.start + cast.duration + FIRST_MS < now_ms:
 			state.casts[key] = {"fx": 0, "held": false, "when": 0.0} # já tinha acabado quando a pessoa apareceu
 			continue
 		state.casts[key] = {"fx": 0, "held": data.kind in HELD and not cast.guessed, "when": _when(cast, data.kind), "cast": cast, "posed": false}

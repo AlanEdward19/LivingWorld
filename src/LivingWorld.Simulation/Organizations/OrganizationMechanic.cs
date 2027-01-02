@@ -23,6 +23,10 @@ public static class OrganizationMechanic
         if (!npc.IsAlive || npc.IsAway) return "Npc: não está vivo no mundo";
         if (npc.City != city) return "Npc: não mora na cidade-sede";
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) return "Npc: ainda é criança";
+        if (npc.AgeYears(world.CurrentDate) < type.MinAge) return "Npc: ainda é jovem demais";
+        if (type.Cities is { } cities && world.FindActiveCity(city)?.Name is { } town && !cities.Contains(town)) return "Npc: este tipo não existe na cidade dele";
+        if (type.Side is { } side && world.DoubleLifeOf(npc.Id.Value)?.Side != side) return "Npc: não vive essa vida dupla";
+        if (type.Racket is { } racket && Rackets.Barred(world, racket, npc) is { } barred) return barred; // #1504
         if (type.SameProfession && (npc.Profession == ProfessionType.None || (profession is { } trade && !TradeWork.Practises(world, npc, trade))))
             return "Npc: não é do ofício";
         if (type.Professions.Count > 0 && !type.Professions.Contains(npc.Profession.Id) && !type.Professions.Contains(TradeWork.RootOf(world, npc.Profession.Id))) return "Npc: o ofício não forma este tipo";
@@ -99,6 +103,14 @@ public static class OrganizationMechanic
         organization.Lead(next.Id.Value, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.OrganizationLeaderChanged,
             $"{organization.Id}|{next.Id.Value}|{npc}|{type.Id}|{type.Succession}", sourceSystem: SourceSystem, causeEventId: cause);
+    }
+
+    /// <summary>#1504: o líder perdeu o posto sem sair (está preso): assume outro pela regra do tipo.</summary>
+    internal static void Pass(WorldState world, TickContext ctx, Organization organization, long from)
+    {
+        if (world.OrganizationRules!.Find(organization.Type) is not { } type || Successor(world, type, organization) is not { } next || next.Id.Value == from) return;
+        organization.Lead(next.Id.Value, ctx.CurrentTick);
+        ctx.LogEvent(WorldEventKind.OrganizationLeaderChanged, $"{organization.Id}|{next.Id.Value}|{from}|{type.Id}|{type.Succession}", sourceSystem: SourceSystem);
     }
 
     /// <summary>As cidades de duas organizações iguais se fundiram: uma passa a ser a outra, com a gente (cada um com a antiguidade que
@@ -184,7 +196,7 @@ public static class OrganizationMechanic
         foreach (var member in organization.Members) // em ordem de entrada
         {
             if (world.FindNpc(new NpcId(member.Npc)) is not { IsAlive: true } npc) continue;
-            if (staying && npc.ControllerId is not null) continue;
+            if (staying && (npc.ControllerId is not null || (type.Racket is not null && world.Crime?.Holds(npc.Id.Value) == true))) continue; // #1504: preso não manda
             if (staying && Ineligible(world, type, organization.City, organization.Profession, npc) is not null) continue;
             double score = type.Succession switch
             {

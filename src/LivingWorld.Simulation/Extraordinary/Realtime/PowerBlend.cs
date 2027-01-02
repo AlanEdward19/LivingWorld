@@ -24,9 +24,9 @@ public static class PowerBlend
         return null;
     }
 
-    private static bool Launches(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is AscendMechanic or LeapMechanic or TetherMechanic or ClimbMechanic;
+    private static bool Launches(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is AscendMechanic or LeapMechanic or GlideMechanic or TetherMechanic or ClimbMechanic;
 
-    private static bool ToPlace(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is LeapMechanic or TetherMechanic;
+    private static bool ToPlace(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is LeapMechanic or GlideMechanic or TetherMechanic;
 
     /// <summary>Voar e escalar: enquanto duram, o uso do mesmo poder só muda a altura (<see cref="PowerCommands.Holds"/>).</summary>
     private static bool Lifts(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is AscendMechanic or ClimbMechanic;

@@ -307,9 +307,9 @@ func value(id: String, fallback: float) -> float:
 func _place() -> void:
 	var card := String(part.get("card", {}).get("id", ""))
 	var token := String(power.Effects[part.at]) if not part.is_empty() else ""
-	_move = {"movement.ascend": "flight", "movement.leap": "leap", "movement.tether": "tether", "movement.sprint": "run"}.get(token.get_slice(":", 0), "")
+	_move = {"movement.ascend": "flight", "movement.leap": "leap", "movement.tether": "tether", "movement.sprint": "run", "movement.glide": "glide"}.get(token.get_slice(":", 0), "")
 	var reach := value("alcance", NEAR_M)
-	_path = Grid.units(minf(reach, PATH_M)) if _move in ["leap", "tether"] else Grid.units(PATH_M) if _move == "run" else 0.0
+	_path = Grid.units(minf(reach, PATH_M)) if _move in ["leap", "tether"] else Grid.units(PATH_M) if _move in ["run", "glide"] else 0.0
 	var gap := Grid.units(clampf(reach, 2.5, NEAR_M)) if token.begins_with("combat.") else Grid.units(3.0)
 	if token.begins_with("npc.health"):
 		gap = Grid.units(1.4)
@@ -331,6 +331,8 @@ func _place() -> void:
 		up = Grid.units(minf(value("altura", 5.0), 16.0))
 	elif _move == "tether":
 		up = 4.5
+	elif _move == "glide":
+		up = Grid.units(8.0)
 	var blast := Grid.units(value("raio", 0.0))
 	_shown = Vector3(wide, up, blast)
 	_frame()
@@ -412,6 +414,7 @@ func _travel_s() -> float:
 	match _move:
 		"flight": return 3.2
 		"leap": return clampf(sqrt(value("altura", 5.0)) * 0.55, 0.5, 2.6)
+		"glide": return clampf(Grid.cell_meters * _path / maxf(value("velocidade", 10.0), 1.0), 0.8, 3.0)
 		"tether": return clampf(Grid.cell_meters * _path / maxf(value("velocidade", 10.0), 1.0), 0.8, 3.0)
 		"run": return PATH_M / maxf(value("velocidade", 10.0), 1.0)
 	return 0.0
@@ -443,6 +446,10 @@ func _act(t: float, windup: float, out: float, lasts: float, travel: float) -> v
 			caster.position = _from + Vector3(sin(going * 0.9) * 1.6 - _from.x * smoothstep(0.0, 1.5, going), 0, 0)
 		else:
 			air.apex = minf(high, 16.0) if _move == "leap" else 3.0
+			if _move == "glide":
+				air.kind = "leap" # o motor o leva como um salto que só desce
+				air.from_height = minf(Grid.cell_meters * _path / maxf(value("planeio", 3.0), 1.0), 8.0)
+				air.apex = air.from_height / 4.0
 			caster.position = _from + Vector3(_path * going / travel, 0, 0)
 			if _move == "tether":
 				air["hold"] = Vector3(_wall.position.x, 8.4 * Grid.cell_meters, -1.9)

@@ -21,4 +21,18 @@ public sealed partial record StreetRules
     /// (o sorteio de árvores por célula, só fora das cidades).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int ClearAroundBuildingsCells { get; init; }
+
+    /// <summary>#1504: terrenos sem prédio que a cidade mantém limpos (praça, quadra, pátio), cada um <c>[x, y, largura, fundo]</c> em células: ali não nasce árvore do mato, mesmo fora da
+    /// área que a gente da cidade ocupa. Vale com <see cref="ClearAroundBuildingsCells"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int[]>? ClearAreas { get; init; }
+
+    /// <summary>O que está errado nos <see cref="ClearAreas"/>, ou nulo.</summary>
+    public string? ClearAreasProblem()
+    {
+        if (ClearAreas is null) return null;
+        for (int i = 0; i < ClearAreas.Count; i++)
+            if (ClearAreas[i] is not [>= 0, >= 0, > 0 and <= 4096, > 0 and <= 4096]) return $"ClearAreas[{i}]: use [x, y, largura, fundo], com largura e fundo de 1 a 4096";
+        return null;
+    }
 }

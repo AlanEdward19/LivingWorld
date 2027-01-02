@@ -352,6 +352,8 @@ internal static class PlayerNature
         var zones = new List<ClearZone>();
         if (rules.ClearAroundBuildingsCells <= 0) return zones;
         int margin = rules.ClearAroundBuildingsCells;
+        foreach (var area in rules.ClearAreas ?? [])
+            zones.Add(new ClearZone(area[0], area[1], area[2], area[3])); // a forma já foi conferida ao ler o cenário
         foreach (var building in world.Buildings)
         {
             if (building.Position is not { } origin) continue;

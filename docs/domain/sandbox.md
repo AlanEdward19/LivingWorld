@@ -77,7 +77,7 @@ Tudo é dado do período e do catálogo (`home-life.json`); o código só tem os
   urgência e `FoodResolver.ResolveMeal` prefere a refeição pronta.
 - **Rua, calçada, quintal** (`CityLayout`): `Streets.Pavement {Street, Sidewalk, SidewalkWidth}` pavimenta o traçado e a calçada (`StreetPavement`, chão de verdade: condição, rota e
   desenho do cliente pela camada `Roads`); `Streets.ClearAroundBuildingsCells` tira as árvores a N células de prédio, rua e calçada (`GET /world/trees` traz `clear`; o cliente esconde
-  as da regra de 16% ali); `SidewalkCells` pede calçada entre a porta e a rua. Cenário sem os campos: chão e árvores de antes.
+  as da regra de 16% ali); `Streets.ClearAreas` (`[x, y, largura, fundo]`) faz o mesmo na praça, na quadra e no pátio; `SidewalkCells` pede calçada entre a porta e a rua. Cenário sem os campos: chão e árvores de antes.
 - **Cuidado fora de casa**: o parceiro que ninguém conduz, longe de casa com bexiga ou higiene urgentes, volta (`CareCallsHome`) e usa o objeto lá. Sem instalação pública no catálogo.
 - **Dormir**: deitar vale sempre; o sono acelerado só acelera havendo sono a recuperar e acorda `descansado`; descansado, deita em ritmo normal.
 - **Abajur**: usos `light:on`/`light:off` (`toggle`), estado em `world.Lights` (`LightLedger`, no snapshot e no hash só se alguma está ligada); o delta do interior traz `lights`;

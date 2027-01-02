@@ -63,8 +63,9 @@ public static class PowerCasts
             runtime = WithTimer(runtime, TimerKey(power.Id), now + windup + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
             long lasts = windup + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
             var casts = (runtime.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now).ToList();
+            bool self = power.Effects.Count > 0 && power.Effects.All(e => e.StartsWith("stealth.", StringComparison.Ordinal)); // #1504: some quem usa: o efeito abre no corpo dele, não onde a mira apontava
             if (cast.EffectId is { } effect && lasts > 0)
-                casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y, strike));
+                casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, self ? null : cell?.X, self ? null : cell?.Y, strike));
             runtime = runtime with { Casts = casts.Count == 0 ? null : casts };
         }
         PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });

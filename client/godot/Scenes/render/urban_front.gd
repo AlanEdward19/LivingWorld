@@ -8,6 +8,7 @@ const REACH := 3 ## a quantas células da planta a calçada ainda é a do prédi
 
 ## palavras do nome -> [jeito, cor do letreiro, cor do toldo ("" = sem toldo)]
 const LOOKS := [
+	[["catedral"], "cathedral", "", ""], [["cassino"], "hotel", "8c1c2b", "8c1c2b"],
 	[["corporação", "indústrias", "conglomerado"], "corp", "", ""], [["diário", "jornal", "gazeta"], "press", "1d2b3a", ""],
 	[["casa", "vila", "sobrado", "celeiro", "sítio", "capela", "igreja"], "home", "", ""],
 	[["mercado", "venda", "feira"], "shop", "b3392f", "c9463a"], [["padaria", "confeitaria"], "shop", "8a4f22", "d8963e"],
@@ -45,6 +46,8 @@ const GLASS: Array[int] = [2, 5, 9, 11, 13, 14, 1]
 ## o reboco das casas e dos prédios baixos da cidade: sem ele, o dado de parede do motor dava a cidade inteira cinza
 const PLASTER := [Color("c9a98a"), Color("d8cdb8"), Color("a9b8b4"), Color("c98f73"), Color("b8a7a0"), Color("dcc48f"), Color("8fa3ab"), Color("b5bfa0")]
 
+const District := preload("res://Scenes/render/urban_district.gd") ## #1504
+
 static var _vitrines := {} ## o que há atrás do vidro (`vitrine.gdshader`) -> material
 static var roads: Dictionary = {} ## as ruas do escopo desenhado (`building_renderer.rebuild`)
 
@@ -59,7 +62,11 @@ static func look(info: Dictionary, name: String) -> Dictionary:
 	for entry in LOOKS:
 		for word in entry[0]:
 			if word in said:
-				return {} if entry[1] == "home" and int(info.floors) < 4 else {"kind": entry[1], "sign": entry[2], "awning": entry[3], "name": name}
+				if entry[1] == "home" and int(info.floors) < 4:
+					return {}
+				if entry[1] in ["corp", "press"] and District.at(info.cell) >= 0: # #1504: no bairro com cara própria, torre da pedra de lá com o letreiro: a cunha verde e o globo têm dono
+					return {"kind": "stone", "sign": "2a2d31", "awning": "", "name": name}
+				return {"kind": entry[1], "sign": entry[2], "awning": entry[3], "name": name}
 	return {"kind": "block", "sign": "", "awning": "", "name": name} if beside == "c" else {}
 
 
@@ -86,10 +93,17 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 			return 1
 		"corp":
 			return DARK
+	var own := District.face_of(info) # #1504: o bairro com cara própria
+	if own >= 0:
+		return own
 	if int(info.floors) >= 22: # a torre de escritórios é de vidro
 		return GLASS[posmod(hash([int(info.id), 3]), GLASS.size())]
 	var luck := posmod(hash([int(info.id), int(info.type)]), FACES.size())
 	return 2 if luck == DARK else luck
+
+
+static func face(index: int) -> Array:
+	return District.face(index) if index >= District.FROM else FACES[index]
 
 
 ## O vidro do térreo: a loja mostra mercadoria; o teatro e o cinema, os cartazes; o banco, o hotel, o jornal e a estação, o saguão.
@@ -119,12 +133,15 @@ static func night(glow: float) -> void:
 ## A parede do térreo: a da fachada de cima; na casa da cidade, um reboco sorteado; longe de avenida, a de sempre.
 static func wall_of(info: Dictionary, form: Dictionary) -> Variant:
 	if not form.urban.is_empty():
-		return FACES[face_of(info, form)][0]
+		return face(face_of(info, form))[0]
+	var own := District.face_of(info)
+	if own >= 0:
+		return face(own)[0]
 	return PLASTER[posmod(hash([int(info.id), 9]), PLASTER.size())] if not roads.is_empty() and _beside(info) != "" else form.wall
 
 
 static func sells(form: Dictionary) -> bool:
-	return String(form.get("urban", {}).get("kind", "")) in ["shop", "hotel", "marquee", "press", "bank"]
+	return String(form.get("urban", {}).get("kind", "")) in ["shop", "hotel", "marquee", "press", "stone", "bank"]
 
 
 ## A altura do térreo desenhado (unidades).

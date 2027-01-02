@@ -139,7 +139,7 @@ public static class EmergencyOffers
                     return Result<string>.Ok($"{robber.Name} largou a arma");
                 }
                 world.SetEmergencies(world.Emergencies.Put(scene with { TalkedMs = now })); // só se tenta uma vez: agora é com o corpo
-                Crime.Violence.Fight(world, ctx, robber, npc, "assalto", ctx.OneShot($"emergency-fight-{scene.Id}"));
+                Crime.Violence.Fight(world, ctx, robber, npc, "assalto", ctx.OneShot($"emergency-fight-{scene.Id}"), held: LivingWorld.Simulation.Crime.Violence.Held(world, robber, npc));
                 return Result<string>.Ok($"{robber.Name} não largou e veio para cima de você");
         }
     }
