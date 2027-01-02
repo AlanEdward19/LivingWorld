@@ -38,12 +38,12 @@ public sealed class EmergencySystem : ISimulationSystem
             if (u < crime && Need(world, npc, now, npc.City is { } home ? means.GetValueOrDefault(home.Value) * rules.FarBelowMean : 0) is var (press, cause) && press > 0)
             {
                 bool debt = cause is Debt or Trade;
-                double yearly = (debt && Tills.Any(world, rules, npc) ? rules.RobberyPerYear : rules.HoldupPerYear) * press
+                double yearly = (debt ? rules.RobberyPerYear : rules.HoldupPerYear) * press
                     * Hard(npc) * Violence.Propensity(world, world.CrimeRules!.Violence, npc, now) * Math.Max(0, 1 - CrimeSystem.DeterrenceOf(world, npc, now));
                 if (u < yearly / days)
                 {
-                    bool till = debt && Tills.Any(world, rules, npc);
-                    if (till) // #1426: o caixa ou a rua, pelo que cada um promete depois do risco; se nada compensa, hoje não
+                    bool till = false;
+                    if (debt) // #1426: o caixa ou a rua, pelo que cada um promete depois do risco; se nada compensa, hoje não
                     {
                         var (inShop, street) = Tills.Hopes(world, rules, npc);
                         if (inShop <= 0 && street <= 0) continue;

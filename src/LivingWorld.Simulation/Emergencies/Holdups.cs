@@ -43,7 +43,7 @@ internal static class Holdups
         EmergencyScene scene;
         if (kind == EmergencyScene.Robbery)
         {
-            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble(), Tills.Busy(world, npc)) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
+            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble(), w => Tills.LooksOpen(world, npc, w, SightCells)) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
             to = door.Door;
             scene = new EmergencyScene(id, kind, npc.Id.Value, to.X, to.Y, now, 0, cause) { Building = building.Id.Value, Held = [] };
         }
@@ -177,6 +177,7 @@ internal static class Holdups
     {
         var victims = (scene.Held ?? []).Select(id => world.FindNpc(new NpcId(id))).OfType<Npc>().Where(v => v.IsAlive).ToList();
         if (npc is { IsAlive: true }) Judge(world, ctx, scene, npc, victims.FirstOrDefault(), victims.FirstOrDefault()?.Id.Value ?? -1, 0, caught: true);
+        if (scene.Kind == EmergencyScene.Robbery) Tills.Alert(world, scene.Building, now);
         string what = scene.Kind == EmergencyScene.Robbery ? "o roubo ao caixa" : victims.Count > 0 ? $"o assalto a {victims[0].Name}" : "um assalto";
         if (hero is not null) foreach (var saved in victims) if (saved.Id != hero.Id) Scenes.Thank(world, ctx, saved, hero);
         Scenes.End(world, ctx, scene, hero is null ? $"Não deu certo {what}" : $"{Scenes.Called(world, hero)} impediu {what}", true, now, [npc, hero, .. victims]);

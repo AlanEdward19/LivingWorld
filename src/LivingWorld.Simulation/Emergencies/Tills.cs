@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Emergencies;
 
@@ -19,21 +20,13 @@ internal static class Tills
     internal static long Known(WorldState world, TillRules rules, Workplace shop)
     {
         var type = TypeOf(rules, shop);
-        double since = DaysSinceRobbed(world, rules, shop);
-        double calm = Math.Min(1, since / Math.Max(1, rules.AlertDays));
-        return (long)(DayPay(world, shop) * Math.Min(since, DaysOf(rules, type, shop)) * (1 + calm) / 2 + (type?.Coins ?? 0) * calm);
+        var hit = HitOf(world, shop);
+        double calm = Math.Min(1, DaysSince(world, hit?.AtMs) / Math.Max(1, rules.AlertDays));
+        long? taken = hit?.TakenMs is { } before ? before < 0 ? null : before : hit?.AtMs;
+        return (long)(DayPay(world, shop) * Math.Min(DaysSince(world, taken), DaysOf(rules, type, shop)) * (1 + calm) / 2 + (type?.Coins ?? 0) * calm);
     }
 
     private static double DaysOf(TillRules rules, TillType? type, Workplace shop) => type?.Days ?? (shop.Prices.Count > 0 ? rules.CounterDays : rules.BackDays);
-
-    /// <summary>Há na cidade dele algum caixa que renda o bastante, com alerta ou sem? Não vale o negócio dele nem o lugar onde trabalha.</summary>
-    internal static bool Any(WorldState world, EmergencyRules rules, Npc npc)
-    {
-        var tills = rules.TillsOr;
-        foreach (var shop in world.Workplaces)
-            if (Within(world, npc, shop) && DayPay(world, shop) * DaysOf(tills, TypeOf(tills, shop), shop) + (TypeOf(tills, shop)?.Coins ?? 0) >= Math.Max(1, rules.RobberyTill)) return true;
-        return false;
-    }
 
     /// <summary>O que espera quem pensa em roubar: o melhor caixa e a rua à noite, já descontados o risco e o que ele perde se for pego. Zero ou menos não compensa.</summary>
     internal static (double Till, double Street) Hopes(WorldState world, EmergencyRules rules, Npc npc)
@@ -45,12 +38,12 @@ internal static class Tills
 
     internal const double StreetShare = 0.7;
 
-    /// <summary>Para onde vai quem decidiu roubar um caixa: sorteio semeado entre os lugares da cidade dele, pelo que cada um promete depois do risco. <paramref name="busy"/>: os prédios com gente
-    /// dentro agora, que da rua se vê; porta fechada não é roubo a caixa.</summary>
-    internal static Workplace? Choose(WorldState world, EmergencyRules rules, Npc npc, double draw, IReadOnlySet<long>? busy = null)
+    /// <summary>Para onde vai quem decidiu roubar um caixa: sorteio semeado entre os lugares da cidade dele, pelo que cada um promete depois do risco. <paramref name="open"/>: os que ele
+    /// tem por abertos agora; porta fechada não é roubo a caixa.</summary>
+    internal static Workplace? Choose(WorldState world, EmergencyRules rules, Npc npc, double draw, Func<Workplace, bool>? open = null)
     {
         double stake = Stake(world, rules.TillsOr, npc), sum = 0;
-        var hopes = world.Workplaces.Where(w => busy is null || w.Building is { } at && busy.Contains(at.Value)).OrderBy(w => w.Id.Value).Select(shop => (Shop: shop, Hope: Hope(world, rules, npc, shop, stake))).Where(h => h.Hope > 0).ToList();
+        var hopes = world.Workplaces.Where(w => open is null || open(w)).OrderBy(w => w.Id.Value).Select(shop => (Shop: shop, Hope: Hope(world, rules, npc, shop, stake))).Where(h => h.Hope > 0).ToList();
         foreach (var (_, hope) in hopes) sum += hope;
         double left = draw * sum;
         foreach (var (shop, hope) in hopes)
@@ -58,13 +51,15 @@ internal static class Tills
         return hopes.Count == 0 ? null : hopes[^1].Shop;
     }
 
-    /// <summary>Os prédios com algum adulto dentro.</summary>
-    internal static IReadOnlySet<long> Busy(WorldState world, Npc npc)
+    /// <summary>O lugar está aberto, para quem pensa em ir lá? De perto ele vê se há gente dentro; de longe, só sabe o horário de funcionamento, e pode dar com a porta fechada.</summary>
+    internal static bool LooksOpen(WorldState world, Npc npc, Workplace shop, double sight)
     {
-        var busy = new HashSet<long>();
+        var here = PlayerGround.PoseOf(world, npc);
+        if (Math.Abs(here.X - shop.Location.X) + Math.Abs(here.Y - shop.Location.Y) > sight)
+            return CareerWork.CatalogOf(world) is not { } catalog || CareerWork.PlaceIsOpen(world, catalog, shop.LocationType.Id, world.CurrentDate.TotalMilliseconds);
         foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.Id != npc.Id && other.City == npc.City && other.AgeYears(world.CurrentDate) >= 18 && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) is { } inside) busy.Add(inside);
-        return busy;
+            if (other.Id != npc.Id && other.City == npc.City && PlayerGround.InsideBuilding(world, other) == shop.Building?.Value && other.AgeYears(world.CurrentDate) >= 18) return true;
+        return false;
     }
 
     private static double Hope(WorldState world, EmergencyRules rules, Npc npc, Workplace shop, double stake)
@@ -83,13 +78,13 @@ internal static class Tills
         double risk = rules.StaffRisk * Staff(world, shop) + (TypeOf(rules, shop)?.Risk ?? 0);
         foreach (var post in world.Workplaces)
             if (TypeOf(rules, post) is { Guard: true } && Math.Abs(post.Location.X - shop.Location.X) + Math.Abs(post.Location.Y - shop.Location.Y) <= rules.GuardCells) { risk += rules.GuardRisk; break; }
-        return risk + rules.AlertRisk * Math.Max(0, 1 - DaysSinceRobbed(world, rules, shop) / Math.Max(1, rules.AlertDays));
+        return risk + rules.AlertRisk * Math.Max(0, 1 - DaysSince(world, HitOf(world, shop)?.AtMs) / Math.Max(1, rules.AlertDays));
     }
 
     /// <summary>O que quem é pego deixa para trás: a pena, em dias de salário, para qualquer um; outro tanto para quem perde um emprego e outro para quem tem família em casa.</summary>
     private static double Stake(WorldState world, TillRules rules, Npc npc)
     {
-        double day = Math.Max(CareerWork.CommonDayPay(world), LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world)) * rules.StakeDays;
+        double day = Math.Max(CareerWork.CommonDayPay(world, npc.City), LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world)) * rules.StakeDays;
         bool family = npc.Household is { } home && world.FindHousehold(home) is { Members.Count: > 1 };
         return day + (npc.Employer is not null ? day : 0) + (family ? day : 0);
     }
@@ -104,11 +99,22 @@ internal static class Tills
     private static bool Within(WorldState world, Npc npc, Workplace shop) =>
         shop.City == npc.City && !shop.Closed && shop.Owner != npc.Id && npc.Employer != shop.Id && !shop.Employees.Contains(npc.Id) && shop.Building is { } at && world.FindBuilding(at)?.Position is not null;
 
-    private static double DaysSinceRobbed(WorldState world, TillRules rules, Workplace shop)
+    private static RobbedTill? HitOf(WorldState world, Workplace shop)
     {
         foreach (var hit in world.Emergencies?.Robbed ?? [])
-            if (hit.Shop == shop.Id.Value) return Math.Max(0, world.CurrentDate.TotalMilliseconds - hit.AtMs) / (double)(WorldMillis.PerHour * world.Calendar.HoursPerDay);
-        return double.MaxValue;
+            if (hit.Shop == shop.Id.Value) return hit;
+        return null;
+    }
+
+    private static double DaysSince(WorldState world, long? ms) =>
+        ms is { } at ? Math.Max(0, world.CurrentDate.TotalMilliseconds - at) / (double)(WorldMillis.PerHour * world.Calendar.HoursPerDay) : double.MaxValue;
+
+    /// <summary>O lugar impediu um assalto: fica em alerta como o roubado, com a gaveta como estava.</summary>
+    internal static void Alert(WorldState world, long building, long now)
+    {
+        if (world.Workplaces.FirstOrDefault(w => w.Building?.Value == building) is not { } shop) return;
+        var before = HitOf(world, shop);
+        world.SetEmergencies(world.Emergencies!.Put(new RobbedTill(shop.Id.Value, now) { TakenMs = before is null ? -1 : before.TakenMs ?? before.AtMs }));
     }
 
     private static TillType? TypeOf(TillRules rules, Workplace shop)

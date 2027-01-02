@@ -898,14 +898,14 @@ public static class CareerWork
     internal static double DayPayOf(WorldState world, Workplace shop) =>
         world.Careers is { } ledger && CatalogOf(world) is { } catalog ? WeeklyWages(ledger, catalog, shop.Id.Value) / (double)Math.Max(1, catalog.Rules.WeekDays) : 0;
 
-    /// <summary>#1426: o que um emprego comum paga por dia, na média dos cargos do livro; zero sem cargos.</summary>
-    internal static double CommonDayPay(WorldState world)
+    /// <summary>#1426: o que um emprego comum paga por dia nesta cidade, na média dos cargos do livro; zero sem cargos.</summary>
+    internal static double CommonDayPay(WorldState world, CityId? city)
     {
         if (world.Careers is not { } ledger || CatalogOf(world) is not { } catalog) return 0;
         double sum = 0;
         int jobs = 0;
         foreach (var job in ledger.Jobs)
-            if (Resolve(catalog, job) is { } r) (sum, jobs) = (sum + WeeklyWage(r.Level), jobs + 1);
+            if (world.FindWorkplace(new WorkplaceId(job.Employer))?.City == city && Resolve(catalog, job) is { } r) (sum, jobs) = (sum + WeeklyWage(r.Level), jobs + 1);
         return jobs == 0 ? 0 : sum / jobs / Math.Max(1, catalog.Rules.WeekDays);
     }
 

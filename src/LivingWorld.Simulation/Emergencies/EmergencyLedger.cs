@@ -43,8 +43,12 @@ public sealed record PlaneWear(string Line, int WearPm, long ServicedDay);
 /// <summary>#1369: como uma emergência acabou, na frase que o povo conta. <see cref="Good"/>: ninguém se perdeu.</summary>
 public sealed record EmergencyEnd(long Id, string Kind, long AtMs, int X, int Y, string Text, bool Good);
 
-/// <summary>#1426: quando levaram a gaveta deste lugar pela última vez: ela enche de novo aos poucos, e o lugar fica alerta.</summary>
-public sealed record RobbedTill(long Shop, long AtMs);
+/// <summary>#1426: o último assalto a este lugar: dali a uns meses ele fica alerta, e a gaveta levada enche de novo aos poucos. <see cref="TakenMs"/>: se o último foi impedido, quando a levaram antes
+/// (-1: nunca).</summary>
+public sealed record RobbedTill(long Shop, long AtMs)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? TakenMs { get; init; }
+}
 
 public sealed record EmergencyLedger
 {
