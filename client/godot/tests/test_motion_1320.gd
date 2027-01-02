@@ -245,3 +245,10 @@ func test_a_house_that_lost_only_its_panes_throws_glass() -> void:
 	node.free()
 	renderer.nodes.clear()
 	renderer.free()
+
+
+## #1504: a cópia da tela só tem o opaco; o borrão pintado depois da água deixava o leito à vista.
+func test_the_blur_is_painted_before_the_water_and_the_rest_that_is_transparent() -> void:
+	var first: int = Lens.material().render_priority
+	check(first < preload("res://Scenes/render/water_renderer.gd").PRIORITY, "antes da água")
+	check(first < -100, "antes do céu rasgado (-100)")

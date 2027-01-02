@@ -11,6 +11,9 @@ const FULL_MPS := 40.0
 const LEAP_MPS := 400.0 ## acima disto é corte de câmera, não movimento
 const SHUTTER := 0.45 ## fração do quadro de 1/60 s em que a lente fica aberta
 const FOCUS_BLUR := 0.055
+## #1504: o quadro do borrão é pintado antes de todo o transparente. A cópia da tela que ele lê só tem o opaco: pintado depois, ele apagava a água
+## (e o facho, a névoa, a fumaça) em quem caía, planava ou balançava de dia e à noite, e sobrava o leito.
+const PRIORITY := -120
 
 const SHADER := """
 shader_type spatial;
@@ -92,7 +95,7 @@ static func material() -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = Shader.new()
 	out.shader.code = SHADER
-	out.render_priority = 100
+	out.render_priority = PRIORITY
 	return out
 
 
