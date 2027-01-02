@@ -2113,7 +2113,7 @@ func _ask_floor(verb: String) -> void:
 	climb.refused()
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	if error != "":
-		warning.emit(_upper_first(error.trim_prefix("move: ").trim_prefix("interact: ")))
+		warning.emit(_upper_first(BodyBusy.strip_command(error)))
 
 
 static func _upper_first(text: String) -> String:

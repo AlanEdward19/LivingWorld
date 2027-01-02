@@ -284,7 +284,7 @@ static var _command_prefix: RegEx = null
 ## sem mais nada mudado. Quem mostra a recusa do motor passa por aqui (ou por `human_error`).
 static func strip_command(raw: String) -> String:
 	if _command_prefix == null:
-		_command_prefix = RegEx.create_from_string("^(?:bad request|[a-z_]+):")
+		_command_prefix = RegEx.create_from_string("^(?:bad request|(?:npcId, )?x, y|[a-z_]+[A-Za-z]*):") # os nomes de campo também: "x, y:", "npcId:"
 	var text := raw.strip_edges()
 	var found := _command_prefix.search(text)
 	while found != null:

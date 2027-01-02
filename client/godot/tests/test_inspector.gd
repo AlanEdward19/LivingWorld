@@ -185,3 +185,21 @@ func test_interior_people_and_objects_are_clickable() -> void:
 	check("furniture" in app.inspector.text and "Trabalhando" in app.inspector.text, "categoria e para que serve: " + app.inspector.text)
 	eq(app.inspector.link_refs, [Registry.ref(Registry.PERSON, 7)], "quem usa o objeto agora")
 	app.queue_free()
+
+
+func test_an_answer_that_arrives_after_closing_finds_nobody_to_describe() -> void:
+	var fake := transport()
+	var app = await make_app(tree, fake)
+	await app.select_npc(7)
+	var asked := [0]
+	fake.on("GET /npcs/7", func(_path): # a ficha fecha com a resposta ainda a caminho
+		asked[0] += 1
+		app.inspector.close()
+		return person("Ana"))
+	app.npc_panel.details_text = ""
+	app._on_clock_status({"atMs": 6 * 3600000, "ticksPerSecond": 1.0, "isPaused": false, "year": 0})
+	await app.inspector.refresh(true)
+	check(asked[0] > 0, "a hora nova relê a ficha")
+	eq(app.inspector.current, {}, "segue fechada")
+	eq(app.npc_panel.details_text, "", "e nada se escreve")
+	app.queue_free()

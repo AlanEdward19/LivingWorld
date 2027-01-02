@@ -158,7 +158,7 @@ func _send(power: Dictionary, origin: String, mastery: String = catalog.level())
 	if not response.ok:
 		var why := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		if here:
-			_say(why if why != "" else "O mundo não respondeu (erro %d)." % int(response.status), Kit.ERROR)
+			_say(preload("res://Scenes/power/power_hud.gd").reason(why) if why != "" else "O mundo não respondeu (erro %d)." % int(response.status), Kit.ERROR)
 		return false
 	changed.emit(id)
 	if not here:

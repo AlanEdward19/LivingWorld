@@ -303,6 +303,7 @@ public class ApiContractTests
             Optional(shape!, "longPaces", new JsonArray { pace });
             Optional(shape!, "achievedHoursPerSecond", "number");
             Optional(shape!, "advance", "string"); // #1466: a fase do «avançar até»; só com um em curso
+            Optional(shape!, "awaitsEntry", "boolean"); // ADR-0050 (adendo): só no servidor do jogo, com todos no menu
             Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)

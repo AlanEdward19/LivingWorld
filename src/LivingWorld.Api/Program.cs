@@ -82,7 +82,9 @@ var simulationHost = new SimulationHost(worldHost)
 {
     // AD-197c: LW_AD197C=off desliga o ritmo automático (o Δ é o que o admin pede, como na AD-197b) e o pulo de tempo do jogador
     AutoRhythm = builder.Configuration["LW_AD197C"] != "off",
+    WaitsAtMenu = builder.Configuration["LW_WAITS_AT_MENU"] == "true", // ADR-0050 (adendo): o jogo liga o servidor e abre no menu
 };
+simulationHost.Empty();
 
 // Gateway realtime lê o mesmo relógio do host canônico acima — nunca dirige tick nem escreve
 // no mundo (Publish só é chamado pelos projectors futuros com o resultado de uma leitura já
@@ -168,6 +170,7 @@ savedWorlds.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger
 foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
+savedWorlds.Warming = world => Parallel.Invoke(() => playerGateway.Names.For(world), () => LivingWorld.Simulation.Objects.WorldWarmup.Run(world)); // #1585: os nomes do período levam segundos para conferir
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
 playerGateway.ReleaseBodiesOnOpen();
 
