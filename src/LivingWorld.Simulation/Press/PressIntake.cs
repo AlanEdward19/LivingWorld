@@ -370,6 +370,9 @@ internal static class PressIntake
 
     internal static bool Child(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) < 18;
 
+    /// <summary>De menor o jornal não diz o nome. Quem leva vida dupla escolheu o peso dela: depois que se publicou quem é, é tratado como qualquer pessoa pública.</summary>
+    internal static bool Unnamed(WorldState world, Npc npc) => Child(world, npc) && !(DoubleLife.NameOf(world, npc) is not null && world.Press!.Exposed(npc.Id.Value));
+
     private static Npc? Person(WorldState world, string[] p, int field) => field < p.Length && long.TryParse(p[field], out long id) && id >= 0 ? world.FindNpc(new NpcId(id)) : null;
 
     private static long Long(string[] p, int field) => field < p.Length && long.TryParse(p[field], out long value) ? value : 0;

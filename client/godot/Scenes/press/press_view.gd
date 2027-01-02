@@ -10,7 +10,8 @@ const VERBS := {"pay": "Pagar", "refuse": "Recusar", "report": "Denunciar", "con
 	"publish": "Publicar", "guard": "Guardar o segredo", "blackmail": "Cobrar para calar", "sale": "Vender a informação"}
 ## Fundo, letra e letra de apoio de cada meio: o papel é claro, a tela é escura, o mural é de madeira.
 const LOOKS := {"paper": [Color("efe6d2"), Color("221c14"), Color("5c5142")], "screen": [Color("0f1a2b"), Color("f1f5fb"), Color("a9bddb")], "board": [Color("4a3524"), Color("f6ead2"), Color("d8c19c")]}
-const LACK := Color("c2452d")
+const LACKS := [Color("c2452d"), Color("7a1206"), Color("ffb39e")] ## o aviso da chantagem: vale o que mais se lê nesta página
+const SERIFS := ["Georgia", "Times New Roman", "Noto Serif", "Liberation Serif", "DejaVu Serif", "serif"]
 
 signal warning(text: String)
 
@@ -28,9 +29,11 @@ var note := ""
 var busy := false
 var _told := {} ## as edições que o motor já sabe que foram lidas
 var _list: VBoxContainer
-var _tabs: HBoxContainer
+var _tabs: HFlowContainer
 var _ways: HBoxContainer
 var _head: Label
+var _motto: Label
+var _rule: VBoxContainer
 var _back: StyleBoxFlat
 
 
@@ -52,16 +55,25 @@ func _init() -> void:
 	add_child(box)
 	var top := HBoxContainer.new()
 	box.add_child(top)
-	_tabs = HBoxContainer.new()
+	_tabs = HFlowContainer.new() # muitos jornais: as abas quebram a linha, e a página não alarga
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_tabs)
 	var shut := _button("Fechar", func(): close())
 	shut.name = "close"
+	shut.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(shut)
 	_head = _label("", 34)
 	_head.name = "head"
 	_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_head)
+	_motto = _label("", 14)
+	_motto.name = "motto"
+	_motto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_motto)
+	_rule = VBoxContainer.new()
+	_rule.name = "rule"
+	_rule.add_theme_constant_override("separation", 3)
+	box.add_child(_rule)
 	_ways = HBoxContainer.new()
 	box.add_child(_ways)
 	var scroll := ScrollContainer.new()
@@ -187,13 +199,12 @@ func _draw_page() -> void:
 	var ways: Array = of.get("channels", [])
 	if not channel in ways:
 		channel = "" if ways.is_empty() else String(ways[0])
-	_back.bg_color = _look()[0]
-	_head.text = String(of.get("name", ""))
-	_ink(_head, 1)
-	for box in [_tabs, _ways, _list]:
+	_masthead(of)
+	for box in [_tabs, _ways, _list, _rule]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
+	_draw_rule()
 	for one in data.get("outlets", []):
 		var tab := _button(String(one.name), func(): _turn(String(one.id), -1))
 		tab.name = "outlet_" + String(one.id)
@@ -224,6 +235,30 @@ func _draw_page() -> void:
 	_edition(of, at)
 
 
+## O alto da página: cada jornal com o nome, a letra e o lema dele.
+func _masthead(of: Dictionary) -> void:
+	_back.bg_color = _look()[0]
+	_head.text = String(of.get("name", ""))
+	_face(_ink(_head, 1))
+	_head.add_theme_font_size_override("font_size", 40 if _own().get("heavy", false) else 34)
+	if _page() != null:
+		_head.add_theme_color_override("font_color", Color(String(_page().name)))
+	_motto.text = _said(_own(), "motto")
+	_motto.visible = _motto.text != ""
+	_ink(_motto, 2)
+
+
+func _draw_rule() -> void:
+	_rule.visible = _page() != null
+	if not _rule.visible:
+		return
+	for height in {"thick": [7], "double": [4, 1]}.get(String(_own().get("rule", "")), [1]):
+		var line := ColorRect.new()
+		line.color = Color(String(_page().name))
+		line.custom_minimum_size = Vector2(0, height)
+		_rule.add_child(line)
+
+
 func _edition(of: Dictionary, at: int) -> void:
 	var page: Dictionary = of.editions[at]
 	var row := HBoxContainer.new()
@@ -244,6 +279,7 @@ func _edition(of: Dictionary, at: int) -> void:
 	for article in page.articles:
 		var cover := bool(article.cover)
 		var title := _ink(_label(_said(article, "title"), 30 if cover else 19), 1)
+		_face(title)
 		title.name = "title_%d" % int(article.id)
 		_list.add_child(title)
 		if article.get("body") == null:
@@ -285,7 +321,7 @@ func _deal(deal: Dictionary) -> void:
 	var text := "%s sabe quem você é e quer %d moedas para calar. Responda até %s." % [deal.who, int(deal.amount), date_of.call(float(deal.dueMs))] if bool(deal.victim) \
 		else "Você descobriu quem é %s: %s. O que faz com isso?" % [deal.persona, deal.who]
 	var label := _label(text, 17)
-	label.add_theme_color_override("font_color", LACK if channel in ["paper", ""] else Color("ffb39e"))
+	label.add_theme_color_override("font_color", _warning())
 	_list.add_child(label)
 	var row := HFlowContainer.new()
 	_list.add_child(row)
@@ -317,7 +353,49 @@ func _turn(id: String, no: int) -> void:
 	_draw_page()
 
 
+## A cara própria deste jornal (dado do mundo); vazia = a página comum do meio.
+func _own() -> Dictionary:
+	var own: Variant = outlet().get("look")
+	return own if own is Dictionary else {}
+
+
+func _page() -> Variant:
+	return _own().get("screen" if channel in ["tv", "computer", "phone"] else "paper") if not channel in ["board", "crier"] else null
+
+
+func _warning() -> Color:
+	var back: Color = _look()[0]
+	var best: Color = LACKS[0]
+	for one: Color in LACKS:
+		if contrast(one, back) > contrast(best, back):
+			best = one
+	return best
+
+
+static func contrast(a: Color, b: Color) -> float:
+	var one := a.srgb_to_linear().get_luminance() + 0.05
+	var two := b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(one, two) / minf(one, two)
+
+
+## A letra do nome e das manchetes.
+func _face(label: Label) -> Label:
+	var heavy := bool(_own().get("heavy", false))
+	if not bool(_own().get("serif", false)) and not heavy:
+		label.remove_theme_font_override("font")
+		return label
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(SERIFS if bool(_own().get("serif", false)) else ["Arial", "Liberation Sans", "sans-serif"])
+	font.font_weight = 800 if heavy else 400
+	label.add_theme_font_override("font", font)
+	return label
+
+
 func _look() -> Array:
+	if _page() != null:
+		var back := Color(String(_page().back))
+		var ink := Color(String(_page().ink))
+		return [back, ink, ink.lerp(back, 0.15)]
 	return LOOKS["screen" if channel in ["tv", "computer", "phone"] else "board" if channel in ["board", "crier"] else "paper"]
 
 
