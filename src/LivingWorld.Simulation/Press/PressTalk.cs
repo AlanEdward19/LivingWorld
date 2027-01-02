@@ -129,7 +129,7 @@ internal static class PressTalk
             known.Doubt |= answer == PressAnswer.Lies;
             known.Claimed |= answer is PressAnswer.Gives or PressAnswer.Sells;
         }
-        if (answer is not (PressAnswer.Gives or PressAnswer.Sells or PressAnswer.Slips) || PressIntake.Child(world, hero) || !PressSecrets.Asks(world, outlet.Id, hero, who)) return answer;
+        if (answer is not (PressAnswer.Gives or PressAnswer.Sells or PressAnswer.Slips) || !PressSecrets.Asks(world, outlet.Id, hero, who)) return answer;
         if (answer == PressAnswer.Sells && !DoubleLife.Knows(world, hero, reporter) && PressSystem.Till(world, outlet, reporter) is { } cash && cash.TryDebitTreasury(new Money(outlet.TipPay)).IsSuccess) who.CreditWallet(new Money(outlet.TipPay));
         PressSecrets.Clue(world, ctx, rules, outlet, reporter, hero, names: answer != PressAnswer.Slips, who.Id.Value);
         bool fond = world.Relationships.TryGetValue(new RelationshipKey(who.Id, hero.Id), out var tie) && tie.Affection > 10;

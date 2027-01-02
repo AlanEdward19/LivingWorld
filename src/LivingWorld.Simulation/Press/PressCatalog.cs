@@ -17,6 +17,10 @@ public sealed record PressTopic(int Weight, string Tone, PressText Title, PressT
     /// <summary>Outros jeitos de contar o mesmo, para a mesma manchete não sair todo dia.</summary>
     public IReadOnlyList<PressPiece> Also { get; init; } = [];
 
+    private IReadOnlyList<PressPiece>? _ways;
+
+    internal IReadOnlyList<PressPiece> Ways => _ways ??= [new PressPiece(Title, Body), .. Also];
+
     /// <summary>Assunto que só o povo escondido conta.</summary>
     public bool Folk { get; init; }
 }
@@ -25,6 +29,9 @@ public sealed record PressStyle(IReadOnlyDictionary<string, int> Weights, PressT
 {
     /// <summary>As frases que este meio diz do jeito dele: o arauto não é «este jornal».</summary>
     public IReadOnlyDictionary<string, PressText> Lines { get; init; } = new Dictionary<string, PressText>();
+
+    /// <summary>A voz própria: os modos de contar que tomam o lugar dos comuns nesses assuntos.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<PressPiece>> Voice { get; init; } = new Dictionary<string, IReadOnlyList<PressPiece>>();
 }
 
 /// <summary>#1566: as palavras da imprensa (<c>scenarios/catalog/press.json</c>). Nenhuma frase mora no código nem no estado do mundo.</summary>
@@ -35,6 +42,9 @@ public sealed record PressWords(IReadOnlyDictionary<string, PressTopic> Topics, 
         ?? throw new InvalidOperationException("catálogo press ausente"));
 
     public static PressWords Default => Data.Value;
+
+    /// <summary>Os modos de contar este assunto neste jornal.</summary>
+    internal IReadOnlyList<PressPiece> Ways(PressOutlet outlet, string topic) => Styles[outlet.Style].Voice.TryGetValue(topic, out var own) ? own : Topics[topic].Ways;
 
     /// <summary>O peso do assunto neste jornal: o do cenário, o do jeito dele ou o do catálogo.</summary>
     public int WeightOf(PressRules rules, PressOutlet outlet, string topic) =>
