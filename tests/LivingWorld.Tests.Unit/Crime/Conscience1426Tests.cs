@@ -1,8 +1,6 @@
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Emergencies;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
