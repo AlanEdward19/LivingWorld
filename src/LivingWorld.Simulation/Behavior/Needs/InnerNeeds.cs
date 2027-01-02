@@ -85,7 +85,7 @@ public static partial class InnerNeeds
             && Near(home.Location, here, HomeRadiusCells))
             return home.Members.Count > 1 ? NeedPlace.FamilyHome : NeedPlace.Home;
         if (VenueNear(world, here, PlaceRadiusCells) is not null || LivingWorld.Simulation.Cities.Houses.OpenHouses.TableAt(world, here, PlaceRadiusCells)) return NeedPlace.Venue; // #186: a mesa aberta também
-        if (world.FindCity(npc.City) is { } city && Near(city.Location, here, PlaceRadiusCells)) return NeedPlace.Square;
+        if (LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) is { } square && Near(square, here, PlaceRadiusCells)) return NeedPlace.Square;
         if (action == ActionType.Buy) return NeedPlace.Market;
         return NeedPlace.Elsewhere;
     }

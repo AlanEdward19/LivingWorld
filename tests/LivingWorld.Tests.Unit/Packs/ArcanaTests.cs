@@ -8,10 +8,10 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Tests.Unit.Packs;
 
 /// <summary>#1371: ligar a magia no criador (escolher o pacote) dá, em qualquer período, um mundo mágico inteiro: parecido entre os mundos, nunca igual, sem faltar lugar nenhum.</summary>
-public class ArcanaTests
+public partial class ArcanaTests
 {
-    /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna e estação.</summary>
-    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna, estação e a casa das feras.</summary>
+    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 135];
 
     public static TheoryData<string> Periods()
     {
@@ -84,6 +84,19 @@ public class ArcanaTests
         Assert.Equal(first, again);
         var names = Enumerable.Range(1, 8).Select(seed => Names(Expanded(seed))).ToList();
         Assert.Equal(names.Count, names.Distinct().Count());
+    }
+
+    [Fact]
+    public void Every_magic_world_has_its_own_relics_grand_master_and_dark_lord()
+    {
+        var names = Enumerable.Range(1, 6).Select(seed =>
+        {
+            var society = JsonNode.Parse(Expanded(seed))!["Extraordinary"]!["Study"]!["Society"]!;
+            return string.Join('|', society["Relics"]!["Items"]!.AsArray().Select(r => (string)r!["Name"]!).Append((string)society["Figures"]!["Head"]!["Title"]!).Append((string)society["Figures"]!["Lord"]!["Assumed"]!));
+        }).ToList();
+        Assert.True(names.Distinct().Count() >= 5, string.Join('\n', names));
+        var study = World("campina-do-poente", 3).Extraordinary.Study!.Society!;
+        Assert.Equal((3, true, true), (study.Relics!.Items.Count, study.Robes!.Styles.Count > 5, study.Figures is { Head: not null, Lord: not null }));
     }
 
     [Theory]
@@ -173,7 +186,7 @@ public class ArcanaTests
             Assert.All(added, type => Assert.Single(root["Workplaces"]!.AsArray(), w => (int)w!["LocationTypeId"]! == type));
             Assert.All(added, type => Assert.Contains(root["Presentation"]!["places"]!.AsArray(), l => (int)l!["type"]! == type));
             Assert.All(added, type => Assert.NotNull(root["Rooms"]!["plans"]![type.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
-            moved += added.Count(type => type > 24);
+            moved += added.Count(type => type > 24 && type != 135); // a casa das feras é 135 em todo mundo
         }
 
         Assert.Equal(period == "campina-do-poente", moved > 0); // ali o 24 é o Armazém da Parada; na noite do berço nenhum número se repete
