@@ -111,11 +111,11 @@ public sealed record ClothesTrip(long Store, long AtMs, long BackMs, bool Out);
 public sealed record ClothesOrder(string Kind, long For, long ArriveMs);
 
 /// <summary>#316: o guarda-roupa da pessoa (canônico: a troca, a lavagem e a compra o leem). <c>WornSinceMs</c>: desde quando veste a peça <c>Worn</c> (-1 = nenhuma). <c>Fresh</c>: depois do banho quer uma peça limpa.
-/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra ou da ida à loja que voltou sem comprar (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
+/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra ou da ida à loja que voltou sem comprar (uma por dia; -1 = nunca). Sem valor padrão de propósito: o save omite o dia 0, e com o padrão -1 quem foi à loja no dia 0 voltava como quem nunca foi. <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
 /// com a roupa molhada da chuva (troca, e a peça tirada vai secar). <c>Over</c> (#361): a peça de cima vestida por cima (o agasalho), desde <c>OverSinceMs</c> (-1: pendurada fora do mapa, no trabalho, não suja). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
 public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long WornSinceMs, int NextId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesTrip? Trip = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClothesOrder>? Orders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false,

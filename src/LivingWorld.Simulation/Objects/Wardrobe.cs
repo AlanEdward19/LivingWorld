@@ -438,7 +438,7 @@ public static class Wardrobe
             }
         }
 
-        var state = new WardrobeState(items, -1, -1, id);
+        var state = new WardrobeState(items, -1, -1, id, Fresh: false, LastBuyDay: -1);
         string want = npc.CurrentAction == ActionType.Sleep ? rules.Moments.Sleep : rules.Moments.Home;
         if (Choice(rules, state, want, now, age) is { } first) state = PutOn(state, first, now);
         npc.SetWardrobe(state);

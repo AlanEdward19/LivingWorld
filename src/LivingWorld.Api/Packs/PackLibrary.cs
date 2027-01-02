@@ -114,6 +114,9 @@ public sealed class PackLibrary(string? userDirectory)
         return packs.IsSuccess ? WorldPackMerger.Apply(asked.Value.Json, packs.Value!, cancel: cancel, report: Report) : Result<PackedScenario>.Fail(packs.Error!);
     }
 
+    /// <summary>O pacote vem no jogo, e não da pasta do jogador?</summary>
+    internal bool IsBuiltIn(WorldPack pack) => BuiltIn.Value.Any(e => ReferenceEquals(e.Pack, pack));
+
     /// <summary>#812: o período como o mundo dele abre: com os pacotes que ele pede. É por aqui que o catálogo e os nomes das telas o leem.</summary>
     public Result<string> Open(string payloadJson)
     {

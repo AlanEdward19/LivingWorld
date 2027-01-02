@@ -127,7 +127,7 @@ internal static class TravelerBody
         {
             wardrobe.Remove("Trip"); // a loja e a encomenda ficaram lá
             wardrobe.Remove("Orders");
-            wardrobe.Remove("LastBuyDay");
+            wardrobe["LastBuyDay"] = -1; // ausente é o dia 0
         }
     }
 

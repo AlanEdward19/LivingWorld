@@ -20,12 +20,12 @@ public sealed record PregnancySmell(IReadOnlyList<string> Uses, double Add);
 
 /// <summary>#323: um mal da gravidez sentido pelo corpo como sintoma (#320), sem estado guardado: o pico de cada sintoma vezes a curva pela semana (<c>Weeks</c>), pela hora do dia
 /// (<c>Hours</c>, pontos [hora, fração]: o enjoo é mais forte de manhã) e pela força do dia (de <c>DayMin</c> a <c>DayMax</c>, sorteada pela semente do mundo para cada pessoa e dia: há manhã
-/// pior e manhã melhor). <c>Smell</c>: o cheiro que piora.</summary>
+/// pior e manhã melhor; sem valor padrão: o save omite o 0). <c>Smell</c>: o cheiro que piora.</summary>
 public sealed record PregnancyEffect(
     string Id, IReadOnlyList<SymptomPeak> Peaks, PregnancyWeeks Weeks,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StartPoint>? Hours = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DayMin = 1,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DayMax = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StartPoint>? Hours,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DayMin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double DayMax,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancySmell? Smell = null);
 
 /// <summary>#323: um ritmo do corpo que a gravidez muda pela semana: <c>Target</c> é a bexiga (<c>bladder</c>, enche mais depressa), a fome ou o sono de vigília (<c>hunger</c>, <c>sleep</c>: caem mais

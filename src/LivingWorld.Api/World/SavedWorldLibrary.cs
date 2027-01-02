@@ -379,7 +379,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (!_info.ContainsKey(id)) return false;
             RefuseIfMoving();
-            if (id == _current) { _keepMark = false; Save(host.Current); simulation.Park(); return true; }
+            if (id == _current) { _keepMark = false; Save(host.Current); simulation.Park(); Warming?.Invoke(host.Current); return true; }
             var restored = Restore(id); // o que não abre sai daqui, antes de qualquer mudança no mundo aberto
             var preparedClock = clockFor(restored);
             _keepMark = false;
@@ -390,6 +390,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             host.Replace(restored, preparedClock);
             simulation.ResetRhythmOverrides(); // #256
             simulation.Park();
+            Warming?.Invoke(restored);
             return true;
         }
     }
