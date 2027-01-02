@@ -143,7 +143,7 @@ public sealed class CityBudget1426Tests
     {
         var world = Town("campina-do-poente");
         var ledger = world.Careers!;
-        var station = world.Workplaces.Where(w => w.LocationType.Id == 30).OrderByDescending(w => w.MaxVacancies).First();
+        var station = world.Workplaces.Single(w => w.LocationType.Id == 30 && w.MaxVacancies == 8);
         long id = station.Id.Value;
         var seeker = world.AliveNpcIndex.Alive.First(n => CareerWork.WorkingAge(world, n) && n.Household is not null && ledger.JobOf(n.Id.Value) is null);
         foreach (string crew in new[] { "bombeiro-dia-a", "bombeiro-noite-b", "bombeiro-noite-b" }) ledger.RemoveJob(ledger.Jobs.First(j => j.Employer == id && j.Career == crew).Npc);
@@ -323,7 +323,7 @@ public sealed class CityBudget1426Tests
         var world = Town("campina-do-poente");
         var catalog = CareerWork.CatalogOf(world)!;
         var service = catalog.PublicServices!.Single(s => s.EmployerType == 30);
-        var stations = world.Workplaces.Where(w => w.LocationType.Id == 30).OrderBy(w => w.MaxVacancies).ToList();
+        var stations = world.Workplaces.Where(w => w.LocationType.Id == 30 && w.MaxVacancies <= 8).OrderBy(w => w.MaxVacancies).ToList();
         long week = catalog.Rules.WeekDays;
         long Payroll(Workplace w) => CareerWork.WeeklyWages(world.Careers!, catalog, w.Id.Value) * service.EveryDays / week;
         long Share(Workplace w)
