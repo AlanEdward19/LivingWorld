@@ -33,7 +33,7 @@ public sealed record ScenarioWorldRules(
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
     InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
     DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire, LivingWorld.Domain.Emergencies.EmergencyRules? Emergencies,
-    LivingWorld.Domain.Railways.RailRules? Railways)
+    LivingWorld.Domain.Railways.RailRules? Railways, LivingWorld.Domain.Press.PressRules? Press)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
@@ -98,6 +98,9 @@ public sealed record ScenarioWorldRules(
         var railways = WorldRulesScenarioLoader.LoadRailways(json); // #1505
         if (!railways.IsSuccess) return Result<ScenarioWorldRules>.Fail(railways.Error!);
 
+        var press = WorldRulesScenarioLoader.LoadPress(json); // #1566
+        if (!press.IsSuccess) return Result<ScenarioWorldRules>.Fail(press.Error!);
+
         var fire = WorldRulesScenarioLoader.LoadFire(json); // #210: ausente = o mundo não pega fogo
         if (!fire.IsSuccess) return Result<ScenarioWorldRules>.Fail(fire.Error!);
 
@@ -130,7 +133,8 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")),
             rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null,
             rules.Over(nameof(WorldState.EmergencyRules), emergencies.Value, offBy: Given(root, "Emergencies")),
-            rules.Over(nameof(WorldState.RailRules), railways.Value, offBy: Given(root, "Railways")));
+            rules.Over(nameof(WorldState.RailRules), railways.Value, offBy: Given(root, "Railways")),
+            rules.Over(nameof(WorldState.PressRules), press.Value, offBy: Given(root, "Press")));
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827

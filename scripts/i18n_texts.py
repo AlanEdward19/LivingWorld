@@ -231,6 +231,8 @@ def data_texts(root="."):
         elif isinstance(node, str):
             yield ".".join(trail), node
     for path in sorted(glob.glob(os.path.join(root, "scenarios/**/*.json"), recursive=True)):
+        if os.path.basename(path) == "press.json":  # #1566: cada texto do jornal já traz pt e en
+            continue
         path = path.replace(os.sep, "/")
         for trail, text in walk(json.load(open(path, encoding="utf-8")), []):
             yield path, trail, text

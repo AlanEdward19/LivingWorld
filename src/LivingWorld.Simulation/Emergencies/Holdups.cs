@@ -160,7 +160,7 @@ internal static class Holdups
             if (coin > 0) npc.CreditWallet(new Money(coin));
             Judge(world, ctx, scene, npc, victim, owner, coin, caught: false);
             // a rua sabe o que houve; quem foi e por quê, só quem viveu
-            Scenes.End(world, ctx, scene, scene.Kind == EmergencyScene.Robbery ? $"Um assaltante levou {coin} do caixa" : $"Um assaltante levou {coin} de {from}", false, now, [.. victims]);
+            Scenes.End(world, ctx, scene with { Taken = coin }, scene.Kind == EmergencyScene.Robbery ? $"Um assaltante levou {coin} do caixa" : $"Um assaltante levou {coin} de {from}", false, now, [.. victims]);
             Scenes.Remember(world, ctx, npc, $"Tomei {coin} de {from}. O que me levou a isso: {scene.Cause}", victims);
         }
     }
