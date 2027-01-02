@@ -670,12 +670,16 @@ func apply_delta(envelope: Dictionary) -> void:
 			city_of[id] = String(id_of(upsert.cityId))
 			bag = near_buildings # #1616: a obra e a ferida da cidade vizinha também se veem daqui
 		var known = bag.get(id)
+		if known != null and upsert.has("_hash") and plan_hash.get(id) == upsert._hash: # #1616: igual à que se tem (`DeltaPrep.READY_HASH`)
+			continue
 		var fresh: Dictionary = upsert[Ground.READY] if upsert.has(Ground.READY) else read_building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
 		if known != null and _same_but_work(known, fresh):
+			plan_hash.erase(id)
 			known.work = fresh.work # AD-193: só a obra andou (fração, turma): a obra redesenha pelo `works_changed`
 			work_only.append(int(fresh.work.id))
 			continue
 		if known != null and _same_but("damage_pm", known, fresh):
+			plan_hash.erase(id)
 			known.damage_pm = fresh.damage_pm # #692: só a ferida mudou: ela se veste por cima, sem redesenhar a casa
 			hurt_only.append(id)
 			continue

@@ -6,6 +6,7 @@ const Parse := preload("res://Store/observable_parse.gd")
 const Ground := preload("res://Store/city_ground.gd")
 const Store := preload("res://Store/world_store.gd")
 const READY := Ground.READY
+const READY_HASH := "_hash" ## #1616: o hash da planta já lida: a que é igual à do retrato nem se compara
 
 
 static func prepare(payload: Variant) -> void:
@@ -16,6 +17,9 @@ static func prepare(payload: Variant) -> void:
 			visual[READY] = Parse.observable(visual.observable)
 	for upsert in _records(payload, "buildingUpserts"):
 		upsert[READY] = Store.read_building(Store.id_of(upsert.id), upsert)
+		upsert[READY_HASH] = upsert[READY].hash()
+	for raw in _records(payload, "buildingStateUpserts"):
+		raw[READY] = Parse.building_state(raw)
 	for entry in _records(payload, "roadUpserts"):
 		entry[READY] = Ground.road(entry)
 

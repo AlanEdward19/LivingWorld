@@ -261,7 +261,9 @@ func _process(_delta: float) -> void:
 		if got >= PROGRESS_MIN_BYTES and got != call.announced:
 			call.announced = got
 			progress.emit(call.path, "receiving", got, call.total_bytes())
+	var started := Time.get_ticks_usec()
 	for channel in _channels.duplicate():
 		channel.poll()
 		if channel._announced_close:
 			_channels.erase(channel)
+	Cost.add("socket", started)

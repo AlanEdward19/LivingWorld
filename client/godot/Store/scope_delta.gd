@@ -6,13 +6,16 @@ const WorldTime := preload("res://Contract/world_time.gd")
 
 const Parse := preload("res://Store/observable_parse.gd")
 const Roads := preload("res://Store/road_book.gd")
+const READY := preload("res://Store/city_ground.gd").READY
 
 
 ## Upserts/removidos do observável: prédio (estado), lavoura, animais, bandos, espólio, objetos e clima (nulo = não mudou).
 static func apply_observable(store, delta: Dictionary) -> void:
 	var states: Array = []
 	for raw in _list(delta, "buildingStateUpserts"):
-		var parsed := Parse.building_state(raw)
+		var parsed: Dictionary = raw[READY] if raw.has(READY) else Parse.building_state(raw)
+		if store.building_states.get(parsed.building_id) == parsed: # #1616: a primeira atualização depois da troca repete a cidade inteira
+			continue
 		store.building_states[parsed.building_id] = parsed
 		states.append(parsed.building_id)
 	for removed in _list(delta, "buildingStateRemoved"):
