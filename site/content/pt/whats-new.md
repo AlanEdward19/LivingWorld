@@ -21,9 +21,11 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 
 ## O rapaz de outro planeta
 
-**Liga dos Supers** tem uma cidade do interior, Miudópolis, e uma metrópole de torres, Megalópolis, ligadas por rodovia, pontes e estrada de terra. Nos mundos novos, nove tipos de veículo dividem as ruas, da bicicleta à picape. Um filme de abertura conta como Elias saiu do planeta Kriptar. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
+**Liga dos Supers** tem uma cidade do interior, Miudópolis, e uma metrópole de torres, Megalópolis, ligadas por rodovia, pontes e estrada de terra. Nos mundos novos, há nove tipos de veículo, da bicicleta à picape. Um filme de abertura conta como Elias saiu do planeta Kriptar. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
 
 Um trem-bala liga Megalópolis a mais duas cidades, e você e os moradores podem embarcar. **Centrolândia** tem um museu com uma base secreta no último andar, e **Pedra-Chave** vive da montadora, da siderúrgica e do cais. **A noite do raio** é a história contada ali, com filme próprio e quatro vidas: Beto, o mais rápido do mundo; Valter, de 18 anos, que acabou de descobrir que corre; Jair, de 74, que corria cinquenta anos antes de Beto; e Leonardo, chefe de um bando em que cada um tem a sua ferramenta.
+
+Pela estrada você chega a **Goteira City** e **Blefaven**, duas cidades sombrias onde famílias do crime cobram proteção, pagam salário e compram guardas. Jogue com Breno, o **Corujão**, um herói sem poderes que plana, some na sombra e joga bombas de fumaça.
 
 Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita. Em **a origem**, o centro de Megalópolis agora tem avenidas largas.
 
@@ -36,7 +38,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 **Cidade grande à beira-mar** (Porto Aurora) e **Capital** (Serra Clara) abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
-- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe. Nos dois mundos da Liga dos Supers, restaurante, lanchonete, supermercado, hospital, delegacia e barbearia agora têm gente trabalhando, e as cidades se sustentam: em testes de cinco anos, ninguém morreu de fome ou sede, e a maioria das casas pobres saiu da pobreza.
+- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe. Nos dois mundos da Liga dos Supers, restaurante, lanchonete, supermercado, hospital, delegacia e barbearia agora têm gente trabalhando, e as cidades se sustentam: num teste de oito anos, antes de as duas cidades sombrias entrarem no mapa, Megalópolis terminou com 3,43 milhões no cofre, contra 0,75 sem a mudança.
 
 ## As pessoas lembram o que você faz
 
@@ -88,12 +90,11 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 
 ## Problemas conhecidos
 
-- Moto e bicicleta ainda não levam você à loja nem para casa: só ao trabalho e aos passeios.
-- Não dá para terminar de descer a escada enquanto houver alguém parado no pé dela.
+- Moto e bicicleta ainda não levam você à loja nem para casa: só ao trabalho e aos passeios. Não dá para terminar de descer a escada enquanto houver alguém parado no pé dela.
 - Virar de repente para trás na supervelocidade pode dar um tranco na imagem.
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
-- Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos. Criar um mundo da Liga dos Supers leva cerca de 40.
-- Mundos salvos em versões antigas podem não abrir. O jogo avisa e não apaga o arquivo.
-- Nos mundos da Liga dos Supers, os aviões caem demais e o cofre de Pedra-Chave ainda encolhe devagar. As avenidas largas só existem em **a origem**.
+- Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos. Criar um mundo da Liga dos Supers leva cerca de 40. Mundos salvos em versões antigas podem não abrir: o jogo avisa e não apaga o arquivo.
+- Nas cidades grandes, Megalópolis e Goteira inclusive, as ruas ficam quase vazias de gente e de carros: mora pouca gente para tantos prédios.
+- Nos mundos da Liga dos Supers, os aviões caem demais. Pedra-Chave ainda perde dinheiro devagar, e não testamos as cidades da Liga dos Supers depois do oitavo ano. Em Goteira, os postes do centro ficam apagados, e a nuvem da bomba de fumaça some da tela em 3 segundos, embora você siga escondido por 10.
 - Em algumas casas muito pobres, uma criança ainda pode passar horas de fome, e às vezes a pessoa acorda à noite só para trocar o pijama pelo limpo.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).
