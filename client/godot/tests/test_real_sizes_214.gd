@@ -413,3 +413,39 @@ func test_the_camera_in_the_train_does_not_step_back() -> void:
 			rig.ride(Vector3(0, 0.1, 0), Transform3D.IDENTITY, room, 0.0, 0.016)
 		check(room.has_point(rig._last_xf.origin), "olhar a %d°: a câmera está no vagão (%s)" % [turn * 45, rig._last_xf.origin])
 	rig.free()
+
+
+## A avenida do motor: 8 de pista e 2 de calçada de cada lado. Cruzada por uma rua de 4, o semáforo pende sobre a faixa (fora das vagas), e árvore, poste e placa ficam na calçada.
+func test_the_avenue_furniture_follows_its_width() -> void:
+	var cells := {}
+	for x in range(-40, 48):
+		for z in range(-20, 24):
+			if x >= 0 and x < 8 or z >= 0 and z < 4:
+				cells[Vector2i(x, z)] = {"avenue": "a"}
+			elif x in [-2, -1, 8, 9] or z in [-1, 4]:
+				cells[Vector2i(x, z)] = {"avenue": "c"}
+	var street := Avenue.new()
+	await street.rebuild(cells, {})
+	var spots: Array = street._corners()
+	eq(spots.size(), 4, "quatro chegadas ao cruzamento")
+	for spot in spots:
+		eq([int(spot.street.wide), int(spot.cross)], [8, 4] if int(spot.go.x) == 0 else [4, 8], "a largura da rua e a da que ela cruza")
+	var hung := 0
+	var trees := 0
+	for kind: Array in await street.furniture({}):
+		for piece: Array in kind[2]:
+			var box: AABB = piece[0] * (kind[1] as Mesh).get_aabb()
+			var foot := box.get_center()
+			var low := box.position.y * Grid.cell_meters
+			var drive: bool = String(cells.get(Vector2i(floori(foot.x), floori(foot.z)), {}).get("avenue", "")) == "a"
+			if kind[0] == "Trunks":
+				trees += 1
+				check(not drive, "árvore na pista em %s" % foot)
+			elif low < 1.0:
+				check(not drive, "%s na pista em %s" % [kind[0], foot])
+			if kind[0] == "Poles" and low > 4.4 and foot.x > 0.0 and foot.x < 8.0 and absf(box.size.x - 0.24) < 0.05 and box.size.y > 0.4:
+				hung += 1
+				check(minf(foot.x, 8.0 - foot.x) > 1.7, "o semáforo pende sobre a faixa, não sobre a vaga: %.2f" % foot.x)
+	check(hung >= 2, "há semáforo nos dois sentidos da avenida (%d)" % hung)
+	check(trees > 0, "a avenida tem árvore")
+	street.free()

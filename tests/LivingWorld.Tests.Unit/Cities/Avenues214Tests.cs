@@ -69,7 +69,7 @@ public sealed class Avenues214Tests
             foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
                 CellCoord first = new(cell.X + dx, cell.Y + dy), second = new(cell.X + 2 * dx, cell.Y + 2 * dy);
-                if (streets.Contains(first)) continue;
+                if (streets.Contains(first) || world.Map.TryGetCell(first, out var beside) && beside.HasWater) continue; // na ponte, o parapeito
                 sides++;
                 if (Paved(first) && Paved(second)) walk++;
             }
