@@ -32,9 +32,11 @@ public class FireTests
         // a causa é a do motor: a taxa do dado faz o sorteio do dia pegar uma casa habitada; ninguém no teste acende nada
         var v = new FireWorlds(3, new FireRules { Causes = [new("lareira", FireCause.Heating, 1)] }, hours: 1);
         bool woke = false;
+        var lived = new HashSet<long>(); // #1428: a casa onde mora alguém na hora do sorteio; o primeiro fogo pode desalojar a família de dia, antes do que acorda quem dorme
         for (int day = 0; day < 40 && !woke; day++)
             for (int h = 0; h < 24 && !woke; h++)
             {
+                if (!v.Of(WorldEventKind.FireStarted).Any()) lived = [.. v.World.Households.Where(h => h.Dwelling is not null).Select(h => h.Dwelling!.Value.Value)];
                 v.Clock.Run(v.World, 1);
                 for (int step = 0; step < 12 && v.World.Fire!.Active.Count > 0 && !woke; step++)
                 {
@@ -49,7 +51,7 @@ public class FireTests
         var start = v.Of(WorldEventKind.FireStarted).First();
         Assert.Equal("building", start[3]);
         Assert.Equal("lareira", start[5]);
-        Assert.Contains(v.World.Households, h => h.Dwelling?.Value == long.Parse(start[4]));
+        Assert.Contains(long.Parse(start[4]), lived);
     }
 
     [Fact]

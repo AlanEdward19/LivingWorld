@@ -313,7 +313,7 @@ internal static class SnapshotTreeDiff
     private static List<string> KeysOf(JsonElement cur, Dictionary<string, ulong> baseKeys)
     {
         var keys = new List<string>(cur.GetPropertyCount());
-        using var known = baseKeys.Keys.GetEnumerator();
+        var known = baseKeys.Keys.GetEnumerator();
         bool more = known.MoveNext();
         foreach (var property in cur.EnumerateObject())
         {
@@ -321,8 +321,12 @@ internal static class SnapshotTreeDiff
             {
                 string name = property.Name;
                 if (!more || !baseKeys.ContainsKey(name)) { keys.Add(name); continue; }
-                do more = known.MoveNext(); while (more && known.Current != name);
-                if (!more) { keys.Add(name); continue; }
+                // procura à frente numa cópia: a chave que saiu e voltou ficou para trás, e as seguintes continuam com o texto da base
+                var ahead = known;
+                bool found;
+                do found = ahead.MoveNext(); while (found && ahead.Current != name);
+                if (!found) { keys.Add(name); continue; }
+                known = ahead;
             }
 
             keys.Add(known.Current);
@@ -355,18 +359,18 @@ internal static class SnapshotTreeDiff
 
         if (inPlace) return null;
 
-        var baseIndex = new Dictionary<string, int>(baseKeys.Count, StringComparer.Ordinal);
-        foreach (var key in baseKeys.Keys) baseIndex[key] = baseIndex.Count;
-
+        // as duas ordens andam juntas: um índice de todas as chaves (dezenas de milhares de laços) por causa de uma só que voltou custava meio megabyte
         var result = new HashSet<string>(StringComparer.Ordinal);
         bool pastStable = false;
-        int last = -1;
+        using var stable = baseKeys.Keys.GetEnumerator();
         foreach (var key in cur)
         {
-            if (!baseIndex.TryGetValue(key, out int at)) { pastStable = true; continue; }
-            if (!pastStable && at > last) { last = at; continue; }
+            if (!baseKeys.ContainsKey(key)) { pastStable = true; continue; }
+            while (!pastStable && stable.MoveNext())
+                if (string.Equals(stable.Current, key, StringComparison.Ordinal)) goto InOrder;
             pastStable = true;
             result.Add(key);
+        InOrder:;
         }
 
         return result;

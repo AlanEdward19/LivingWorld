@@ -61,6 +61,57 @@ public class PersonalRhythmTests
     private static LivingWorld.Domain.Economy.Workplace Farm(WorldState world) => world.Workplaces.First(w => w.LocationType.Id == 1);
     private static LivingWorld.Domain.Economy.Workplace Forge(WorldState world) => world.Workplaces.First(w => w.LocationType.Id == 2);
 
+    /// <summary>#1428: o temperamento anda o fim do turno, menos no corpo a que um jogador deu uma ordem. Soltar o corpo no meio do dia refaz o plano, como faria o mundo reaberto do save.</summary>
+    [Fact]
+    public void Releasing_a_body_rebuilds_the_plan_of_the_day()
+    {
+        var world = World();
+        var npc = Person(world, 1, Traits(conscientiousness: 0, impulsivity: 50, extroversion: 50), new ProfessionType(2));
+        npc.Hire(Forge(world).Id);
+        int free = Count(world, npc, ActionType.Work, 1);
+        Assert.True(free > 0);
+        npc.SetControlledAction(ActionType.Idle);
+        int ordered = Count(world, npc, ActionType.Work, 1);
+        Assert.Equal(free + 2, ordered);
+        npc.ReleaseController();
+        Assert.Equal(free, Count(world, npc, ActionType.Work, 1));
+    }
+
+    /// <summary>#1428: as horas que o indisciplinado tira do fim do turno viram convívio, e não horas parado em casa até a hora de sempre.</summary>
+    [Fact]
+    public void Who_leaves_the_shift_early_starts_the_evening_early()
+    {
+        var world = World();
+        var npc = Person(world, 1, Traits(conscientiousness: 0, impulsivity: 50, extroversion: 50), new ProfessionType(2));
+        npc.Hire(Forge(world).Id);
+        int work = Count(world, npc, ActionType.Work, 1), company = Count(world, npc, ActionType.Socialize, 1);
+        npc.SetControlledAction(ActionType.Idle); // o turno do lugar, sem o temperamento
+        Assert.Equal(work + 2, Count(world, npc, ActionType.Work, 1));
+        Assert.Equal(company - 2, Count(world, npc, ActionType.Socialize, 1));
+    }
+
+    /// <summary>#1428: a hora a mais de quem aspira a algo (#148) só conta depois do fim do turno do lugar. Quem larga cedo por falta de disciplina não a recebe sem fazer, e quem fica por
+    /// disciplina não recebe além da que queria.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(50, 1)]
+    [InlineData(100, 1)]
+    public void Only_hours_past_the_shift_of_the_place_are_paid_as_extra(int conscientiousness, int hours)
+    {
+        var world = World();
+        var npc = Person(world, 1, Traits(conscientiousness, impulsivity: 50, extroversion: 50), new ProfessionType(2));
+        npc.Hire(Forge(world).Id);
+        npc.MoveTo(Forge(world).Location, world.CurrentDate.TotalHours);
+        npc.SetAspiration(new LivingWorld.Domain.Cognition.Aspirations.AspirationState(long.MaxValue) { Id = "savings", ExtraHours = 1 });
+        long midnight = (world.CurrentDate.TotalHours / 24 + 1) * 24;
+        int start = First(world, npc, ActionType.Work), worked = Count(world, npc, ActionType.Work, 1);
+        Assert.True(worked > 0);
+        world.CurrentDate = world.CurrentDate.AddHours(midnight + start - world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.CountStay(world, npc, LivingWorld.Domain.Population.Body.LifeStage.Adult, (midnight + start + worked) * WorldMillis.PerHour);
+        Assert.Equal(hours * WorldMillis.PerHour, npc.Aspiration!.Stay?.UnpaidMs ?? 0);
+    }
+
     [Fact]
     public void Large_world_scenarios_have_no_global_hour_table_and_carry_the_rhythm_in_data()
     {
