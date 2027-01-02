@@ -137,9 +137,9 @@ public static partial class PlayerInteractions
                 if (goods.Any(g => g.Quantity > 0)) verbs.Add("buy");
                 if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && stall.Prices.GetValueOrDefault(new ResourceType(hands.ResourceId)) > 0) verbs.Add("sell");
                 if (CanSteal(world, npc) && Outsider(npc, stall) && goods.Any(g => g.Quantity > 0)) verbs.Add("steal");
+                if (Objects.MealsOut.ServesNow(world, npc, stall) is var (_, meal)) // #1505: comer ali, e não só levar para casa; vem primeiro: é o que se espera de um balcão que serve
+                    offers.Add(Offer(EateryKind, stall.Id.Value, Objects.Groceries.SignOf(world, stall), ["eat"], counter) with { Uses = [new OfferUse("eat", $"Comer aqui ({meal} moedas)", 0, null, false)] });
                 if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, counter, goods));
-                if (Objects.MealsOut.ServesNow(world, npc, stall) is var (_, meal)) // #1505: comer ali, e não só levar para casa
-                    offers.Add(Offer(EateryKind, stall.Id.Value, Objects.Groceries.PlaceName(world, stall), ["eat"], counter) with { Uses = [new OfferUse("eat", $"Comer aqui ({meal} moedas)", 0, null, false)] });
             }
 
         var socialCatalog = SocialInteractions.CatalogOf(world);

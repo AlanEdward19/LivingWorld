@@ -445,6 +445,8 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = LOOK_EVERY
 		_board()
+	elif rig != null and is_instance_valid(rig.following) and "npc_id" in rig.following: # quem joga senta no mesmo quadro em que embarca
+		_sit(int(rig.following.npc_id))
 	_ride(now, delta)
 
 
@@ -475,10 +477,15 @@ static func carries(world, id: int) -> bool:
 
 func _board() -> void:
 	for id in view.npcs.nodes:
-		if not riders.has(id) and _aboard(id):
-			var found: Variant = _nearest(view.npcs.nodes[id].position, riders.size())
-			if found != null:
-				riders[id] = found
+		_sit(id)
+
+
+func _sit(id: Variant) -> void:
+	if riders.has(id) or not view.npcs.nodes.has(id) or not _aboard(id):
+		return
+	var found: Variant = _nearest(view.npcs.nodes[id].position, riders.size())
+	if found != null:
+		riders[id] = found
 
 
 func _ride(now: float, delta: float) -> void:

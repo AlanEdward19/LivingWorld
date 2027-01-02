@@ -88,7 +88,7 @@ public static partial class PlayerGoals
             .OrderBy(p => Distance(c.Pose, p.Shop.Location)).ThenBy(p => p.Shop.Id.Value).FirstOrDefault();
         if (near.Serves is var (_, price) && (pantryAt is not { } at || Distance(c.Pose, at) > 2 * Math.Max(NearCells, Distance(c.Pose, near.Shop.Location)) && price * 4 <= wallet)
             && (pantryAt is not null || Stall() is not { } market || Distance(c.Pose, market.Location) > Distance(c.Pose, near.Shop.Location)))
-            return Go(c, LivingWorld.Simulation.Objects.Groceries.PlaceName(world, near.Shop), near.Shop.Location);
+            return Go(c, LivingWorld.Simulation.Objects.Groceries.SignOf(world, near.Shop), near.Shop.Location);
         if (pantryAt is { } shelf) return Go(c, "Despensa de casa", shelf);
         if (Stall() is { } seller) return Go(c, "Banca com comida", seller.Location);
         return c.KnownHome is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");

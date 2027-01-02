@@ -23,6 +23,7 @@ public static partial class PlayerWalk
     private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
+        bool dry = skirt && floor == 0 && !hops && !Wets(world, from) && !Wets(world, to); // #1505: a ponte fica ao lado: só entra no rio se não há caminho seco
         var own = npc.Interior?.Building;
         var seen = new Dictionary<CellCoord, (CellCoord By, int Steps)> { [from] = (from, 0) };
         var open = new PriorityQueue<(CellCoord Cell, int Steps), (int Whole, int Left, int Turn)>();
@@ -48,7 +49,7 @@ public static partial class PlayerWalk
                     int walked = steps + 1, left = Away(next, to);
                     if (seen.TryGetValue(next, out var before) && before.Steps <= walked || walked + left > (long)maxSteps) continue;
                     if (blocked?.Contains(next) == true || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
-                    if (skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
+                    if (dry && Wets(world, next) || skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
                         continue;
@@ -67,6 +68,10 @@ public static partial class PlayerWalk
         path.Reverse();
         return path;
     }
+
+    /// <summary>Água sem ponte nem calçada por cima: quem pisa se molha.</summary>
+    private static bool Wets(WorldState world, CellCoord cell) =>
+        world.Map.TryGetCell(cell, out var ground) && ground.HasWater && (world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) ?? GroundSurface.None) == GroundSurface.None;
 
     /// <summary>De trás para a frente: o lugar está cercado por todos os lados, e quem vem de longe não entra? Falso também quando o pedaço é grande demais para dizer depressa.</summary>
     private static bool Shut(WorldState world, BuildingId? own, int floor, CellCoord from, IEnumerable<CellCoord> ends, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, bool hops, Objects.ParkedCars cars)
