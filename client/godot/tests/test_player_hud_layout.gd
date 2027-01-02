@@ -523,7 +523,9 @@ func test_the_no_character_notice_is_compact_collapses_with_the_scene_and_stays_
 func test_the_no_character_notice_collapses_by_itself_and_closes_when_there_is_nothing_to_offer() -> void:
 	var app: Node = await _observer(SIZES[0])
 	var hud = app.player_hud
-	hud.return_button.visible = false # sem "Voltar como" (a pessoa possuída retomou a própria vida)
+	hud.own_character = {} # sem "Voltar como": ninguém espera o jogador (a pessoa possuída retomou a própria vida)
+	hud.away_body = {}
+	hud._sync_return()
 	hud.notice_seconds = 0.05
 	hud._lost("Você saiu. Rafael volta à rotina, em casa e no trabalho.")
 	check(hud.visible and hud.notice_open(), "abre com o texto")
