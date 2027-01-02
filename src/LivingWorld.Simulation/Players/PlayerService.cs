@@ -51,7 +51,8 @@ public sealed record PlayerCommandRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Push = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string?>? Slots = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Pitch = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -519,7 +520,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
-                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM, held: record.Held, cancel: record.Verb == PlayerService.HeldCancel, pace: record.Pace ?? 1).IsSuccess, // ADR-0073
+                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM, held: record.Held, cancel: record.Verb == PlayerService.HeldCancel, pace: record.Pace ?? 1, pitch: record.Pitch).IsSuccess, // ADR-0073
                 PlayerCommandKind.Charge when record.Verb is PlayerService.FocusOn or PlayerService.FocusOff => service.Focus(world, record.PlayerId, record.Verb == PlayerService.FocusOn).IsSuccess, // #1369
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,

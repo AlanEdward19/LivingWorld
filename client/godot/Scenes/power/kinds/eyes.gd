@@ -8,6 +8,8 @@ const HITS_AT_START := false
 const BOUNDS := 2.0
 const APART := 0.043 ## u entre o centro e cada olho, no boneco de escala 1
 const SPEED := 60.0
+const NECK := Vector2(1.1, 0.9) ## rad: quanto o pescoço vira e inclina
+const Room := preload("res://Scenes/power/power_room.gd")
 
 
 static func parts(fx) -> Array:
@@ -25,7 +27,7 @@ static func step(fx, _dt: float) -> void:
 	var on: float = fx.presence()
 	var flick: float = 1.0 + 0.12 * sin(fx.age * 23.0)
 	for i in 2:
-		var eye: Vector3 = fx.from + side * APART * unit * (-1.0 if i == 0 else 1.0)
+		var eye: Vector3 = _eye(fx, i, side, unit)
 		fx.put(i, eye)
 		fx.p0(i, Vector4(3.0, 0.24 * unit * fx.size() * flick, 0.05, 0.0))
 		fx.clock(i, 0.0, on)
@@ -45,6 +47,24 @@ static func step(fx, _dt: float) -> void:
 		fx.show_light(fx.to.lerp(fx.from, 0.12), on * 1.3 * flick, 3.0 + fx.width() * 8.0)
 	else:
 		fx.show_light(fx.from + Vector3(0, 0.05, 0), on * 0.5 * flick, 1.6 * unit)
+
+
+## #1361: o olho onde o rosto o desenha, com a cabeça de agora; a criatura e o corpo sem rosto ficam com o par em volta da boca do efeito.
+static func _eye(fx, i: int, side: Vector3, unit: float) -> Vector3:
+	var actor = fx.actor
+	if actor != null and is_instance_valid(actor) and actor.has_method("power_socket") and (actor.power == null or actor.power.creature == null):
+		return Room.at_of(actor) + actor.power_socket("eye_l" if i == 0 else "eye_r")
+	return fx.from + side * APART * unit * (-1.0 if i == 0 else 1.0)
+
+
+## #1361: a cabeça vira para onde o raio vai, até onde o pescoço deixa.
+static func turn(fx) -> void:
+	var head: Node3D = fx.actor.get("_head")
+	if head == null or not head.is_inside_tree():
+		return
+	var to: Vector3 = head.get_parent().global_transform.affine_inverse() * fx.aim - head.position
+	var flat := Vector2(to.x, to.z).length()
+	head.rotation = Vector3(clampf(-atan2(to.y, flat), -NECK.y, NECK.y), clampf(atan2(to.x, to.z), -NECK.x, NECK.x), 0.0)
 
 
 ## O clarão em volta dos dois raios e o que acontece onde eles batem.

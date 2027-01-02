@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 public enum PowerShotKind { Projectile, Beam, Burst }
 
 /// <summary>Um disparo: o tipo do dano, a velocidade (m/s; 0 = instantâneo), o alcance e o raio (m) e o dano cheio.</summary>
-public readonly record struct PowerShot(PowerShotKind Kind, string Type, double Mps, double RangeM, double RadiusM, int Damage);
+public readonly record struct PowerShot(PowerShotKind Kind, string Type, double Mps, double RangeM, double RadiusM, int Damage, double? PitchDeg = null);
 
 /// <summary>Agarrão ou atadura: alcance (m) e quanto prende quem tem a mesma força (ms).</summary>
 public readonly record struct PowerGrab(double RangeM, long HoldMs);
@@ -39,10 +39,10 @@ public abstract class ShotMechanic(string key, string format, PowerShotKind kind
     {
         var parsed = Shot.Parse(declaration);
         if (!parsed.IsSuccess) return Result<PreparedMutation?>.Fail(parsed.Error!);
-        return PowerShots.Refusal(ctx.World, ctx.Carrier, ctx.Target, ctx.Invocation.TargetCell, parsed.Value) is { } refused
+        return PowerShots.Refusal(ctx.World, ctx.Carrier, ctx.Target, ctx.Invocation.TargetCell, parsed.Value with { PitchDeg = ctx.Invocation.AimPitchDeg }) is { } refused
             ? Result<PreparedMutation?>.Fail(refused)
             : Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution => PowerShots.Begin(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target,
-                ctx.Invocation, declaration, parsed.Value with { Damage = CombatMechanic.DamageOf(parsed.Value.Damage, resolution) })));
+                ctx.Invocation, declaration, parsed.Value with { Damage = CombatMechanic.DamageOf(parsed.Value.Damage, resolution), PitchDeg = ctx.Invocation.AimPitchDeg })));
     }
 }
 
