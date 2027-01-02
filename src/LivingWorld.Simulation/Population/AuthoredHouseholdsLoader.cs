@@ -186,9 +186,9 @@ public static class AuthoredHouseholdsLoader
         AuthoredPersona? persona = null;
         if (o["Persona"] is { } hidden)
         {
-            if (hidden is not JsonObject h || h["Side"] is not JsonValue sv || !sv.TryGetValue(out string? side) || h["Name"] is not null && (h["Name"] is not JsonValue hv || !hv.TryGetValue(out string? _)))
-                return Result<AuthoredPerson>.Fail($"{at}.Persona: um objeto com Side e, se quiser, Name");
-            persona = new AuthoredPersona(side, h["Name"]?.GetValue<string>());
+            if (hidden is not JsonObject h || h["Side"] is not JsonValue sv || !sv.TryGetValue(out string? side) || h["Name"] is not null && (h["Name"] is not JsonValue hv || !hv.TryGetValue(out string? _)) || h["Spares"] is not null && (h["Spares"] is not JsonValue yv || !yv.TryGetValue(out bool _)))
+                return Result<AuthoredPerson>.Fail($"{at}.Persona: um objeto com Side e, se quiser, Name e Spares (true: prometeu não matar)");
+            persona = new AuthoredPersona(side, h["Name"]?.GetValue<string>(), h["Spares"]?.GetValue<bool>() ?? false);
             if (new LivingWorld.Simulation.Players.CharacterPersona(side, persona.Name).Problem() is { } wrong) return Result<AuthoredPerson>.Fail($"{at}.{wrong}");
         }
 

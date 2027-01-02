@@ -564,11 +564,12 @@ LAB, NEWS, COP, DESK, SCHOOL, CARE = ("corporacao", 25), ("redacao", 26), ("segu
 west = [
     [person("Beto Alencar", M, 24, EXPERT, traits={"Altruism": 90, "Conscientiousness": 44, "Agreeableness": 82, "Openness": 86, "Impulsivity": 62, "RiskAversion": 28, "Loyalty": 88}, look={"SkinTone": 34, "HairTone": 40, "Build": 44, "BodyFrame": 44}, Skills={"1": 30}, Holds=["frasco-do-raio?"])],
     [person("Zé Oeste", M, 56, COP, 0, {"Loyalty": 90, "Conscientiousness": 86}, {"HairTone": 84}), person("Irene Oeste", F, 25, NEWS, 1, {"Openness": 88, "Ambition": 80, "RiskAversion": 20}, Father=0)],
-    [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
+    [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30, "Altruism": 12}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
     couple(person("Jair Garrido", M, 74, traits={"Altruism": 92, "Conscientiousness": 84, "EmotionalStability": 88, "RiskAversion": 40, "Loyalty": 90}, look={"SkinTone": 30, "HairTone": 90, "Build": 42}, Skills={"1": 70}, Powers=["pe-de-raio-veterano?"]),
            person("Joana Garrido", F, 71, traits={"Loyalty": 92, "EmotionalStability": 80}, look={"HairTone": 90}), person("Judite Garrido", F, 42, CARE, 1, Mother=1, Father=0)),
     couple(person("Dora Meireles", F, 31, LAB, 1, {"Openness": 92}), person("Nilo Meireles", M, 33, NEWS)),
 ]
+# #1426: nem todo fora da lei mata. Com estes números vai-se até o fim (Geada, Fornalha, Ventania, Volteio, e o Poços lá em cima); quem rouba por vaidade, por graça ou por desespero tem os seus mais altos e para antes
 ROGUE = {"Altruism": 14, "RiskAversion": 16, "Ambition": 78, "Conscientiousness": 40, "Agreeableness": 24}
 
 
@@ -579,13 +580,13 @@ def outlaw(name, sex, age, mask, tool, career, traits=None, look=None):
 
 east = [
     [person("Francine Oeste", F, 45, ("caixa", 5), traits={"Loyalty": 84}), person("Valter Oeste", M, 18, ("lanchonete", 8), traits={"Impulsivity": 84, "Altruism": 86, "RiskAversion": 12}, look={"HairTone": 30, "Build": 46}, Mother=0, Powers=["pe-de-raio-novato?"])],
-    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("montadora", 140), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5))],
+    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("montadora", 140), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5), {"Agreeableness": 52, "Altruism": 46})],
     [outlaw("Mico Rocha", M, 44, "o Fornalha", "lanca-fornalha", ("siderurgia", 141), {"Impulsivity": 92, "EmotionalStability": 16}, {"Build": 64})],
     [outlaw("Marcos Ventura", M, 37, "o Senhor Ventania", "bastao-do-tempo", DESK)],
-    [outlaw("Samuel Prata", M, 34, "o Mestre do Reflexo", "espelho-de-reflexo", ("reparos", 4), {"Openness": 88})],
-    [outlaw("Tiago Jessé", M, 27, "o Pegadinha", "caixa-de-pegadinhas", ("vendas", 4), {"Extroversion": 94, "Openness": 84})],
+    [outlaw("Samuel Prata", M, 34, "o Mestre do Reflexo", "espelho-de-reflexo", ("reparos", 4), {"Openness": 88, "Agreeableness": 42, "Altruism": 40})],
+    [outlaw("Tiago Jessé", M, 27, "o Pegadinha", "caixa-de-pegadinhas", ("vendas", 4), {"Extroversion": 94, "Openness": 84, "Agreeableness": 60, "Altruism": 52})],
     [outlaw("Jorge Garoa", M, 39, "o Capitão Volteio", "bumerangue-volteio", ("comercio", 5))],
-    [outlaw("Franca Canedo", F, 22, "a Fúcsia", "luvas-de-ima", ("lanchonete", 8), {"EmotionalStability": 20, "Altruism": 40})],
+    [outlaw("Franca Canedo", F, 22, "a Fúcsia", "luvas-de-ima", ("lanchonete", 8), {"EmotionalStability": 20, "Agreeableness": 50, "Altruism": 60})],
 ]
 SIR = "Bruno Davi Elói Fábio Gael Hugo Igor Joel Kauã Lino Murilo Nélio Orlando Plínio Quirino Raul Sandro Túlio Ubirajara Vicente Wagner Xavier Yuri Zeno Aldo Bento Ciro Danilo Edson Flávio Gilberto Humberto".split()
 MISS = "Adélia Berta Carmem Dulce Elza Fátima Gilda Heloísa Irene Janete Kátia Lúcia Mônica Neide Odete Penha Queila Rosa Sueli Tânia Uiara Vera Wilma Xênia Yara Zilda Aurora Beatriz Cecília Diana Elisa Filomena".split()

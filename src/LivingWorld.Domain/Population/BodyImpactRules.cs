@@ -111,6 +111,9 @@ public sealed record ThrownBody(ThrownHow How, string Cause, long StartMs, long 
     /// <summary>#1361: o fato que alguém viu e pode contar (a armadilha armada); nulo = ninguém viu.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? News { get; init; }
 
+    /// <summary>#1426: o tipo de dano do disparo que o moveu (<see cref="ElementRules.Looks"/>); nulo fora disso. Só para dizer o que foi.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Element { get; init; }
+
     /// <summary>A velocidade que o impulso deu e a soma do que os choques do caminho ferem.</summary>
     public int Cmps { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Harm { get; init; }

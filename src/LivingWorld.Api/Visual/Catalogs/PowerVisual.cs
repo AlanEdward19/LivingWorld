@@ -68,7 +68,7 @@ public sealed record PowerVisual(
                 c.Strike is { } hit ? new PowerHitVisual(hit.X / 1000.0, hit.Y / 1000.0, hit.H / 1000.0) : null)).ToList();
         return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId ?? StudyKits.LookOf(world, npc),
             max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
-            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(carrier), StudyRobes.Of(world, npc), StudyVeil.Covers(world, npc));
+            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(world, carrier), StudyRobes.Of(world, npc), StudyVeil.Covers(world, npc));
     }
 
     /// <summary>#1505: a bordo do trem: só a altura do trilho; onde o trem está o cliente sabe pelo relógio.</summary>
@@ -98,15 +98,16 @@ public sealed record PowerVisual(
 }
 
 /// <summary>#1369: o que se vê de fora em quem está enfraquecido: <see cref="Strength"/> de 0 a 100 e, do que o atinge, o tipo mais forte (o cliente só o usa para a cor da luz).</summary>
-public sealed record PowerWeakVisual(string Type, int Strength)
+public sealed record PowerWeakVisual(string Type, int Strength, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null)
 {
     /// <summary>De quanto em quanto a força muda para quem olha: cada passo perto da pedra não vira uma mensagem.</summary>
     private const int Step = 5;
 
-    public static PowerWeakVisual? Of(ExtraordinaryCarrierState carrier)
+    public static PowerWeakVisual? Of(WorldState world, ExtraordinaryCarrierState carrier)
     {
-        if (carrier.Runtime?.WeakenedBy is { } silenced) return new(silenced, 100);
+        string? ColorOf(string type) => ThrownVisual.LookOf(world, type)?.Color;
+        if (carrier.Runtime?.WeakenedBy is { } silenced) return new(silenced, 100, ColorOf(silenced));
         return carrier.Runtime?.Weakened?.MaxBy(w => w.StrengthPm) is { StrengthPm: > 0 } strongest
-            ? new(strongest.Type, (int)Math.Ceiling(strongest.StrengthPm / 10.0 / Step) * Step) : null;
+            ? new(strongest.Type, (int)Math.Ceiling(strongest.StrengthPm / 10.0 / Step) * Step, ColorOf(strongest.Type)) : null;
     }
 }

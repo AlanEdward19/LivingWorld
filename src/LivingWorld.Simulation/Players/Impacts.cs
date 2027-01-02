@@ -90,14 +90,14 @@ public static class Impacts
     /// <summary>O golpe de perto, ou o projétil que acertou: do agressor (ou de <paramref name="from"/>) para a vítima, pelo dano que passou.</summary>
     /// <param name="bare">A briga de mãos: empurra no limite do corpo de quem bate, e só a força de um poder tira alguém do chão.</param>
     internal static void Struck(WorldState world, TickContext ctx, Npc by, Npc victim, double harm, string cause, bool defended, (double X, double Y)? from = null,
-        bool bare = false)
+        bool bare = false, string? element = null)
     {
         if (world.Players.Impact is not { } rules || harm <= 0 || !victim.IsAlive) return;
         var (ax, ay) = from ?? PlayerCombat.Where(world, by);
         var (bx, by_) = PlayerCombat.Where(world, victim);
         double force = harm * rules.MomentumPerHarm, strong = bare ? AttributeMechanic.StrengthMultiplier(world, by) : 1;
         if (bare && rules.BlowMps is { } most) force = Math.Min(force, most * Math.Max(1, strong) * MassKg(world, BearerOf(world, victim) ?? victim)); // #1383: ninguém voa com um soco comum
-        Push(world, ctx, victim, bx - ax, by_ - ay, force, cause, by, defended, lifts: !bare || strong > 1 || rules.BlowMps is null);
+        Push(world, ctx, victim, bx - ax, by_ - ay, force, cause, by, defended, lifts: !bare || strong > 1 || rules.BlowMps is null, element: element);
     }
 
     /// <summary>A explosão empurra para fora do centro quem ela alcança, até <see cref="BodyImpactRules.BlastReach"/> raios; o que está de pé entre os dois abriga.
@@ -180,7 +180,7 @@ public static class Impacts
     /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
-        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null, double? eases = null)
+        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null, double? eases = null, string? element = null)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -209,7 +209,7 @@ public static class Impacts
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));
         if (how == ThrownHow.Stagger)
         {
-            if (world.FineTime && was is null) Keep(world, ctx, npc, new ThrownBody(how, cause, now, now, now + StaggerMs, 0, 0, []) { By = by?.Id.Value, Cmps = Cm(mps), WayX = wayX, WayY = wayY });
+            if (world.FineTime && was is null) Keep(world, ctx, npc, new ThrownBody(how, cause, now, now, now + StaggerMs, 0, 0, []) { By = by?.Id.Value, Cmps = Cm(mps), WayX = wayX, WayY = wayY, Element = element });
             return;
         }
         var start = from is { } let ? (let.X, let.Y) : PlayerCombat.Where(world, npc);
@@ -241,6 +241,7 @@ public static class Impacts
             By = by?.Id.Value,
             Unseen = unseen,
             News = news,
+            Element = element,
             Cmps = Cm(mps),
             Harm = (int)Math.Round(harm),
             ShockCmps = Cm(worst),
