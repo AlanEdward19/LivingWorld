@@ -43,6 +43,9 @@ public sealed record PlaneWear(string Line, int WearPm, long ServicedDay);
 /// <summary>#1369: como uma emergência acabou, na frase que o povo conta. <see cref="Good"/>: ninguém se perdeu.</summary>
 public sealed record EmergencyEnd(long Id, string Kind, long AtMs, int X, int Y, string Text, bool Good);
 
+/// <summary>#1426: quando levaram a gaveta deste lugar pela última vez: ela enche de novo aos poucos, e o lugar fica alerta.</summary>
+public sealed record RobbedTill(long Shop, long AtMs);
+
 public sealed record EmergencyLedger
 {
     private const int Told = 12;
@@ -52,6 +55,8 @@ public sealed record EmergencyLedger
     public IReadOnlyList<PlaneWear> Planes { get; init; } = [];
     public IReadOnlyList<EmergencyEnd> Ends { get; init; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<RobbedTill>? Robbed { get; init; }
+
     public EmergencyScene? Find(long id)
     {
         foreach (var scene in Scenes) if (scene.Id == id) return scene;
@@ -60,5 +65,6 @@ public sealed record EmergencyLedger
 
     internal EmergencyLedger Put(EmergencyScene scene) => this with { NextId = Math.Max(NextId, scene.Id + 1), Scenes = [.. Scenes.Where(s => s.Id != scene.Id).Append(scene).OrderBy(s => s.Id)] };
     internal EmergencyLedger Close(EmergencyScene scene, EmergencyEnd? end) => this with { Scenes = [.. Scenes.Where(s => s.Id != scene.Id)], Ends = end is null ? Ends : [.. Ends.Append(end).TakeLast(Told)] };
+    internal EmergencyLedger Put(RobbedTill hit) => this with { Robbed = [.. (Robbed ?? []).Where(r => r.Shop != hit.Shop).Append(hit).OrderBy(r => r.Shop)] };
     internal EmergencyLedger Put(PlaneWear plane) => this with { Planes = [.. Planes.Where(p => p.Line != plane.Line).Append(plane).OrderBy(p => p.Line, StringComparer.Ordinal)] };
 }

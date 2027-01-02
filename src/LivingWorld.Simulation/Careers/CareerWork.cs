@@ -890,6 +890,10 @@ public static class CareerWork
         return sum;
     }
 
+    /// <summary>#1426: a folha de um dia deste lugar, pelos cargos do livro; zero sem cargos.</summary>
+    internal static double DayPayOf(WorldState world, Workplace shop) =>
+        world.Careers is { } ledger && CatalogOf(world) is { } catalog ? WeeklyWages(ledger, catalog, shop.Id.Value) / (double)Math.Max(1, catalog.Rules.WeekDays) : 0;
+
     /// <summary>#694: o posto com encomenda de fora traz a moeda do próprio salário (o preço da peça cobre as horas): abre com o caixa de duas semanas dele, não com a folga da folha inteira, e só sai quando o caixa não paga a semana seguinte. Sem isto a loja sem caixa não chamava
     /// de volta quem a tiraria do buraco.</summary>
     private static bool EarnsItsWage(CareerDef def) => def.Workshop?.Orders is not null;
