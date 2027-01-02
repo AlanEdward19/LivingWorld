@@ -84,11 +84,11 @@ public static class DoubleLife
     public static string? NameProblem(string? name) => name is null ? null : name.Trim().Length is < 2 or > MaxName || name.Any(c => char.IsControl(c) || c == '|') ? $"o nome tem de 2 a {MaxName} letras" : null;
 
     /// <summary>Passa a ter outra vida. Sem nome escolhido, o povo lhe dá um, com o nome da cidade.</summary>
-    internal static void Begin(WorldState world, Npc npc, string side, string? name)
+    internal static void Begin(WorldState world, Npc npc, string side, string? name, bool spares = false)
     {
         string[] some = side == HiddenLife.Outlaw ? OutlawNames : VigilantNames;
         string called = string.IsNullOrWhiteSpace(name) ? $"{some[npc.Id.Value % some.Length]} de {world.Cities.FirstOrDefault(c => c.Id == npc.City)?.Name ?? "longe"}" : name.Trim();
-        world.SetDoubleLife(LifeOf(world, npc) with { Name = called, Side = side == HiddenLife.Outlaw ? HiddenLife.Outlaw : HiddenLife.Vigilant });
+        world.SetDoubleLife(LifeOf(world, npc) with { Name = called, Side = side == HiddenLife.Outlaw ? HiddenLife.Outlaw : HiddenLife.Vigilant, Spares = spares });
     }
 
     internal static void Offers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)

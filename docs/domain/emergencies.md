@@ -21,7 +21,7 @@ Uma vez por dia, um sorteio semeado por adulto. Só quem cai abaixo do teto tem 
 propensão à violência, a dureza (o contrário do altruísmo) e o que falta para o medo da guarda (a mesma dissuasão do furto). Quem é conduzido por jogador nunca entra por sorteio.
 
 O caráter e a família freiam de verdade (#1426, `Crime/Conscience.cs`), com a mesma conta para todos. Quem é muito altruísta, ou honesto (responsável e cordato), ou leal com a família em casa não
-toma nada de ninguém por aperto comum: pesa a partir de 50 em 100 e fecha a porta em 75. Ter só menos que os outros, sem faltar nada, não move quem não é frio. Em vez do assalto, pede aos seus, e o parente ou amigo que pode e quer dá do que lhe sobra; sem isso, restam
+toma nada de ninguém por aperto comum: pesa a partir de 50 em 100 e fecha a porta em 75. Ter só menos que os outros, sem faltar nada, não move quem não é frio. Em vez do assalto, pede aos seus, e o parente ou amigo que pode e quer dá do que lhe sobra (uma vez por semana); sem isso, restam
 as saídas de sempre: a esmola, a procura de trabalho e, na fome, o furto de comida. Só um filho passando fome abre a porta para ele, e rara (2% da chance). Quem é frio com os outros fica como estava,
 mesmo leal aos seus, e o mascarado fora da lei também: já escolheu essa vida.
 

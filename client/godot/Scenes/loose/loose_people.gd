@@ -75,7 +75,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	state.solids = [] as Array[AABB]
 	state.done = 0.0
 	state.off = Vector3.ZERO
-	if path.how == "stagger": # #1460: só balança: o motor não manda trajeto (x e y zerados), e segui-lo levava a pessoa golpeada para a origem do mapa
+	if path.how in ["stagger", "hold"]: # #1460: só balança: o motor não manda trajeto (x e y zerados), e segui-lo levava a pessoa golpeada para a origem do mapa
 		state.off = Vector3.ZERO
 		state.waits = false
 		actor.routed = false
@@ -188,7 +188,7 @@ func _let_loose(state: Dictionary) -> void:
 func _move(id: int, state: Dictionary, dt: float, now_ms: float) -> void:
 	var a = state.actor
 	var path: Dictionary = state.path
-	if path.how == "stagger":
+	if path.how in ["stagger", "hold"]:
 		_sway(state, now_ms)
 		if now_ms >= path.up:
 			forget(id)

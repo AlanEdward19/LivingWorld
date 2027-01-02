@@ -10,7 +10,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Crime;
 
-/// <summary>#1426: o caráter e os laços como freio, iguais para todo mundo: quanto a pessoa se recusa a tomar dos outros, o que ela tenta antes, e quanto segura a mão quem tem força fora do comum.
+/// <summary>#1426: o caráter e os laços como freio, iguais para todo mundo: quanto a pessoa se recusa a tomar dos outros, e o que ela tenta antes. Quanto segura a mão é de <see cref="LivingWorld.Simulation.Players.Mercy"/>.
 /// Os frios ficam como sempre foram.</summary>
 internal static class Conscience
 {
@@ -20,6 +20,8 @@ internal static class Conscience
     private const double StarvingChild = 0.5, LastResort = 0.02;
     /// <summary>Dias de comida e água que a ajuda dos seus cobre, e que quem ajuda guarda para cada um da casa dele.</summary>
     private const int ReliefDays = 7, KeepDays = 14;
+    /// <summary>De quantos em quantos dias a mesma pessoa pede: a ajuda cobre uma semana, e ninguém bate todo dia na porta dos seus.</summary>
+    private const int AskEveryDays = 7;
     /// <summary>O afeto a partir do qual quem não é parente é um dos seus.</summary>
     private const double Close = 50;
 
@@ -74,7 +76,10 @@ internal static class Conscience
         long mouths = npc.Household is { } id && world.FindHousehold(id) is { } home ? Math.Max(1, home.Members.Count) : 1;
         long due = world.Credit?.Loans.Find(l => l.Borrower == npc.Id.Value && l.Balance > 0 && l.Missed > 0) is { } loan ? Math.Min(loan.Installment, loan.Balance) : 0;
         long missing = Math.Max(due, mouths * day * ReliefDays) - npc.Wallet.Amount;
-        if (missing <= 0) return 0;
+        if (missing <= 0 || world.Emergencies is not { } ledger) return 0;
+        long today = ctx.CurrentTick / world.Calendar.HoursPerDay;
+        foreach (var asked in ledger.Asked ?? []) if (asked.Npc == npc.Id.Value && today - asked.Day < AskEveryDays) return 0;
+        world.SetEmergencies(ledger.Put(new AskedOwn(npc.Id.Value, today), AskEveryDays));
         var own = new SortedDictionary<long, Npc>();
         foreach (var kin in Violence.KinOf(world, npc)) own[kin.Id.Value] = kin;
         foreach (var target in world.RelationshipTargetsOf(npc.Id))
@@ -101,16 +106,4 @@ internal static class Conscience
 
     private static double Likes(WorldState world, Npc who, Npc whom) =>
         world.Relationships.TryGetValue(new RelationshipKey(who.Id, whom.Id), out var bond) ? bond.Affection : 0;
-
-    /// <summary>A força com que o golpe sai. Quem tem força fora do comum sabe que tem: gente de bem bate como uma pessoa qualquer; o cruel, ou quem odeia aquele ali, não segura nada. Contra quem
-    /// aguenta o golpe não há o que segurar, e quem tem a força de todo mundo bate como sempre. Quem um jogador conduz decide por si.</summary>
-    /// <param name="full">A força relativa com tudo (músculo, poder e o que a vítima aguenta).</param>
-    internal static double Measured(WorldState world, Npc aggressor, Npc victim, double full, long now)
-    {
-        if (full <= 1 || aggressor.ControllerId is not null || AttributeMechanic.StrengthMultiplier(world, aggressor) <= 1) return full;
-        var p = aggressor.Personality;
-        double kind = Math.Clamp(((p.Altruism + p.Agreeableness) / 2.0 - 30) / 25.0, 0, 1);
-        double hate = world.Crime?.GrudgeOf(aggressor.Id.Value, victim.Id.Value) is { } grudge ? Violence.Intensity(world.CrimeRules!.Violence, grudge, now, world.Calendar.HoursPerDay) / 100.0 : 0;
-        return full + (1 - full) * kind * (1 - hate);
-    }
 }

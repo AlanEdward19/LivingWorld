@@ -50,8 +50,9 @@ public sealed record CharacterRole(string Kind = CharacterRole.Newcomer, long? R
     public static bool NeedsVia(string kind) => kind is Grandchild or Nephew or Uncle or Cousin or SiblingInLaw or ChildInLaw or StepParent;
 }
 
-/// <summary>#1369: chega já com uma vida dupla: <see cref="HiddenLife.Vigilant"/> ou <see cref="HiddenLife.Outlaw"/>, e o nome do mascarado (nulo: o povo lhe dá um).</summary>
-public sealed record CharacterPersona(string Side, string? Name = null)
+/// <summary>#1369: chega já com uma vida dupla: <see cref="HiddenLife.Vigilant"/> ou <see cref="HiddenLife.Outlaw"/>, e o nome do mascarado (nulo: o povo lhe dá um); <see cref="Spares"/>: prometeu não matar.</summary>
+public sealed record CharacterPersona(string Side, string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Spares = false)
 {
     public string? Problem() => Side is not (HiddenLife.Vigilant or HiddenLife.Outlaw) ? $"persona.side: use {HiddenLife.Vigilant} ou {HiddenLife.Outlaw}"
         : DoubleLife.NameProblem(Name) is { } wrong ? $"persona.name: {wrong}" : null;

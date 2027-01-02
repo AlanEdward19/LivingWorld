@@ -8,12 +8,11 @@ using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Emergencies;
-using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
 namespace LivingWorld.Tests.Unit.Crime;
 
-/// <summary>#1426: o caráter e os laços pesam de verdade no assalto, na força do golpe e em ir embora do mundo; a mesma conta para todo mundo.</summary>
+/// <summary>#1426: o caráter e os laços pesam de verdade no assalto e em ir embora do mundo; a mesma conta para todo mundo.</summary>
 public class Conscience1426Tests
 {
     private static Personality Who(int altruism, int agreeable = 50, int conscientious = 50, int loyal = 50) =>
@@ -96,27 +95,24 @@ public class Conscience1426Tests
         Assert.Equal(1, Conscience.Yields(world, Add(world, Who(5)), hungry: true, 0)); // o frio não muda
     }
 
-    private const string Strong = "forte";
-
-    private static double Blow(Personality personality, double full, double power = 30, int grudge = 0, bool player = false)
-    {
-        var a = PowerArena.Of(5, PowerArena.Power(Strong, $"\"attribute.strength:{power}\"", "Passive"), Strong, player: player);
-        a.World.UseCrime(CrimeRules.Default);
-        a.Hero.RewritePersonality(personality);
-        long now = a.World.CurrentDate.TotalHours;
-        if (grudge > 0) Violence.AddGrudge(a.World, a.Hero.Id.Value, a.Other.Id.Value, "vinganca", grudge, now);
-        return Conscience.Measured(a.World, a.Hero, a.Other, full, now);
-    }
-
+    /// <summary>Pede aos seus uma vez por semana, e não todo dia em que aperta.</summary>
     [Fact]
-    public void Who_is_far_too_strong_holds_back_unless_cruel_or_full_of_hate()
+    public void Who_asks_his_own_does_not_ask_again_for_a_week()
     {
-        Assert.Equal(1, Blow(Who(92, 82), 30), 3);
-        Assert.Equal(30, Blow(Who(0, 20), 30), 3);
-        Assert.InRange(Blow(Who(92, 82), 30, grudge: 90), 20, 30);
-        Assert.Equal(0.6, Blow(Who(92, 82), 0.6), 3); // contra quem aguenta, vai com o que tem
-        Assert.Equal(2, Blow(Who(92, 82), 2, power: 1), 3); // a força de todo mundo: nada muda
-        Assert.Equal(30, Blow(Who(92, 82), 30, player: true), 3); // quem joga decide
+        var world = New(seed: 7);
+        world.UseEmergencies(new EmergencyRules());
+        var npc = Add(world, Who(92));
+        var mother = Add(world, Who(100), 5000, sex: Sex.Female, age: 50);
+        typeof(Npc).GetProperty(nameof(Npc.MotherId))!.SetValue(npc, mother.Id);
+        var days = new List<int>();
+        for (int day = 0; day < 21; day++)
+        {
+            npc.TryDebitWallet(npc.Wallet);
+            if (Conscience.AskOwn(world, Ctx(world), npc) > 0) days.Add(day);
+            world.CurrentDate = world.CurrentDate.AddHours(24);
+        }
+        Assert.Equal([0, 7, 14], days);
+        Assert.Single(world.Emergencies!.Asked!);
     }
 
     [Fact]

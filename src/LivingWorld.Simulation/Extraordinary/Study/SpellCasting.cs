@@ -83,6 +83,16 @@ internal static class SpellCasting
         return null;
     }
 
+    /// <summary>#1426: a chance de acertar o feitiço de duelo que tem pronto e alcança <paramref name="target"/> agora, e que poderia lançar diante de quem está olhando; 0 se nenhum. Só lê.</summary>
+    internal static double Dueling(WorldState world, TickContext ctx, Npc npc, Npc target) =>
+        world.PowerStudy is not null && StudyPeople.Rules(world) is { } rules && StudyPeople.Folk(world, rules, npc) && !(npc.Health > 40 && StudySecrets.Outsiders(world, rules, npc).Count > 0)
+            ? Math.Max(Lands(world, ctx, rules, npc, target, SpellMoveMechanic.Key), SpellActs.Armed(world, target) ? Lands(world, ctx, rules, npc, target, SpellDisarmMechanic.Key) : 0) : 0;
+
+    private static double Lands(WorldState world, TickContext ctx, PowerStudyRules rules, Npc npc, Npc target, string effect) =>
+        Ready(world, ctx, npc, effect) is { } power && PowerEffects.Find(world, power)!.Effects.First(e => e.StartsWith(effect, StringComparison.Ordinal)).Split(':') is var parts
+        && (parts.Length < 2 || !double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out double reach) || SpellActs.ReachRefusal(world, npc, target, reach) is null)
+            ? 1 - MissPm(world, npc, rules.Spells.First(s => s.Power == power)) / 1000.0 : 0;
+
     /// <summary>O duelo do NPC: ergue a proteção, tira a peça da mão do outro ou o empurra. Falso = luta como qualquer um. Quem não corre perigo não faz isso diante de quem não pode saber.</summary>
     internal static bool Duel(WorldState world, TickContext ctx, Npc npc, Npc target)
     {
