@@ -11,6 +11,7 @@ const Toasts := preload("res://Scenes/toasts.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const StairClimb := preload("res://Scenes/stairs/stair_climb.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
+const CombatStance := preload("res://Scenes/combat_stance.gd") ## #1446
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
@@ -2633,6 +2634,11 @@ var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na p
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)
 var _guard_busy := false
+const GUARD_RETRY_MS := 120
+var _guard_up := false ## #1446: o motor está com a guarda segurada
+var _guard_spent := false ## o motor a recusou: não insiste até o próximo aperto
+var _guard_renew_at := 0 ## ms do cliente do próximo sinal de que o botão segue apertado
+var stance := CombatStance.new() ## #1446
 var _block_held := false ## botão direito ou F segurados: renova a guarda quando o motor deixa
 var _tap_key := -1 ## duplo toque de direção esquiva: a última direção tocada e quando
 var _tap_at := -1_000_000
@@ -3686,6 +3692,7 @@ func strike(target: int) -> void:
 		return
 	if response.ok:
 		_foes[target] = Time.get_ticks_msec()
+		stance.fight(Time.get_ticks_msec())
 	if response.ok and response.body is Dictionary:
 		var body: Dictionary = response.body
 		if not swung:
@@ -3706,11 +3713,18 @@ func strike(target: int) -> void:
 	warning.emit(CombatView.refusal_text(response.status, response.body, "O golpe não saiu"))
 
 
+## #1446: armado e sem ninguém na mira: o braço vai no ar, e nada mais acontece.
+func swing() -> void:
+	if is_active and not _busy and combat.strike_ready(Time.get_ticks_msec()) and stance.swing(Time.get_ticks_msec()):
+		struck.emit(-1)
+
+
 ## #234: lê o `pose.combat` (de qualquer resposta com pose): recarga, guarda, alcance e golpes recebidos novos.
 func note_combat(pose: Dictionary) -> void:
 	for event in combat.note_pose(pose, Time.get_ticks_msec()):
 		incoming.emit(String(event.outcome), int(event.damage), int(event.by))
 		_foes[int(event.by)] = Time.get_ticks_msec()
+		stance.fight(Time.get_ticks_msec())
 		note_fight()
 		if event.outcome == "Hit":
 			_body_clock = BODY_EVERY # a saúde mudou: a barra lê já
@@ -3725,7 +3739,7 @@ func note_fight() -> void:
 
 ## A guarda que vale agora no corpo ("" quando a janela do motor acabou); avisa o app só quando muda.
 func _sync_guard() -> void:
-	var now := "" if not combat.guarding(Time.get_ticks_msec()) else combat.guard
+	var now := combat.guard if combat.guarding(Time.get_ticks_msec()) else ("Stance" if stance.armed else "")
 	if now != _guard_shown:
 		_guard_shown = now
 		guard_changed.emit(now)
@@ -3749,7 +3763,7 @@ func fighting() -> bool:
 
 ## #1361: clicar numa pessoa golpeia? Com a guarda erguida, sempre; sem ela, só quem está na briga. Correr nunca vira golpe.
 func click_strikes(id: int) -> bool:
-	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
+	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or stance.armed or fights_with(id))
 
 
 ## #1446: a guarda está erguida (segurada) agora.
@@ -3784,7 +3798,9 @@ func use_in_hand(chosen := false) -> bool:
 
 func _raise_guard() -> void:
 	_block_held = true
-	block()
+	_guard_spent = false
+	if combat.guard_ready(Time.get_ticks_msec()): # #1446: senão o `_hold_guard` a ergue assim que o motor deixa
+		block()
 	if not guard_told and (settings == null or int(settings.lessons.get("strike", 0)) == 0):
 		guard_told = true
 		warning.emit("Guarda erguida: clique numa pessoa para golpear.")
@@ -3805,8 +3821,9 @@ func _defend(kind: String) -> void:
 		return
 	_guard_busy = true
 	var response: Dictionary
+	var held := kind == "block" and _block_held # #1446
 	if kind == "block": # #250: cada chamada com o seu await (um `await (a() if x else b())` chama a corrotina sem await e a engine acusa o erro)
-		response = await api.player_block(player_id)
+		response = await api.player_block(player_id, true if held else null)
 	else:
 		response = await api.player_dodge(player_id)
 	_guard_busy = false
@@ -3815,11 +3832,21 @@ func _defend(kind: String) -> void:
 	if response.ok and response.body is Dictionary:
 		var body: Dictionary = response.body
 		note_combat(body.get("pose", body) if body.get("pose", body) is Dictionary else body)
+		if held:
+			_guard_renew_at = Time.get_ticks_msec() + maxi(GUARD_RETRY_MS, int(combat.guard_left_ms(Time.get_ticks_msec()) / 2.0 / maxf(1.0, _time_scale())))
+			if _guard_up:
+				return # só renovou: o corpo já está de guarda
+			_guard_up = true
 		defended.emit("Block" if kind == "block" else "Dodge")
 		note_fight()
 	elif response.status == 404:
 		_lost_control()
 	else:
+		if held and response.status == 409 and "recupera" in str(response.body):
+			combat.guard_wait(Time.get_ticks_msec(), GUARD_RETRY_MS) # a recarga acaba já: o botão segue apertado, ela sobe sozinha
+			return
+		if held:
+			_guard_spent = true # o corpo não a sustenta (ou o motor não deixa): ela cai, e quem joga aperta de novo
 		refused.emit()
 		warning.emit(CombatView.refusal_text(response.status, response.body, "A defesa não saiu"))
 
@@ -3838,6 +3865,9 @@ func combat_input(event: InputEvent) -> bool:
 	if PlayPrefs.down(event, "dodge"):
 		dodge()
 		return true
+	if PlayPrefs.down(event, "stance"):
+		stance.toggle()
+		return true
 	if PlayPrefs.tap_dodge and event is InputEventKey and event.pressed and PlayPrefs.step_keys().has(event.keycode):
 		var now := Time.get_ticks_msec()
 		if event.keycode == _tap_key and now - _tap_at <= DOUBLE_TAP_MS:
@@ -3855,6 +3885,8 @@ func _reset_combat() -> void:
 	run = RunIntent.new()
 	pad = PadPlay.new()
 	_block_held = false
+	_guard_up = false
+	stance.drop()
 	_tap_key = -1
 	if _guard_shown != "":
 		_guard_shown = ""
@@ -3864,14 +3896,27 @@ func _reset_combat() -> void:
 		frame.focus.reset()
 
 
-## Segurando a guarda: quando a janela acaba e o motor deixa, renova (o corpo continua protegido enquanto o jogador segura).
+## #1446: segurando, a guarda fica de pé sem buraco: o motor a mantém, e o cliente só lhe diz de tempos em tempos que o botão segue apertado. Soltou, baixa na hora.
 func _hold_guard() -> void:
+	stance.tick(Time.get_ticks_msec(), body_keys_off() or body_asleep or busy.active())
 	_sync_guard()
+	if _guard_up and (_guard_spent or not _block_held) and not _guard_busy:
+		_lower_guard()
 	if body_keys_off(): # #924: a guarda não se renova; solta com a janela aberta (que come o aviso da tecla), não volta ao fechar
+		_guard_renew_at = 0 # #1446: fechou a janela com o botão ainda apertado: renova já
 		_block_held = _block_held and (PlayPrefs.held("block") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or pad.guards)
 		return
-	if _block_held and not _guard_busy and not combat.guarding(Time.get_ticks_msec()) and combat.guard_ready(Time.get_ticks_msec()):
+	if _block_held and not _guard_spent and not _guard_busy and combat.guard_ready(Time.get_ticks_msec()) and (not _guard_up or Time.get_ticks_msec() >= _guard_renew_at):
 		block()
+
+
+func _lower_guard() -> void:
+	_guard_up = false
+	_guard_busy = true
+	var response: Dictionary = await api.player_block(player_id, false)
+	_guard_busy = false
+	if is_active and response.ok and response.body is Dictionary:
+		note_combat(response.body.get("pose", response.body) if response.body.get("pose", response.body) is Dictionary else response.body)
 
 
 func logout() -> void:

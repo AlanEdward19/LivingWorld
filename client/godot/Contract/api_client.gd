@@ -434,8 +434,10 @@ func player_dodge(player_id: String) -> Dictionary:
 
 
 ## #234: bloqueio (segurar a guarda): deixa passar só parte do golpe; 409 na recarga.
-func player_block(player_id: String) -> Dictionary:
-	var response: Dictionary = await _player_command({"command": "block"}, "POST", "/players/%s/block" % player_id.uri_encode(), {})
+## #1446: `held` verdadeiro = quem joga segura o botão (ergue ou renova, sem recarga); falso = soltou; nulo = a janela curta.
+func player_block(player_id: String, held = null) -> Dictionary:
+	var said := {} if held == null else {"held": held}
+	var response: Dictionary = await _player_command({"command": "block"}.merged(said), "POST", "/players/%s/block" % player_id.uri_encode(), said)
 	return _checked("/players/block", {"status": response.status, "body": response.body}, "")
 
 

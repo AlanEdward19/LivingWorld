@@ -20,6 +20,7 @@ const ACTIONS: Array[Array] = [
 	["camera", "Câmera 1ª/3ª pessoa (segure: outro ombro)", KEY_C, PLAY], ["cursor", "Prender/soltar o cursor", MOUSE_CODE + MOUSE_BUTTON_MIDDLE, PLAY],
 	["strike", "Golpe", KEY_NONE, PLAY], ["block", "Bloquear (segurar)", KEY_NONE, PLAY], # #1361: do mouse; a tecla é de quem quiser pôr uma
 	["dodge", "Esquivar", KEY_CTRL, PLAY],
+	["stance", "Posição de combate", KEY_Q, PLAY], # #1446
 	["power", "Roda de poderes", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
 	["slow_time", "Câmera lenta (sem tecla: um toque na de concentrar)", KEY_NONE, PLAY], # #1369
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
@@ -96,7 +97,7 @@ const GROUPS: Array[Array] = [
 	["Abrir", ["map", "phone", "buy"]],
 	["Barra de atalhos", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_9", "slot_next", "slot_prev"]],
 	["Tempo", ["speed_0", "speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6", "speed_7", "speed_8", "speed_9", "speed_10", "speed_11", "time_up", "time_down"]],
-	["Briga", ["block", "strike", "dodge"]],
+	["Briga", ["stance", "block", "strike", "dodge"]],
 	["Poderes (para quem os tem)", ["power", "charge", "slow_time", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
 	["Sempre", ["zoom_in", "zoom_out", "zoom_hold", "help"]],

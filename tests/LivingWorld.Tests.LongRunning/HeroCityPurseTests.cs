@@ -63,7 +63,8 @@ public class HeroCityPurseTests(ITestOutputHelper output)
 
     private static long Purse(WorldState world) => world.Cities.Sum(c => c.Treasury.Amount);
 
-    private static long Coins(WorldState world) => Purse(world) + world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount);
+    private static long Coins(WorldState world) => Purse(world) + world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
+        + (world.Organizations?.All.Sum(o => o.Treasury.Amount) ?? 0); // #1504: o caixa das famílias do crime também é moeda da cidade
 
     private sealed class Hungry : IWorldEventSink
     {
