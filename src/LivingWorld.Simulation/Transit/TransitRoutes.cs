@@ -38,6 +38,18 @@ internal static class TransitRoutes
     /// <summary>Nada que não sai do lugar fechou o caminho, e as paradas continuam de pé na rua.</summary>
     private static bool Passes(CarBays.Lot lot, CarGround.Body body, TransitRoute route)
     {
+        if (Passed.TryGetValue(route.Points, out var seen) && ReferenceEquals(seen.Lot, lot) && seen.Body == body) return true; // o mesmo chão de ontem
+        if (!Fits(lot, body, route)) return false;
+        Passed.AddOrUpdate(route.Points, new Seen(lot, body));
+        return true;
+    }
+
+    private sealed record Seen(CarBays.Lot Lot, CarGround.Body Body);
+
+    private static readonly ConditionalWeakTable<IReadOnlyList<CellCoord>, Seen> Passed = new();
+
+    private static bool Fits(CarBays.Lot lot, CarGround.Body body, TransitRoute route)
+    {
         lock (lot.Gate)
         {
             var ground = lot.FitOf(body).Ground;

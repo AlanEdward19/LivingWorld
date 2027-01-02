@@ -644,7 +644,7 @@ public static class DailyCar
         var lot = CarBays.Of(world);
         var bay = HomeFreight.FrontOf(world, home)?.Park;
         long now = world.CurrentDate.TotalMilliseconds;
-        foreach (var car in Cars(world, home.City))
+        foreach (var car in ahead is null && lot is not null && lot.Of.ContainsKey(home.Id.Value) ? Astray(world, home.City, lot) : Cars(world, home.City))
         {
             if (car.Home == home.Id.Value || InHands(world, car.Home)) continue;
             if (car.Trip is not { } trip) { Cover(car.Home, car.Cell, car.HeadX); continue; }
@@ -766,6 +766,31 @@ public static class DailyCar
         return list;
     }
 
+    /// <summary>#1367: os de <see cref="Cars"/> sem os que dormem na própria vaga, que a busca já conta: olha só os poucos prédios que sobram.</summary>
+    private static List<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)> Astray(WorldState world, CityId city, CarBays.Lot lot)
+    {
+        var (list, seen) = _scratch ??= ([], []);
+        list.Clear();
+        seen.Clear();
+        if (RulesOf(world) is null || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is null) return list;
+        foreach (var building in CarWalk.StraysOf(world, lot).Loose(world))
+            if (building.City == city && LivedIn(world, building.Id, city)) Add(world, building, list);
+        if (list.Count == 0) return list;
+        foreach (var npc in world.AliveNpcIndex.LivingIn(city))
+            if (npc.BodyTask is { Building: { } b } task && HomeHaulTrip.InCar(task)) seen.Add(b);
+        if (seen.Count > 0) list.RemoveAll(car => seen.Contains(car.Home));
+        return list;
+    }
+
+    private static bool LivedIn(WorldState world, BuildingId home, CityId city)
+    {
+        var families = world.HouseholdsIn(home);
+        for (int i = 0; i < families.Count; i++)
+            for (int k = 0; k < families[i].Members.Count; k++)
+                if (world.FindNpc(families[i].Members[k]) is { IsAlive: true } npc && npc.City == city && npc.Household == families[i].Id) return true;
+        return false;
+    }
+
     private static void Fill(WorldState world, CityId city, List<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)> list, HashSet<long> seen)
     {
         HashSet<long>? driven = null;
@@ -775,19 +800,24 @@ public static class DailyCar
         foreach (var npc in people)
         {
             if (npc.Household is not { } hid || world.FindHousehold(hid)?.Dwelling is not { } id || !seen.Add(id.Value) || driven?.Contains(id.Value) == true || world.FindBuilding(id) is not { Position: not null } home || home.City != city) continue;
-            if (home.Edit?.Trip is { } trip)
-            {
-                var (x, y) = trip.EndHeading;
-                list.Add((id.Value, trip.Route[^1], x, y, trip)); // parado no destino, como chegou
-            }
-            else
-            {
-                var (x, y) = home.Edit?.Car is null ? HomeFreight.HeadingAt(world, home) : HomeFreight.HeadingAt(home);
-                list.Add((id.Value, HomeFreight.CarCell(world, home), x, y, null));
-            }
+            Add(world, home, list);
         }
 
         list.Sort(static (a, b) => a.Home.CompareTo(b.Home));
+    }
+
+    private static void Add(WorldState world, Building home, List<(long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip)> list)
+    {
+        if (home.Edit?.Trip is { } trip)
+        {
+            var (x, y) = trip.EndHeading;
+            list.Add((home.Id.Value, trip.Route[^1], x, y, trip)); // parado no destino, como chegou
+        }
+        else
+        {
+            var (x, y) = home.Edit?.Car is null ? HomeFreight.HeadingAt(world, home) : HomeFreight.HeadingAt(home);
+            list.Add((home.Id.Value, HomeFreight.CarCell(world, home), x, y, null));
+        }
     }
 
     /// <summary>O carro da casa saiu com alguém: ninguém mais o usa até ele voltar (o texto da recusa), ou nulo.</summary>

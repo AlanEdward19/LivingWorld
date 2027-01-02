@@ -12,6 +12,7 @@ internal sealed class CachedRooms
     public CachedRooms(BuildingLayout layout, FloorRooms[] floors)
     {
         Floors = floors;
+        _plans = new Plan?[floors.Length];
         Blocked = new HashSet<WallEdge>[floors.Length];
         for (int level = 0; level < floors.Length; level++)
             Blocked[level] = FurniturePlanner.WallsOf(layout.FloorLayouts[level], floors[level]);
@@ -28,15 +29,31 @@ internal sealed class CachedRooms
     /// <summary>O cômodo da célula no andar, ou nulo se a célula não é da planta.</summary>
     public Room? RoomAt(int floor, CellCoord cell)
     {
-        var rooms = Floors[floor].Rooms; // por índice: a busca de lugar pergunta isto a cada célula, e o enumerador da interface aloca
-        for (int r = 0; r < rooms.Count; r++)
-        {
-            var cells = rooms[r].Cells;
-            for (int i = 0; i < cells.Count; i++)
-                if (cells[i] == cell) return rooms[r];
-        }
+        var plan = _plans[floor] ??= new Plan(Floors[floor].Rooms); // #1367 (custo): perguntado a cada passo e a cada busca de lugar
+        int x = cell.X - plan.Left, y = cell.Y - plan.Top;
+        return (uint)x < (uint)plan.Width && (uint)y < (uint)plan.Height ? plan.Cells[y * plan.Width + x] : null;
+    }
 
-        return null;
+    private readonly Plan?[] _plans;
+
+    /// <summary>O cômodo de cada célula do retângulo que cobre o andar; numa célula repetida vale o primeiro.</summary>
+    private sealed class Plan
+    {
+        public readonly int Left, Top, Width, Height;
+        public readonly Room?[] Cells;
+
+        public Plan(IReadOnlyList<Room> rooms)
+        {
+            int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+            foreach (var room in rooms)
+                foreach (var c in room.Cells)
+                    (left, top, right, bottom) = (Math.Min(left, c.X), Math.Min(top, c.Y), Math.Max(right, c.X), Math.Max(bottom, c.Y));
+            if (right >= left) (Left, Top, Width, Height) = (left, top, right - left + 1, bottom - top + 1);
+            Cells = new Room?[Width * Height];
+            foreach (var room in rooms)
+                foreach (var c in room.Cells)
+                    Cells[(c.Y - Top) * Width + c.X - Left] ??= room;
+        }
     }
 }
 

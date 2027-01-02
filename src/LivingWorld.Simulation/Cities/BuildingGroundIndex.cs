@@ -35,7 +35,10 @@ internal static class BuildingGroundIndex
         /// <summary>As células de <see cref="First"/> num mapa de bits sobre a caixa que as contém (a pergunta "há prédio aqui?" sem a tabela); nulo se a caixa é grande demais.</summary>
         public ulong[]? Bits;
         /// <summary>#468 (custo): os passos já contados de uma soleira a outra nesta foto (<see cref="LivingWorld.Simulation.Careers.CareerWork.StepsBetween"/>; -1 sem caminho). Outra foto, outra conta.</summary>
-        public readonly System.Collections.Concurrent.ConcurrentDictionary<(CellCoord From, CellCoord To), int> Steps = new();
+        public System.Collections.Concurrent.ConcurrentDictionary<(CellCoord From, CellCoord To), int> Steps = new();
+        /// <summary>#1367 (custo): o que a rua era quando <see cref="Steps"/> começou, e as paredes que o morador mudou: iguais, e com a mesma <see cref="Shape"/>, a conta vale na foto seguinte. Um móvel novo não muda a ida de ninguém.</summary>
+        public (long Obstacles, int Surface, long Wells) Street;
+        public required int[] Walls;
         public int MinX, MinY, Width, Height;
 
         public bool Covers(CellCoord cell)
@@ -99,6 +102,7 @@ internal static class BuildingGroundIndex
         var positions = new CellCoord?[count];
         var completed = new long[count];
         var edits = new int[count];
+        var walls = new int[count];
         var doors = new (CellCoord Door, CellCoord Facing)[count];
         var first = new Dictionary<CellCoord, Building>(old?.First.Count ?? 0);
         long until = long.MaxValue;
@@ -106,6 +110,7 @@ internal static class BuildingGroundIndex
         {
             var building = buildings[i];
             (items[i], positions[i], completed[i], edits[i]) = (building, building.Position, building.CompletedAtTick, building.Edit?.Version ?? 0);
+            walls[i] = building.Edit is { } edit && (edit.Edges.Count > 0 || edit.Cells.Count > 0 || edit.Kinds is not null || edit.Storeys != 0) ? edit.Version : 0;
             if (positions[i] is not { } origin) continue;
             doors[i] = BuildingLayoutCache.DoorOf(building);
             if (completed[i] > now) { until = Math.Min(until, completed[i]); continue; }
@@ -127,7 +132,10 @@ internal static class BuildingGroundIndex
             First = first,
             Doors = doors,
             Shape = same ? old!.Shape : new object(),
+            Street = (world.Ground?.ObstacleTick ?? 0, world.Ground?.SurfaceVersion ?? 0, world.Ground?.WellVersion ?? 0),
+            Walls = walls,
         };
+        if (same && old!.Street == snapshot.Street && old.Walls.AsSpan().SequenceEqual(walls)) snapshot.Steps = old.Steps;
         if (first.Count > 0)
         {
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;

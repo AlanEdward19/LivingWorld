@@ -258,8 +258,9 @@ public static class HomeLife
 
     private static bool Raises(ObjectUseDef use, string need)
     {
-        foreach (var e in use.Effects)
-            if (e.Need == need && e.PerHour > 0) return true;
+        var effects = use.Effects; // por índice: perguntado a cada peça da casa, e o enumerador da interface aloca
+        for (int i = 0; i < effects.Count; i++)
+            if (effects[i].PerHour > 0 && effects[i].Need == need) return true;
         return false;
     }
 

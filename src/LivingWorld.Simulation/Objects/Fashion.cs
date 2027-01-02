@@ -285,10 +285,18 @@ public static class Fashion
     public static double WarmthC(FashionRules? rules, Garment g)
     {
         double sum = 0;
-        if (rules is not null && g.Parts is { } parts)
-            for (int i = 0; i < parts.Count; i++) sum += rules.Find(parts[i].Piece)?.WarmthC ?? 0;
+        if (rules is null || g.Parts is not { Count: > 0 } parts) return sum;
+        var pieces = ById.GetValue(rules, static r => // perguntado a cada conta do humor: procura-se pelo nome, não peça por peça
+        {
+            var by = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var piece in r.Pieces) by.TryAdd(piece.Id, piece.WarmthC);
+            return by;
+        });
+        for (int i = 0; i < parts.Count; i++) sum += pieces.GetValueOrDefault(parts[i].Piece);
         return sum;
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FashionRules, Dictionary<string, double>> ById = new();
 
     /// <summary>A formalidade da roupa: a média das peças, de 0 (praia) a 1 (terno); nula sem peças.</summary>
     public static double? Formality(FashionRules? rules, Garment g)

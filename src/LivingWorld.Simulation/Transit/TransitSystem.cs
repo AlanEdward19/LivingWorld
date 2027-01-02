@@ -24,13 +24,22 @@ public sealed class TransitSystem : ISimulationSystem
         }
         long hour = ctx.CurrentTick * WorldMillis.PerHour;
         foreach (var line in rules.Lines)
-            foreach (var city in world.ActiveCities().Where(c => TransitBuses.GarageOf(world, line, c.Id) is not null).OrderBy(c => c.Id.Value).ToList())
+            foreach (var city in Served(world, line))
             {
                 TransitRoutes.Of(world, line, city, hour / TransitBuses.DayMs(world)); // o poste está na rua desde o primeiro dia, com ou sem motorista
                 foreach (long at in TransitBuses.Departures(world, line, hour))
                     if (at >= hour + WorldMillis.PerHour) break;
                     else ctx.ScheduleEventAtMs(at, SystemName, $"{TransitBuses.Start}|{line.Id}|{city.Id.Value:N}|{at}|0");
             }
+    }
+
+    /// <summary>As cidades com garagem desta linha, em ordem.</summary>
+    private static List<Domain.Cities.City> Served(WorldState world, Domain.Transit.TransitLine line)
+    {
+        var served = new List<Domain.Cities.City>();
+        foreach (var city in world.ActiveCities()) if (TransitBuses.GarageOf(world, line, city.Id) is not null) served.Add(city);
+        if (served.Count > 1) served.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        return served;
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
