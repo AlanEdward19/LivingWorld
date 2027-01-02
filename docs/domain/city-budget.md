@@ -16,7 +16,8 @@ Consertar só o posto segura o emprego, mas seca a bolsa: no ano 6 em uma cidade
   a vaga reabre e aparece para o jogador e para o NPC nos lugares de sempre. Com a mesma nota, vale a turma a que falta mais gente: a noite do
   quartel não some atrás do dia. O caixa que segura a folha (`cashReserveDays`), a habilidade, a idade e a distância continuam valendo.
 - **`bills[].surplus`** = `{keepPerPerson, share, salesTax, payTo, gains}`: a casa gasta, a cada vencimento, a fração `share` do que passa de
-  `keepPerPerson` por morador. O dinheiro vai aos tipos de local de `payTo` que têm alguém empregado, primeiro os da própria cidade, e
+  `keepPerPerson` por morador. O dinheiro vai aos tipos de local de `payTo` (e aos de `also`, que fazem o mesmo papel em outra cidade) com alguém empregado, primeiro os da
+  própria cidade, e
   `salesTax` dele à bolsa. Os moradores ganham `gains` (diversão, companhia). Sem folga ou sem loja aberta, ninguém gasta nem fica devendo.
   A casa com alguém conduzido por um jogador fica de fora: ele gasta como quiser.
 - **`publicServices[].keepDays`**: o repasse se divide pelo quadro de cada local. Quem tem menos caixa que esses dias de folha recebe ao menos
