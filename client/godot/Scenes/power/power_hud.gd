@@ -112,7 +112,7 @@ func set_view(view: Dictionary) -> void:
 		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": Icons.kind_of(raw.get("effects"), String(fx.get("kind", ""))), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
-			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects")), "price": price_of(raw.get("price")),
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "aims_pitch": bool(raw.get("aimsPitch", false)), "max_height_m": ceiling(raw.get("effects")), "price": price_of(raw.get("price")),
 			"manner": String(raw.get("manner", "tap")), "windup_ms": float(raw.get("windupMs", 0)), "moves": leads(raw, "movement.sprint") or ceiling(raw.get("effects")) > 0.0,
 			"jump": leads(raw, "multiverse.jump"), "cross": leads(raw, "multiverse.cross")}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []

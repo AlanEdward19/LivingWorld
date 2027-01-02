@@ -26,6 +26,7 @@ public static class PowerShots
 {
     private const double MuzzleM = 1.2; // a altura do peito, de quem dispara e de quem é mirado
     private const double BodyM = 0.9; // a que distância do ponto de impacto um corpo é atingido
+    private const double MaxPitchDeg = 85; // a prumo a célula não daria a direção
     private const double PathM = 0.5; // a que distância da linha um corpo está no caminho do projétil
     private const double SamePointM = 0.1; // até aqui dois pontos da linha são o mesmo (o evento guarda milésimos de célula)
     private static readonly ShotMechanic[] Kinds = [new ProjectileMechanic(), new BeamMechanic(), new BurstMechanic()];
@@ -50,7 +51,7 @@ public static class PowerShots
     }
 
     /// <summary>Quando e onde o disparo mais lento do poder bate se nada mudar, para o uso visível; nulo se ele não dispara nada.</summary>
-    internal static PowerStrike? Expected(WorldState world, PowerDescriptor power, NpcId carrier, NpcId target, CellCoord? cell)
+    internal static PowerStrike? Expected(WorldState world, PowerDescriptor power, NpcId carrier, NpcId target, CellCoord? cell, double? pitch = null)
     {
         PowerStrike? last = null;
         if (world.FindNpc(carrier) is not { } npc || world.FindNpc(target) is not { } other) return null;
@@ -58,6 +59,7 @@ public static class PowerShots
         foreach (string effect in power.Effects)
         {
             if (!TryRead(effect, out var shot)) continue;
+            shot = shot with { PitchDeg = pitch };
             var from = Muzzle(world, npc);
             var aim = Aim(world, npc, other, cell, shot);
             if (aim is null && shot.Kind != PowerShotKind.Burst) continue;
@@ -93,13 +95,14 @@ public static class PowerShots
             return;
         }
         ctx.ScheduleEventAtMs(due, PowerRealtimeSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
-            $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}|{use.PowerId}|{now}"));
+            $"aim|{npc.Id.Value}|{due}|{token}|{shot.Damage}|{target.Id.Value}|{use.TargetCell?.X}|{use.TargetCell?.Y}|{use.PowerId}|{now}")
+            + (shot.PitchDeg is { } up ? string.Create(CultureInfo.InvariantCulture, $"|{Milli(up)}") : ""));
     }
 
     /// <summary>Acabou o preparo: quem dormiu no meio, ou foi preso com o braço que arremessa, perdeu o disparo.</summary>
     internal static void OnAim(WorldState world, TickContext ctx, Npc npc, string[] parts)
     {
-        if (parts.Length != 10 || !long.TryParse(parts[9], out long began) || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
+        if (parts.Length is not (10 or 11) || !long.TryParse(parts[9], out long began) || !TryRead(parts[3], out var shot) || !int.TryParse(parts[4], out int damage) || !long.TryParse(parts[5], out long target)) return;
         var use = new ShotUse(parts[8], began);
         if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep || shot.Kind == PowerShotKind.Projectile && PowerCombat.IsHeld(world, npc))
         {
@@ -107,7 +110,7 @@ public static class PowerShots
             return;
         }
         CellCoord? cell = int.TryParse(parts[6], out int x) && int.TryParse(parts[7], out int y) ? new CellCoord(x, y) : null;
-        Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage }, use);
+        Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage, PitchDeg = parts.Length == 11 && long.TryParse(parts[10], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long up) ? up / 1000.0 : null }, use);
     }
 
     /// <summary>#1452: o disparo que não parou de sair: sem preparo, na mira de agora.</summary>
@@ -240,9 +243,26 @@ public static class PowerShots
         return new ShotPoint(x, y, PowerMobility.HeightM(world, npc) + PowerIndoors.StoreyM(npc) + MuzzleM);
     }
 
-    /// <summary>Onde mira: a pessoa, senão a célula; nulo sem nenhuma das duas.</summary>
-    private static ShotPoint? Aim(WorldState world, Npc npc, Npc target, CellCoord? cell, PowerShot shot) =>
-        target.Id != npc.Id ? Muzzle(world, target) : cell is { } at ? new ShotPoint(at.X + 0.5, at.Y + 0.5, PowerIndoors.StoreyM(world, npc, at) + (shot.Kind == PowerShotKind.Beam ? 0 : MuzzleM)) : null; // #1369: o feixe apontado para o chão para nele
+    /// <summary>Onde mira: a pessoa, senão a célula; nulo sem nenhuma das duas. #1361: o feixe com inclinação sobe ou desce do peito de quem
+    /// dispara até a célula, em vez de apontar para o chão dela.</summary>
+    private static ShotPoint? Aim(WorldState world, Npc npc, Npc target, CellCoord? cell, PowerShot shot)
+    {
+        if (target.Id != npc.Id) return Muzzle(world, target);
+        if (cell is not { } at) return null;
+        double x = at.X + 0.5, y = at.Y + 0.5;
+        if (shot.Kind == PowerShotKind.Beam && shot.PitchDeg is { } pitch && double.IsFinite(pitch)) return Pitched(world, npc, x, y, pitch, shot.RangeM);
+        return new ShotPoint(x, y, PowerIndoors.StoreyM(world, npc, at) + (shot.Kind == PowerShotKind.Beam ? 0 : MuzzleM)); // #1369: o feixe apontado para o chão para nele
+    }
+
+    /// <summary>O ponto sobre a célula na inclinação dita. A célula ao alcance nunca vira "longe demais" por estar alta: o ponto recua na própria linha.</summary>
+    private static ShotPoint Pitched(WorldState world, Npc npc, double x, double y, double pitchDeg, double rangeM)
+    {
+        var from = Muzzle(world, npc);
+        double flat = Meters(world, from, new ShotPoint(x, y, from.H));
+        var aim = new ShotPoint(x, y, from.H + flat * Math.Tan(Math.Clamp(pitchDeg, -MaxPitchDeg, MaxPitchDeg) * Math.PI / 180));
+        double meters = Meters(world, from, aim);
+        return flat <= rangeM && meters > rangeM ? Lerp(from, aim, rangeM * 0.999 / meters) : aim;
+    }
 
     /// <summary>Distância em metros entre dois pontos.</summary>
     internal static double Meters(WorldState world, ShotPoint a, ShotPoint b)

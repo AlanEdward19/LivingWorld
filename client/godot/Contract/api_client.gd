@@ -864,8 +864,10 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false, pitch: Variant = null) -> Dictionary:
 	var body := {"powerId": power_id}
+	if pitch != null:
+		body["pitch"] = pitch # #1361: quanto a mira sobe, em graus: o feixe vai para onde se olha
 	if cancel:
 		body["cancel"] = true # #1452: desistiu do que segurava: acaba sem sair
 	if held is bool:

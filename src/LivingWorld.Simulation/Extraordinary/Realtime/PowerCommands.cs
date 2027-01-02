@@ -55,7 +55,7 @@ public static class PowerCommands
     }
 
     /// <summary>Quem o uso machucaria se saísse agora, seja qual for a mira (pessoa, chão ou nenhuma), em ordem de id. Só lê.</summary>
-    internal static IReadOnlyList<Npc> Victims(WorldState world, Npc npc, string powerId, NpcId? target, CellCoord? cell)
+    internal static IReadOnlyList<Npc> Victims(WorldState world, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? pitch = null)
     {
         if (PowerEffects.Find(world, powerId) is not { } power || world.CarrierOf(npc.Id) is not { } carrier) return [];
         var effects = ExtraordinaryPowerStageSystem.EffectiveEffects(power, npc.AgeYears(world.CurrentDate), carrier.UseCount);
@@ -68,7 +68,7 @@ public static class PowerCommands
             foreach (string effect in effects)
                 if (around && (ExtraordinaryMechanicRegistry.Default.Resolve(effect)?.OncePerUse == true) != ReferenceEquals(who, aimed)) continue;
                 else if (PowerShots.TryRead(effect, out var shot))
-                    foreach (var body in PowerShots.WouldStrike(world, npc, who, cell, shot)) hurt[body.Id.Value] = body;
+                    foreach (var body in PowerShots.WouldStrike(world, npc, who, cell, shot with { PitchDeg = pitch })) hurt[body.Id.Value] = body;
                 else if (who.Id != npc.Id && (PowerCombat.IsContact(effect) || GrabMechanic.Grab.TryParse(effect, out _))) hurt[who.Id.Value] = who;
         return [.. hurt.Values];
     }
@@ -86,7 +86,7 @@ public static class PowerCommands
     }
 
     /// <summary>Usa o poder. Passada a recusa, a tentativa aconteceu (custo e registro): o resultado diz se pegou e, se não, por quê.</summary>
-    public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM = null)
+    public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM = null, double? pitch = null)
     {
         if (Refusal(world, ctx, npc, powerId, target, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
         if (Steering(world, npc, powerId) is not null) // já voa por este poder: só muda de altura (sem altura, desce), sem pagar nem recarregar de novo
@@ -101,7 +101,7 @@ public static class PowerCommands
         }
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
-        var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
+        var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM, aimPitchDeg: pitch);
         Study.SpellCasting.After(world, ctx, npc, powerId, done.IsSuccess, done.Error); // #1371
         if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
