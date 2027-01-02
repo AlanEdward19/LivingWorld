@@ -12,7 +12,7 @@ public sealed record ArcanaPiece(string Name, string Plural, int Worth);
 /// <summary>As palavras da família: antiga, mista, primeira e de fora.</summary>
 public sealed record ArcanaKin(string Old, string Mixed, string First, string Outside);
 
-public sealed record ArcanaLimits(int Name, int Motto, int MinHouses, int MaxHouses, int MaxPieces, int MaxWorth, int Fare, int MaxFare, int Every, int MinEvery, int MaxEvery);
+public sealed record ArcanaLimits(int Name, int Motto, int MinHouses, int MaxHouses, int MaxPieces, int MaxWorth, int Fare, int MaxFare, int Every, int MinEvery, int MaxEvery, int Families, int MaxFamilies);
 
 /// <summary>#1371: o que a tela do criador mostra para editar o mundo mágico, lido da própria receita (<c>scenarios/catalog/arcana.json</c>): a tela não tem lista sua.</summary>
 public sealed record ArcanaOptions(IReadOnlyList<ArcanaName> Names, IReadOnlyList<string> Schools, IReadOnlyList<ArcanaTrait> Traits, IReadOnlyList<ArcanaHouse> Houses,
@@ -40,7 +40,7 @@ public sealed record ArcanaOptions(IReadOnlyList<ArcanaName> Names, IReadOnlyLis
             [.. bank["coins"]!.AsArray().Select(c => (IReadOnlyList<ArcanaPiece>)[.. c!.AsArray().Select(p => new ArcanaPiece(Text(p![0]), Text(p[1]), (int)p[2]!))])],
             [.. bank["kin"]!.AsArray().Select(k => new ArcanaKin(Text(k![0]), Text(k[1]), Text(k[2]), Text(k[3])))],
             new ArcanaLimits(ArcanaEdits.MaxName, ArcanaEdits.MaxMotto, ArcanaEdits.MinHouses, ArcanaEdits.MaxHouses, ArcanaEdits.MaxPieces, ArcanaEdits.MaxWorth, (int)line["Price"]!, ArcanaEdits.MaxFare,
-                (int)line["EveryMinutes"]!, ArcanaEdits.Least(recipe), ArcanaEdits.MaxEvery));
+                (int)line["EveryMinutes"]!, ArcanaEdits.Least(recipe), ArcanaEdits.MaxEvery, (int)recipe["Families"]!, ArcanaEdits.MaxFamilies));
     }
 
     private static string Text(JsonNode? node) => node!.GetValue<string>();

@@ -328,6 +328,8 @@ public class PowerGiftSetsTests
         }
         if (power.Effects.Any(e => e.StartsWith("movement.climb", StringComparison.Ordinal))) // #1505: quem sobe pela parede precisa estar encostado nela
             Players.PlayerControlTests.Place(a.World, a.Hero, new CellCoord(here.X, here.Y - 1));
+        if (power.Effects.Any(e => e.StartsWith(SpellEchoMechanic.Key, StringComparison.Ordinal))) // #1371: só responde a voz de quem a pessoa perdeu
+            LivingWorld.Simulation.Cognition.PsycheMechanic.Remember(a.World, a.Hero, LivingWorld.Domain.Cognition.LifeEventKind.FriendDied, a.Other.Id.Value, a.World.CurrentDate.TotalHours, 80);
         bool jumps = power.Effects.Any(e => e.StartsWith("npc.teleport", StringComparison.Ordinal)); // #1505: aparece numa célula livre, não na que já ocupa
         double before = a.Energy;
         bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)

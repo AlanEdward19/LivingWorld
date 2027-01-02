@@ -39,6 +39,7 @@ internal static class SpellActs
 
     internal static string? ReachRefusal(WorldState world, Npc npc, Npc target, double meters) =>
         PlayerCombat.MetersBetween(world, npc, target) > meters ? $"{PlayerCommands.Conflict} npcId: {target.Name} está longe demais"
+        : SpellDark.Veiled(world, target) ? $"{PlayerCommands.Conflict} npcId: não há ninguém ali"
         : !PowerShots.InSight(world, npc, target) ? $"{PlayerCommands.Conflict} npcId: há uma parede no caminho" : null;
 
     internal static void Push(WorldState world, TickContext ctx, Npc npc, Npc target, double newtonSeconds)
@@ -92,17 +93,18 @@ internal static class SpellActs
     {
         if (StudyPeople.Rules(world) is not { } rules || StudyPeople.Of(world, npc.Id)?.DisarmedUntilMs > world.CurrentDate.TotalMilliseconds) return false;
         foreach (var kit in rules.Kits)
-            if (!kit.Ride && rules.Spells.Any(s => s.Conduit == kit.Artifact) && PowerArtifacts.Bears(world, npc.Id, kit.Artifact)) return true;
+            if (!kit.Ride && rules.Spells.Any(s => s.Conduit == kit.Artifact) && StudyLegends.Conducts(world, npc.Id, kit.Artifact)) return true;
         return false;
     }
 
-    internal static void Disarm(WorldState world, Npc npc, Npc target, long lastsMs)
+    internal static void Disarm(WorldState world, TickContext ctx, Npc npc, Npc target, long lastsMs)
     {
         Attack(world, npc, target);
         var page = StudyPeople.Edit(world, target.Id);
         page.DisarmedUntilMs = world.CurrentDate.TotalMilliseconds + lastsMs;
         (page.WardUntilMs, page.WardPercent) = (0, 0);
         StudyWands.Lost(world, target);
+        StudyLegends.Won(world, ctx, npc, target, StudyLegends.AtStake(world, target));
     }
 
     internal static void Ward(WorldState world, Npc npc, long lastsMs, int percent)

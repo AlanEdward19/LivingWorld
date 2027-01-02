@@ -34,7 +34,7 @@ internal static class StudyCurses
             else ExtraordinaryStateSystem.Acquire(world, ctx, npc, curse.Power, $"curse:{curse.Id}", null, seen: false);
         if (from is null) return;
         ctx.LogEvent(WorldEventKind.PowerCurseCaught, $"{npc.Id.Value}|{curse.Id}|{from.Id.Value}", StudySystem.SystemName);
-        StudySocietyLife.Tell(world, ctx, $"Mais uma vítima de {curse.Name}: {npc.Name} foi mordido na lua cheia."); // o povo não perdoa quem o tem
+        StudySocietyLife.Tell(world, ctx, $"Mais uma vítima de {curse.Name}: {npc.Name} foi mordido na lua cheia.", npc); // o povo não perdoa quem o tem
         StudySocietyLife.Notify(world, npc, $"A mordida passou para você {curse.Name}. Na lua cheia o seu corpo muda.{(StudyPeople.Rules(world)?.Brew(curse.Remedy ?? "") is { } brew ? $" Só {brew.Name}, bebida antes, segura." : "")}");
     }
 

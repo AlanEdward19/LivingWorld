@@ -47,8 +47,8 @@ public sealed record StudyKit(string Artifact, int FromAgeYears, bool PerHome, i
 /// hora de aula ensina.</summary>
 public sealed record StudyClass(string Id, string Name, IReadOnlyList<int> Days, int Hour, int Hours, int Place, IReadOnlyList<string> Teaches, int FromAgeYears, int ToAgeYears, int Size, int PerHour);
 
-/// <summary>Um pedaço do mapa que quem não é do povo não acha.</summary>
-public sealed record StudyHidden(string Name, int X, int Y, int Width, int Height)
+/// <summary>Um pedaço do mapa que quem não é do povo não acha. <see cref="Meet"/>: o largo de quem mora ali (nulo: o da cidade).</summary>
+public sealed record StudyHidden(string Name, int X, int Y, int Width, int Height, CellCoord? Meet = null)
 {
     public bool Has(CellCoord cell) => cell.X >= X && cell.Y >= Y && cell.X < X + Width && cell.Y < Y + Height;
 }

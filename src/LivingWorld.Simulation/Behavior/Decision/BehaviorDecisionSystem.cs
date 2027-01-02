@@ -492,6 +492,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     : sickAware == ActionType.Buy && ConstrainByDevelopment(world, npc, ActionType.Buy) != ActionType.Buy
                         ? ConstrainByDevelopment(world, npc, ActionType.Eat)
                         : ConstrainByDevelopment(world, npc, sickAware);
+                if (candidate == ActionType.Socialize && npc.ControllerId is null && LivingWorld.Simulation.Extraordinary.Study.StudyShift.Company(world, npc)) candidate = ActionType.Work; // #1371: na hora do posto, a gente que se quer ver está lá
                 // #151: último terço da gestação, resguardo, velhice e dia de cuidar tiram do trabalho
                 if (candidate == ActionType.Work && npc.ControlledAction is null && LivingWorld.Simulation.Population.Family.HouseholdCare.KeepsFromWork(world, npc, now)) candidate = ActionType.Idle;
                 // #298: a casa do sandbox compra pela ida ao mercado (Groceries); a ida à banca da vila (AD-148) a deixava em Buy sem fim
@@ -577,7 +578,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // #268: o corpo que o jogador conduz, sem ordem, com a necessidade crítica: o aviso e o livre-arbítrio (se cuida sozinho, como no Sims)
                     // #275: quem ninguém conduz, em casa e à toa, decide e se cuida pelo MESMO caminho (aviso à parte): a hora de deitar, o que procura abaixo do seek, o crítico, a conta; não há regra só de jogador
                     // #277: a "rotina de trabalho" de quem tem emprego com turno é só o pano de fundo até a hora de sair (o turno o leva): em casa, ele cuida de si e come antes de sair, em vez de ficar parado "indo trabalhar"
-                    bool beforeShift = npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.CaresDuring(world, candidate); // #278: o dado (DayPlan.careDuring) diz em que rotina quem está em casa ainda se cuida; nada escondido
+                    bool beforeShift = npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.CaresDuring(world, candidate)
+                        && !(candidate == ActionType.Work && LivingWorld.Simulation.Extraordinary.Study.StudyShift.Works(world, npc, now) && !LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs)); // #1371: a hora do posto chegou: sai // #278: o dado (DayPlan.careDuring) diz em que rotina quem está em casa ainda se cuida; nada escondido
                     // #301: quem sai da cama direto para o turno levanta primeiro (o cuidado de quem dorme não procura nada): passa no banheiro e no que a antecipação pede antes de sair, em vez de levar a bexiga da noite para o trabalho
                     if (beforeShift && candidate == ActionType.Work && npc.CurrentAction == ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
