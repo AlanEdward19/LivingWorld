@@ -24,7 +24,7 @@ These are in **Career mode**, and you start in the person's body. Most powers ar
 | World | Who you play | What gets in the way |
 |---|---|---|
 | Ember Z | He charges energy, flies and climbs through four forms | A rival family with its own fire |
-| Nuno 12 | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
+| Nuno 10 | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
 | The Incredible Web Girl | A light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
 | League of Supers | The strength of another gravity and heat in his eyes | Six kinds of stone, and the changes they bring |
 | League of Supers: the origin | A mother with no powers and a child who will have them | The gifts wake one by one, from age 4 to 16 |

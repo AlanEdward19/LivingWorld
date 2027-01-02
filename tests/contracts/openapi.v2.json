@@ -878,6 +878,231 @@
         ],
         "type": "object"
       },
+      "CreatureBone": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "move": {
+            "type": "string"
+          },
+          "of": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "on": {
+            "type": "string"
+          },
+          "rate": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "swing": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "on",
+          "at",
+          "move",
+          "of",
+          "swing",
+          "rate",
+          "mirror"
+        ],
+        "type": "object"
+      },
+      "CreatureColor": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "glow": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "color",
+          "glow"
+        ],
+        "type": "object"
+      },
+      "CreatureFlesh": {
+        "properties": {
+          "color": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "flat": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "from": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "string"
+          },
+          "r": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "to": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "from",
+          "to",
+          "r",
+          "flat",
+          "color",
+          "mirror"
+        ],
+        "type": "object"
+      },
+      "CreaturePart": {
+        "properties": {
+          "at": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "bend": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "color": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "string"
+          },
+          "rot": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "shape": {
+            "type": "string"
+          },
+          "size": {
+            "items": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "shape",
+          "at",
+          "size",
+          "rot",
+          "bend",
+          "color",
+          "mirror"
+        ],
+        "type": "object"
+      },
       "DecisionSandboxRequestDto": {
         "properties": {
           "continuityAction": {
@@ -1067,6 +1292,73 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "FormCreature": {
+        "properties": {
+          "bones": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureBone"
+            },
+            "type": "array"
+          },
+          "colors": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureColor"
+            },
+            "type": "array"
+          },
+          "flesh": {
+            "items": {
+              "$ref": "#/components/schemas/CreatureFlesh"
+            },
+            "type": "array"
+          },
+          "gait": {
+            "type": "string"
+          },
+          "hover": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "joints": {
+            "additionalProperties": {
+              "items": {
+                "format": "double",
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+                "type": [
+                  "number",
+                  "string"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/CreaturePart"
+            },
+            "type": "array"
+          },
+          "skin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skin",
+          "gait",
+          "hover",
+          "colors",
+          "joints",
+          "bones",
+          "flesh",
+          "parts"
         ],
         "type": "object"
       },
@@ -3695,6 +3987,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "creature": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FormCreature"
+              }
             ]
           },
           "eyes": {

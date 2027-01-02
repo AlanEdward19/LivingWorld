@@ -138,8 +138,10 @@ public static class PowerConduct
     {
         var carrier = world.CarrierOf(npc.Id)!;
         // #1361: correr muito, desacelerar o mundo e deixar rastro não ganham briga: a forma que só faz isso não serve aqui
+        // #1370: a fraqueza conta contra a forma, não a favor
         static double Worth(PowerFormDescriptor? form) => form is null ? 1 : form.EnergyFactor * form.Scale + form.Powers.Count + form.Effects.Count(e => !e.StartsWith("movement.sprint:", StringComparison.Ordinal)
-            && !e.StartsWith("time.scale:", StringComparison.Ordinal) && !e.StartsWith("movement.trail:", StringComparison.Ordinal));
+            && !e.StartsWith("time.scale:", StringComparison.Ordinal) && !e.StartsWith("movement.trail:", StringComparison.Ordinal) && !IsWeak(e)) - form.Effects.Count(IsWeak);
+        static bool IsWeak(string effect) => effect.StartsWith(CombatWeakMechanic.Key, StringComparison.Ordinal);
         double best = Worth(PowerEffects.ActiveForm(world, carrier));
         string? chosen = null;
         foreach (var (power, form) in PowerForms.All(world, carrier))

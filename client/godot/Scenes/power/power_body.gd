@@ -7,6 +7,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 const Poses := preload("res://Scenes/power/power_poses.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
+const CreatureBody := preload("res://Scenes/power/creature_body.gd")
 const KINDLE := preload("res://shaders/power/kindle.gdshader")
 
 const GROW_S := 0.55 ## a troca de tamanho e o cabelo que sobe passam um pouco do ponto e assentam
@@ -53,6 +54,7 @@ var _actor
 var _clock := 0.0 ## s na pose de agora
 var _out := -1.0 ## s desde que a pose acabou (-1 = em pose)
 var _now: Dictionary = {} ## os alvos desenhados no último quadro
+var creature = null ## #1370: `CreatureBody` da forma que troca o corpo inteiro
 var _parts: Array = [] ## [nó, peça, espelhada?]
 var _on_rig := false
 var on_skin := false ## #1188: as peças estão no corpo novo
@@ -149,6 +151,9 @@ func _undress() -> void:
 		if is_instance_valid(entry[0]):
 			entry[0].free()
 	_parts.clear()
+	if creature != null:
+		creature.free()
+		creature = null
 	a._eye_color = _base_eye
 	a._skin_mesh.material_override = a._shared_mat(a._skin_color * a.Look.SICK_SKIN if bool(a.spec.get("ill", false)) else a._skin_color)
 	a._paint_shirt()
@@ -245,8 +250,14 @@ func _build_parts() -> void:
 			entry[0].free()
 	_parts.clear()
 	_on_rig = _rigged()
+	if creature != null:
+		creature.free()
+		creature = null
+	if not form.get("creature", {}).is_empty() and _actor.skin != null:
+		_uncover() # o clarão da troca passa para o corpo novo
+		creature = CreatureBody.put_on(_actor, form.creature, _swap >= 1.0 and not _actor.is_inside_tree())
 	on_skin = _actor.skin != null and _actor.skin.stands()
-	for data in form.get("parts", []):
+	for data in (form.get("parts", []) if creature == null or not on_skin else []): # a criatura já traz as dela
 		_add_part(data, false)
 		if data.mirror:
 			_add_part(data, true)
@@ -1062,6 +1073,10 @@ func _hang(dt: float) -> void:
 ## Ponto do corpo no mundo, relativo a `actor.position` (`PowerLayer._socket`).
 static func socket(a, name: String) -> Vector3:
 	var at := Vector3.ZERO
+	if a.power != null and a.power.creature != null: # #1370: da mão, do olho ou do peito da criatura
+		var spot: Variant = a.power.creature.point({"chest": "chest", "eyes": "eyes"}.get(name, "handL" if a.power.other_hand else "handR"))
+		if spot != null:
+			return a.global_basis.orthonormalized() * (a.global_transform.affine_inverse() * spot) * a.scale if a.is_inside_tree() else a.basis * (a.transform.affine_inverse() * spot)
 	match name:
 		"chest":
 			at = a._body.transform * Vector3(0, 0.68, 0.02)

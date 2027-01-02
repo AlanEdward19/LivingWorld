@@ -135,4 +135,25 @@ public class PresentationLoaderTests
     [Fact]
     public void A_presentation_without_run_looks_is_saved_as_before() =>
         Assert.DoesNotContain("Runs", System.Text.Json.JsonSerializer.Serialize(PresentationLoader.Load(Root("""[{"id":"x","kind":"aura","colors":["ffffff"]}]""")).Value));
+
+    /// <summary>#1370: uma criatura do criador passa inteira, e o erro diz o campo.</summary>
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("\"skin\": \"nada\", ", "creature.skin")]
+    [InlineData("\"bones\": [{\"id\": \"rabo\", \"on\": \"asa\"}], ", "creature.bones[0].on")]
+    [InlineData("\"parts\": [{\"on\": \"head\", \"shape\": \"eye\", \"color\": 4}], ", "creature.parts[0].color")]
+    [InlineData("\"joints\": {}, ", "creature.joints")]
+    [InlineData("\"joints\": {\"hip\": [0, 0.5, 0], \"head\": null}, ", "creature.joints.head")]
+    [InlineData("\"bones\": [{\"id\": \"garra\", \"on\": \"hand\"}], ", "creature.bones[0].mirror", true)]
+    [InlineData("\"bones\": [{\"id\": \"garra\", \"on\": \"hand\", \"mirror\": true}], ", null, true)]
+    public void A_creature_is_read_whole_or_refused_by_field(string more, string? wrong, bool hands = false)
+    {
+        string joints = more.Contains("joints", StringComparison.Ordinal) ? "" : "\"joints\": {\"hip\": [0, 0.5, 0], \"head\": [0, 0.9, 0]" + (hands ? ", \"hand\": [0.4, 0.5, 0]" : "") + "}, ";
+        var root = System.Text.Json.Nodes.JsonNode.Parse("{\"Presentation\": {\"forms\": [{\"id\": \"bicho\", \"creature\": {" + more + joints
+            + "\"colors\": [\"33aa55\"], \"flesh\": [{\"on\": \"head\", \"from\": [0, 0.9, 0], \"r\": [0.2]}]}}]}}")!.AsObject();
+        var read = PresentationLoader.Load(root);
+        Assert.Equal(wrong is null, read.IsSuccess);
+        if (wrong is null) Assert.Equal("33aa55", read.Value!.Form("bicho")!.Creature!.Colors[0].Color);
+        else Assert.Contains(wrong, read.Error, StringComparison.Ordinal);
+    }
 }

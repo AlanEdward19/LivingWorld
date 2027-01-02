@@ -24,7 +24,7 @@ Eles ficam no **Modo carreira**, e você já começa no corpo da pessoa. A maior
 | Mundo | Quem você joga | O que atrapalha |
 |---|---|---|
 | Brasa Z | Ele carrega energia, voa e sobe quatro formas | Uma família rival com fogo próprio |
-| Nuno 12 | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
+| Nuno 10 | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
 | A Incrível Garota das Teias | Corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
 | Liga dos Supers | A força de outra gravidade e calor nos olhos | Seis tipos de pedra, e as mudanças que elas trazem |
 | Liga dos Supers: a origem | Uma mãe sem poderes e uma criança que vai ter | Os dons acordam um a um, dos 4 aos 16 anos |
