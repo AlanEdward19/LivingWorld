@@ -354,8 +354,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 onCarrier = string.Join(",", onCarrier.Split(',').Concat(carrier.InnerNeeds is null ? ["Psyche"] : ["InnerNeeds", "Psyche"]).Order(StringComparer.Ordinal)); // #147: quem sente relê as necessidades
                 if (!Startled(carrier, target)) wrong.Add($"{token}: quem usou conhecia o morto e não guardou a volta dele");
             }
-            // #147: e quem volta sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
-            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
+            // #147, #1370: e quem volta, ou sofre, sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
+            if ((Catalog[i].Prefix is "soul.restore" or "soul.restore-within" || token.StartsWith("spell.torment", StringComparison.Ordinal)) && target.InnerNeeds is null)
                 onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
             // #1371: a vontade dobrada pode resistir: não perde nada, e se sente traída; a luz guardiã tira o medo de quem o tem
             if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", target.InnerNeeds is null ? "Combat,Personality,Psyche,TraitDrift" : "Combat,InnerNeeds,Personality,Psyche,TraitDrift");
