@@ -100,6 +100,10 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool PrototypeNeedsPresence { get; init; }
 
+    /// <summary>#1556: comparar desenhos de carga numa maquete antes de fabricar. Requer bancada e matéria física.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TransportModels { get; init; }
+
     /// <summary>#196: até que hora se trabalha numa bancada debaixo de teto (à luz do fogo). Escolha sem fonte. Nulo = 21; só o valor
     /// trocado entra no snapshot.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
