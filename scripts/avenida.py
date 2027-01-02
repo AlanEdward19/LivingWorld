@@ -6,6 +6,7 @@ import json, re, sys
 
 LANE, AVENUE, WALK = 4, 8, 2  # células: a rua de hoje, a avenida e a calçada a mais de cada lado (há prédio rente ao meio-fio)
 MORE = AVENUE - LANE + 2 * WALK
+SIDE = 17  # na estrada que chega, a faixa de prédios de cada lado que anda junto com ela
 
 
 def expand(row): return "".join(c * int(n or 1) for n, c in re.findall(r"(\d*)(\D)", row))
@@ -32,6 +33,11 @@ def line(length, streets):
         else:
             out += ([v] * WALK if v - LANE in streets else []) + [v]
     return out
+
+
+def beside(y, streets):
+    """Na beira da estrada que chega à avenida, a pista não alarga: ela e os prédios dos dois lados descem juntos até o meio da avenida, e o resto abre atrás deles."""
+    return y + sum(MORE if y >= s + LANE + SIDE else MORE // 2 if y >= s - SIDE else 0 for s in streets)
 
 
 def write(path, data):
@@ -75,8 +81,9 @@ def main():
     down = sorted(int(v) for v in a[a.index("--verticais") + 1].split(","))
     over = sorted(int(v) for v in a[a.index("--horizontais") + 1].split(","))
     data = json.load(open(path, encoding="utf-8"))
+    edge = min(s["X"] for p in data["Settlements"] if p["Name"] == town for s in p["Streets"] if s.get("X", 0) >= west)
     fx = lambda x: int(round(stretch(x, down)))
-    fy = lambda x, y: int(round(stretch(y, over))) if x >= west else y
+    fy = lambda x, y: y if x < west else beside(y, over) if x < edge else int(round(stretch(y, over)))
 
     def box(o):
         """Um objeto com canto em X, Y."""
@@ -94,24 +101,16 @@ def main():
             if x >= west: flight[end] = [fx(x), fy(x, y)]
 
     def bend(points):
-        """A estrada que chega à avenida: o desvio se faz nos 100 m antes dela."""
-        out, (ax, ay) = [], points[0]
-        out.append([ax, ay])
-        for x, y in points[1:]:
-            if x > west and x <= max(down[0], west) and ax >= west - 40 and x - ax > 60:
-                end = centre(y)
-                for k in range(1, 11):
-                    t = k / 10
-                    out.append([round(ax + 100 * t, 2), round(y + (end - y) * t * t * (3 - 2 * t), 2)])
-                out.append([x, end])
-            else: out.append([x, y])
-            ax, ay = x, y
+        """A estrada que chega à avenida desce até o meio dela nos 150 m antes do primeiro prédio; a rua e a pista pintada passam pelos mesmos pontos."""
+        if not any(x > west - 20 and any(s <= y <= s + LANE for s in over) for x, y in points): return points
+        out = []
+        for (ax, ay), (x, y) in zip([points[0]] + points, points):
+            steps = max(1, int((x - ax) / 10)) if west - 120 < x and ax < west - 20 else 1
+            for k in range(1, steps + 1):
+                px, py = ax + (x - ax) * k / steps, ay + (y - ay) * k / steps
+                t = min(1, max(0, (px - west + 120) / 100))
+                out.append([round(px, 2), round(py + MORE / 2 * t * t * (3 - 2 * t), 2)] if t else [px, py] if k < steps else [x, y])
         return out
-
-    def centre(y):
-        for s in over:
-            if s <= y <= s + LANE: return fy(west, s) + AVENUE / 2
-        return y + (fy(west, int(y)) - int(y))
 
     for place in data["Settlements"]:
         mine = place["Name"] == town
@@ -130,7 +129,9 @@ def main():
     rows = [expand(r) for r in data["Cells"]["Rows"]]
     columns, lines = line(data["Width"], down), line(data["Height"], over)
     rows += [rows[-1]] * (len(lines) - len(rows))
-    data["Cells"]["Rows"] = [shrink(rows[y][:west] + "".join(rows[lines[y]][x] for x in columns[west:])) for y in range(len(lines))]
+    near = sorted((beside(y, over), y) for y in range(data["Height"]))
+    strip = [max((v for n, v in near if n <= y), default=0) for y in range(len(lines))]
+    data["Cells"]["Rows"] = [shrink(rows[y][:west] + rows[strip[y]][west:edge] + "".join(rows[lines[y]][x] for x in columns[edge:])) for y in range(len(lines))]
     data["Width"], data["Height"] = len(columns), len(lines)
     write(path, data)
     print(f"{path}: {len(columns)} x {len(lines)}")

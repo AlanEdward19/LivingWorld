@@ -1,9 +1,11 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Geography;
 using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -84,5 +86,37 @@ public sealed class Avenues214Tests
         }
 
         bool Paved(CellCoord cell) => world.Ground!.IndexOf(cell) is >= 0 and var i && world.Ground.SurfaceAt(i) != GroundSurface.None;
+    }
+
+    /// <summary>A avenida que chega à cidade: a pista pintada está toda sobre a rua, e quem olha para ela tem a porta a até 3 células da rua (mais longe, a loja perde a vitrine). Vale para todo mundo que tem uma.</summary>
+    [Fact]
+    public void The_shops_by_the_road_into_town_stay_at_its_edge()
+    {
+        int roads = 0, shops = 0;
+        foreach (var file in Directory.GetFiles(Path.Combine(Scenarios, "periods"), "*.json").Order())
+        {
+            var boulevards = (JsonNode.Parse(File.ReadAllText(file))!["Presentation"]?["highways"] as JsonArray ?? []).Where(h => h!["style"]?.ToString() == "boulevard").ToList();
+            if (boulevards.Count == 0) continue;
+            string period = Path.GetFileNameWithoutExtension(file);
+            var world = Town(period);
+            var streets = world.Map.Settlements.SelectMany(s => s.Streets.Except(s.Walks ?? [])).ToHashSet();
+            foreach (var road in boulevards)
+            {
+                roads++;
+                var band = RoadPath.CellsOf(road!["path"]!, road["width"]!.GetValue<int>(), world.Map.Width, world.Map.Height)!.ToHashSet();
+                int from = road["from"]?.GetValue<int>() ?? 0; // o começo estreito, que a rua do povoado acompanha
+                if (from == 0) Assert.True(band.IsSubsetOf(streets), $"{period}, {road["name"]}: faixa fora da rua em {band.Except(streets).FirstOrDefault()}");
+                foreach (var building in world.Buildings)
+                {
+                    if (PlayerGround.DoorOf(building) is not { } at) continue;
+                    var (door, dx, dy) = (at.Door, at.Doorstep.X - at.Door.X, at.Doorstep.Y - at.Door.Y);
+                    int First(HashSet<CellCoord> cells) => Enumerable.Range(1, 15).FirstOrDefault(n => cells.Contains(new(door.X + dx * n, door.Y + dy * n)), 99);
+                    if (First(band) == 99) continue;
+                    shops++;
+                    Assert.True(First(streets) <= 4, $"{period}, {road["name"]}: o prédio {building.Id.Value} (tipo {building.BuildingTypeId}), em {building.Position}, tem a porta a {First(streets) - 1} células da rua");
+                }
+            }
+        }
+        Assert.True(roads >= 4 && shops >= 30, $"{roads} avenidas, {shops} prédios");
     }
 }
