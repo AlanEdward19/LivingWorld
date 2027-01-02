@@ -203,8 +203,10 @@ def pave(q):
 
 # o passeio de pedra entre a via beira-rio e a água
 PIER = BANK + 1.6
-streets_a.append({"Path": [[round(river(y) - PIER, 2), y] for y in range(Y0, BOTTOM + 1, 4)], "Width": 3, "Surface": "Stone"})
-streets_b.append({"Path": [[round(river(y) + PIER, 2), y] for y in range(Y0, BOTTOM + 1, 4)], "Width": 3, "Surface": "Stone"})
+tops = [Y0] + [ys[i] + road(i, BROAD["row"])[0] + 2 for i in BRIDGES]
+for top, end in zip(tops, [ys[i] - 2 for i in BRIDGES] + [BOTTOM]):  # para no meio-fio das pontes: por cima da rua, a pista viraria calçadão
+    for streets, side in ((streets_a, -1), (streets_b, 1)):
+        streets.append({"Path": [[round(river(y) + side * PIER, 2), y] for y in [*range(top, end, 4), end]], "Width": 3, "Surface": "Stone"})
 for q in streets_a + streets_b:
     pave(q)
 water = {(x, y) for y in range(H) for x in range(RIVER - 40, RIVER + 40) if abs(x + .5 - river(y)) < BANK}
