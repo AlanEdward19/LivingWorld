@@ -88,7 +88,11 @@ public sealed record PlacedObject(string Id, int Variation,
 
 /// <summary>Objetos do interior (#47 fatia 1): o catálogo do cenário e a mobília do tipo do prédio, em ordem. Ausente = mundo sem <c>Objects</c>
 /// (o cliente cai no <c>assets.json</c>).</summary>
-public sealed record InteriorObjects(int Format, IReadOnlyList<LivingWorld.Domain.Objects.ObjectDescriptor> Catalog, IReadOnlyList<PlacedObject> Furniture);
+public sealed record InteriorObjects(int Format, IReadOnlyList<LivingWorld.Domain.Objects.ObjectDescriptor> Catalog, IReadOnlyList<PlacedObject> Furniture)
+{
+    /// <summary>#1505: por andar, as cores do estilo da casa: por material (<c>wood</c>) ou por modelo e material (<c>sofa.fabric</c>); nulo = as do catálogo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<IReadOnlyDictionary<string, string>>? Styles { get; init; }
+}
 
 public static class InteriorProjector
 {
@@ -146,7 +150,7 @@ public static class InteriorProjector
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
-            layout, BuildObjects(world, building), Laid(LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, world.ObjectCatalog?.Rooms), PaintOf(world, building),
+            layout, BuildObjects(world, building), Laid(LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, world.ObjectCatalog?.Rooms, StylesOf(world, building)), PaintOf(world, building),
             InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null, InteriorDoors.Of(world, building),
             world.ObjectCatalog?.Rooms?.HasElevator(layout.Floors) == true ? true : null)
         { Windows = building.Edit?.Windows is { Count: > 0 } windows ? Observable.HomeLooks.WindowsOf(windows) : null });
@@ -195,8 +199,13 @@ public static class InteriorProjector
     private static string? ThoughtOf(WorldState world, Npc npc) => LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc);
 
     /// <summary>#271: a emoção dominante do catálogo de humor (nome, ícone, cor); nulo sem catálogo.</summary>
-    private static OccupantMood? MoodOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } e ? new OccupantMood(e.Name, e.Icon, e.Color) : null;
+    private static OccupantMood? MoodOf(WorldState world, Npc npc)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, now) is not { } e) return null;
+        var look = LivingWorld.Simulation.Objects.SocialInteractions.Shaken(world, npc, now) is null ? null : world.ObjectCatalog?.Social?.Mood?.StruckLook; // #1426: o golpe recente troca a palavra, o ícone e a cor
+        return new OccupantMood(LivingWorld.Simulation.Objects.SocialInteractions.Said(world, npc, now) ?? e.Name, look?.Icon ?? e.Icon, look?.Color ?? e.Color);
+    }
 
     /// <summary>#259: a interação social em curso do ocupante (com quem, o gesto, a fase): o cliente o vira para o outro e toca o gesto; nulo fora de uma.</summary>
     private static LivingWorld.Simulation.Objects.SocialView? SocialOf(WorldState world, Npc npc) =>
@@ -212,11 +221,18 @@ public static class InteriorProjector
     }
 
     /// <summary>#1369: cada cômodo com o piso que o cenário deu ao tipo dele (<c>Rooms.kinds[].floor</c>).</summary>
-    private static IReadOnlyList<FloorRooms> Laid(IReadOnlyList<FloorRooms> floors, RoomCatalog? catalog)
+    private static IReadOnlyList<FloorRooms> Laid(IReadOnlyList<FloorRooms> floors, RoomCatalog? catalog, IReadOnlyList<LivingWorld.Simulation.Packs.Presentation.PresentationHouseStyle> styles)
     {
-        if (catalog is null || catalog.Kinds.All(k => k.Floor is null)) return floors;
-        return [.. floors.Select(f => f with { Rooms = [.. f.Rooms.Select(r => r with { Floor = catalog.Kinds.FirstOrDefault(k => k.Id == r.Kind)?.Floor })] })];
+        if (styles.Count == 0 && (catalog is null || catalog.Kinds.All(k => k.Floor is null))) return floors;
+        return [.. floors.Select((f, floor) => f with { Rooms = [.. f.Rooms.Select(r => r with
+        {
+            Floor = styles.Count > 0 && r.Kind is { } own && styles[floor].Floors.TryGetValue(own, out var laid) ? laid : catalog?.Kinds.FirstOrDefault(k => k.Id == r.Kind)?.Floor,
+            Wall = styles.Count > 0 && r.Kind is { } painted ? styles[floor].Walls.GetValueOrDefault(painted) : null,
+        })] })];
     }
+
+    private static IReadOnlyList<LivingWorld.Simulation.Packs.Presentation.PresentationHouseStyle> StylesOf(WorldState world, Building building) =>
+        LivingWorld.Simulation.Objects.HouseStyles.Of(world, building, LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors);
 
     private static InteriorObjects? BuildObjects(WorldState world, Building building)
     {
@@ -237,6 +253,6 @@ public static class InteriorProjector
             served = [.. served, LivingWorld.Simulation.Objects.HomeStorage.Sack];
         }
 
-        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.ObjectLooks.Dressed(served), furniture); // #427: a peça que se conserta mostra o uso de consertar
+        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.ObjectLooks.Dressed(served), furniture) { Styles = StylesOf(world, building) is { Count: > 0 } styles ? [.. styles.Select(s => s.Pieces)] : null }; // #427: a peça que se conserta mostra o uso de consertar
     }
 }

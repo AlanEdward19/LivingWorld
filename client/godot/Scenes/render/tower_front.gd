@@ -25,8 +25,10 @@ static func takes(info: Dictionary, form: Dictionary) -> bool:
 	return is_tall(int(info.floors)) or not form.get("urban", {}).is_empty()
 
 
-static func front(index: int) -> ShaderMaterial:
-	if not _fronts.has(index):
+## `lofty`: com o térreo mais alto (`urban_front.ground`).
+static func front(index: int, lofty := false) -> ShaderMaterial:
+	var key := index * 2 + int(lofty)
+	if not _fronts.has(key):
 		var face: Array = Urban.FACES[index]
 		var material := ShaderMaterial.new()
 		material.shader = FRONT
@@ -37,16 +39,18 @@ static func front(index: int) -> ShaderMaterial:
 		material.set_shader_parameter("ribs", face[3])
 		material.set_shader_parameter("bay", face[4])
 		material.set_shader_parameter("brick", face[5])
-		_fronts[index] = material
-	(_fronts[index] as ShaderMaterial).set_shader_parameter("story", Grid.floor_height())
-	return _fronts[index]
+		_fronts[key] = material
+	var material := _fronts[key] as ShaderMaterial
+	material.set_shader_parameter("story", Grid.floor_height())
+	material.set_shader_parameter("lift", Grid.units(Urban.LIFT_M) if lofty else 0.0)
+	return material
 
 
 ## A luz das janelas segue a noite, como a das casas (`day_cycle.gd`).
 static func night(glow: float) -> void:
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
-	Urban.vitrine().set_shader_parameter("glow", glow)
+	Urban.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)
 	if _globe != null:
@@ -89,10 +93,11 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var kind := String(urban.get("kind", ""))
 	var floors := int(info.floors)
 	var index := Urban.face_of(info, form)
-	var skin := front(index)
+	var skin := front(index, Urban.lofty(floors, kind))
 	var wall: Color = Urban.FACES[index][0]
 	var trim := _flat(wall.darkened(0.25))
-	var foot := Grid.floor_height()
+	var story := Grid.floor_height()
+	var foot := Urban.ground(floors, kind)
 	var middle := Vector3(corner.x + span.x / 2.0, 0.0, corner.y + span.y / 2.0)
 	var wide := Vector2(span)
 	var luck := absf(float(hash([int(info.id), 5]) % 1000) / 1000.0)
@@ -109,7 +114,9 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var from := foot
 	var top := wide
 	for tier in tiers:
-		var to := foot + roundf((height - foot) / foot * float(tier[1])) * foot
+		var to := story + roundf((height - story) / story * float(tier[1])) * story
+		if to < height - 0.01 and to < (Urban.LIFTED + 1) * story: # dentro dos andares que cederam altura, o degrau cai na laje deles
+			to += (foot - story) * (1.0 - (to / story - 1.0) / Urban.LIFTED)
 		if to <= from:
 			continue
 		top = wide * float(tier[0])
@@ -227,9 +234,11 @@ static func _crown(root: Node3D, kind: String, floors: int, luck: float, middle:
 		"marquee":
 			_round(root, top.y * 0.5, top.x * 0.98, roof + Vector3(0, -top.y * 0.22, 0), Vector3.RIGHT, _flat(Color("5b6a66"), 0.2)) # a cobertura em arco
 			return
-		"hotel":
+		"hotel" when floors > 1: # no de um andar basta o letreiro
 			var sign := roof + out * (top.y if out.x == 0.0 else top.x) * 0.5 + Vector3(out.z, 0, out.x) * top.x * 0.36
-			_box(root, Vector3(0.5, minf(height * 0.4, 14.0), 0.5), sign + out * 0.3 - Vector3(0, minf(height * 0.4, 14.0) * 0.55, 0), _neon, "TowerNeon")
+			var long := minf(height * 0.4, 14.0)
+			var low := maxf(height - long * 1.05, Urban.sign_low(floors, kind) + 0.5) # #214: acima da cabeça de quem passa
+			_box(root, Vector3(0.5, long, 0.5), Vector3(sign.x, low + long / 2.0, sign.z) + out * 0.3, _neon, "TowerNeon")
 	var house := Vector3(top.x * 0.42, foot * 1.1, top.y * 0.36)
 	if floors >= 20 and luck < 0.35: # a ponta facetada
 		_box(root, Vector3(small * 0.7, foot, small * 0.7), roof + Vector3(0, foot * 0.5, 0), _flat(wall), "TowerHouse")

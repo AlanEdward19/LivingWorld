@@ -4,6 +4,7 @@ extends PanelContainer
 
 const WORKING := "catchingUp" ## a etapa do trabalho que é de uma incursão
 
+const TOP := 64.0
 const STEADY := 3 ## respostas seguidas com o mesmo trabalho antes de falar dele: a fatia de um dia comum acaba antes, e a linha piscaria
 
 var app
@@ -21,7 +22,7 @@ func _init() -> void:
 	visible = false
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	offset_top = 64.0
+	offset_top = TOP
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
@@ -32,6 +33,12 @@ func _init() -> void:
 	_cancel.tooltip_text = "Para por hoje. O outro universo continua amanhã, e a colisão espera por ele."
 	_cancel.pressed.connect(cancel)
 	row.add_child(_cancel)
+
+
+## #1435: ela para o clique, então nunca fica por cima dos avisos nem dos botões do turno.
+func _process(_delta: float) -> void:
+	if visible and app != null and app.get("player_frame") != null:
+		offset_top = maxf(TOP, app.player_frame.top_end() + 6.0)
 
 
 ## `one`: a incursão lida (`IncursionSky.read`); `job`: o corpo de `jobs/current`, ou nulo.

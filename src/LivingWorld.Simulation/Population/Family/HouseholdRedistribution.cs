@@ -112,8 +112,9 @@ public static class HouseholdRedistribution
     internal static void CreateUnitaryHousehold(WorldState world, Npc child)
     {
         var householdId = world.NextHouseholdIdAndAdvance();
-        var household = new Household(householdId, child.CurrentLocation, child.Id, [child.Id]);
+        var household = new Household(householdId, child.CurrentLocation, child.Id, [child.Id], city: child.City); // #1426: sem a cidade, ninguém dela a acolhia nem lhe dava casa
         world.AddHousehold(household);
+        if (LivingWorld.Simulation.Objects.Groceries.NeedsDwelling(world)) household.Evict(world.CurrentDate.TotalHours);
         child.JoinHousehold(householdId);
     }
 }

@@ -71,6 +71,12 @@ public sealed record PsycheRules
     /// compra (160) até morrer de fome. Falso = o de antes.</summary>
     public bool CriticalBodyCountsPurchase { get; init; } = true;
 
+    /// <summary>#1428: o plano do dia se mantém. A falta de companhia, sozinha, não tira do turno nem da cama; trabalhar fora do turno cede ao sono
+    /// e à falta de gente; e em casa ninguém "conversa" sem ninguém ao alcance, a não ser por falta de gente. Nulo = desligado: é o mundo salvo antes
+    /// da regra; o novo nasce com ela (<see cref="Default"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? KeepsDayPlan { get; init; }
+
     /// <summary>Fome em zero por pelo menos tantas horas vira lembrança de fome.</summary>
     public int FamineMinHours { get; init; } = 24;
 
@@ -239,7 +245,7 @@ public sealed record PsycheRules
         };
 
     /// <summary>A mente do mundo novo. As regras que chegaram depois vêm escritas: assim o arquivo que não as tem reabre sem elas (#163, #146, #150).</summary>
-    public static PsycheRules Default { get; } = new() { Biases = BiasRules.Default, GriefByAffection = 0.6, Personality = PersonalityRules.Default };
+    public static PsycheRules Default { get; } = new() { Biases = BiasRules.Default, GriefByAffection = 0.6, Personality = PersonalityRules.Default, KeepsDayPlan = true };
 
     public static PsycheRules Disabled { get; } = new() { Enabled = false, SocializeNeedsCompany = false };
 

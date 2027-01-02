@@ -69,3 +69,7 @@ tempo do cliente e `photoeye:<lake|forest|hill|street|x;y>[,distância,altura,gi
 (na rua, onde se vê mais gente). `photoeye:room[,<ordem>]` escolhe o canto de um cômodo mobiliado sem parede na frente; `look:lamps=1` acende os abajures só no
 desenho. `photoeye:window` olha, de dentro da casa, a janela por onde o sol entra. `photohitch:start` e
 `photohitch:<nome>` dizem o pior quadro de cada troca de cena.
+
+Medidas de verdade (#214, `Scenes/dev/scale_probe.gd`): `scale:<json>[,<cidade>]` mede pessoas, prédios e móveis da cena, em metros;
+`scaleshot:<png>,<prédio>[,<veículo>,<recuo>]` põe pessoa, porta e veículo lado a lado; `lensshot:<prefixo>,<still|walk|run|fast>,<s>[,<giro>]`
+fotografa a câmera do jogo e diz lente, braço e quanto da tela o corpo ocupa. As faixas certas estão em `tests/test_real_sizes_214.gd`.

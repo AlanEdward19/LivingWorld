@@ -90,6 +90,23 @@ public sealed class CarLift1369Tests
         Assert.Null(CarLift.HomeOfHeld(v.World, v.Hero));
     }
 
+    /// <summary>#1426: quem pergunta pelos carros largados no mesmo instante vê o que foi pousado e não vê o que está nas mãos.</summary>
+    [Fact]
+    public void Lifting_and_putting_down_a_car_changes_the_cars_left_around_at_once()
+    {
+        var (v, home, car) = Beside();
+        Assert.False(Left());
+        Do(v, home, CarLift.LiftVerb);
+        Place(v.World, v.Hero, v.World.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().First(c => c != car && PlayerGround.At(v.World, c) is null));
+        Assert.False(Left());
+        Do(v, home, CarLift.PutVerb);
+        Assert.True(Left());
+        Do(v, home, CarLift.LiftVerb);
+        Assert.False(Left());
+
+        bool Left() => CarWalk.StraysOf(v.World, CarBays.Of(v.World)!).Cars.Any(c => c.Home.Id.Value == home);
+    }
+
     [Fact]
     public void A_thrown_car_lands_ahead_and_hurts_whoever_is_there()
     {

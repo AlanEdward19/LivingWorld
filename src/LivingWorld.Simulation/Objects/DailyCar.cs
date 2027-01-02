@@ -56,8 +56,13 @@ public static class DailyCar
     }
 
     /// <summary>O carro sai mesmo da vaga de <paramref name="home"/> agora, com os que alguém largou fora de vaga? A mesma busca de <see cref="Depart"/>: quem não tem por onde sair vai a pé, no tempo de quem anda.</summary>
-    private static bool Leaves(WorldState world, Npc npc, Building home) =>
-        CarBays.Leaves(world, home) && (!CarWalk.AnyStray(world) || HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+    private static bool Leaves(WorldState world, Npc npc, Building home)
+    {
+        if (!CarBays.Leaves(world, home)) return false;
+        if (!CarWalk.AnyStray(world)) return true;
+        var strays = CarWalk.StraysOf(world, CarBays.Of(world)!);
+        return strays.Leaves(world, home, out var asked) ?? strays.Keep(home, asked, HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+    }
 
     private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>
         HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / (car.Mps * CarCrash.Pace(world, HomeLife.HomeOf(world, npc)))) : null;
@@ -541,7 +546,7 @@ public static class DailyCar
 
     internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked, Building? home = null)
     {
-        if (Far(from, to) > RoadCells) return null;
+        if (Far(from, to) > RoadCells || Far(from, to) > RouteCells && Away(world, npc, to)) return null;
         var body = CarGround.BodyOf(world, home);
         Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
         if (world.GroundCover is not { } cover) return Search(world, npc, from, to, parked, home);
@@ -559,6 +564,15 @@ public static class DailyCar
         }
 
         return path;
+    }
+
+    /// <summary>#1505: longe e fora das ruas da cidade do carro (o aeroporto, a cidade vizinha): não há rua até lá, e procurar pelo mato abre milhões de pontos.</summary>
+    private static bool Away(WorldState world, Npc npc, CellCoord to)
+    {
+        if (!world.StreetsOn || world.FindCity(npc.City) is not { } city) return false;
+        var net = CityStreets.Of(world, city);
+        for (int k = 0; k < 25; k++) if (net.Contains(new(to.X + k % 5 - 2, to.Y + k / 5 - 2))) return false;
+        return true;
     }
 
     /// <summary>A busca que <see cref="Road"/> guarda: pela rua, se as casas têm vaga nela (#1418).</summary>

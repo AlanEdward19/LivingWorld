@@ -100,8 +100,20 @@ public static partial class PowerArtifacts
 
     /// <summary>#825: o mundo nasce com os objetos do cenário já no lugar e com quem os porta. Aqui ainda ninguém guarda a história: a aquisição entra
     /// no registro no primeiro passo do relógio (<see cref="OnOpened"/>).</summary>
-    internal static void Opening(WorldState world)
+    /// <param name="holders">#1505: com quem o cenário pôs cada objeto; os outros ficam onde o pacote diz.</param>
+    internal static void Opening(WorldState world, IReadOnlyDictionary<string, NpcId>? holders = null)
     {
+        if (holders is { Count: > 0 } && world.Extraordinary is { Enabled: true, Origins: { } given } && world.PowerOrigins is not { Placed: true } && Problem(world) is null)
+        {
+            var had = world.PowerOrigins ?? new PowerOriginState([], []);
+            var placed = given.Artifacts.Where(a => holders.ContainsKey(a.Id) && world.FindNpc(holders[a.Id])?.Household is not null).Select(a =>
+            {
+                var home = world.FindHousehold(world.FindNpc(holders[a.Id])!.Household!.Value)!;
+                return Made(world, new TickContext(world, world.Rng, world.Scheduler), a, home.Id.Value, home.City) with { BearerId = holders[a.Id].Value };
+            }).ToList();
+            world.SetPowerOrigins(had with { Artifacts = [.. had.Artifacts, .. placed] });
+            world.Invention!.Touch();
+        }
         if (world.Extraordinary is { Enabled: true, Origins: { } origins }) Hourly(world, new TickContext(world, world.Rng, world.Scheduler), origins, opening: true);
     }
 
@@ -158,7 +170,7 @@ public static partial class PowerArtifacts
     }
 
     private static void PlaceAll(WorldState world, TickContext ctx, PowerOriginRules rules) =>
-        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null && !Study.StudyKits.Owns(world, a.Id)).Select(a => Place(world, ctx, a))], Placed = true });
+        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null && !Study.StudyKits.Owns(world, a.Id) && !Study.StudyLegends.Owns(world, a.Id) && world.PowerOrigins?.Artifacts.Any(s => s.ArtifactId == a.Id) is not true).Select(a => Place(world, ctx, a))], Placed = true });
 
     /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
     private static void Wait(WorldState world, PowerArtifactState state)

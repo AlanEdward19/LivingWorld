@@ -1968,6 +1968,9 @@ func _on_player_fine(at: Vector2) -> void:
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
 			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
 			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
+		if preload("res://Scenes/render/rail_layer.gd").carries(world_view, player_hud.npc_id):
+			node.cell = Vector2i(floori(at.x), floori(at.y))
+			return # #1505: no trem, quem o põe no lugar é o vagão: a posição do motor, mais espaçada, parecia um pulo e o escondia a cada meio segundo
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
@@ -2485,7 +2488,7 @@ func _keep_the_body() -> void:
 		if body_scope.anchor != null:
 			# o boneco voltou ao desenho, mas nasce no centro da célula e só depois chega à posição fina: a câmera fica no ponto de apoio
 			# até os dois coincidirem e então passa para o corpo no mesmo ponto (sem salto)
-			if player_hud.fine != Vector2.INF and Vector2(own.position.x, own.position.z).distance_to(player_hud.fine) > BodyScope.HANDOVER_CELLS:
+			if player_hud.fine != Vector2.INF and not own.has_meta("aboard") and Vector2(own.position.x, own.position.z).distance_to(player_hud.fine) > BodyScope.HANDOVER_CELLS:
 				var held_on: Node3D = body_scope.hold_at(self, player_hud.fine, _last_body_height, _last_body_scale)
 				if rig.following != held_on:
 					rig.follow(held_on)
@@ -2714,7 +2717,7 @@ func _near_buildings() -> Array:
 		if box.size == Vector3.ZERO:
 			continue
 		var center := box.get_center()
-		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
+		var reach: float = (rig.third_distance() + Grid.units(rig.OPEN_M)) * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
 			continue
 		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira

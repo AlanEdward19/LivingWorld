@@ -8,6 +8,7 @@ extends Node3D
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
 const LostLimb := preload("res://Scenes/lost_limb.gd")
+const MageGarb := preload("res://Scenes/people/mage_garb.gd")
 const PersonaMask := preload("res://Scenes/persona_mask.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
@@ -159,17 +160,20 @@ static func spread_offsets(ids: Array) -> Dictionary:
 func spring_bank(cell: Vector2i) -> Variant:
 	if store == null:
 		return null
+	if not store.rivers.has(cell):
+		return null
 	var key: int = int(store.terrain_rev) * 1000003 + store.rivers.size()
 	if key != _springs_key:
 		_springs_key = key
 		_springs = {}
-		var springs: Dictionary = Water.split(store.rivers).springs
-		for at: Vector2i in springs:
+	if not _springs.has(cell): # #1505: só o trecho desta célula; separar a água do mapa inteiro parava a cidade grande por meio segundo
+		_springs[cell] = null
+		if Water.in_spring(store.rivers, cell):
 			for side in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
-				if not store.rivers.has(at + side):
-					_springs[at] = side
+				if not store.rivers.has(cell + side):
+					_springs[cell] = side
 					break
-	return _springs.get(cell)
+	return _springs[cell]
 
 
 ## #637: na fonte, um ao lado do outro na beira seca (a `PERSONAL` entre vizinhos), de frente para a água; a ordem é a dos ids.
@@ -1254,6 +1258,7 @@ func apply_observable(id: int) -> void:
 			actor.combat_to = weakref(lying.bodies[int(obs.combat_with)].actor)
 	_apply_body(actor, obs.get("body"))
 	PersonaMask.tell(actor, obs.get("persona", {})) # #1369
+	MageGarb.tell(actor, npc.get("power", {})) # #1371
 	LostLimb.tell(actor, String(obs.get("missing", ""))) # #1369
 	if not interior_hidden.has(id): # na casa aberta, o boneco de lá é que balança ou cai
 		tell_thrown(id, actor, obs.get("thrown", {}))

@@ -55,8 +55,26 @@ public sealed class RelocationArrivalSystem : ISimulationSystem
                 npc!.JoinCity(destinationCityId);
             LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, destination.Location); // #1228
             household.CompleteRelocation(destinationCityId, destination.Location);
+            LeaveOldHome(world, ctx, household);
             foreach (var npc in aliveMembers)
                 if (npc!.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, ctx, npc); // #201: a casa é aqui: as pequenas descem do colo
         }
+    }
+
+    /// <summary>#1426: a casa da cidade de antes fica vazia, para o dono vender ou alugar; a família procura outra na cidade nova. Antes continuava a contar como a casa dela: ninguém mais
+    /// entrava, e ela não procurava outra.</summary>
+    private static void LeaveOldHome(WorldState world, TickContext ctx, LivingWorld.Domain.Population.Family.Household household)
+    {
+        if (household.Dwelling is { } old && world.FindBuilding(old) is var house && house?.City != household.City)
+        {
+            LivingWorld.Simulation.Careers.CareerWork.CloseHouse(world, household, house?.City); // as contas da casa seguiam a cobrar quem já não mora nela
+            household.LeaveDwelling();
+        }
+        if (household.Dwelling is null)
+        {
+            household.ArrivedRooflessAtTick = ctx.CurrentTick;
+            LivingWorld.Simulation.Cities.Works.BuildWorks.LeaveSites(world, ctx, household, household.City); // a obra da cidade de antes impedia-a de procurar casa, ou de construir, na nova
+        }
+        if (household is { Dwelling: null, LostHome: false } && LivingWorld.Simulation.Objects.Groceries.NeedsDwelling(world)) household.Evict(ctx.CurrentTick);
     }
 }

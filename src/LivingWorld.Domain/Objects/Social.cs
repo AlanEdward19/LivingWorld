@@ -109,7 +109,18 @@ public sealed record RelationStateDef(
 
 /// <summary>Humor da pessoa: nota 0–100 = 50 + <c>ValenceWeight</c> × emoção líquida (−1..1) + soma dos <c>Needs</c> (peso × (nível − 50) / 50); o
 /// rótulo é o primeiro de <c>Labels</c> cujo <c>Below</c> a nota não passa.</summary>
-public sealed record MoodDef(double ValenceWeight, IReadOnlyList<MoodNeedTerm> Needs, IReadOnlyList<MoodLabel> Labels);
+public sealed record MoodDef(double ValenceWeight, IReadOnlyList<MoodNeedTerm> Needs, IReadOnlyList<MoodLabel> Labels)
+{
+    /// <summary>#1426: o que se diz de quem levou um golpe há menos de <see cref="StruckMinutes"/> minutos, seja qual for a nota; nulo = só a nota fala.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MoodLabel? Struck { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double StruckMinutes { get; init; }
+
+    /// <summary>O ícone, o rosto e a cor do mesmo momento; nulo = ficam os da emoção.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MoodLook? StruckLook { get; init; }
+}
+
+public sealed record MoodLook(string Icon, string Face, string Color);
 
 public sealed record MoodNeedTerm(string Need, double Weight);
 

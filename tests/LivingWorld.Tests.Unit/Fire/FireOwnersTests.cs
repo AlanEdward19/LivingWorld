@@ -71,6 +71,27 @@ public sealed class FireOwnersTests
         Assert.Empty(world.Fire.Displaced);
     }
 
+    /// <summary>#1426: o senhorio que muda de cidade, ou entra numa casa que vagou, larga a obra dele, não a da casa que outra família espera de volta.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_landlord_who_moves_away_still_rebuilds_the_house_of_the_tenant(bool toAnotherTown)
+    {
+        var (world, clock, ctx) = Village();
+        var (title, house, home) = Lived(world);
+        var landlord = Stranger(world, home);
+        Deeds.Transfer(world, ctx, title, landlord.Id.Value, "venda", 0);
+        var work = Burn(world, clock, ctx, house);
+        var theirs = world.FindHousehold(landlord.Household!.Value)!;
+        Assert.Equal(theirs.Id.Value, work.Household);
+
+        BuildWorks.LeaveSites(world, ctx, theirs, toAnotherTown ? default(CityId) : null);
+
+        Assert.Contains(work, world.Ground!.Builds);
+        BuildWorks.Finish(world, ctx, work);
+        Assert.Equal(house.Id, home.Dwelling);
+    }
+
     /// <summary>A comuna refaz a casa dela com o tesouro: a obra anda sem a moeda de quem morava ali.</summary>
     [Fact]
     public void The_commune_rebuilds_its_house_out_of_the_treasury()

@@ -25,10 +25,21 @@ func test_it_ends_at_the_very_instant_the_engine_lets_the_body_go() -> void:
 	check(Ring.reading(_fall({"how": "step"}), 2000.0, 1.0, false).is_empty(), "quem só freia não caiu")
 
 
+## #1426: preso no gelo: o que falta encurta quando o motor diz que ele forçou.
+func test_it_counts_the_ice_that_holds_the_body() -> void:
+	var ice := _fall({"how": "hold", "cause": "gelo"})
+	eq(Ring.reading(ice, 2000.0, 1.0, false).left, 4.0)
+	eq(Ring.reading(ice, 2000.0, 1.0, false).said, "Preso no gelo: force andando")
+	eq(Ring.reading(_fall({"how": "hold", "cause": "gelo", "upMs": 4000}), 2000.0, 1.0, false).left, 2.0)
+
+
 func test_it_says_why_in_a_word_or_two() -> void:
 	eq(Ring.word_of(_fall({"out": true})), "Desmaiou")
 	eq(Ring.word_of(_fall({"cause": "derrapagem"})), "Derrapou")
 	eq(Ring.word_of(_fall({"cause": "corda"})), "Tropeçou")
+	eq(Ring.word_of(_fall({"cause": "disparo", "said": "Levou gelo"})), "Levou gelo", "#1426: o que o atingiu, do dado")
+	eq(Ring.word_of(_fall({"cause": "disparo"})), "Foi atingido", "tipo sem dado")
+	eq(Ring.word_of(_fall({"out": true, "said": "Levou gelo"})), "Desmaiou")
 	eq(Ring.word_of(_fall({"cause": "novidade"})), "Caiu", "causa que o cliente não conhece")
 	eq([Ring.left_text(44.2), Ring.left_text(0.84)], ["45", "0,8"])
 

@@ -1488,6 +1488,8 @@ func _balloon_mates() -> void:
 ## #222: as barras do corpo (saúde, fome, sede, sono) pela ficha do motor, a cada BODY_EVERY s, só no modo jogador.
 func _refresh_body(delta: float) -> void:
 	_body_clock += delta
+	if rpg and _body_clock >= MOOD_EVERY and _body_clock < BODY_EVERY and _mood_behind():
+		_body_clock = BODY_EVERY
 	if not rpg or frame == null or _body_pending or _body_clock < (BODY_BUSY_EVERY if busy.units > 0 else BODY_EVERY):
 		return
 	_body_clock = 0.0
@@ -1504,6 +1506,7 @@ func _refresh_body(delta: float) -> void:
 		if labels != null and body.get("currentAction") != null:
 			action = labels.label_for(int(body.currentAction))
 		frame.set_body(npc_name, action, body)
+		_mood_read = String(body.mood.get("emotionName", "")) if body.get("mood") is Dictionary else ""
 		if sleeping(body) != body_asleep: # #289: dormiu ou acordou: a dica do E some ou volta já, sem esperar a próxima oferta
 			body_asleep = sleeping(body)
 			set_reach_hint(_hint_from)
@@ -1529,6 +1532,16 @@ func _refresh_body(delta: float) -> void:
 		_note_career(body.get("career"))
 		if body.get("currentLocation") is Dictionary: # #956: a ficha também diz onde o motor tem o corpo
 			engine_at(Vector2i(int(body.currentLocation.get("x", 0)), int(body.currentLocation.get("y", 0))))
+
+
+const MOOD_EVERY := 0.4 ## s: a etiqueta sobre a cabeça mudou antes do painel: lê a ficha já, e não de novo a cada quadro
+var _mood_read := "" ## a emoção que o painel mostra
+
+
+## #1426: a etiqueta vem da cena e o painel vem da ficha; quem acabou de apanhar não pode estar «Abalado» numa e «Tranquilo» no outro.
+func _mood_behind() -> bool:
+	var actor: Variant = actor_of.call(npc_id)
+	return actor != null and is_instance_valid(actor) and "mood_text" in actor and actor.mood_text != "" and actor.mood_text != _mood_read
 
 
 ## Lê a ficha já, sem esperar a vez dela: algo mudou no que o corpo leva.
@@ -2252,7 +2265,7 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
-		_walk_refused = false
+		_walk_refused = bool(response.body.get("stuck", false)) # #1426: preso no gelo, o passo só o força: o corpo não sai do lugar
 		apply_pose(response.body, true)
 		var barred: String = String(response.body.barred) if response.body.get("barred") != null else ""
 		_note_barred(barred if barred != "" or pushed == Vector2.ZERO else "Há algo na frente: contorne")
@@ -3232,7 +3245,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "car", "persona", "emergency", "organization"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "car", "persona", "emergency", "organization", "eatery"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
@@ -3272,7 +3285,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			var social := SocialMenu.main_entry(offer, title)
 			if not social.is_empty():
 				entries.append(social)
-	return entries + leave + LifeMenu.root_entries(from)
+	return LifeMenu.here_entries(from) + entries + leave + LifeMenu.root_entries(from)
 
 
 const PASSAGE_KIND := "crossing"

@@ -9,6 +9,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 
 const POLE_M := 0.05 ## raio do poste na base (m)
+const POLE_TALL_M := 1.95 ## #214: a altura do poste: o lampião da porta fica acima da cabeça e abaixo do toldo e da varanda (era 1,28 m)
 const BULB_M := 0.13 ## raio do globo do lampião (m)
 const WALL_GAP_M := 0.14 ## do eixo do poste à face de fora da parede (m): encostado, com o globo inteiro fora dela
 const DOOR_AXIS_M := 0.68 ## do eixo do poste ao eixo da porta (m): a porta tem 0,84 m; o poste fica 0,26 m além da ombreira, ainda na célula da porta
@@ -24,6 +25,11 @@ var _of: Dictionary = {} ## id do prédio -> PackedVector2Array dos pontos dele 
 var faces: Dictionary = {} ## #540: id do prédio -> para onde a fachada do poste dele olha (a mancha de luz na parede)
 var lamps_moved := false ## #540: algum poste de lampião nasceu, mudou ou saiu (`lamp_glow.gd` lê e limpa)
 var _lamps: Dictionary = {} ## id do prédio -> PackedVector2Array só dos postes de lampião
+
+
+## O meio do globo do lampião (unidades acima do chão).
+static func bulb_y() -> float:
+	return Grid.units(POLE_TALL_M + 0.08)
 
 
 ## Onde fica o poste da porta da célula `cell` (do prédio, `cells` = a planta) que abre para `face` (unitária, no chão). A parede de fora
