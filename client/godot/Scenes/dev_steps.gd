@@ -2241,7 +2241,7 @@ static func run(app: Node, steps: Array) -> void:
 				await load("res://Scenes/dev/scale_probe.gd").lens(app, arg)
 			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
-			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
+			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x/y[,distância,altura,giro]`, `photoeye:off`
 				preload("res://Scenes/dev/photo_steps.gd").eye(app, arg)
 			"photohitch": # #1320: `photohitch:start`, `photohitch:<nome>`: o pior quadro desde a última vez
 				preload("res://Scenes/dev/photo_steps.gd").hitch(app, arg)

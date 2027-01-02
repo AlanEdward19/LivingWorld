@@ -42,6 +42,12 @@ public sealed class EmergencySystem : ISimulationSystem
                     * Hard(npc) * Violence.Propensity(world, world.CrimeRules!.Violence, npc, now) * Math.Max(0, 1 - CrimeSystem.DeterrenceOf(world, npc, now));
                 if (u < yearly / days)
                 {
+                    // #1426: o caráter e a família pesam de verdade; o mascarado fora da lei já escolheu essa vida
+                    if (cause != Trade && u >= yearly / days * Conscience.Yields(world, npc, cause == Hunger, now, lacksNothing: press < 1))
+                    {
+                        Conscience.AskOwn(world, ctx, npc);
+                        continue;
+                    }
                     bool till = false;
                     if (debt) // #1426: o caixa ou a rua, pelo que cada um promete depois do risco; se nada compensa, hoje não
                     {
