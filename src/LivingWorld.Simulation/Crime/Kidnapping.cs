@@ -91,10 +91,10 @@ internal static class Kidnapping
         return best;
     }
 
-    /// <summary>Posse: a pessoa solteira do outro sexo, adulta, de quem ele gosta muito e que não gosta dele.</summary>
+    /// <summary>Posse: a pessoa solteira do outro sexo, os dois adultos de 18 anos ou mais, de quem ele gosta muito e que não gosta dele.</summary>
     private static Npc? Desired(WorldState world, KidnappingRules rules, Npc npc)
     {
-        if (npc.Spouse is not null) return null;
+        if (npc.Spouse is not null || !SexualViolence.IsAdult(world, npc)) return null;
         var targets = world.RelationshipTargetsOf(npc.Id);
         var bonds = world.RelationshipsFrom(npc.Id);
         if (bonds is null) return null;
@@ -104,8 +104,8 @@ internal static class Kidnapping
         {
             if (bonds[i].Affection < strongest) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true } other || other.Sex == npc.Sex || other.Spouse is not null || other.City != npc.City) continue;
-            if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child || Violence.Domestic(npc, other)) continue;
-            if (other.AgeYears(world.CurrentDate) < rules.PossessionMinVictimAgeYears) continue;
+            if (!SexualViolence.IsAdult(world, other) || Violence.Domestic(npc, other)) continue;
+            if (other.AgeYears(world.CurrentDate) < rules.PossessionFromYears) continue;
             double back = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var rel) ? rel.Affection : 0;
             if (back >= rules.PossessionRejectedBelow) continue;
             (best, strongest) = (other, bonds[i].Affection);
@@ -125,6 +125,8 @@ internal static class Kidnapping
 
     private static long FamilyCoin(WorldState world, Npc victim, Npc? offender) => Payers(world, victim, offender).Sum(p => p.Wallet.Amount);
 
+    private static bool BothAdults(WorldState world, Npc a, Npc b) => SexualViolence.IsAdult(world, a) && SexualViolence.IsAdult(world, b);
+
     /// <summary>O sequestro na hora sorteada: quem estiver no lugar pode ver (caso aberto já); a vítima vai para a casa do
     /// sequestrador e fica presa.</summary>
     public static void Abduct(WorldState world, TickContext ctx, Npc offender, Npc victim, string motive, long ransom, WorldRng rng)
@@ -132,6 +134,7 @@ internal static class Kidnapping
         var ledger = world.Crime!;
         if (!offender.IsAlive || !victim.IsAlive || offender.City != victim.City || offender.Id == victim.Id) return;
         if (ledger.Holds(victim.Id.Value) || ledger.Holds(offender.Id.Value)) return;
+        if (motive == "posse" && !BothAdults(world, offender, victim)) return; // #164: vale também para o ato que um mundo salvo antigo já tinha marcado
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
         var from = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, victim); // #1566: de onde foi levada; depois disto o corpo já está no cativeiro
@@ -223,11 +226,27 @@ internal static class Kidnapping
             int days = (int)((now - held.StartTick) / hpd);
             if (victim is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "morte", 0, null, days, rng); continue; }
             if (offender is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "autor_saiu", 0, null, days, rng); continue; }
+            if (held.Motive == "posse" && !BothAdults(world, offender, victim)) // #164: o cativeiro que veio de um mundo salvo antigo acaba, e o caso que se abre não fala em posse
+            {
+                held.Motive = "a-forca";
+                End(world, ctx, held, victim, offender, "soltura", 0, null, days, rng);
+                continue;
+            }
             bool child = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child;
             double escape = rules.EscapePerDay * (1.5 - victim.Personality.RiskAversion / 100.0) * (child ? rules.ChildEscapeFactor : 1.0);
             if (rng.NextDouble() < escape) { End(world, ctx, held, victim, offender, "fuga", 0, null, days, rng); continue; }
-            if (Search(world, rules, victim, offender, now, rng) is { } finder) { End(world, ctx, held, victim, offender, "achada", 0, finder, days, rng); continue; }
-            if (held.Motive == "resgate" && days >= rules.RansomDemandAfterDays && rng.NextDouble() < rules.RansomPayPerDay
+            if (world.CrimeRules.JourneyOn is { } journey) SearchTrip.Plan(world, ctx, journey, victim, offender, rng); // #164: a família anda à procura
+            else if (Search(world, rules, victim, offender, now, rng) is { } finder) { End(world, ctx, held, victim, offender, "achada", 0, finder, days, rng); continue; }
+            if (held.Motive == "posse" && Bride(world, ctx, held, victim, offender, days, rng)) continue;
+            if (held.Motive == "resgate" && world.CrimeRules.RansomTalks is { Enabled: true } talks)
+            {
+                if (days >= rules.RansomDemandAfterDays && Negotiate(world, talks, rules, held, victim, offender, days - rules.RansomDemandAfterDays, now, rng) is long settled and > 0)
+                {
+                    End(world, ctx, held, victim, offender, "resgate", settled, null, days, rng);
+                    continue;
+                }
+            }
+            else if (held.Motive == "resgate" && days >= rules.RansomDemandAfterDays && rng.NextDouble() < rules.RansomPayPerDay
                 && Pay(world, victim, offender, held.Ransom) is long paid and > 0)
             {
                 End(world, ctx, held, victim, offender, "resgate", paid, null, days, rng);
@@ -238,6 +257,64 @@ internal static class Kidnapping
                 * (held.Motive == "vinganca" ? rules.VengeanceKillFactor : 1.0);
             End(world, ctx, held, victim, offender, rng.NextDouble() < kill ? "morte" : "soltura", 0, null, days, rng);
         }
+    }
+
+    /// <summary>#164: a busca a pé deu com o cativo.</summary>
+    internal static void Found(WorldState world, TickContext ctx, Captivity held, Npc finder, WorldRng rng) =>
+        End(world, ctx, held, world.FindNpc(new NpcId(held.Victim)), world.FindNpc(new NpcId(held.Offender)), "achada", 0, finder,
+            (int)((ctx.CurrentTick - held.StartTick) / world.Calendar.HoursPerDay), rng);
+
+    /// <summary>#164: onde a norma aceita o rapto, a família pode ceder ao casamento por uma indenização (a moeda passa do autor a ela). Só entre
+    /// adultos livres; padrão desligado. Quem não cedeu segue buscando, e o caso segue na justiça.</summary>
+    private static bool Bride(WorldState world, TickContext ctx, Captivity held, Npc victim, Npc offender, int days, WorldRng rng)
+    {
+        if (world.CrimeRules!.AftermathOn is not { BrideAbduction: true } rules || days < rules.BrideAfterDays) return false;
+        if (!ImposedUnion.Possible(world, rules, offender, victim) || rng.NextDouble() >= rules.FamilyYieldsPerDay) return false;
+        var family = Payers(world, victim, offender);
+        long paid = 0;
+        if (family.Count > 0)
+        {
+            if (offender.Wallet.Amount < rules.BridePrice || !offender.TryDebitWallet(new Money(rules.BridePrice)).IsSuccess) return false;
+            paid = rules.BridePrice;
+            family[0].CreditWallet(new Money(paid));
+        }
+        ImposedUnion.Marry(world, ctx, rules, offender, victim);
+        End(world, ctx, held, victim, offender, "casamento", paid, null, days, rng);
+        return true;
+    }
+
+    /// <summary>#164: um dia de conversa sobre o resgate. O pedido cai até o piso; a família paga o que tem quando chega a ele; quem faz a ponte
+    /// apressa a queda e leva uma parte do que foi pago. Passado o prazo, não se conversa mais. Devolve o que a família pagou (0 = sem acordo).</summary>
+    private static long Negotiate(WorldState world, RansomTalksRules talks, KidnappingRules rules, Captivity held, Npc victim, Npc offender, int talked, long now, WorldRng rng)
+    {
+        if (talked > talks.DeadlineDays) return 0;
+        if (held.Broker is null && rng.NextDouble() < talks.BrokerPerDay && Broker(world, talks, victim, offender) is { } trusted) held.Broker = trusted.Id.Value;
+        double share = Math.Max(talks.AcceptShareMin, 1 - talks.ConcessionPerDay * talked * (held.Broker is null ? 1 : 2));
+        long asked = Math.Max(1, (long)Math.Ceiling(held.Ransom * share));
+        if (rng.NextDouble() >= rules.RansomPayPerDay) return 0;
+        long paid = Pay(world, victim, offender, asked);
+        if (paid > 0 && held.Broker is { } go && world.FindNpc(new NpcId(go)) is { IsAlive: true } broker
+            && Math.Min(offender.Wallet.Amount, (long)(paid * talks.BrokerShare)) is var fee and > 0 && offender.TryDebitWallet(new Money(fee)).IsSuccess)
+            broker.CreditWallet(new Money(fee));
+        return paid;
+    }
+
+    /// <summary>Quem faz a ponte: o adulto da cidade, fora das duas casas, em quem a família mais confia (ao menos o mínimo) e que o sequestrador conhece.</summary>
+    private static Npc? Broker(WorldState world, RansomTalksRules talks, Npc victim, Npc offender)
+    {
+        Npc? best = null;
+        double most = talks.BrokerTrustMin;
+        foreach (var payer in Payers(world, victim, offender))
+            foreach (var id in world.RelationshipTargetsOf(payer.Id))
+            {
+                if (world.FindNpc(id) is not { IsAlive: true } other || other.City != victim.City || Violence.Domestic(offender, other) || Violence.Domestic(victim, other)) continue;
+                if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child || other.Id == offender.Id || world.Crime!.Holds(other.Id.Value)) continue;
+                if (!world.Relationships.ContainsKey(new RelationshipKey(offender.Id, other.Id))) continue;
+                double trust = world.Relationships.TryGetValue(new RelationshipKey(payer.Id, other.Id), out var tie) ? tie.Trust : 0;
+                if (trust < most || (best is not null && (trust == most && other.Id.Value >= best.Id.Value))) continue;
+                (best, most) = (other, trust);
+            }
+        return best;
     }
 
     /// <summary>Cada parente na cidade procura; quem desconfia do sequestrador (mágoa contra ele ou fama ruim) acha mais rápido.</summary>
@@ -331,6 +408,7 @@ internal static class Kidnapping
         if (alive && known is not null && !known.Knowers.Exists(k => k.Npc == held.Victim))
             known.Knowers.Add(new CaseKnower { Npc = held.Victim, Accused = held.Offender, Value = paid });
 
-        ctx.LogEvent(WorldEventKind.KidnappingEnded, $"{held.Victim}|{held.Offender}|{outcome}|{days}|{paid}|{caseId}", Theft.SourceName);
+        ctx.LogEvent(WorldEventKind.KidnappingEnded, $"{held.Victim}|{held.Offender}|{outcome}|{days}|{paid}|{caseId}"
+            + (rules.RansomTalks is { Enabled: true } && held.Motive == "resgate" ? $"|{held.Ransom}|{(held.Broker ?? -1)}" : ""), Theft.SourceName);
     }
 }

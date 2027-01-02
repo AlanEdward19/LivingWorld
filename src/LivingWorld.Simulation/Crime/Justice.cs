@@ -87,11 +87,11 @@ internal static class Justice
         record.InfamyTick = now;
     }
 
-    /// <summary>#1367: onde o dado diz que o crime é só entre adultos (a violência sexual, o sequestro por posse), ninguém mais novo é apontado por engano. Zero = qualquer um, como antes.</summary>
+    /// <summary>#1367: a violência sexual e o sequestro por posse são só entre adultos (#164): ninguém mais novo é apontado por engano. Zero = qualquer um, como antes.</summary>
     private static int AccusedFrom(WorldState world, CrimeKind kind, string motive) => kind switch
     {
-        CrimeKind.SexualAssault when world.CrimeRules!.SexualViolence is { MinVictimAgeYears: >= 18 } rules => rules.MinAgeYears,
-        CrimeKind.Kidnapping when motive == "posse" => world.CrimeRules!.Kidnapping?.PossessionMinVictimAgeYears ?? 0,
+        CrimeKind.SexualAssault => Math.Max(SexualViolenceRules.AdultYears, world.CrimeRules!.SexualViolence?.MinAgeYears ?? 0),
+        CrimeKind.Kidnapping when motive == "posse" => world.CrimeRules!.Kidnapping?.PossessionFromYears ?? SexualViolenceRules.AdultYears,
         _ => 0,
     };
 
@@ -99,7 +99,7 @@ internal static class Justice
     /// sem ninguém, a vítima suspeita de quem tem má fama; sem acusado, impunidade. Com acusado, o caso abre, o boato começa
     /// com quem viu e a má fama do apontado sobe.</summary>
     public static CrimeOutcome OnCrime(WorldState world, TickContext ctx, CrimeKind kind, Npc offender, Npc? victim, long victimId,
-        CellCoord where, long value, string good, string motive, bool caught, WorldRng rng, bool victimKnows = false)
+        CellCoord where, long value, string good, string motive, bool caught, WorldRng rng, bool victimKnows = false, IReadOnlyList<long>? sightings = null)
     {
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
@@ -142,9 +142,18 @@ internal static class Justice
             if (count > confirm || (count == confirm && id == offender.Id.Value)) { accused = id; confirm = count; }
         if (victimNames) (accused, confirm) = (offender.Id.Value, named.GetValueOrDefault(offender.Id.Value)); // a vítima sabe quem foi
 
+        string? why = null;
+        // #164: sem quem visse o ato, quem viu o ladrão no caminho pode ligar uma coisa à outra: aponta, mas não confirma como testemunha
+        if (accused < 0 && sightings is not null && world.CrimeRules.JourneyOn is { } journey)
+            foreach (long seer in sightings)
+            {
+                if (world.FindNpc(new NpcId(seer)) is not { IsAlive: true } || rng.NextDouble() >= journey.SightingSuspicion) continue;
+                (accused, why) = (offender.Id.Value, "visto-no-caminho");
+                if (!knowers.Exists(k => k.Npc == seer)) knowers.Add(new CaseKnower { Npc = seer, Accused = accused, Value = value });
+            }
+
         // sem testemunha: a vítima (ou, na morte, a família) desconfia de quem tem má fama
         var suspector = victim is { IsAlive: true } ? victim : kind == CrimeKind.Homicide && victim is not null ? Violence.KinOf(world, victim).FirstOrDefault() : null;
-        string? why = null;
         if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now, minAge) is { } suspect
             && rng.NextDouble() < rules.SuspicionPerInfamy * ReputationOf(world, suspect, now))
         {
@@ -290,8 +299,9 @@ internal static class Justice
         long maxAge = (long)rules.CaseLifeDays * world.Calendar.HoursPerDay;
         var court = world.CrimeRules.CourtOn;
         long AgeLimit(CrimeCase c) => court is not null && c.SilentTick is not null ? Math.Max(maxAge, (long)court.LateCaseLifeDays * world.Calendar.HoursPerDay) : maxAge;
-        foreach (var crime in ledger.Cases.ToList())
+        for (int i = 0, known = ledger.Cases.Count; i < known; i++) // o caso que nasce hoje entra no fim e fica para amanhã
         {
+            var crime = ledger.Cases[i];
             if (crime.Closed || now - crime.Tick > AgeLimit(crime)) continue;
             // AD-154: o que aconteceu em casa ou às escondidas não corre de boca em boca enquanto ninguém denuncia
             bool quiet = IsPersonal(crime.Kind) && crime.ReportedBy < 0 && crime.Witnesses == 0;
@@ -370,7 +380,7 @@ internal static class Justice
         }
 
         // a vítima de dentro de casa não cala por ser da família (a norma e a dependência já cortam a chance, abaixo)
-        bool kin = (!IsPersonal(crime.Kind) || who.Id.Value != crime.Victim) && Violence.KinOf(world, accused).Exists(n => n.Id == who.Id);
+        bool kin = (!IsPersonal(crime.Kind) || who.Id.Value != crime.Victim) && Violence.IsKin(accused, who);
         double affection = world.Relationships.TryGetValue(new RelationshipKey(who.Id, accused.Id), out var bond) ? bond.Affection : 0;
         // #165: a vítima do crime contra a pessoa que cala não cala de vez: o caso espera a coragem, outra testemunha ou outra vítima
         var late = IsPersonal(crime.Kind) && who.Id.Value == crime.Victim ? world.CrimeRules.CourtOn : null;

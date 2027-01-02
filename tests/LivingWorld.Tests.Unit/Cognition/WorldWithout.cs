@@ -64,6 +64,17 @@ internal static class WorldWithout
         });
     }
 
+    /// <summary>O crime de antes da #164: nem o caminho do ladrão, nem o que a violência deixa, nem o resgate negociado, nem de quem se foge; e as idades que
+    /// o bloco gravava antes de virarem 18 (só entram na conta do hash: o motor já não as aceita).</summary>
+    public static CrimeRules CrimeBeforeConduct => CrimeRules.Default with
+    {
+        Journey = null,
+        Aftermath = null,
+        RansomTalks = null,
+        Danger = null,
+        SexualViolence = new SexualViolenceRules { MinAgeYears = 15, MinVictimAgeYears = 4 },
+    };
+
     /// <summary>#764: as doenças de antes de a família fugir da epidemia.</summary>
     internal static readonly DiseaseRules BeforeTheFlight = DiseasePresets.PreIndustrial with { Evolution = DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null } };
 
@@ -72,14 +83,15 @@ internal static class WorldWithout
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche, SelfCare = null };
-        // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro nem o inverno que adoece (#167)
-        var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
+        // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro, o inverno que adoece (#167) nem o trabalho de obra (#205)
+        var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
+        var crime = CrimeBeforeConduct;
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
             return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = HistoryRules.Default.Towns! with { Memory = null } }, // #987: nem a história da cidade pesava na mudança
-                diseaseRules: BeforeTheFlight,
+                crimeRules: crime, diseaseRules: BeforeTheFlight,
                 needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky));
-        return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
+        return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: crime with { Court = null },
             // #170, #168 e #172: nem o salário e o preço que reagem, nem o destino da moeda, nem o trabalho por dia; #903: a oficina contratava sem olhar o caixa
             economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = CreditRules.Default },
             needsRules: needs with

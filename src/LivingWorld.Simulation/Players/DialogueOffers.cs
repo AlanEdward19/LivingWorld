@@ -154,6 +154,8 @@ public static class DialogueOffers
                 text = text.Replace("{relative}", kin.Name);
                 break;
             case DialogueTopics.Quarrel when s.Quarrel: break;
+            case DialogueTopics.Favor when s.Favor(s.Other, s.Actor): break; // #206
+            case DialogueTopics.FavorOwed when s.Favor(s.Actor, s.Other): break;
             case DialogueTopics.Stranger when !s.Known: break;
             case DialogueTopics.Known when s.Known: break;
             case DialogueTopics.Forgot when PossessorLore.Unreached(s.World, s.Actor, s.Other): break;
@@ -238,6 +240,10 @@ public static class DialogueOffers
             Relative = RelativeKnownBy(world, actor, other);
             Quarrel = catalog is not null && Quarreled(world, catalog, actor, other);
         }
+
+        /// <summary>#206: a casa de <paramref name="debtor"/> recebeu ajuda numa obra da casa de <paramref name="creditor"/> e não a devolveu no tempo.</summary>
+        public bool Favor(Npc debtor, Npc creditor) =>
+            debtor.Household is { } owes && creditor.Household is { } gave && LivingWorld.Simulation.Cities.Works.WorkFavors.Overdue(World, owes.Value, gave.Value);
 
         public bool Child(Npc who) => World.LifeStageRules.LifeStageOf(who.AgeYears(World.CurrentDate)) == LifeStage.Child;
 

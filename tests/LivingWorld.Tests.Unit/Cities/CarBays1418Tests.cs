@@ -379,6 +379,32 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
             }
     }
 
+    /// <summary>#164: a ida do crime e da busca a pé leva o mesmo que a de qualquer pessoa: a volta comprida nos carros também conta nela.</summary>
+    [Fact]
+    public void An_errand_on_foot_takes_as_long_as_any_walk_round_the_cars()
+    {
+        int rounded = 0;
+        foreach (string id in new[] { "campina-do-poente", "altos-do-varal", "vale-da-brasa" })
+        {
+            var world = World(id);
+            var npc = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && world.CarrierOf(n.Id) is null);
+            var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
+            for (int d = 0; d < doors.Count; d++)
+            {
+                var from = doors[d];
+                npc.MoveTo(from, world.CurrentDate.TotalHours);
+                for (int k = 0; k < doors.Count; k++)
+                {
+                    var to = doors[k];
+                    if (from == to || !Asked(world, from, to, d, k)) continue;
+                    if (CarWalk.Longer(world, TravelPose.PathOf(world, from, to)) > 1) rounded++;
+                    Assert.Equal(LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, from, to), LivingWorld.Simulation.Crime.Errands.WalkMs(world, npc, to));
+                }
+            }
+        }
+        Assert.True(rounded > 0, "nenhuma ida dá a volta comprida: nada foi medido");
+    }
+
     internal static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
         HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0), world.FindBuilding(new(car.Home)));
 

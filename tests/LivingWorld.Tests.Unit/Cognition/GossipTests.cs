@@ -192,7 +192,7 @@ public class GossipTests
             var world = World();
             world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default with
             {
-                SexualViolence = adultsOnly ? new() { MinAgeYears = 18, MinVictimAgeYears = 18 } : new(),
+                SexualViolence = adultsOnly ? new() { MinAgeYears = 18, MinVictimAgeYears = 18 } : new() { MinAgeYears = 15, MinVictimAgeYears = 4 }, // #164: a regra de fábrica já é só entre adultos
                 Kidnapping = new() { PossessionMinVictimAgeYears = adultsOnly ? 18 : 0 },
             });
             var teen = new Npc(new NpcId(500), "t", Sex.Male, world.CurrentDate.AddYears(-15), new CultureId(1), Square,

@@ -146,7 +146,8 @@ public enum WorldEventKind
 
     /// <summary>Ajuda mútua: alguém deu dinheiro a uma casa em necessidade — payload
     /// <c>ajudanteId|receptorId|valor[|food][|motivo]</c> (<c>food</c>: comida da despensa em vez de moeda; motivo, AD-183:
-    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
+    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).
+    /// #206: <c>ajudanteId|receptorId|horas|work</c> é a ajuda na obra da casa, lembrada quando ela fica pronta.</summary>
     AidGiven,
 
     /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
@@ -347,7 +348,7 @@ public enum WorldEventKind
     /// (oferta = o termo SiteWork, ×100).</summary>
     SiteWorkJoined,
 
-    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, sem-pagamento).</summary>
+    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, vez, sem-pagamento).</summary>
     SiteWorkLeft,
 
     /// <summary>Obra de prédio aberta (AD-184): casa de família, oficina de quem empreende ou prédio da fila da cidade — payload:
@@ -928,4 +929,13 @@ public enum WorldEventKind
 
     /// <summary>#1426: a prefeitura mudou o aperto do imposto — payload: <c>cidadeId|aperto antes (milésimos)|aperto agora|bolsa|reserva pretendida|subiu ou baixou</c>.</summary>
     CityTaxChanged,
+
+    /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
+    FledHome,
+
+    /// <summary>#164: apareceu a gravidez que veio de violência, e a casa e a vila reagiram — payload: <c>maeId|autorId|reacao (marido-aceita, marido-rejeita, marido = é de quem joga, sozinha, casamento)</c>.</summary>
+    UnwantedPregnancy,
+
+    /// <summary>#164: a mãe decidiu sobre a criança que veio de violência — payload: <c>criancaId|maeId|decisao (aceita, entregue, sem-quem-acolha)|casaId</c>.</summary>
+    UnwantedChild,
 }

@@ -29,6 +29,7 @@ public static class PlayerDiary
         WorldEventKind.ServiceBegan, WorldEventKind.ServiceEnded, WorldEventKind.ChildFound,
         WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.PrisonVisited,
         WorldEventKind.PowerMastered, // #1444
+        WorldEventKind.FledHome,
     };
 
     /// <summary>Verbos do registro de sessão que valem como "fiz isto" (andar e pular ficam de fora: seria ruído).</summary>

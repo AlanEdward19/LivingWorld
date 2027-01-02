@@ -223,7 +223,8 @@ public class SocialCalendar149Tests
             Assert.All(idle, n => Assert.Equal(rest || world.Calendar.WeekdayOf(n.Id.Value + world.CurrentDate.TotalHours / 24) == 0, SiteWork.MutiraoToday(world, n, ownHouse: true)));
             clock.Run(world, 24);
         }
-        var (plain, _) = MenuWorlds.Load(Village, 5, RoutineProbe.WithoutCalendar);
+        // #206: sem folga no calendário vale o dia em que os ofícios param; sem essa regra, cada um tem o seu
+        var (plain, _) = MenuWorlds.Load(Village, 5, RoutineProbe.WithoutCalendar, streets: r => r with { Favors = null });
         Assert.InRange(plain.AliveNpcIndex.Alive.Where(n => n.Employer is null).Take(20).Count(n => SiteWork.MutiraoToday(plain, n)), 1, 19);
     }
 

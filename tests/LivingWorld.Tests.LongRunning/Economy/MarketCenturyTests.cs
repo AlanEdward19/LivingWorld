@@ -45,6 +45,11 @@ public class MarketCenturyTests
         Assert.True(mean - t95 * error > 0, $"média {mean:F3}, intervalo de 95% de {mean - t95 * error:F3} a {mean + t95 * error:F3}: {string.Join(" ", cradle.Select(v => v.ToString("F3")))}");
     }
 
+    /// <summary>A faixa por vila dos donos nascidos pobres inclui o zero (#205). No conjunto das vinte vilas alguém que nasceu pobre tem de chegar a dono.</summary>
+    [Fact]
+    public void Someone_born_poor_still_comes_to_own_a_shop_over_all_the_villages() =>
+        Assert.True(Markets.Sum(m => m.PoorOwners) > 0, string.Join(" ", Markets.Select(m => $"{m.PoorOwners}/{m.PoorBorn}")));
+
     [Fact]
     public void The_coin_is_the_same_no_village_dies_and_most_forges_are_open_at_the_end()
     {

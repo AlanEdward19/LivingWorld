@@ -51,6 +51,10 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Unnamed { get; init; }
 
+    /// <summary>#205 (mata): quanto o corte leva e, sem ferramenta, por que demora.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CutTime? Cut { get; init; }
+
     /// <summary>#1462 (pessoa): o corpo sabe o nome e quem o possui ainda não alcança a lembrança: a frase diz isso, o nível que abre e como chegar lá.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Unreached { get; init; }
@@ -63,6 +67,12 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LifeOfferView? Proposal { get; init; }
 }
+
+/// <summary>#205: o tempo de mundo do corte oferecido (<c>Ms</c>). Sem ferramenta, o tempo com uma (<c>TooledMs</c>) e o motivo (<c>NoTool</c>): <c>none</c>, a casa não
+/// tem; <c>in-use</c>, a da casa está na mão de outra pessoa.</summary>
+public sealed record CutTime(long Ms,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? TooledMs = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NoTool = null);
 
 /// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
 /// #298: <c>Quantity</c> (só na ida ao mercado): a lista da casa em unidades, o que falta e cabe frio (a roda oferece comprar essa lista ou outra quantidade).</summary>

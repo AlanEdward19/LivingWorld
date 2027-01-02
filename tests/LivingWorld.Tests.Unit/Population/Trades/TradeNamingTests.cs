@@ -64,7 +64,10 @@ public class TradeNamingTests
         var world = TradeEmergenceTests.Village().World;
         world.AssignPeriod("medieval");
         var names = Names();
-        Assert.Same(names.For("medieval"), names.For(world));
+        var (period, own) = (names.For("medieval"), names.For(world));
+        Assert.Equal(period.Professions, own.Professions);
+        var practice = Assert.Single(own.Skills!, s => period.Skill(s.Key) != s.Value); // #205: só o nome da prática de obra, que é da regra
+        Assert.Equal((world.StreetRules.WorkSkillId, world.StreetRules.WorkSkillName), (practice.Key, practice.Value));
     }
 
     [Fact]

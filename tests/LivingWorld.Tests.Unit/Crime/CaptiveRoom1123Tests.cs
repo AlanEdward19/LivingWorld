@@ -96,6 +96,35 @@ public class CaptiveRoom1123Tests
         Assert.Equal(BuildingCraft.HomeOf(reopened, reopened.FindHousehold(captor.Household!.Value))!.Id.Value, PlayerGround.InsideBuilding(reopened, again));
     }
 
+    /// <summary>#164: quem procura a pé bate à porta da casa, e não na célula do cômodo: na casa certa acha; noutra, não.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_relative_who_searches_on_foot_finds_the_captive_in_the_room(bool rightHouse)
+    {
+        var (run, victim, captor) = Scene();
+        var world = run.World;
+        world.UseCrime(world.CrimeRules! with { Journey = new JourneyRules { SpotChance = 1 } });
+        Taken(world, victim, captor);
+        var held = world.Crime!.CaptivityOf(victim.Id.Value)!;
+        var home = world.FindHousehold(captor.Household!.Value)!;
+        Assert.NotEqual(home.Location, new CellCoord(held.HoldX, held.HoldY)); // o cômodo não é a célula da casa: era o que escondia a vítima
+        var house = rightHouse ? home : world.Households.First(h => !h.IsEmpty && h.Id != home.Id && h.Id != run.Rafael.Household && h.Location != home.Location);
+        var errand = new Errand
+        {
+            Npc = run.Rafael.Id.Value,
+            Kind = ErrandKind.Search,
+            Captive = victim.Id.Value,
+            TargetId = house.Id.Value,
+            ToX = house.Location.X,
+            ToY = house.Location.Y,
+            There = true,
+        };
+        world.Crime.PutErrand(errand);
+        SearchTrip.Step(world, Ctx(world), run.Rafael, errand, world.Rng.OneShot("busca"));
+        Assert.Equal(!rightHouse, world.IsHeld(victim.Id));
+    }
+
     [Fact]
     public void Who_is_freed_leaves_the_room()
     {

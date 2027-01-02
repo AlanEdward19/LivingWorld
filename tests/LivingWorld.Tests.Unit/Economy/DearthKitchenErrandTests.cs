@@ -293,6 +293,25 @@ public sealed class DearthKitchenErrandTests
         Assert.True(world.Dearth.OnRoll(jailed.Id.Value));
     }
 
+    /// <summary>#164 com a #191: o sequestrado come do que o sequestrador lhe dá; o prato dele não fica parado na panela.</summary>
+    [Fact]
+    public void The_kidnapped_are_not_called_to_the_pot_and_go_back_to_it_when_free()
+    {
+        var s = Village(barn: 1_000, days: 100);
+        var world = s.World;
+        var taken = world.FindNpc(new NpcId(world.Dearth!.Roll!.First().Npc))!;
+        world.Crime!.Captives = [new Captivity { Victim = taken.Id.Value, Offender = s.Grown.Id.Value }];
+
+        DearthKitchen.Open(world, s.Farm, rationing: true, 1_000, seedMissing: 0, days: 100);
+        Assert.False(world.Dearth.OnRoll(taken.Id.Value));
+        Assert.Equal(8, world.Dearth.Roll!.Count); // a vez passa a outro
+        Assert.False(DearthKitchen.CanGo(world, taken));
+
+        world.Crime.Captives = null;
+        DearthKitchen.Open(world, s.Farm, rationing: true, 1_000, seedMissing: 0, days: 100);
+        Assert.True(world.Dearth.OnRoll(taken.Id.Value));
+    }
+
     [Fact]
     public void The_outlaw_hidden_at_home_does_not_go_out_for_food_and_someone_of_the_house_brings_it()
     {
