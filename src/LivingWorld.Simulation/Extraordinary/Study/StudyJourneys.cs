@@ -25,10 +25,18 @@ internal static class StudyJourneys
     /// <summary>Sabe que o povo existe: viu e não esqueceu, ou mora com alguém dele.</summary>
     internal static bool Aware(WorldState world, PowerStudyRules rules, Npc npc) => !StudyPeople.Folk(world, rules, npc) && (StudySecrets.Remembers(world, npc.Id) || StudyPeople.Knows(world, rules, npc));
 
+    /// <summary>Sabe do segredo desta pessoa: viu ou ouviu contar dela, ou as duas moram juntas. De ninguém mais ele desconfia.</summary>
+    internal static bool Suspects(WorldState world, Npc npc, Npc folk)
+    {
+        if (npc.Household is { } home && folk.Household == home) return true;
+        foreach (var secret in world.PowerStudy?.Secrets ?? []) if (secret.Witness == npc.Id.Value && secret.About == folk.Id.Value) return true;
+        return false;
+    }
+
     /// <summary>Por que esta pessoa não lhe abre a porta agora; nulo se abre.</summary>
     internal static string? Refusal(WorldState world, PowerStudyRules rules, StudyJourney journey, Npc npc, Npc folk)
     {
-        if (!Aware(world, rules, npc)) return "você nem sabe o que pedir";
+        if (!Aware(world, rules, npc) || !Suspects(world, npc, folk)) return "você nem sabe o que pedir";
         if (npc.AgeYears(world.CurrentDate) < MinAge) return "ainda é cedo: volte com onze anos";
         if (Trust(world, folk, npc) < journey.Trust) return $"{folk.Name} ainda não confia em você o bastante";
         long wait = (StudyPeople.Of(world, npc.Id)?.AskedTick ?? 0) is > 0 and var last ? last + (long)journey.RetryDays * world.Calendar.HoursPerDay - world.CurrentDate.TotalHours : 0;
@@ -64,7 +72,7 @@ internal static class StudyJourneys
             if (world.FindNpc(new NpcId(id)) is not { IsAlive: true, ControllerId: null } npc) continue;
             int wish = StudySocietyLife.Trait(npc, journey.Trait);
             if (wish < CuriousFrom || ctx.OneShot($"study-ask-{id}-{ctx.CurrentTick}").NextDouble() * 1000 >= CuriousPm * wish / 100.0) continue;
-            if (folk.Where(f => f.City == npc.City && f.AgeYears(world.CurrentDate) >= 18).OrderByDescending(f => Trust(world, f, npc)).ThenBy(f => f.Id.Value).FirstOrDefault() is { } friend
+            if (folk.Where(f => f.City == npc.City && Suspects(world, npc, f) && f.AgeYears(world.CurrentDate) >= 18).OrderByDescending(f => Trust(world, f, npc)).ThenBy(f => f.Id.Value).FirstOrDefault() is { } friend
                 && Refusal(world, rules, journey, npc, friend) is null) Ask(world, ctx, rules, journey, npc, friend);
         }
         long day = StudySocietyLife.Day(world, ctx);

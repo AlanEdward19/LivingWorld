@@ -1,23 +1,29 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Simulation.Extraordinary.Culture;
+using LivingWorld.Simulation.Extraordinary.Inheritance;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Study;
 
 /// <summary>#1371: o feitiço se aprende; saber muitos não muda o corpo de quem sabe.</summary>
-public class LearnedSpellsTests
+public partial class PowerStudyTests
 {
     [Fact]
-    public void Knowing_many_spells_costs_no_extra_food_water_or_children()
+    public void Knowing_many_spells_costs_no_extra_food_water_or_children_but_a_power_of_the_body_still_does()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "scenarios"))) root = root.Parent;
-        var pack = JsonNode.Parse(File.ReadAllText(Path.Combine(root!.FullName, "scenarios", "packs", "varinha-e-vassoura", "pack.json")))!;
-        var block = pack["blocks"]!["Extraordinary"]!.AsObject();
-        var spells = block["Descriptors"]!.AsArray();
-        var rules = PowerInheritanceRules.Resolve(PowerGeneticsLoader.Load(block, spells).Value);
-        var learned = spells.Where(d => d!["Genetics"] is null).Select(d => rules.For(d!["Id"]!.GetValue<string>())).ToList();
-        Assert.True(learned.Count > 10);
-        Assert.All(learned, g => Assert.Equal((1.0, 1.0, 1.0, 1.0), (g.HungerMultiplier, g.ThirstMultiplier, g.FertilityMultiplier, g.HazardMultiplier)));
+        var s = new Scene();
+        var w = s.World;
+        var all = w.CarrierOf(s.Folk.Id)!;
+        var spells = all.PowerIds.Where(id => w.Extraordinary.Study!.Spell(id) is not null).ToList();
+        Assert.True(spells.Count > 5);
+        w.UpsertExtraordinaryCarrier(all with { PowerIds = spells });
+        Assert.Equal((1.0, 1.0, 1.0), Body());
+        PowerGeneticsMechanic.RefreshMetabolism(w, s.Folk, s.Ctx.CurrentTick);
+        Assert.Equal(w.NeedsRules.ThirstDecayPerHour, s.Folk.ThirstNeed.DecayRatePerHour);
+
+        w.UpsertExtraordinaryCarrier(all with { PowerIds = [.. spells, "mal-da-lua"] });
+        var body = new PowerGenetics();
+        Assert.Equal((body.HungerMultiplier, body.ThirstMultiplier, body.FertilityMultiplier), Body());
+
+        (double, double, double) Body() =>
+            (PowerGeneticsMechanic.HungerMultiplier(w, s.Folk), PowerGeneticsMechanic.ThirstMultiplier(w, s.Folk), PowerGeneticsMechanic.FertilityMultiplier(w, s.Folk));
     }
 }

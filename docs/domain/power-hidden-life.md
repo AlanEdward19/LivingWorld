@@ -1,6 +1,6 @@
 # A vida de dentro (#1371)
 
-Quem vive só no mundo mágico, do que vive, os bichos que só existem lá, as chaves de portal, a jornada de quem quer ser bruxo e as fotos que se mexem.
+Quem vive só no mundo mágico, do que vive, os bichos que só existem lá, as chaves andantes, a jornada de quem quer ser bruxo e as fotos que se mexem.
 Tudo são campos de `Extraordinary.Study.Society`; o [mundo sorteado](power-arcana.md) os escreve a partir da receita `scenarios/catalog/arcana.json`, em qualquer período.
 
 ## A vila escondida (`Hamlet` na receita)
@@ -26,7 +26,7 @@ esvazia, e loja vazia não vende. O mesmo vale para vassoura, veste e **maleta s
 Dragão-de-brasa, boi-de-lua, cervo-de-vidro, ave-de-trovão, pavão-de-cinza, toupeira-de-moeda, gato-de-duas-sombras e serpente-do-lago. São espécies comuns da
 [fauna](wildlife.md): comem, caçam umas às outras, têm cria e morrem, dentro da reserva escondida. Quem não acha o lugar não as vê.
 
-## Chaves de portal (`Portkeys`, `StudyPortkeysLife`)
+## Chaves andantes (`Waykeys`, `StudyWaykeysLife`)
 Um objeto velho no chão, com uma ponta em cada lugar. Dorme, e só leva alguém nas horas de `Hours`: quem encosta vai na hora, com a família que estiver junto. Na tela o objeto fica
 no chão e brilha quando acorda; `Form` diz o desenho (`boot`, `kettle`, `umbrella`, `can`, `tire`, `tin`, `clock`).
 

@@ -125,13 +125,13 @@ public sealed class SpellVeilMechanic() : SpellMechanic(Key, "spell.veil:<segund
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Veil(ctx.World, ctx.Carrier, (long)(n[0] * 1000)));
 }
 
-/// <summary><c>spell.portkey:&lt;passos&gt;</c>: faz de um objeto qualquer uma chave de portal para casa: leva quem usa e, até esse número de passos, os de casa e os amigos.</summary>
-public sealed class SpellPortkeyMechanic() : SpellMechanic(Key, "spell.portkey:<passos>", 1, "carrier")
+/// <summary><c>spell.waykey:&lt;passos&gt;</c>: faz de um objeto qualquer uma chave andante para casa: leva quem usa e, até esse número de passos, os de casa e os amigos.</summary>
+public sealed class SpellWaykeyMechanic() : SpellMechanic(Key, "spell.waykey:<passos>", 1, "carrier")
 {
-    public const string Key = "spell.portkey";
+    public const string Key = "spell.waykey";
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
-        StudyPortkeysLife.HomeRefusal(ctx.World, ctx.Carrier) is { } why ? No(why)
-        : Do(() => StudyPortkeysLife.Carry(ctx.World, ctx.Tick, ctx.Carrier, ctx.World.FindHousehold(ctx.Carrier.Household!.Value)!.Location, (int)n[0]));
+        StudyWaykeysLife.HomeRefusal(ctx.World, ctx.Carrier) is { } why ? No(why)
+        : Do(() => StudyWaykeysLife.Carry(ctx.World, ctx.Tick, ctx.Carrier, ctx.World.FindHousehold(ctx.Carrier.Household!.Value)!.Location, (int)n[0]));
 }
 
 /// <summary><c>spell.echo:&lt;alívio %&gt;</c>: traz por um instante a voz de quem a pessoa mais perdeu; o luto dela alivia essa parte.</summary>

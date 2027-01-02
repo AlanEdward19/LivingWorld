@@ -38,12 +38,13 @@ internal static class StudyGoals
     private static void Outside(List<PlayerGoal> goals, WorldState world, PowerStudyRules rules, Npc npc)
     {
         if (rules.Society?.Journey is not { } journey || !StudyJourneys.Aware(world, rules, npc)) return;
-        var friend = StudyPeople.All(world, rules).Where(f => f.AgeYears(world.CurrentDate) >= 18 && f.City == npc.City && f.Id != npc.Id).OrderBy(f => StudyJourneys.Refusal(world, rules, journey, npc, f) is not null)
+        var friend = StudyPeople.All(world, rules).Where(f => f.AgeYears(world.CurrentDate) >= 18 && f.City == npc.City && f.Id != npc.Id && StudyJourneys.Suspects(world, npc, f)).OrderBy(f => StudyJourneys.Refusal(world, rules, journey, npc, f) is not null)
             .ThenByDescending(f => world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(f.Id, npc.Id), out var bond) ? bond.Trust : 0).ThenBy(f => f.Id.Value).FirstOrDefault();
         if (friend is null) return;
+        var at = PlayerGround.PoseOf(world, friend);
         string? why = StudyJourneys.Refusal(world, rules, journey, npc, friend);
         goals.Add(new PlayerGoal("study.entry", why is null ? $"{friend.Name} confia em você: peça para aprender magia" : $"Você sabe que a magia existe. Para entrar: {why}", why is null ? LessonToday : WishKit,
-            Go($"Ir até {friend.Name}", PlayerGround.PoseOf(world, friend), PlayerGround.PoseOf(world, npc))));
+            rules.Hidden.Any(h => h.Has(at)) ? null : Go($"Ir até {friend.Name}", at, PlayerGround.PoseOf(world, npc)))); // a vila escondida não se aponta a quem é de fora
     }
 
     /// <summary>Das provas à vaga de professor.</summary>

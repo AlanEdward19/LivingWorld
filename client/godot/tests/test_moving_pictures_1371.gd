@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## #1371: as fotos que se mexem: o que o motor manda lido com cuidado, os cartazes do mural, as molduras, a chave de portal e a folha do jornal.
+## #1371: as fotos que se mexem: o que o motor manda lido com cuidado, os cartazes do mural, as molduras, a chave andante e a folha do jornal.
 
 const Moving := preload("res://Scenes/pictures/moving_pictures.gd")
 const Studio := preload("res://Scenes/pictures/picture_studio.gd")

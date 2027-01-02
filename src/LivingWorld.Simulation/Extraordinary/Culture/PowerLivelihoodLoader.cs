@@ -6,7 +6,7 @@ using static LivingWorld.Simulation.Extraordinary.Culture.PowerStudyLoader;
 
 namespace LivingWorld.Simulation.Extraordinary.Culture;
 
-/// <summary>#1371: as partes <c>Trades</c>, <c>Crafts</c>, <c>Portkeys</c> e <c>Journey</c> de <c>Extraordinary.Study.Society</c>. Estrito: o erro cita o campo.</summary>
+/// <summary>#1371: as partes <c>Trades</c>, <c>Crafts</c>, <c>Waykeys</c> e <c>Journey</c> de <c>Extraordinary.Study.Society</c>. Estrito: o erro cita o campo.</summary>
 internal static class PowerLivelihoodLoader
 {
     internal static StudyTrades? Trades((JsonNode Node, string At)? part)
@@ -50,7 +50,7 @@ internal static class PowerLivelihoodLoader
         return crafts;
     }
 
-    internal static StudyPortkeys? Portkeys((JsonNode Node, string At)? part)
+    internal static StudyWaykeys? Waykeys((JsonNode Node, string At)? part)
     {
         if (part is not var (raw, at)) return null;
         var o = Object(raw, at, "Name", "Hours", "ReachCells", "Keys");
@@ -60,11 +60,11 @@ internal static class PowerLivelihoodLoader
             var k = Object(entry, where, "Id", "Thing", "From", "FromName", "To", "ToName", "Form");
             CellCoord Cell(string field) => k[field] is JsonArray { Count: 2 } xy && xy[0] is JsonValue a && a.TryGetValue(out int x) && xy[1] is JsonValue b && b.TryGetValue(out int y)
                 ? new(x, y) : throw new FieldError($"{where}.{field}: use [x, y]");
-            return new StudyPortkey(Need(k, where, "Id"), Need(k, where, "Thing"), Cell("From"), Need(k, where, "FromName"), Cell("To"), Need(k, where, "ToName"), Text(k, where, "Form"));
+            return new StudyWaykey(Need(k, where, "Id"), Need(k, where, "Thing"), Cell("From"), Need(k, where, "FromName"), Cell("To"), Need(k, where, "ToName"), Text(k, where, "Form"));
         });
-        Unique(keys.Select(k => k.Id), "Society.Portkeys.Keys", "Id");
+        Unique(keys.Select(k => k.Id), "Society.Waykeys.Keys", "Id");
         if (hours.Count == 0) throw new FieldError($"{at}.Hours: ao menos uma hora");
-        return new StudyPortkeys(Need(o, at, "Name"), [.. hours.Distinct().Order()], Int(o, at, "ReachCells", 3, 1, 20), keys);
+        return new StudyWaykeys(Need(o, at, "Name"), [.. hours.Distinct().Order()], Int(o, at, "ReachCells", 3, 1, 20), keys);
     }
 
     internal static StudyJourney? Journey((JsonNode Node, string At)? part)

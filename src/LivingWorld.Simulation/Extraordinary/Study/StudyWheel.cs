@@ -52,7 +52,7 @@ internal static class StudyWheel
         }
     }
 
-    /// <summary>O trabalho, as miudezas, as chaves de portal e a vaga de professor.</summary>
+    /// <summary>O trabalho, as miudezas, as chaves andantes e a vaga de professor.</summary>
     private static void Livelihood(WorldState world, PowerStudyRules rules, Npc npc, Action<string, string> add)
     {
         if (rules.Society is not { } society) return;
@@ -67,9 +67,9 @@ internal static class StudyWheel
                 for (int i = 0; i < trades.Wares.Count; i++)
                     if (trades.Wares[i].Place == place.LocationType.Id && place.Employees.Count > 0) add($"{Ware}:{i}", $"Comprar {trades.Wares[i].Name} ({StudyMoney.Price(world, trades.Wares[i].Price)})");
             }
-        if (society.Portkeys is { } keys)
-            foreach (var (key, _, name) in StudyPortkeysLife.Near(world, keys, npc))
-                add($"{Key}:{key.Id}", $"Encostar em {key.Thing}: {keys.Name} até {name}{(StudyPortkeysLife.Wait(world, keys) is > 0 and var wait ? $" (acorda em {wait} h)" : "")}");
+        if (society.Waykeys is { } keys)
+            foreach (var (key, _, name) in StudyWaykeysLife.Near(world, keys, npc))
+                add($"{Key}:{key.Id}", $"Encostar em {key.Thing}: {keys.Name} até {name}{(StudyWaykeysLife.Wait(world, keys) is > 0 and var wait ? $" (acorda em {wait} h)" : "")}");
         if (society.Journey is not { } journey) return;
         if (StudyPeople.Of(world, npc.Id)?.Teaches is { } post) add(Resign, $"Deixar a vaga de professor em {society.School(post)?.Name ?? "a escola"}");
         else if (StudyJourneys.TeachRefusal(world, rules, journey, npc) is null) add(Teach, $"Pedir vaga de professor em {society.School(StudyPeople.Of(world, npc.Id)?.School)!.Name}");
@@ -77,7 +77,7 @@ internal static class StudyWheel
 
     internal static void WithPerson(WorldState world, Npc npc, Npc other, List<OfferUse> uses)
     {
-        if (world.PowerStudy is not null && StudyPeople.Rules(world) is { Society.Journey: not null } ways && StudyPeople.Folk(world, ways, other) && other.AgeYears(world.CurrentDate) >= 18 && StudyJourneys.Aware(world, ways, npc))
+        if (world.PowerStudy is not null && StudyPeople.Rules(world) is { Society.Journey: not null } ways && StudyPeople.Folk(world, ways, other) && other.AgeYears(world.CurrentDate) >= 18 && StudyJourneys.Aware(world, ways, npc) && StudyJourneys.Suspects(world, npc, other))
             uses.Add(new OfferUse(Ask, $"Pedir a {other.Name} para aprender magia", 0, null, false));
         if (world.PowerStudy is { Secrets.Count: > 0 } && StudyPeople.Rules(world) is { } rules && StudySecrets.CanErase(world, rules, npc) && StudySecrets.Remembers(world, other.Id))
             uses.Add(new OfferUse(Erase, "Apagar o que viu de magia", 0, null, false));
@@ -133,7 +133,7 @@ internal static class StudyWheel
                 var ware = rules.Society!.Trades!.Wares[int.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)];
                 var shop = world.Workplaces.Where(w => w.LocationType.Id == ware.Place).OrderByDescending(w => StudySecrets.Near(w.Location, PlayerGround.PoseOf(world, npc), ShopCells)).First();
                 return Said(StudyTradesLife.Buy(world, ctx, npc, ware, shop, rules.Society.Coin), $"Você levou {ware.Name}.");
-            case Key: return Said(StudyPortkeysLife.Touch(world, ctx, rules.Society!.Portkeys!, npc, arg), "Um puxão no umbigo, tudo gira, e você já chegou.");
+            case Key: return Said(StudyWaykeysLife.Touch(world, ctx, rules.Society!.Waykeys!, npc, arg), "O chão some por um instante, e você já está do outro lado.");
             case Teach: return Said(null, $"A vaga é sua em {StudyJourneys.Engage(world, ctx, rules, npc)}. Esteja lá na hora da aula.");
             case Resign:
                 StudyPeople.Edit(world, npc.Id).Teaches = null;

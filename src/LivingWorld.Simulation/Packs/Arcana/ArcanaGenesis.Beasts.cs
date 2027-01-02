@@ -11,7 +11,7 @@ public static partial class ArcanaGenesis
     private static void Beasts(JsonObject root, JsonObject recipe, Layout layout)
     {
         if (recipe["Beasts"] is not JsonObject beasts || layout.Reserve is not { } at) return;
-        var wild = Child(root, "Wildlife", () => new JsonObject { ["Enabled"] = true, ["InitialPasture"] = 0, ["Hunting"] = new JsonObject { ["Enabled"] = false }, ["Species"] = new JsonArray(), ["Life"] = new JsonArray() }).AsObject();
+        var wild = Child(root, "Wildlife", () => new JsonObject { ["Enabled"] = true, ["InitialPasture"] = 0, [nameof(Domain.Ecology.WildlifeRules.Hunting)] = new JsonObject { ["Enabled"] = false }, ["Species"] = new JsonArray(), ["Life"] = new JsonArray() }).AsObject();
         if (wild["Enabled"] is not JsonValue on || !on.TryGetValue(out bool lit) || !lit) return; // quem fez o mundo não quer bicho nele
         var species = Child(wild, "Species", () => JsonSerializer.SerializeToNode(Domain.Ecology.WildlifeRules.Default.Species)!).AsArray();
         var life = Child(wild, "Life", () => JsonSerializer.SerializeToNode(ScenarioRunner.WildAnimalSpeciesRules)!).AsArray();

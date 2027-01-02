@@ -22,7 +22,7 @@ dado: o motor não conhece nome nenhum. Exemplo: `scenarios/packs/varinha-e-vass
 | `Relics` | História e peças de que há uma só: dono inicial, a peça que substitui (`As`), ajuda | A que serve de arma obedece a quem vence o dono (desarme, morte ou ataque). São objetos de poder: caem e são herdadas |
 | `Figures` | Grão-mestre (`Head`) e quem chefia o círculo (`Lord`): título, nome que assume, idade, domínio | São moradores. Morto um, outro toma o lugar; o nome do vilão circula, a pessoa não |
 | `Paper` | Nome, intervalo, quantas notícias guarda | Provas, jogos, julgamentos e fugas viram notícia na roda «Sua vida», com foto que se mexe |
-| `Trades` · `Crafts` · `Portkeys` · `Journey` · `Gallery` | Trabalho, oficinas, chaves de portal, jornada e fotos | Em [power-hidden-life.md](power-hidden-life.md) |
+| `Trades` · `Crafts` · `Waykeys` · `Journey` · `Gallery` | Trabalho, oficinas, chaves andantes, jornada e fotos | Em [power-hidden-life.md](power-hidden-life.md) |
 
 O leitor recusa campo desconhecido e casa, turma, poder ou forma que não existe, com o caminho do campo. Campo que falta vale o padrão
 de `PowerSocietyLoader`; o pacote só escreve o que difere, porque a prévia de um pacote tem um teto de trabalho (`PackProbe`).

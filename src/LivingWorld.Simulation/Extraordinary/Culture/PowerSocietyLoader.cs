@@ -14,12 +14,12 @@ internal static class PowerSocietyLoader
     internal static StudySociety? Load(JsonNode? node, PowerStudyRules study, IReadOnlyList<PowerDescriptor> powers, PowerOriginRules? origins)
     {
         if (node is null) return null;
-        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding", "Line", "Robes", "Relics", "Figures", "Trades", "Crafts", "Portkeys", "Journey", "Gallery");
+        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding", "Line", "Robes", "Relics", "Figures", "Trades", "Crafts", "Waykeys", "Journey", "Gallery");
         var robes = PowerLegendsLoader.Robes(Part("Robes"));
         var society = new StudySociety(List(block, Root, "Schools", School), List(block, Root, "Curses", Curse), Kin(Part("Kin")), Coin(Part("Coin")), Exams(Part("Exams")), Match(Part("Match")),
             Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")), Line(Part("Line")),
             robes, PowerLegendsLoader.Relics(Part("Relics"), study, origins), PowerLegendsLoader.Figures(Part("Figures")),
-            PowerLivelihoodLoader.Trades(Part("Trades")), PowerLivelihoodLoader.Crafts(block, Root, study, robes), PowerLivelihoodLoader.Portkeys(Part("Portkeys")), PowerLivelihoodLoader.Journey(Part("Journey")), PowerLivelihoodLoader.Gallery(Part("Gallery")));
+            PowerLivelihoodLoader.Trades(Part("Trades")), PowerLivelihoodLoader.Crafts(block, Root, study, robes), PowerLivelihoodLoader.Waykeys(Part("Waykeys")), PowerLivelihoodLoader.Journey(Part("Journey")), PowerLivelihoodLoader.Gallery(Part("Gallery")));
         Unique(society.Schools.Select(s => s.Id), "Society.Schools", "Id");
         Unique(society.Schools.SelectMany(s => s.Houses).Select(h => h.Id), "Society.Schools[].Houses", "Id");
         Unique(society.Schools.SelectMany(s => s.Classes), "Society.Schools[].Classes", "Id");

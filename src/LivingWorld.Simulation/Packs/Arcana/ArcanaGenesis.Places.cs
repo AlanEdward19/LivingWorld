@@ -55,6 +55,7 @@ public static partial class ArcanaGenesis
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
         Look(root, layout, society);
         Beasts(root, recipe, layout);
+        if (society is not null) Orphans(root, society);
         People(root, study, recipe, layout, draw.Late, edits.Families ?? Int(recipe, "Families"));
     }
 

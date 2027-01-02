@@ -7,7 +7,7 @@ pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenar
 Loja de varinhas, de livros, de vassouras e de roupas; taverna; banco com cofres; conselho; prisão; casa das feras; duas escolas-castelo; estação;
 plataforma escondida e o trem até a escola. E mais duas lojas, que a semente escolhe: doces ou ervas, lanternas ou correio. Tudo mobiliado. Só a estação fica à vista de quem não tem magia.
 
-A vila escondida, a reserva das feras e as chaves de portal: [power-hidden-life.md](power-hidden-life.md).
+A vila escondida, a reserva das feras e as chaves andantes: [power-hidden-life.md](power-hidden-life.md).
 
 ## O que muda com a semente
 Nomes (escolas, casas, ruas, loja, trem, plataforma, moeda), quantas casas a escola tem (3 a 5), a ordem das lojas, de que lado ficam a rua e a escola, e a

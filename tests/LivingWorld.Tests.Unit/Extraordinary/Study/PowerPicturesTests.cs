@@ -66,7 +66,7 @@ public partial class PowerStudyTests
         var s = new Scene();
         s.Clock.Run(s.World, 2);
         var before = StudyPictures.Of(s.World, [])!;
-        Assert.Equal(Society(s.World).Portkeys!.Keys.Count * 2, before.Keys.Count);
+        Assert.Equal(Society(s.World).Waykeys!.Keys.Count * 2, before.Keys.Count);
         var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(s.World));
         Assert.Equal(before.Stories, StudyPictures.Of(reopened, [])!.Stories);
     }

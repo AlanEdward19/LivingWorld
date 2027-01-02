@@ -13,7 +13,7 @@ using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Study;
 
-/// <summary>#1371: viver lá dentro: posto e salário, oficina, turno, largo, chave de portal, prova de entrada, mestre e vaga de professor.</summary>
+/// <summary>#1371: viver lá dentro: posto e salário, oficina, turno, largo, chave andante, prova de entrada, mestre e vaga de professor.</summary>
 public partial class PowerStudyTests
 {
     private const int Oficina = 10;
@@ -131,11 +131,11 @@ public partial class PowerStudyTests
     }
 
     [Fact]
-    public void A_portkey_sleeps_until_its_hour_and_then_takes_who_touches_it_with_the_family()
+    public void A_waykey_sleeps_until_its_hour_and_then_takes_who_touches_it_with_the_family()
     {
         var s = new Scene();
         var w = s.World;
-        var keys = Society(w).Portkeys!;
+        var keys = Society(w).Waykeys!;
         var key = keys.Keys[0];
         var mate = w.Npcs.First(n => n.Household == s.Hero.Household && n.Id != s.Hero.Id);
         void Gather()
@@ -149,11 +149,11 @@ public partial class PowerStudyTests
 
         Hour(s, 11);
         Gather();
-        Assert.Contains("acorda em 2 h", StudyPortkeysLife.Touch(w, s.Ctx, keys, s.Hero, key.Id));
+        Assert.Contains("acorda em 2 h", StudyWaykeysLife.Touch(w, s.Ctx, keys, s.Hero, key.Id));
         Hour(s, 13);
         Gather();
-        Assert.Contains("ao alcance", StudyPortkeysLife.Touch(w, s.Ctx, keys, s.Outsider, key.Id));
-        Assert.Null(StudyPortkeysLife.Touch(w, s.Ctx, keys, s.Hero, key.Id));
+        Assert.Contains("ao alcance", StudyWaykeysLife.Touch(w, s.Ctx, keys, s.Outsider, key.Id));
+        Assert.Null(StudyWaykeysLife.Touch(w, s.Ctx, keys, s.Hero, key.Id));
         Assert.True(StudySecrets.Near(PlayerGround.PoseOf(w, s.Hero), key.To, 2));
         Assert.True(StudySecrets.Near(PlayerGround.PoseOf(w, mate), key.To, 2));
         Assert.False(StudySecrets.Near(PlayerGround.PoseOf(w, s.Outsider), key.To, 5));
@@ -183,6 +183,19 @@ public partial class PowerStudyTests
         Assert.Equal("você nem sabe o que pedir", StudyJourneys.Refusal(w, rules, way, s.Outsider, s.Folk));
         w.PowerStudy!.Secrets.Add(new StudySecret { Witness = s.Outsider.Id.Value, About = s.Folk.Id.Value, SinceTick = s.Ctx.CurrentTick });
         Assert.Contains("confia", StudyJourneys.Refusal(w, rules, way, s.Outsider, s.Folk));
+        foreach (var other in StudyPeople.All(w, rules).Where(f => f.Id != s.Folk.Id && f.Household != s.Outsider.Household)) // de quem ele nunca viu nada, não desconfia
+        {
+            Assert.Equal("você nem sabe o que pedir", StudyJourneys.Refusal(w, rules, way, s.Outsider, other));
+            Assert.DoesNotContain(LifeRequests.WithPerson(w, s.Outsider, other), u => u.Name.Contains("magia"));
+        }
+        Assert.Contains(LifeRequests.WithPerson(w, s.Outsider, s.Folk), u => u.Name.Contains("magia"));
+        var hidden = rules.Hidden[0];
+        Place(w, s.Folk, s.Start);
+        Assert.NotNull(Entry().Step);
+        Place(w, s.Folk, new CellCoord(hidden.X + 1, hidden.Y + 1));
+        Assert.Null(Entry().Step); // o passo não aponta para a vila escondida
+        Place(w, s.Folk, s.Start);
+        PlayerGoal Entry() { var goals = new List<PlayerGoal>(); StudyGoals.Add(goals, w, s.Outsider); return Assert.Single(goals, g => g.Kind == "study.entry"); }
         w.RemoveRelationship(new(s.Folk.Id, s.Outsider.Id));
         w.ImportRelationship(new(s.Folk.Id, s.Outsider.Id), Relationship.FromAxes(60, 0, 0, 0, s.Ctx.CurrentTick));
         Assert.Null(StudyJourneys.Refusal(w, rules, way, s.Outsider, s.Folk));
@@ -251,7 +264,7 @@ public partial class PowerStudyTests
     [InlineData("Trades", """{"Wage": 5, "Posts": [{"Place": 10, "Trait": "Openness"}, {"Place": 10, "Trait": "Openness"}]}""", "Trades.Posts")]
     [InlineData("Trades", """{"Salario": 5, "Posts": []}""", "Salario")]
     [InlineData("Crafts", """[{"Artifact": "nada", "Place": 10, "PerDay": 1, "Keep": 1}]""", "Crafts[0].Artifact")]
-    [InlineData("Portkeys", """{"Name": "chave", "Hours": [25], "ReachCells": 2, "Keys": []}""", "Hours")]
+    [InlineData("Waykeys", """{"Name": "chave", "Hours": [25], "ReachCells": 2, "Keys": []}""", "Hours")]
     [InlineData("Journey", """{"Trust": 101}""", "Journey.Trust")]
     public void A_wrong_livelihood_is_refused_by_name(string field, string value, string expected)
     {

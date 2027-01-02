@@ -48,4 +48,19 @@ public partial class ArcanaTests
             return JsonNode.Parse(ArcanaGenesis.Expand(root.ToJsonString()).Value!)!["AuthoredHouseholds"]!.AsArray().Count - before;
         }
     }
+
+    [Fact]
+    public void Without_beasts_in_the_world_the_wand_shop_works_with_wood_alone()
+    {
+        Assert.Contains(Parts(true), p => p > 0);
+        Assert.All(Parts(false), p => Assert.Equal(0, p)); // antes a oficina esperava para sempre a parte de um bicho que não existe
+
+        static List<int> Parts(bool fauna)
+        {
+            var root = JsonNode.Parse(Packed("campina-do-poente", 3))!;
+            if (!fauna) root["Wildlife"] = new JsonObject { ["Enabled"] = false };
+            var made = JsonNode.Parse(ArcanaGenesis.Expand(root.ToJsonString()).Value!)!;
+            return [.. made["Extraordinary"]!["Study"]!["Society"]!["Crafts"]!.AsArray().Select(c => c!["Parts"]!.AsArray().Count)];
+        }
+    }
 }

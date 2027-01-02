@@ -63,11 +63,11 @@ public sealed class StudySystem : ISimulationSystem
         if (hour == ChoresHour) Chores(world, ctx, rules, folk);
     }
 
-    /// <summary>Quem está ferido longe de casa, e sabe fazer uma chave de portal, volta por ela com quem está junto.</summary>
+    /// <summary>Quem está ferido longe de casa, e sabe fazer uma chave andante, volta por ela com quem está junto.</summary>
     private static void Flee(WorldState world, TickContext ctx, List<Npc> folk)
     {
         foreach (var npc in folk)
-            if (npc.ControllerId is null && npc.Health < HurtHealth && npc.CurrentAction is not ActionType.Sleep && StudyPortkeysLife.HomeRefusal(world, npc) is null && SpellCasting.Ready(world, ctx, npc, SpellPortkeyMechanic.Key) is { } power)
+            if (npc.ControllerId is null && npc.Health < HurtHealth && npc.CurrentAction is not ActionType.Sleep && StudyWaykeysLife.HomeRefusal(world, npc) is null && SpellCasting.Ready(world, ctx, npc, SpellWaykeyMechanic.Key) is { } power)
                 PowerCommands.Use(world, ctx, npc, power, null, null);
     }
 

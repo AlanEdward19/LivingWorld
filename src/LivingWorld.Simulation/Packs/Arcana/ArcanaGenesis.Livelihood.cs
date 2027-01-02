@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace LivingWorld.Simulation.Packs.Arcana;
 
-/// <summary>#1371: o que faz o povo viver lá dentro: postos e salários, oficinas, chaves de portal e a jornada de quem chega de fora. Tudo sai da receita; o que a sociedade já diz vence.</summary>
+/// <summary>#1371: o que faz o povo viver lá dentro: postos e salários, oficinas, chaves andantes e a jornada de quem chega de fora. Tudo sai da receita; o que a sociedade já diz vence.</summary>
 public static partial class ArcanaGenesis
 {
     private static void Livelihood(JsonObject root, JsonObject society, JsonObject recipe, Layout layout, JsonObject bank, Draw draw, IReadOnlyDictionary<string, string> names, ArcanaEdits edits)
@@ -36,7 +36,7 @@ public static partial class ArcanaGenesis
         }
 
         if (society["Journey"] is null) society["Journey"] = life["Journey"]!.DeepClone();
-        if (society["Portkeys"] is null) society["Portkeys"] = Portkeys(root, life, layout, bank, draw, names, edits);
+        if (society["Waykeys"] is null) society["Waykeys"] = Waykeys(root, life, layout, bank, draw, names, edits);
     }
 
     /// <summary>A peça que o mundo tem e a loja que a faz. O miolo da varinha é o da sociedade, cada um de uma fera; a madeira, a do cenário, se ele a tem.</summary>
@@ -63,9 +63,19 @@ public static partial class ArcanaGenesis
         return made;
     }
 
-    private static JsonObject Portkeys(JsonObject root, JsonObject life, Layout layout, JsonObject bank, Draw draw, IReadOnlyDictionary<string, string> names, ArcanaEdits edits)
+    /// <summary>A parte que só dá uma fera que este mundo não tem sai da oficina: sem bicho ou sem chão para a reserva, a loja trabalha só com a matéria, em vez de parar para sempre.</summary>
+    private static void Orphans(JsonObject root, JsonObject society)
     {
-        var rule = life["Portkeys"]!;
+        var wild = root["Wildlife"] as JsonObject;
+        bool on = wild?["Enabled"] is JsonValue lit && lit.TryGetValue(out bool yes) && yes;
+        var kinds = on ? (wild!["Species"] as JsonArray ?? []).Select(s => Text(s!["Species"])).ToHashSet(StringComparer.Ordinal) : [];
+        foreach (var craft in (society["Crafts"] as JsonArray ?? []).OfType<JsonObject>())
+            if (craft["Parts"] is JsonArray parts) craft["Parts"] = new JsonArray([.. parts.Where(p => kinds.Contains(Text(p!["Beast"]))).Select(p => p!.DeepClone())]);
+    }
+
+    private static JsonObject Waykeys(JsonObject root, JsonObject life, Layout layout, JsonObject bank, Draw draw, IReadOnlyDictionary<string, string> names, ArcanaEdits edits)
+    {
+        var rule = life["Waykeys"]!;
         var things = draw.Shuffled(bank["things"]!.AsArray().Select(Text));
         var keys = new JsonArray();
         int number = 0;
@@ -78,7 +88,7 @@ public static partial class ArcanaGenesis
             keys.Add(key);
         }
 
-        return new JsonObject { ["Name"] = edits.Say.GetValueOrDefault("portkeys") ?? draw.Text(bank["portkeys"]), ["Hours"] = rule["Hours"]!.DeepClone(), ["ReachCells"] = Int(rule, "ReachCells"), ["Keys"] = keys };
+        return new JsonObject { ["Name"] = edits.Say.GetValueOrDefault("waykeys") ?? draw.Text(bank["waykeys"]), ["Hours"] = rule["Hours"]!.DeepClone(), ["ReachCells"] = Int(rule, "ReachCells"), ["Keys"] = keys };
 
         static JsonArray Spot(int x, int y) => [x, y];
 

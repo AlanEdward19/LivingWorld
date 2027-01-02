@@ -15,7 +15,7 @@ public sealed record StudyPicture(string Title, string Text, long? Who = null, b
 /// <summary>Um mural na parede: a célula, para que lado ela olha, e os cartazes.</summary>
 public sealed record StudyWall(int X, int Y, int TurnX, int TurnY);
 
-/// <summary>Um objeto que é chave de portal, no chão dele.</summary>
+/// <summary>Um objeto que é chave andante, no chão dele.</summary>
 public sealed record StudyKeyView(string Id, string Name, string Thing, int X, int Y, string To, string? Form);
 
 /// <summary>#1371: tudo que no mundo mágico seria foto parada e se mexe: a do jornal, a do cartaz de procurado e a da moldura. Só leitura, e só o que esta pessoa acha: quem é de fora nada recebe.</summary>
@@ -28,14 +28,14 @@ public sealed record StudyPictures(
     public static StudyPictures? Of(WorldState world, IReadOnlyList<StudyHidden> hidden)
     {
         if (world.PowerStudy is null || hidden.Count > 0 || StudyPeople.Rules(world) is not { Society: { } society } rules) return null;
-        var keys = society.Portkeys is not { } ports ? [] : ports.Keys.SelectMany(k => new[] { Seen(k, k.From, k.ToName), Seen(k, k.To, k.FromName) }).ToList();
-        StudyKeyView Seen(StudyPortkey key, CellCoord at, string to) => new(key.Id, society.Portkeys!.Name, key.Thing, at.X, at.Y, to, key.Form);
+        var keys = society.Waykeys is not { } ports ? [] : ports.Keys.SelectMany(k => new[] { Seen(k, k.From, k.ToName), Seen(k, k.To, k.FromName) }).ToList();
+        StudyKeyView Seen(StudyWaykey key, CellCoord at, string to) => new(key.Id, society.Waykeys!.Name, key.Thing, at.X, at.Y, to, key.Form);
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         var stories = (world.PowerStudy.Commons?.News ?? []).AsEnumerable().Reverse().Take(Front)
             .Select(n => new StudyPicture("", n.Text, n.Who is { } id && world.FindNpc(new NpcId(id)) is not null ? id : null, DaysAgo: (int)(day - n.Tick / world.Calendar.HoursPerDay))).ToList();
         return new StudyPictures(society.Paper?.Name, society.Paper is null ? [] : stories,
             society.Gallery is { } gallery ? Sought(world, society, gallery) : [], society.Gallery is { } walls ? [.. Boards(world, walls)] : [],
-            society.Gallery is { Portraits: > 0 and var most } ? Posed(world, rules, most) : [], keys, society.Portkeys?.Hours ?? []);
+            society.Gallery is { Portraits: > 0 and var most } ? Posed(world, rules, most) : [], keys, society.Waykeys?.Hours ?? []);
     }
 
     /// <summary>Quem o conselho procura: os acusados que ninguém prendeu ainda, e o que se esconde atrás de um nome.</summary>
