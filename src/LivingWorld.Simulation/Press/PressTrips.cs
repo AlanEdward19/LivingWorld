@@ -33,6 +33,7 @@ internal static class PressTrips
         switch (step)
         {
             case PressSystem.Trip:
+                if (!world.Map.TryGetCell(to, out _)) return; // #1504: o avião caiu fora do mapa: a matéria sai por telefone
                 if (npc.ControllerId is not null || !OnShift(world, outlet, npc) || !Scenes.Free(world, npc) || Scenes.Cells(PlayerGround.PoseOf(world, npc), to) > rules.WalkCells) return;
                 long arrives = Scenes.Send(world, ctx, npc, "report", lead.Id, Beside(world, lead), now, action: Action);
                 ctx.ScheduleEventAtMs(arrives, PressSystem.SystemName, $"{PressSystem.There}|{outlet.Id}|{lead.Id}|{npc.Id.Value}");
