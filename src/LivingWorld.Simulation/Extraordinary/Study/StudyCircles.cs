@@ -7,13 +7,14 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using Who = LivingWorld.Simulation.Extraordinary.Culture.PowerLegendsLoader.Who;
 
 namespace LivingWorld.Simulation.Extraordinary.Study;
 
 /// <summary>#1371: o círculo que usa o proibido: chama adulto ambicioso que pouco se importa com os outros, ensina a ele o que o conselho veda, e ataca adulto que está à mão.</summary>
 internal static class StudyCircles
 {
-    private const int AdultYears = 18, StartSkill = 300;
+    private const int AdultYears = 18, StartSkill = 300, Covets = 80; // quem chefia o círculo quer a arma que não perde
 
     internal static bool Bent(Npc npc) => npc.Personality.Ambition >= 60 && npc.Personality.Altruism <= 45;
 
@@ -26,9 +27,9 @@ internal static class StudyCircles
         foreach (var npc in folk)
         {
             if (npc.ControllerId is not null || npc.AgeYears(world.CurrentDate) < Math.Max(AdultYears, circle.FromAgeYears) || !Bent(npc) || StudyPeople.Of(world, npc.Id) is not { Circle: false } || world.IsHeld(npc.Id)) continue;
-            int chance = circle.JoinPm * (StudyFamilies.Proud(world, npc) ? 2 : 1);
+            int chance = circle.JoinPm * (StudyFamilies.Proud(world, npc) ? 2 : 1) * (StudyFigures.Of(world, Who.Lord) is null ? 1 : 2); // com quem os chefie, mais gente vem
             if (ctx.OneShot($"study-circle-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1000 >= chance) continue;
-            Join(world, ctx, council, npc, members.OrderByDescending(m => StudyPeople.Of(world, m.Id)!.Taint).ThenBy(m => m.Id.Value).FirstOrDefault());
+            Join(world, ctx, council, npc, StudyFigures.Of(world, Who.Lord) ?? members.OrderByDescending(m => StudyPeople.Of(world, m.Id)!.Taint).ThenBy(m => m.Id.Value).FirstOrDefault());
             return;
         }
     }
@@ -54,7 +55,7 @@ internal static class StudyCircles
             if (npc.ControllerId is not null || StudyPeople.Of(world, npc.Id) is not { Circle: true } || npc.CurrentAction == ActionType.Sleep || !npc.IsAlive || world.IsHeld(npc.Id)
                 || ctx.OneShot($"study-deed-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1000 >= circle.DeedPm) continue;
             var at = PlayerGround.PoseOf(world, npc);
-            var target = PowerWitness.Around(world, at, 8).Where(n => n.IsAlive && n.Id != npc.Id && n.Household != npc.Household && n.AgeYears(world.CurrentDate) >= AdultYears && StudyPeople.Of(world, n.Id)?.Circle != true)
+            var target = PowerWitness.Around(world, at, 8).Where(n => n.IsAlive && n.Id != npc.Id && n.Household != npc.Household && n.AgeYears(world.CurrentDate) >= AdultYears && StudyPeople.Of(world, n.Id)?.Circle != true && !SpellDark.Veiled(world, n))
                 .DistinctBy(n => n.Id.Value).Select(n => (Npc: n, Score: Hate(world, npc, n))).Where(t => t.Score > 0).OrderByDescending(t => t.Score).ThenBy(t => t.Npc.Id.Value).FirstOrDefault().Npc;
             if (target is null) continue;
             foreach (string power in council.Forbidden) // na ordem do dado: do mais brando ao pior
@@ -65,7 +66,8 @@ internal static class StudyCircles
 
     private static int Hate(WorldState world, Npc npc, Npc other) =>
         (world.Crime?.GrudgeOf(npc.Id.Value, other.Id.Value)?.Intensity ?? 0) * 2 + (StudyPeople.Of(world, other.Id) is { Kin: StudyFamilies.Mixed or StudyFamilies.First } ? 20 : 0)
-        + (StudyPeople.Rules(world) is { } rules && !StudyPeople.Knows(world, rules, other) ? 10 : 0);
+        + (StudyPeople.Rules(world) is { } rules && !StudyPeople.Knows(world, rules, other) ? 10 : 0)
+        + (StudyFigures.Is(world, npc, Who.Lord) && StudyLegends.Help(world, other.Id) > 0 ? Covets : 0);
 
     /// <summary>O que mata de um golpe, só contra quem ele odeia.</summary>
     private static bool Dares(WorldState world, Npc npc, Npc target, string power) =>

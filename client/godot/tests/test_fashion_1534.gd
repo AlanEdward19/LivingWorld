@@ -135,3 +135,16 @@ func test_the_wheel_opens_the_store_with_one_line() -> void:
 	var entries: Array = Hud.menu_entries([_offer("store")])
 	eq(entries.size(), 1, "uma linha só, não uma por peça")
 	eq(entries[0].verb, "fashion_open", "abre a tela")
+
+
+func test_the_magic_robe_covers_the_modern_clothes_and_bed_takes_it_off() -> void:
+	var Garb := preload("res://Scenes/people/mage_garb.gd")
+	var actor := _actor([DRESS, SHOES])
+	check(float(From.of(actor).wear.bare) > 0.0, "de vestido a perna aparece")
+	Garb.tell(actor, {"garb": Garb.read({"cloth": "1d1b24", "trim": "a8321f", "hat": "pointed", "cape": true})})
+	var wear: Dictionary = From.of(actor).wear
+	check(not wear.has("bare") and not wear.has("print"), "a veste cobre a perna e a estampa")
+	check("cape" in wear.extra, "a capa por cima")
+	Garb.tell(actor, {})
+	check(float(From.of(actor).wear.bare) > 0.0, "sem a veste, o vestido volta")
+	actor.free()

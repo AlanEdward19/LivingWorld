@@ -278,8 +278,8 @@ public static class PastimeOuting
     private static bool MateJustUp(WorldState world, Npc npc) =>
         npc.Spouse is { } sp && world.Careers?.RhythmOf(sp.Value) is { Asleep: true } && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep;
 
-    /// <summary>O largo da cidade da pessoa.</summary>
-    private static CellCoord? SquareOf(WorldState world, Npc npc) => world.FindCity(npc.City) is { } city ? city.Location : null;
+    /// <summary>O largo da pessoa.</summary>
+    private static CellCoord? SquareOf(WorldState world, Npc npc) => LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc);
 
     /// <summary>A loja do tipo de lugar do dado (a de menor id, aberta ou não: a hora é conferida na chegada).</summary>
     private static Workplace? StoreOf(WorldState world, PlanOuting o)
