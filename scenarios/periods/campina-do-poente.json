@@ -1007,7 +1007,7 @@
       {"career": "beleza", "markup": 1.2, "fundsShare": 0.03},
       {"career": "corporacao-margens", "markup": 0.1, "fundsShare": 0.02},
       {"career": "cozinha-margens", "markup": 0.7, "fundsShare": 0.02},
-      {"career": "enfermagem-margens", "markup": 1.0, "fundsShare": 0.02},
+      {"career": "enfermagem-margens", "markup": 0.5, "fundsShare": 0.02},
       {"career": "escritorio-margens", "markup": 1.5, "fundsShare": 0.02},
       {"career": "lanchonete-margens", "markup": 0.65, "fundsShare": 0.02},
       {"career": "redacao-margens", "markup": 0.45, "fundsShare": 0.02},
