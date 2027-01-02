@@ -207,7 +207,7 @@ public static partial class PlayerWalk
     /// usa ali, e não a do chão: quem vira o embalo para cima não anda para lado nenhum.</summary>
     public static double TriesMps(WorldState world, Npc npc)
     {
-        if (npc.Fine is { } aloft && PowerMobility.AirOf(world, npc) is { } air) return PowerMobility.RisesByMomentum(world, npc, air) ? 0 : PaceNow(world, npc, aloft);
+        if (npc.Fine is { } aloft && PowerMobility.AirOf(world, npc) is { } air) return PowerMobility.RisesByMomentum(world, npc, air) ? 0 : aloft is { HeadingX: 0, HeadingY: 0 } && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : PaceNow(world, npc, aloft);
         bool running = npc.Fine is { Run: true } and not { HeadingX: 0, HeadingY: 0 };
         if (!running && HighSpeed.Keeps(world, npc)) return HighSpeed.KeptMps(world, npc); // #1456: a do próximo passo
         var at = npc.CurrentLocation;
