@@ -5,7 +5,7 @@ raro, um recém-nascido que ninguém acolhe pode não ser deixado viver. O dono 
 
 **Limites.** Só estado e consequência: nenhum evento, tela, log ou documento diz como. Decide só a adulta de 18 anos ou mais, e cenário abaixo
 disso é erro de validação. Quem o jogador conduz nunca decide por esta regra. Menor de 18 e
-personagem de jogador não ficam sabendo de um caso destes, não denunciam, não julgam, não pagam por ele e não são apontados por engano; pai menor não
+personagem de jogador não ficam sabendo de um caso destes pelo boato, não denunciam, não julgam, não pagam por ele e não são apontados por engano; pai menor não
 entra no registro. O filho ainda pode visitar a mãe presa, como em qualquer pena.
 
 ## Onde liga
@@ -43,8 +43,8 @@ Um dia depois do parto, com as mesmas causas e chance muito menor. **Havendo cas
 ## O que fica
 - **Nela**: tristeza, vergonha e uma lembrança forte (`LifeEventKind.RefusedBirth`). A morte da criança traz à casa o luto de sempre.
 - **No segredo**: cada adulto da casa percebe com chance 0,4. Um conhecido de fora, com 0,03: sempre que some um recém-nascido e, na gestação
-  interrompida, só se alguém da casa soube. Não vira fato da história da vila nem boato comum; fato é só o óbito. O jornal não publica a
-  condenação nem o banimento; a forca sai, sem dizer por qual crime.
+  interrompida, só se alguém da casa soube. Não vira fato da história da vila nem boato comum; fato é só o óbito. Se vai à
+  corte, o jornal noticia a condenação e a pena como as de qualquer crime, e quem lê fica sabendo.
 - **No casamento**: o marido que descobre guarda mágoa (45), a que já pesa na separação.
 - **Na corte**: casos `Infanticide` e `EndedPregnancy`, com denúncia, prova e pena de sempre, que podem falhar. Não há vítima que fale, então a prova é
   mais fraca. A gestação interrompida custa multa, que vai para o caixa da cidade; o infanticídio, a pena da tabela acima, sem

@@ -4,7 +4,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.History;
@@ -46,7 +45,7 @@ internal static class PressIntake
                 var back = HomeOf(world, free);
                 Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Nameless = told < 0, Official = true }, Nearest(world, back), back);
                 break;
-            case WorldEventKind.Verdict when p[4] == "culpado" && !RefusedBirths.IsSecret(p[3]) && Person(world, p, 0) is { } convict: // a vítima nunca sai
+            case WorldEventKind.Verdict when p[4] == "culpado" && Person(world, p, 0) is { } convict: // a vítima nunca sai
                 Put(world, ctx, new PressLead { Topic = "verdict", Actor = convict.Id.Value, Thing = p[3], Official = true }, Court(world, Long(p, 2), convict), world.FindCity(Court(world, Long(p, 2), convict))?.Location ?? convict.CurrentLocation, named: true);
                 break;
             case WorldEventKind.Executed when Person(world, p, 0) is { } hanged:
@@ -87,7 +86,7 @@ internal static class PressIntake
             case WorldEventKind.VehicleCrashed when Person(world, p, 0) is { } driver: // o nome de quem dirigia não sai
                 Put(world, ctx, new PressLead { Topic = "crash", Official = true }, Nearest(world, new CellCoord((int)Long(p, 2), (int)Long(p, 3))), new CellCoord((int)Long(p, 2), (int)Long(p, 3)));
                 break;
-            case WorldEventKind.Banished when p[3] == "sentenca" && !RefusedBirths.IsSecret(p[2]) && Person(world, p, 0) is { } exile: // quem fugiu antes da sentença não foi banido pela corte
+            case WorldEventKind.Banished when p[3] == "sentenca" && Person(world, p, 0) is { } exile: // quem fugiu antes da sentença não foi banido pela corte
                 Put(world, ctx, new PressLead { Topic = "banished", Actor = exile.Id.Value, Official = true }, Court(world, Long(p, 1), exile), exile.CurrentLocation, named: true);
                 break;
             case WorldEventKind.RetiredFromWork when Person(world, p, 0) is { } rests:

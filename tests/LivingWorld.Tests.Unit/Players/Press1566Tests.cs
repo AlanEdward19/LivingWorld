@@ -1040,18 +1040,25 @@ public class Press1566Tests
         Assert.Contains("agressão", all);
     }
 
-    /// <summary>#1436: menor também lê jornal, então a corte destes casos não vira notícia. Os outros crimes seguem saindo.</summary>
+    /// <summary>#1436: o jornal noticia a condenação e o banimento por estes casos como os de qualquer crime, nas duas línguas e sem dizer de quem era a criança.</summary>
     [Theory]
-    [InlineData(CrimeKind.EndedPregnancy, 0)]
-    [InlineData(CrimeKind.Infanticide, 0)]
-    [InlineData(CrimeKind.Homicide, 2)]
-    public void The_paper_never_tells_of_a_refused_birth(CrimeKind kind, int leads)
+    [InlineData(CrimeKind.EndedPregnancy, "aborto", "abortion")]
+    [InlineData(CrimeKind.Infanticide, "infanticídio", "infanticide")]
+    public void The_paper_tells_of_a_refused_birth_that_went_to_court_like_any_other_crime(CrimeKind kind, string pt, string en)
     {
         var a = Arena();
+        var desk = Desk(a);
         string crime = Justice.KindName(kind);
-        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Verdict, $"{a.Hero.Id.Value}|-1|4|{crime}|culpado|banimento|0|1", "crime");
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Verdict, $"{a.Hero.Id.Value}|{a.Other.Id.Value}|4|{crime}|culpado|banimento|0|1", "crime");
         PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Banished, $"{a.Hero.Id.Value}|4|{crime}|sentenca", "crime");
-        Assert.Equal(leads, a.World.Press!.Leads.Count);
+        Assert.Equal(["verdict", "banished"], a.World.Press!.Leads.Select(l => l.Topic));
+        foreach (var lead in a.World.Press.Leads) lead.Known.Add(new PressKnown { Outlet = Gazette.Id, Reporter = a.Hero.Id.Value, Stage = PressKnown.Reported, There = true, Level = PressLevel.Name });
+        Close(a, desk);
+        var told = desk.Editions[0].Articles.Select(x => PressWriter.Of(a.World, Gazette, x)).ToList();
+        Assert.Contains(pt, string.Join(' ', told.Select(p => p.Title.Pt + p.Body.Pt)));
+        Assert.Contains(en, string.Join(' ', told.Select(p => p.Title.En + p.Body.En)));
+        Assert.Contains(a.Hero.Name, string.Join(' ', told.Select(p => p.Body.Pt)));
+        Assert.DoesNotContain(a.Other.Name, string.Join(' ', told.Select(p => p.Title.Pt + p.Body.Pt + p.Title.En + p.Body.En)));
     }
 
     [Fact]

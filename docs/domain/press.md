@@ -43,7 +43,7 @@ Onde há jornal, o mascarado que o motor conduz procura um canto para se trocar:
 jornal não liga o rosto à máscara. Quem um jogador conduz escolhe o próprio canto.
 
 ## O que nunca sai
-Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agressão», sem a vítima. Gestação interrompida e infanticídio (#1436) correm em segredo: nem a condenação nem o banimento saem. Menor de 18 sem vida dupla (vítima, testemunha, acusado) sai sem nome; o mascarado menor só tem nome depois que se publica quem é. Vítima criança sai sem nome, e a adulta só com nome se quis falar (assalto, furto) ou se o
+Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agressão», sem a vítima. Menor de 18 sem vida dupla (vítima, testemunha, acusado) sai sem nome; o mascarado menor só tem nome depois que se publica quem é. Vítima criança sai sem nome, e a adulta só com nome se quis falar (assalto, furto) ou se o
 caso é público (morte, desaparecimento); levada por posse, nunca. Casamento com menor não é notícia. O fato verdadeiro por trás do vulto fica no motor e não vai à tela.
 
 ## Dado (`Press`)
