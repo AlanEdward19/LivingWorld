@@ -21,6 +21,20 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
 
     private Npc Who(string name) => seen.World.Npcs.Single(n => n.Name == name);
 
+    /// <summary>A garoa é de Goteira: cai em toda casa e loja das ilhas e em nenhuma outra cidade. Se as ilhas andarem no mapa e o retângulo não, isto falha.</summary>
+    [Fact]
+    public void It_rains_more_over_all_of_goteira_and_over_no_other_city()
+    {
+        bool Rainy(CellCoord at) => LivingWorld.Simulation.Climate.WeatherNow.PlaceOf(seen.World, new() { Region = seen.World.Map.Regions.First(r => r.Cells.Contains(at)).Id.Value }) is { WetDays: > 1, Rain: > 1 };
+        foreach (var city in seen.World.ActiveCities())
+        {
+            bool goteira = city.Name == "Goteira City";
+            Assert.True(Rainy(city.Location) == goteira, city.Name);
+            var wrong = seen.World.Buildings.Where(b => b.City == city.Id && Rainy(b.Position!.Value) != goteira).Select(b => $"{b.BuildingTypeId} em {b.Position}").ToList();
+            Assert.True(wrong.Count == 0, $"{city.Name}: {wrong.Count} com o tempo errado: {string.Join("; ", wrong.Take(8))}");
+        }
+    }
+
     /// <summary>A quadra, a praça e o pátio ficam fora da área que a gente da cidade ocupa, e nem assim o mato nasce neles.</summary>
     [Fact]
     public void No_wild_tree_grows_in_a_court_a_square_or_a_yard()

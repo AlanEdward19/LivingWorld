@@ -1040,7 +1040,7 @@
     "StdDevMilli": 200,
     "Persistence": 0.3,
     "SharedShare": 0.7,
-    "Weather": {"Enabled": true, "LatitudeDeg": -29.5, "MeanTempC": [12.2, 12.2, 13.8, 16.4, 19.6, 22.2, 23.8, 23.8, 22.2, 19.6, 16.4, 13.8]}
+    "Weather": {"Enabled": true, "LatitudeDeg": -29.5, "MeanTempC": [12.2, 12.2, 13.8, 16.4, 19.6, 22.2, 23.8, 23.8, 22.2, 19.6, 16.4, 13.8], "Places": [{"X": 1565, "Y": 252, "Width": 443, "Depth": 376, "WetDays": 1.6, "Rain": 1.9}]}
   },
   "Width": 2016,
   "Height": 640,
