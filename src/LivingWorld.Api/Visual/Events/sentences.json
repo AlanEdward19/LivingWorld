@@ -199,7 +199,7 @@
     "WorkMaterialShort": {"topic": "cidade", "one": "Parou, por falta de material, a construção de {obra 2}[ {onde}]", "many": "{n} construções pararam por falta de material"},
     "BuildingImproved": {"topic": "cidade", "one": "Um prédio foi reformado com uma técnica nova", "many": "{n} prédios foram reformados com uma técnica nova"},
     "VehicleCrashed": {"topic": "cidade", "one": "{0} bateu com o veículo[ {onde}]", "many": "{n} veículos bateram", "deed": [0], "variants": [{"when": "4=person", "one": "{0} bateu com o veículo em alguém[ {onde}]", "many": "{n} pessoas foram atropeladas"}]},
-    "NewsPublished": {"topic": "cidade", "one": "{3} saiu no jornal[ {onde}]", "many": "{n} notícias saíram no jornal", "variants": [{"when": "3=-1", "one": "Saiu uma notícia no jornal[ {onde}]"}]},
+    "NewsPublished": {"topic": "cidade", "one": "{3} saiu no jornal[ {onde}]", "many": "{n} notícias saíram no jornal", "variants": [{"when": "3=-1", "one": "Saiu uma notícia no jornal[ {onde}]", "many": "Saíram {n} notícias no jornal"}]},
     "SecretBlackmailed": {"topic": "crime", "one": "{0} cobrou de {1} para calar um segredo", "many": "{n} pessoas cobraram para calar um segredo", "deed": [0]},
     "SecretSold": {"topic": "crime", "one": "{0} vendeu um segredo a {1}", "many": "{n} segredos foram vendidos", "deed": [0]},
     "VehicleMended": {"topic": "cidade", "one": "Um veículo voltou do conserto[ {onde}]", "many": "{n} veículos voltaram do conserto"},

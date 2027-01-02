@@ -37,7 +37,8 @@ public class PressYear1566Tests(ITestOutputHelper output)
         var loaded = ScenarioLoaderV2.LoadWorld(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, first) = loaded.Value;
-        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
+        var tally = new Tally();
+        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick, tally);
         var lines = new List<string>();
         var seen = new HashSet<long>();
         var watch = Stopwatch.StartNew();
@@ -74,10 +75,18 @@ public class PressYear1566Tests(ITestOutputHelper output)
             lines.Add($"{period} semente {seed} mês {month}: {editions} edições, {topics.Values.Sum()} matérias [{string.Join(", ", topics.Select(t => $"{t.Key} {t.Value}"))}]; capas [{string.Join(", ", covers.Select(t => $"{t.Key} {t.Value}"))}]; decisões {world.Press?.Deals.Count}");
             lines.AddRange(texts.Take(14));
         }
+        lines.Add($"  fatos do mundo: {string.Join(", ", tally.Kinds.OrderByDescending(k => k.Value).Take(60).Select(k => $"{k.Key} {k.Value}"))}");
         lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
         foreach (string line in lines) output.WriteLine(line);
         if (Env("LW_PRESS_OUT", "") is { Length: > 0 } path) File.AppendAllLines(path, lines);
         if (!off) Assert.NotEmpty(seen);
+    }
+
+    private sealed class Tally : IEventSink
+    {
+        public Dictionary<WorldEventKind, int> Kinds { get; } = [];
+
+        public void Append(WorldEvent evt) => Kinds[evt.Kind] = Kinds.GetValueOrDefault(evt.Kind) + 1;
     }
 
     private static string Scenarios()
