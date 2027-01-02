@@ -2,6 +2,7 @@ using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
 
@@ -242,6 +243,9 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>#690: por que um personagem que atravessou para outro universo não volta mais (nulo = volta); quem sabe é o multiverso.</summary>
     public Func<NpcId, string?>? LostAbroad { get; set; }
 
+    /// <summary>#1442: a pessoa é a vida com que este mundo do Modo carreira começou? Quem sabe é o período; nulo = nunca.</summary>
+    public Func<WorldState, long, bool>? ChosenLife { get; set; }
+
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
         Presence.Touch(playerId); // #271: todo comando é sinal de vida (o do incarnate traz o id no corpo, não na rota)
@@ -262,7 +266,8 @@ public sealed partial class PlayerCommandGateway(
                 ? (Since: since, Gone: gone) : ((long Since, long Gone)?)null;
             var reply = command.Kind switch
             {
-                PlayerCommandKind.Incarnate => Map(players.Incarnate(world, new NpcId(command.NpcId ?? -1), playerId, command.Mode),
+                PlayerCommandKind.Incarnate => Map(players.Incarnate(world, new NpcId(command.NpcId ?? -1), playerId, command.Mode,
+                        command.NpcId is { } whom && world.FindNpc(new NpcId(whom)) is { PlayerCharacterOf: null } && ChosenLife?.Invoke(world, whom) == true),
                     _ => away is { } a && world.FindNpc(new NpcId(command.NpcId!.Value)) is { } npc
                         ? new { npcId = command.NpcId, playerId, returned = ReturnReport.Of(world, npc, world.CurrentDate.TotalMilliseconds - a.Since, a.Gone) }
                         : (object)new { npcId = command.NpcId, playerId }),

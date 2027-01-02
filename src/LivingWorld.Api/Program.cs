@@ -169,6 +169,13 @@ foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error,
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
 savedWorlds.Warming = world => Parallel.Invoke(() => playerGateway.Names.For(world), () => LivingWorld.Simulation.Objects.WorldWarmup.Run(world)); // #1585: os nomes do período levam segundos para conferir
+playerGateway.ChosenLife = (world, npcId) => // #1442: a vida do Modo carreira é personagem de quem a joga, também no mundo salvo antes
+{
+    if (string.IsNullOrEmpty(world.PeriodId)) return false;
+    using var scope = app.Services.CreateScope();
+    return scope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>().FindLatestVersion(world.PeriodId) is { } period && PeriodCards.IsCareer(period.PayloadJson)
+        && CareerLives.IsLifeOf(world, period.PayloadJson, savedWorlds.LifeIdOf(savedWorlds.CurrentId), npcId);
+};
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
 playerGateway.ReleaseBodiesOnOpen();
 

@@ -173,6 +173,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
         }
     }
 
+    /// <summary>#1442: a vida do Modo carreira com que o mundo começou (nulo fora dele).</summary>
+    public string? LifeIdOf(Guid id) { lock (Gate) return _info.GetValueOrDefault(id)?.LifeId; }
+
     public SavedWorldSummary? Summary(Guid id, Func<string, string> periodName) =>
         Summaries(periodName).FirstOrDefault(w => w.WorldId == id);
 

@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
 
@@ -20,6 +21,46 @@ public static class BodyCare
 {
     /// <summary>Quanto tempo de mundo depois da última ordem o corpo ainda espera o jogador antes de ir se cuidar.</summary>
     public const long HandsOffMs = 10 * 60_000;
+
+    /// <summary>#1442: o mesmo prazo no personagem próprio, que só se cuida porque o jogador ligou o cuidado: larga as teclas e ele já se vira.</summary>
+    public const long OwnHandsOffMs = 20_000;
+
+    private static long WaitMs(Npc npc) => IsOwn(npc) ? OwnHandsOffMs : HandsOffMs;
+
+    /// <summary>#1442: o personagem próprio com o cuidado ligado ainda está nas mãos do jogador (a última ordem foi agora, ou ele anda)? Enquanto isso o corpo não começa nada.</summary>
+    public static bool InHand(WorldState world, Npc npc)
+    {
+        if (!IsOwn(npc) || npc.BodyTask is { Auto: true }) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        return now - npc.StepReadyAtMs < OwnHandsOffMs || Walking(world, npc, now);
+    }
+
+    /// <summary>#1442: quando <see cref="InHand"/> acaba, para o corpo olhar para si nesse instante; nulo se não espera.</summary>
+    internal static long? FreeAtMs(WorldState world, Npc npc) =>
+        IsOwn(npc) && OwnCareOn(world, npc) && npc.StepReadyAtMs + OwnHandsOffMs is var at && at > world.CurrentDate.TotalMilliseconds ? at : null;
+
+    /// <summary>#1442: o botão mudou. Ligado, o corpo olha para si já, sem esperar o prazo da última ordem; desligado, larga na hora o que fazia por conta própria (o que o jogador mandou segue).</summary>
+    internal static void Switched(WorldState world, TickContext ctx, Npc npc, bool on, bool caring)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (on)
+        {
+            if (PlayerTasks.Of(world, npc) is null && npc.StepReadyAtMs <= now) npc.Step(now - WaitMs(npc), 0, now);
+        }
+        else
+        {
+            Drop(world, ctx, npc);
+            if (caring) Stop(world, npc);
+        }
+        PlayerCommands.WakeNow(world, npc);
+    }
+
+    /// <summary>#1442: larga a tarefa que o corpo começou por vontade própria (e a fila dela).</summary>
+    internal static void Drop(WorldState world, TickContext ctx, Npc npc)
+    {
+        ObjectUsage.YieldAuto(world, ctx, npc);
+        if (npc.BodyTask is { Action: PlayerGo.Action, Auto: true }) PlayerGo.Stop(world, npc);
+    }
 
     /// <summary>O corpo pode se cuidar agora? Parado numa luta ou numa forma (#958), só do que o está matando; o cuidado que isso começou vai até o fim (<see cref="Halt"/> para o que não era isso).</summary>
     public static bool Applies(WorldState world, Npc npc) =>
@@ -92,9 +133,13 @@ public static class BodyCare
 
     private static bool HandsOff(WorldState world, Npc npc, long nowMs)
     {
-        if (nowMs - npc.StepReadyAtMs < HandsOffMs || PlayerTasks.Of(world, npc) is not null || PowerMobility.Aloft(world, npc)) return false;
-        return npc.Fine is not { } pose || (pose.HeadingX == 0 && pose.HeadingY == 0) || nowMs - pose.CmdMs > world.Players.WalkIdleStop; // andando, o jogador está ali
+        if (nowMs - npc.StepReadyAtMs < WaitMs(npc) || PlayerTasks.Of(world, npc) is not null || PowerMobility.Aloft(world, npc)) return false;
+        return !Walking(world, npc, nowMs);
     }
+
+    /// <summary>Andando, o jogador está ali.</summary>
+    private static bool Walking(WorldState world, Npc npc, long nowMs) =>
+        npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) && nowMs - pose.CmdMs <= world.Players.WalkIdleStop;
 
     /// <summary>Sem fome, sede nem sono urgentes: a casa que chama (<see cref="HomeCalls(WorldState, Npc, long)"/>) é o destino, pela cama, como o morador (<c>CareCallsHome</c>); senão o cuidado
     /// que já começou acaba: a água que busca chega em casa, a refeição e o sono terminam. Depois, à toa onde está.</summary>
@@ -119,8 +164,9 @@ public static class BodyCare
     internal static bool IsOrder(PlayerCommandKind kind, PlayerCommandRecord? with) => with is not { Refused: true } && kind switch
     {
         PlayerCommandKind.Walk => with is { } step && (step.Dx is not (null or 0) || step.Dy is not (null or 0)),
+        PlayerCommandKind.Interact => with?.Interaction != PlayerInteractions.WillKind, // #1442: ligar o cuidado não é mexer no corpo: contava como ordem e o cuidado recém-ligado esperava 10 minutos
         PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Act or PlayerCommandKind.Move or PlayerCommandKind.Go or PlayerCommandKind.Jump
-            or PlayerCommandKind.Strike or PlayerCommandKind.Dodge or PlayerCommandKind.Block or PlayerCommandKind.Interact or PlayerCommandKind.Interrupt
+            or PlayerCommandKind.Strike or PlayerCommandKind.Dodge or PlayerCommandKind.Block or PlayerCommandKind.Interrupt
             or PlayerCommandKind.UsePower or PlayerCommandKind.Charge or PlayerCommandKind.Form or PlayerCommandKind.Hand => true,
         _ => false,
     };
@@ -128,10 +174,11 @@ public static class BodyCare
     /// <summary>O jogador agiu: o corpo larga o cuidado já e espera por ele (<see cref="HandsOffMs"/>).</summary>
     internal static void Yield(WorldState world, Npc? npc)
     {
-        if (npc is not { IsAlive: true, ControllerId: not null } || CatalogCares(world, npc)) return;
+        if (npc is not { IsAlive: true, ControllerId: not null } || CatalogCares(world, npc) && !(IsOwn(npc) && OwnCareOn(world, npc))) return;
         long now = world.CurrentDate.TotalMilliseconds;
         npc.Step(Math.Max(npc.StepReadyAtMs, now), 0, now);
         if (Underway(world, npc)) Stop(world, npc);
+        if (FreeAtMs(world, npc) is { } free) PlayerStance.LookBy(world, npc, free); // #1442
     }
 
     /// <summary>Para o cuidado onde o corpo está (no meio do caminho, a pose de agora) e o acorda para a ordem: quem dormia de hora em hora só acordaria descansado.</summary>

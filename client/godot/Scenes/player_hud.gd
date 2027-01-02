@@ -427,6 +427,7 @@ func _note_own_care(care: Variant, held: bool) -> void:
 	if care is bool:
 		if own_care == null and not care:
 			warning.emit(OWN_WAITS % PlayPrefs.label("free_will"))
+		care = _will_now(care)
 		free_will = care
 		if frame != null:
 			frame.set_free_will(care, true)
@@ -915,6 +916,7 @@ func _became(id: int, name: String, own := false) -> void:
 	npc_id = id
 	npc_name = name
 	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
+	_will_until = 0 # #1442
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
 	_dangers = {}
 	_lodging_id = -1
@@ -1567,7 +1569,7 @@ func _note_career(view: Variant) -> void:
 	var was_primed := _career_primed
 	var someone_returned := false
 	var read_the_paper := false
-	free_will = own_care if own_care is bool else (view.get("freeWill") if view.get("freeWill") is bool else null)
+	free_will = own_care if own_care is bool else (_will_now(view.get("freeWill")) if view.get("freeWill") is bool else null)
 	if frame != null:
 		frame.set_free_will(free_will, own_care is bool)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
@@ -1632,10 +1634,30 @@ var _show_vacancies_hook: Callable = Callable() ## só os testes trocam: quem mo
 var free_will: Variant = null
 
 
+## #1442: um toque é uma troca: o clique repetido não desfaz a que acabou de sair, e a leitura pedida antes dela não a desmente.
+const WILL_HOLD_MS := 800
+var _will_until := 0
+
+
+## #1442: o motor aceitou a troca: a tela e o menu já dizem o estado novo.
+func _will_set(on: bool) -> void:
+	_will_until = Time.get_ticks_msec() + WILL_HOLD_MS
+	free_will = on
+	if own_care is bool:
+		own_care = on
+	if frame != null:
+		frame.set_free_will(on, own_care is bool)
+
+
+func _will_now(read: Variant) -> Variant:
+	return free_will if free_will is bool and Time.get_ticks_msec() < _will_until else read
+
+
 ## #268: ligar ou desligar o livre-arbítrio (U): o motor guarda e diz de volta no `career.freeWill`.
 func toggle_free_will() -> void:
-	if not is_active or free_will == null:
+	if not is_active or free_will == null or _busy or Time.get_ticks_msec() < _will_until:
 		return
+	_will_until = Time.get_ticks_msec() + WILL_HOLD_MS
 	await interact({"text": "Livre-arbítrio", "kind": "will", "id": npc_id, "verb": "freewill:off" if bool(free_will) else "freewill:on", "resource": -1})
 
 
@@ -3534,6 +3556,8 @@ func interact(entry: Dictionary) -> void:
 		return
 	if response.ok and response.body is Dictionary:
 		acted.emit(String(entry.verb))
+		if String(entry.kind) == "will":
+			_will_set(String(entry.verb) == "freewill:on")
 		if String(entry.verb).get_slice(":", 1).begins_with(SEARCH_USE):
 			_asked_search = true
 		_body_clock = BODY_EVERY # #222: o dinheiro e a carga mudam na hora no cartão

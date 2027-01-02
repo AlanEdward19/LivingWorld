@@ -76,6 +76,21 @@ public static class CareerLives
         return world.FindNpc(new(id)) is { } person && (person.Name == name || person.Name.StartsWith(name + " ", StringComparison.Ordinal)) ? id : null; // o motor pode juntar o sobrenome
     }
 
+    /// <summary>#1442: <paramref name="npcId"/> é a pessoa da vida com que este mundo começou? Vale também no mundo já andado e salvo antes: a família declarada nasce
+    /// junta e em ordem, e um morador sorteado de mesmo nome não tem os parentes nos números vizinhos.</summary>
+    public static bool IsLifeOf(WorldState world, string scenarioJson, string? lifeId, long npcId)
+    {
+        if (JsonNode.Parse(scenarioJson) is not JsonObject root) return false;
+        string name = Text(Find(root, lifeId), "Person") is { Length: > 0 } person ? person : Members(root).Select(m => Text(m, "Name")).FirstOrDefault() ?? "";
+        var names = (root["AuthoredHouseholds"] as JsonArray ?? []).OfType<JsonObject>().Select(h => (h["Members"] as JsonArray ?? []).OfType<JsonObject>().Select(m => Text(m, "Name")).ToList())
+            .FirstOrDefault(h => h.Contains(name));
+        int at = names?.IndexOf(name) ?? -1;
+        if (names is null || name == "" || world.FindNpc(new(npcId)) is null) return false;
+        for (int i = 0; i < names.Count; i++)
+            if (world.FindNpc(new(npcId - at + i)) is { } member && member.Name != names[i] && !member.Name.StartsWith(names[i] + " ", StringComparison.Ordinal)) return false;
+        return true;
+    }
+
     /// <summary>A vida com que o mundo começa: a pedida ou, sem escolha, a primeira; nulo se o cenário não declara vidas.</summary>
     public static string? IdOf(string scenarioJson, string? lifeId) =>
         JsonNode.Parse(scenarioJson) is JsonObject root && Text(Find(root, lifeId), "Id") is { Length: > 0 } id ? id : null;

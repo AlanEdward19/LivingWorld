@@ -464,6 +464,7 @@ public static class ObjectUsage
     /// <param name="readyMs">#412: o instante em que o corpo ficou livre (o fim do uso), se não é agora.</param>
     private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext, long? readyMs = null)
     {
+        bool own = npc.ControllerId is not null && npc.BodyTask is { Auto: true }; // #1442: o que vem na fila do cuidado também é vontade do corpo
         if (npc.BodyTask is { Action: Action } ending)
         {
             Doors.EndPrivate(world, npc, ending); // #325: quem sai do banho destranca e abre a porta
@@ -474,6 +475,13 @@ public static class ObjectUsage
         npc.Step(readyMs ?? now, 0, now);
         if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #279: o corpo conduzido com livre-arbítrio também decide ao terminar o uso (a tarde não tem buracos de meia hora)
         if (startNext) StartNext(world, ctx, npc);
+        if (own && startNext) ByItself(npc);
+    }
+
+    /// <summary>#1442: o uso em curso do corpo conduzido foi ele quem quis, não o jogador: uma ordem ou o botão desligado o para na hora.</summary>
+    private static void ByItself(Npc npc)
+    {
+        if (npc.BodyTask is { Action: Action, Auto: false } task) npc.SetBodyTask(task with { Auto = true });
     }
 
     /// <summary>#412 (<c>bedtime.chain</c>): de hora em hora, quem ninguém conduz e quer a cama emenda os cuidados curtos da rotina dela. O tick só olha a pessoa na hora cheia, então cada cuidado de minutos ocupava
@@ -743,7 +751,8 @@ public static class ObjectUsage
         // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
         if (npc.CurrentLocation != household.Location && PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return null;
         SettleDue(world, ctx, npc);
-        if (PlayerTasks.Of(world, npc) is not null && !queue) return null;
+        bool busy = PlayerTasks.Of(world, npc) is not null;
+        if (busy && !queue) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
@@ -767,7 +776,11 @@ public static class ObjectUsage
         }
 
         foreach (var option in ordered)
-            if ((queue ? Enqueue(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id) : Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id)).IsSuccess) return option.Use.Name;
+            if ((queue ? Enqueue(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id) : Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id)).IsSuccess)
+            {
+                if (!busy && npc.ControllerId is not null) ByItself(npc);
+                return option.Use.Name;
+            }
         return null;
     }
 

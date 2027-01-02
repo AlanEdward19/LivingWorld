@@ -259,7 +259,7 @@ public static partial class PlayerInteractions
     {
         if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
         if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
-        if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
+        if (kind == WillKind) return FreeWillSwitch(world, ctx, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind == DoubleLife.Kind) // #1369: o verbo do começo pode trazer o nome escolhido
         {
             if (Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb.Split(':', 2)[0])) is null) return Fail($"{PlayerCommands.Conflict} interact: {verb} indisponível agora");

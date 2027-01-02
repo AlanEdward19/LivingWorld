@@ -33,7 +33,7 @@ public static class PlayerCommands
     public const double CloseBond = Disappearance.CloseBond;
 
     public static Result<Unit> Incarnate(WorldState world, TickContext ctx, NpcId npcId, string playerId,
-        PossessionMode mode = PossessionMode.Common)
+        PossessionMode mode = PossessionMode.Common, bool chosen = false)
     {
         if (string.IsNullOrWhiteSpace(playerId)) return Result<Unit>.Fail("playerId: obrigatório");
         var npc = world.FindNpc(npcId);
@@ -50,6 +50,11 @@ public static class PlayerCommands
         if (npc.ControllerId is not null) return Result<Unit>.Fail($"{Conflict} NPC já tem controlador");
         if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
 
+        if (chosen && !own && world.Players.Enabled && npc.PlayerCharacterOf is null) // #1442: a vida escolhida no Modo carreira é personagem do jogador, como a que ele cria: não há outra pessoa ali, e ela espera a ordem dele
+        {
+            npc.MarkPlayerCharacter(playerId);
+            own = true;
+        }
         if (mode == PossessionMode.Common && !own && PossessionContest.Prevents(world, npc, ctx.CurrentTick)) // AD-197f: vontade forte não deixa entrar (#63: no próprio personagem não há outra vontade a vencer)
             return Result<Unit>.Fail($"{Refused} a vontade de {npc.Name} impede a posse");
         if (npc.DisappearedAtTick is not null) LateReturn.Apply(world, ctx, npc, LateReturn.ByPlayer); // voltar depois de sumido
@@ -59,6 +64,11 @@ public static class PlayerCommands
         if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
         else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
+        if (own) // #1442: o que ele fazia antes de o jogador chegar (o fogão, a ida) não é ordem do jogador
+        {
+            PlayerTasks.Interrupt(world, ctx, npc);
+            npc.SetUseQueue(null);
+        }
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: a carga que ele fazia sozinho não é ordem do jogador
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
