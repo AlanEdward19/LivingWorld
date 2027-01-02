@@ -25,16 +25,24 @@ internal static class PressEditor
         long now = ctx.CurrentMs;
         var rng = ctx.OneShot($"press-edition-{outlet.Id}-{desk.No}-{PressIntake.Day(world, now)}");
         var wanted = new List<(PressLead Lead, PressKnown Known, double Score)>();
+        var waves = new List<string>();
         foreach (var lead in world.Press!.Leads)
         {
             if (lead.Known.Find(k => k.Outlet == outlet.Id) is not { Stage: PressKnown.Sent or PressKnown.Reported } known) continue;
             if (lead.Topic == "identity" && world.FindNpc(new NpcId(lead.Actor)) is { } who && PressIntake.Child(world, who)) continue; // de menor não se publica quem é
             if (lead.Topic == "identity" && desk.StoryOf(lead.Actor) is { LastLevel: PressLevel.Name }) continue; // este jornal já disse quem é
             if (lead.Actor >= 0 && known.Level == PressLevel.None && !lead.Official) continue; // ninguém quis falar
+            if (PressWaves.Joins(world, desk, lead, known, now) is { } wave) // mais um igual não é notícia; muitos juntos são
+            {
+                if (!waves.Contains(wave)) waves.Add(wave);
+                continue;
+            }
             double score = Score(world, rules, outlet, desk, lead, known, now) + 3 * rng.NextDouble(); // o empate é da sorte
             if (Waits(world, rules, desk, lead, known, score, now) || score < Least) continue;
             wanted.Add((lead, known, score));
         }
+        foreach (string wave in waves)
+            if (PressWaves.Ready(world, ctx, desk, wave, outlet.Voice ? desk.Voice : staff[0].Id.Value) is { } whole) wanted.Add((whole.Lead, whole.Known, Score(world, rules, outlet, desk, whole.Lead, whole.Known, now)));
         int slots = Math.Min(outlet.Slots, Math.Max(1, (int)(outlet.PerStaff * people)));
         var picked = Page(wanted, slots);
         if (picked.Count == 0) return;
@@ -43,7 +51,11 @@ internal static class PressEditor
 
         var edition = new PressEdition { No = ++desk.No, Ms = now };
         desk.Editions.Add(edition);
-        foreach (var (lead, known, score) in picked) edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
+        foreach (var (lead, known, score) in picked) 
+        {
+            edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
+            PressWaves.Told(world, desk, lead);
+        }
         foreach (var a in edition.Articles) // a capa que fica na memória, e o nome de um mascarado, são fatos desde que a edição sai
             if (a == edition.Articles[0] && a.Score >= rules.Memorable || a is { Topic: "identity", Who: not null })
             {
@@ -197,7 +209,7 @@ internal static class PressEditor
     internal static string Payload(PressDesk desk, PressArticle a) => string.Create(CultureInfo.InvariantCulture,
         $"{a.Id}|{desk.Outlet}|{a.Topic}|{(a.Who is null ? -1 : a.Actor)}|{(a.Whom is null ? -1 : a.Victim)}|{a.X}|{a.Y}|{(int)a.Level}|{a.Reporter}|{a.City}");
 
-    internal static bool Crime(string topic) => topic is "holdup" or "robbery" or "murder" or "assault" or "theft" or "kidnap" or "verdict";
+    internal static bool Crime(string topic) => topic is "holdup" or "robbery" or PressWaves.Holdups or "murder" or "assault" or "theft" or "kidnap" or "verdict";
 
     internal static bool Rescue(string topic) => topic.StartsWith("rescue", StringComparison.Ordinal);
 }

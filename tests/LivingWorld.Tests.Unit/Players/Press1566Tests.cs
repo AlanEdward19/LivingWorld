@@ -129,7 +129,7 @@ public class Press1566Tests
         Assert.DoesNotContain(a.Hero.Name, Text(one) + Text(two));
         Assert.Contains(a.Hero.Name, Text(three));
         Assert.Contains("Agora se sabe o nome", Text(three));
-        Assert.Contains("everyday life", PressWriter.Of(a.World, Gazette, three).Body.En);
+        Assert.Contains(a.Hero.Name, PressWriter.Of(a.World, Gazette, three).Body.En); // o modo de dizer muda; o nome, não
 
         void Article(PressLead l, PressLevel level)
         {
@@ -650,8 +650,9 @@ public class Press1566Tests
     {
         var a = Arena(player: true);
         Desk(a);
-        var lead = Lead(a, "power", a.Other, PressLevel.Face, 0, power: true);
+        var lead = Lead(a, "power", a.Other, PressLevel.Face, 1, power: true); // sem ninguém que visse não há pista
         lead.Known.Clear();
+        lead.Seers.Clear();
         lead.Seers.Add(new PressSeer(a.Hero.Id.Value, PressLevel.Face));
         var known = new PressKnown { Outlet = Gazette.Id, Reporter = a.Other.Id.Value };
         lead.Known.Add(known);
@@ -660,7 +661,8 @@ public class Press1566Tests
         Assert.Equal(PressLevel.None, known.Level);
         a.World.Press!.Desks[0].Voice = reporter.Id.Value;
         Place(a.World, reporter, new CellCoord(a.Hero.CurrentLocation.X + 1, a.Hero.CurrentLocation.Y));
-        Assert.True(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, lead.Id, $"{PressTips.TellScene}:{Gazette.Id}").IsSuccess);
+        var told = PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, lead.Id, $"{PressTips.TellScene}:{Gazette.Id}");
+        Assert.True(told.IsSuccess, told.Error);
         Assert.Equal(PressLevel.Face, known.Level);
         Assert.False(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, lead.Id, $"{PressTips.TellScene}:{Gazette.Id}").IsSuccess);
     }
@@ -687,6 +689,29 @@ public class Press1566Tests
             ways.Add(desk.Editions[^1].Articles[0].Way % 3);
         }
         for (int i = 1; i < 4; i++) Assert.NotEqual(ways[i - 1], ways[i]);
+    }
+
+    [Fact]
+    public void The_fourth_holdup_of_the_month_waits_and_the_next_ones_come_out_as_a_single_story()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        string[] Out(string topic, int dead = 0)
+        {
+            int before = desk.Editions.Count;
+            Lead(a, topic, null, PressLevel.None, 0, dead);
+            Close(a, desk);
+            return desk.Editions.Count == before ? [] : [.. desk.Editions[^1].Articles.Select(x => x.Topic)];
+        }
+        for (int i = 0; i < 3; i++) Assert.Equal(["holdup"], Out("holdup"));
+        Assert.Empty(Out("holdup"));
+        Assert.Empty(Out("robbery"));
+        Assert.Equal([PressWaves.Holdups], Out("holdup"));
+        Assert.Equal(3, desk.Editions[^1].Articles[0].Count);
+        var text = PressWriter.Of(a.World, Gazette, desk.Editions[^1].Articles[0]);
+        Assert.Contains("3", text.Title.Pt + text.Body.Pt + text.Title.En + text.Body.En);
+        Assert.Empty(Out("holdup")); // a conta recomeça
+        Assert.Equal(["holdup"], Out("holdup", dead: 1)); // com morte, é notícia sozinha
     }
 
     // ---------------- o que o repórter faz ----------------

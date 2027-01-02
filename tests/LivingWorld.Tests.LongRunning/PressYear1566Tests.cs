@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Press;
@@ -76,7 +77,11 @@ public class PressYear1566Tests(ITestOutputHelper output)
                             if (!seen.Add(a.Id)) continue;
                             fresh = true;
                             year[a.Topic] = year.GetValueOrDefault(a.Topic) + 1;
-                            if (a is { Topic: "identity", Who: not null }) named.Add(a.Who);
+                            if (a is { Topic: "identity", Who: not null })
+                            {
+                                named.Add(a.Who);
+                                texts.Insert(0, $"  quem entregou {a.Who} ao jornal {desk.Outlet}: {Trail(world, desk.Outlet, a)}");
+                            }
                             topics[a.Topic] = topics.GetValueOrDefault(a.Topic) + 1;
                             if (i == 0) covers[a.Topic] = covers.GetValueOrDefault(a.Topic) + 1;
                             var outlet = world.PressRules!.Outlets.First(o => o.Id == desk.Outlet);
@@ -98,6 +103,15 @@ public class PressYear1566Tests(ITestOutputHelper output)
         foreach (string line in lines) output.WriteLine(line);
         Save();
         if (!off) Assert.NotEmpty(seen);
+    }
+
+    /// <summary>De onde veio o nome: as fontes do jornal, os dias de apuração e quem já sabia.</summary>
+    private static string Trail(WorldState world, string outlet, PressArticle a)
+    {
+        string Name(long id) => world.FindNpc(new NpcId(id)) is { } n ? $"{n.Name} ({(n.Household == world.FindNpc(new NpcId(a.Actor))?.Household ? "da casa" : n.Employer == world.FindNpc(new NpcId(a.Actor))?.Employer ? "do trabalho" : "de fora")})" : $"{id}";
+        var probe = world.Press!.ProbeOf(outlet, a.Actor);
+        var knowers = world.DoubleLifeOf(a.Actor)?.Knowers ?? [];
+        return $"fontes [{string.Join(", ", (probe?.Sources ?? []).Select(Name))}], {probe?.Days} dias, {probe?.Asked.Count} ouvidos, repórter {Name(a.Reporter)}; sabiam [{string.Join(", ", knowers.Where(k => k.Percent >= 100).Select(k => $"{Name(k.Npc)} no dia {k.Day}{(k.From is { } from ? $" por {Name(from)}" : "")}"))}]";
     }
 
     private sealed class Tally : IWorldEventSink

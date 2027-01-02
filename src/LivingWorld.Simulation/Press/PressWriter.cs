@@ -45,7 +45,7 @@ public static partial class PressWriter
         if (a.Wild) yield return "wild";
         if (a.Doubt) yield return "doubt";
         if (a.Hushed) yield return "hushed";
-        if (a.Recent && PressEditor.Crime(a.Topic) && a.Topic != "verdict") yield return "recent";
+        if (a.Recent && PressEditor.Crime(a.Topic) && a.Topic is not ("verdict" or PressWaves.Holdups)) yield return "recent";
         if (a.There) yield return "there";
     }
 
