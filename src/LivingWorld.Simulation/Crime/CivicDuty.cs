@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Crime;
 /// que a pessoa está e do livro da corte, então o mundo salvo no meio do turno segue igual.</summary>
 internal static class CivicDuty
 {
-    private const char CallGuards = 'G', CallCourt = 'J', HoldCourt = 'H';
+    private const char CallGuards = 'G', CallCourt = 'J', HoldCourt = 'H', CallLater = 'L';
 
     internal static PatrolRules? Rules(WorldState world) => world.CrimeRules?.CourtOn?.Patrol;
 
@@ -142,10 +142,16 @@ internal static class CivicDuty
     /// <summary>Um chamado venceu: acorda quem começa o turno ou quem vai à corte, ou a corte julga. Falso = o evento não é daqui.</summary>
     internal static bool Handle(WorldState world, TickContext ctx, string what, string id)
     {
-        if (what.Length != 1 || what[0] is not (CallGuards or CallCourt or HoldCourt)) return false;
+        if (what.Length != 1 || what[0] is not (CallGuards or CallCourt or HoldCourt or CallLater)) return false;
         if (Rules(world) is not { } rules) return true;
         long next = ctx.CurrentTick + 1;
-        void Wake(long npc) { if (world.FindNpc(new NpcId(npc)) is { IsAlive: true }) LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc, next); }
+        // #1428: no passo fino, quem acorda antes disso (chega de uma ida em segundos) fica com o despertar dele e é chamado na hora: trocá-lo deixava a pessoa parada no fim do caminho por uma hora
+        void Wake(long npc)
+        {
+            if (world.FindNpc(new NpcId(npc)) is not { IsAlive: true }) return;
+            if (world.PendingWakeMsOf(npc) < WorldMillis.FromHours(next)) ctx.ScheduleEvent(next, CrimeSystem.SystemName, $"{CallLater}|{npc}|{next}");
+            else LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc, next);
+        }
         switch (what[0])
         {
             case CallGuards:
@@ -159,6 +165,10 @@ internal static class CivicDuty
                     CourtSession.JudgeOf(world, ctx, new CityId(crime.City));
                     foreach (long who in new[] { world.Crime.Court!.CityOf(crime.City)!.Judge, crime.Accused, crime.ReportedBy }) if (who >= 0) Wake(who);
                 }
+                return true;
+            case CallLater:
+                long soon = world.CurrentDate.TotalMilliseconds + 1, called = long.Parse(id, System.Globalization.CultureInfo.InvariantCulture);
+                if (world.FindNpc(new NpcId(called)) is { IsAlive: true } && !(world.PendingWakeMsOf(called) <= soon)) world.ReplaceNpcWakeAtMs(called, soon);
                 return true;
             default:
                 Sit(world, ctx, rules);

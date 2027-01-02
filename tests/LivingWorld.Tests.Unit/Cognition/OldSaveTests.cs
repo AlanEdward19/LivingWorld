@@ -6,11 +6,11 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
-/// <summary>O mundo salvo antes dos vieses (#163), do luto pelo afeto (#146) e da deriva da personalidade (#150) reabre sem eles; o novo nasce com eles e guarda o que o distingue do
+/// <summary>O mundo salvo antes dos vieses (#163), do luto pelo afeto (#146) e da deriva da personalidade (#150) e do plano do dia (#1428) reabre sem eles; o novo nasce com eles e guarda o que o distingue do
 /// padrão. Falha se "bloco ausente" voltar a querer dizer "o padrão".</summary>
 public class OldSaveTests
 {
-    private static readonly string[] Blocks = ["Biases", "GriefByAffection", "Personality"];
+    private static readonly string[] Blocks = ["Biases", "GriefByAffection", "Personality", "KeepsDayPlan"];
 
     private static JsonObject Saved(WorldState world) => JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
 
@@ -28,6 +28,7 @@ public class OldSaveTests
         Assert.Equal(0.6, mind.GriefByAffectionOrDefault);
         Assert.Equal(PersonalityRules.Default.Maturation.Count, mind.PersonalityOrDefault.Maturation.Count);
         Assert.NotEmpty(mind.PersonalityOrDefault.LifeShifts);
+        Assert.True(mind.KeepsDayPlan);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved.ToJsonString())));
     }
 
@@ -48,6 +49,7 @@ public class OldSaveTests
             Assert.Equal(0, mind.GriefByAffectionOrDefault);
             Assert.Empty(mind.PersonalityOrDefault.LifeShifts);
             Assert.Empty(mind.PersonalityOrDefault.Maturation);
+            Assert.Null(mind.KeepsDayPlan);
         }
     }
 

@@ -150,6 +150,7 @@ public sealed class HouseholdFoodRoundTwoTests
     public void The_elder_eats_even_when_the_only_earner_would_rather_work()
     {
         // #150: dezesseis casas, e não a da semente 7: sem a regra o velho só passa fome em parte delas (9 de 16 antes da personalidade viva, 4 de 16 com ela), e com a regra quase nunca.
+        // #1428: a prova pede que a solidão tire da rotina quem ganha o pão; o plano do dia acabou com isso, então ela corre sem ele (os mesmos limites; o mundo de hoje é o teste de baixo).
         // #1338: sobra a madrugada. Quem ganha o pão sai do turno à meia-noite, acha a banca fechada e compra às 10h: até 3 horas numa casa. Em 160 casas de 60 dias isso acontece em 10 na
         // main (2f6314c2b) e em 9 aqui. A segunda trava, no máximo duas casas das dezesseis, pega a piora que se espalha sem passar das 3 horas.
         var houses = Enumerable.Range(1, 16).Select(i => (ulong)i).ToArray();
@@ -159,9 +160,19 @@ public sealed class HouseholdFoodRoundTwoTests
         Assert.True(without.Count(h => h > 24) >= 2, $"o controle tem de passar fome: {string.Join(" ", without)}");
     }
 
-    private static int HungryHours(bool rule, ulong seed)
+    /// <summary>#1428: a mesma casa no mundo de hoje, em que a solidão não tira ninguém da rotina: com ou sem a regra da despensa, quem ganha o pão dorme, trabalha e compra, e o velho
+    /// só espera a primeira manhã (a casa começa à meia-noite, sem pão e com ele já faminto).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_elder_eats_in_a_house_that_keeps_its_day()
     {
-        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule, seed);
+        var hours = Enumerable.Range(0, 32).AsParallel().AsOrdered().Select(i => HungryHours(i >= 16, (ulong)(i % 16) + 1, dayPlan: true)).ToList();
+        Assert.True(hours.All(h => h <= 3), string.Join(" ", hours));
+    }
+
+    private static int HungryHours(bool rule, ulong seed, bool dayPlan = false)
+    {
+        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule, seed, dayPlan);
         var gains = new short[LivingWorld.Domain.Cognition.BrainState.Actions * LivingWorld.Domain.Cognition.BrainState.Groups];
         for (int g = 0; g < LivingWorld.Domain.Cognition.BrainState.Groups; g++) gains[(int)LivingWorld.Domain.Behavior.ActionType.Work * LivingWorld.Domain.Cognition.BrainState.Groups + g] = 900;
         foreach (var id in home.Members.Where(m => m != elder.Id && m != earner.Id).ToList()) // a casa é só dos dois
@@ -206,10 +217,10 @@ public sealed class HouseholdFoodRoundTwoTests
     private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner) ElderAndEarner(bool rule) =>
         ElderAndEarnerRunning(rule) is var (world, home, elder, earner, _) ? (world, home, elder, earner) : default;
 
-    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule, ulong seed = 7)
+    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule, ulong seed = 7, bool dayPlan = true)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
+        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs with { Psyche = needs.Psyche with { KeepsDayPlan = dayPlan }, Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long now = world.CurrentDate.TotalHours;
         var home = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value).First(h =>
