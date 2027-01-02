@@ -120,7 +120,9 @@ public partial class PowerStudyTests
     [Fact]
     public void Who_is_born_with_the_gift_comes_by_name_from_the_data_and_only_in_a_world_that_has_them_all()
     {
-        Assert.Equal(30, FolkOf(new Scene(hours: 0).World).Count);
+        var w = new Scene(hours: 0).World;
+        var hamlet = w.Extraordinary.Study!.Hidden.Single(h => h.Meet is not null);
+        Assert.Equal(30, FolkOf(w).Count(n => !hamlet.Has(w.FindHousehold(n.Household!.Value)!.Location))); // fora os que só vivem lá dentro, que o motor cria
         var other = new Scene(study: b => b["Folk"]!["Born"]![0]!["People"]!.AsArray().Add("Ninguém Daqui"));
         Assert.DoesNotContain(FolkOf(other.World), n => StudyPeople.Has(other.World, n.Id, "mal-da-lua"));
     }

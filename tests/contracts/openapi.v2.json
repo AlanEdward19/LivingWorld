@@ -187,6 +187,14 @@
               "string"
             ]
           },
+          "families": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "fare": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -196,6 +204,14 @@
             ]
           },
           "maxEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxFamilies": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -279,7 +295,9 @@
           "maxFare",
           "every",
           "minEvery",
-          "maxEvery"
+          "maxEvery",
+          "families",
+          "maxFamilies"
         ],
         "type": "object"
       },
@@ -6359,6 +6377,32 @@
             "name": "playerId",
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/extraordinary/pictures": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
             }
           }
         ],

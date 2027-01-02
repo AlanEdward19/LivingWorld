@@ -91,12 +91,17 @@ internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord>
     /// <summary>#1461: nem em cima de um túmulo.</summary>
     private HashSet<CellCoord>? _graves;
 
+    /// <summary>#1371: nem casa da cidade no chão que ela não sabe que existe.</summary>
+    private IReadOnlyList<LivingWorld.Domain.Extraordinary.StudyHidden>? _hidden;
+
     /// <summary><paramref name="guard"/> com as minas e os túmulos do mundo; o mesmo (ou nulo) sem nenhum.</summary>
-    public static GroundGuard? WithMines(GroundGuard? guard, LivingWorld.Simulation.Core.WorldState world)
+    public static GroundGuard? WithMines(GroundGuard? guard, LivingWorld.Simulation.Core.WorldState world, bool dwelling = false)
     {
-        if (world.Mines is null && world.Graves is null) return guard;
+        var hidden = dwelling ? CityOccupancy.HiddenOf(world) : null;
+        if (world.Mines is null && world.Graves is null && hidden is null) return guard;
         guard ??= new GroundGuard([], [], null);
         guard._mines = world.Mines;
+        guard._hidden = hidden;
         guard._graves = world.Graves?.Select(LivingWorld.Simulation.Players.Burials.CellOf).ToHashSet();
         return guard;
     }
@@ -106,6 +111,9 @@ internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord>
         if (_graves is { } graves)
             for (int i = 0; i < shape.Count; i++)
                 if (graves.Contains(new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;
+        if (_hidden is { } secret)
+            for (int i = 0; i < shape.Count; i++)
+                if (CityOccupancy.Secret(secret, new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;
         if (_mines is { } mines)
             for (int i = 0; i < shape.Count; i++)
                 if (mines.KeepsClear(new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;

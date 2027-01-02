@@ -3,6 +3,7 @@ extends Node
 ## ou sair, o mapa, a cidade e a casa em foco são assinados de novo dizendo com que corpo se olha: o servidor tira o que ele não pode ver, aqui nada se esconde.
 
 const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd")
+const Pictures := preload("res://Scenes/pictures/picture_wire.gd")
 const RETRY_S := 5.0
 const AGAIN_S := 30.0 ## quem é de fora pode passar a saber: pergunta de novo
 
@@ -27,6 +28,7 @@ static func watch(p_app: Node, on: bool) -> void:
 	sync.name = "VeilSync"
 	sync.app = p_app
 	p_app.add_child(sync)
+	Pictures.start(p_app, sync)
 
 
 ## A aparência dos lugares (a casca dos prédios e o trem), como este corpo a pode receber.

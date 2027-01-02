@@ -26,7 +26,7 @@ internal static class PowerStudyLoader
                 new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000),
                     folk["Born"] is null ? null : List(folk, $"{Root}.Folk", "Born", Born)),
                 spells, List(block, Root, "Kits", Kit), List(block, Root, "Classes", Class), List(block, Root, "Hidden", Hidden), brews, Secrecy(block["Secrecy"]));
-            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers), Desks = block["Desks"] is null ? null : List(block, Root, "Desks", Desk) };
+            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers, origins), Desks = block["Desks"] is null ? null : List(block, Root, "Desks", Desk) };
             Unique(rules.Spells.Select(s => s.Power), "Spells", "Power");
             Unique(rules.Kits.Select(k => k.Artifact), "Kits", "Artifact");
             Unique(rules.Classes.Select(c => c.Id), "Classes", "Id");
@@ -102,8 +102,11 @@ internal static class PowerStudyLoader
 
         StudyHidden Hidden(JsonNode? entry, string at)
         {
-            var o = Object(entry, at, "Name", "X", "Y", "Width", "Height");
-            return new StudyHidden(Need(o, at, "Name"), Int(o, at, "X", 0, 0, 100_000), Int(o, at, "Y", 0, 0, 100_000), Int(o, at, "Width", 1, 1, 100_000), Int(o, at, "Height", 1, 1, 100_000));
+            var o = Object(entry, at, "Name", "X", "Y", "Width", "Height", "Meet");
+            var area = new StudyHidden(Need(o, at, "Name"), Int(o, at, "X", 0, 0, 100_000), Int(o, at, "Y", 0, 0, 100_000), Int(o, at, "Width", 1, 1, 100_000), Int(o, at, "Height", 1, 1, 100_000));
+            if (o["Meet"] is not JsonArray meet) return o["Meet"] is null ? area : throw new FieldError($"{at}.Meet: use [x, y]");
+            if (meet.Count != 2 || meet[0] is not JsonValue mx || meet[1] is not JsonValue my || !mx.TryGetValue(out int x) || !my.TryGetValue(out int y) || !area.Has(new(x, y))) throw new FieldError($"{at}.Meet: [x, y] dentro da própria área");
+            return area with { Meet = new(x, y) };
         }
 
         StudyDesk Desk(JsonNode? entry, string at)
