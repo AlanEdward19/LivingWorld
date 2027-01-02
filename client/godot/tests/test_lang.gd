@@ -468,3 +468,57 @@ func test_requests_and_life_story_are_read_in_english() -> void:
 	]:
 		eq(Lang.say(pair[0]), pair[1])
 	Lang.off()
+
+
+func test_a_refusal_about_a_cell_is_translated_without_the_field_name() -> void:
+	_is(_with({"x, y: aqui há luz demais para sumir": "x, y: there is too much light to vanish here"}), "Aqui há luz demais para sumir", "There is too much light to vanish here")
+
+
+## O jogo monta o menu e as Opções no idioma do sistema, e só então pergunta: a escolha tem de chegar ao seletor e a todo texto.
+func test_the_language_of_the_first_question_is_the_one_marked_in_the_options() -> void:
+	const PATH := "user://test-lang-first.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	Lang.use(Lang.PT)
+	var settings = load("res://Scenes/menu/game_settings.gd").load_from(PATH)
+	var plain := _options(settings)
+	var expected := _texts(plain)
+	plain.free()
+
+	Lang.use(Lang.EN)
+	settings.language = Lang.EN
+	settings.language_chosen = false
+	var screen := _options(settings)
+	screen.visible = false
+	var ask = load("res://lang/pick.gd").first(tree.root, settings)
+	ask.buttons[Lang.PT].pressed.emit()
+	var emitted := [0]
+	screen.language_pick.item_selected.connect(func(_i: int): emitted[0] += 1)
+	screen.visible = true
+
+	eq(screen.language_pick.get_item_text(screen.language_pick.selected), "Português (Brasil)", "o seletor mostra o que se escolheu")
+	eq(emitted[0], 0, "só mostra, não escolhe de novo")
+	eq(settings.language, Lang.PT)
+	eq(_texts(screen), expected, "nenhum texto das Opções fica no idioma de antes")
+	screen.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+
+
+func _options(settings) -> Control:
+	var screen = load("res://Scenes/menu/options_screen.gd").new()
+	screen.settings = settings
+	tree.root.add_child(screen)
+	return screen
+
+
+## O que se lê na tela: cada texto passado pela tradução do próprio controle.
+func _texts(root: Node) -> Array:
+	var out := []
+	for node in root.find_children("*", "Control", true, false):
+		if node is OptionButton:
+			for i in node.item_count:
+				out.append(node.atr(node.get_item_text(i)))
+		elif node is Label or node is Button:
+			out.append(node.atr(node.text))
+		if node.tooltip_text != "":
+			out.append(node.atr(node.tooltip_text))
+	return out
