@@ -145,6 +145,7 @@ internal static class Holdups
                 {
                     coin = (long)(Tills.OnPremises(world, rules, shop) * rules.RobberyShare); // #1426: o que está no prédio, não o que a empresa tem
                     if (coin <= 0 || !shop.TryDebitTreasury(new Money(coin)).IsSuccess) coin = 0;
+                    world.SetEmergencies(world.Emergencies!.Put(new RobbedTill(shop.Id.Value, now)));
                     owner = shop.Owner?.Value ?? -1;
                     victim = shop.Owner is { } boss ? world.FindNpc(boss) : null;
                 }

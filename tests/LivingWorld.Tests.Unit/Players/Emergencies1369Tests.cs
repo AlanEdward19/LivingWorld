@@ -306,9 +306,12 @@ public class Emergencies1369Tests
             return place;
         }
 
-        foreach (var other in a.World.Workplaces) other.TryDebitTreasury(other.Treasury);
+        foreach (var other in a.World.Workplaces) foreach (var hand in other.Employees.ToList()) other.Fire(hand); // ninguém mais tem movimento
         return (a, robber, Open(9001, counter: true), Open(9002, counter: false));
     }
+
+    private static EmergencyRules Vaults(TillRules tills, long shop, long factory) =>
+        new() { RobberyTill = 1, HelpCells = 0, RobberyMinutes = 1, Tills = tills with { Types = [new TillType(9001) { Days = 0, Coins = shop }, new TillType(9002) { Days = 0, Coins = factory }] } };
 
     /// <summary>#1426: o assalto alcança a gaveta, não o banco: o balcão junta mais que a fábrica, e nenhum dos dois guarda ali o que tem.</summary>
     [Fact]
@@ -321,15 +324,14 @@ public class Emergencies1369Tests
         Assert.True(counter > back && counter < 5_000, $"balcão {counter}, fábrica {back}");
         shop.TryDebitTreasury(new Money(5_000_000 - 2));
         Assert.Equal(2, Tills.OnPremises(a.World, rules, shop)); // ninguém leva o que não há
-        var vault = rules with { TillTypes = [new TillType(9002) { Days = 0, Coins = 40_000 }] };
-        Assert.Equal(40_000, Tills.OnPremises(a.World, vault, factory)); // o dado faz o banco
+        Assert.Equal(40_000, Tills.OnPremises(a.World, Vaults(TillRules.Default, 0, 40_000), factory)); // o dado faz o banco
     }
 
     /// <summary>Quem escolhe onde roubar não sabe o saldo: o dinheiro no banco não muda a escolha. A vigilância afasta, mas não proíbe.</summary>
     [Fact]
     public void Who_robs_chooses_by_what_shows_and_by_the_risk_not_by_the_balance()
     {
-        var rules = new EmergencyRules { RobberyTill = 1, TillTypes = [new TillType(9001) { Coins = 100 }, new TillType(9002) { Coins = 100 }] };
+        var rules = Vaults(new TillRules { StakeDays = 0 }, 1_000, 1_000);
         var (a, robber, shop, factory) = Businesses(1_000, rules);
         List<long> Picks(EmergencyRules r) => Enumerable.Range(0, 200).Select(i => Tills.Choose(a.World, r, robber, i / 200.0)!.Id.Value).ToList();
 
@@ -339,18 +341,38 @@ public class Emergencies1369Tests
         factory.CreditTreasury(new Money(9_000_000));
         Assert.Equal(before, Picks(rules));
 
-        var guarded = Picks(rules with { TillTypes = [new TillType(9001) { Coins = 100 }, new TillType(9002) { Coins = 100, Risk = 10 }] });
+        var guarded = Picks(rules with { Tills = rules.Tills! with { Types = [new TillType(9001) { Days = 0, Coins = 1_000 }, new TillType(9002) { Days = 0, Coins = 1_000, Risk = 10 }] } });
         Assert.InRange(guarded.Count(id => id == factory.Id.Value), 1, before.Count(id => id == factory.Id.Value) / 2);
     }
 
-    /// <summary>O roubo de ponta a ponta: a moeda sai da gaveta para o bolso, e a empresa segue rica.</summary>
+    /// <summary>A gente da loja, o posto da guarda ao lado e o que se tem a perder pesam contra o roubo; a rua não depende da loja.</summary>
     [Fact]
-    public void A_robbery_moves_the_till_and_leaves_the_rest_in_the_bank()
+    public void Risk_and_what_there_is_to_lose_weigh_against_the_robbery()
     {
-        var rules = new EmergencyRules { HelpCells = 0, RobberyMinutes = 1, TillTypes = [new TillType(9001) { Days = 0, Coins = 1_000 }] };
-        var (a, robber, shop, factory) = Businesses(5_000_000, rules);
-        factory.TryDebitTreasury(factory.Treasury);
+        var rules = Vaults(new TillRules { StakeDays = 0, StaffRisk = 0 }, 1_000, 0);
+        var (a, robber, shop, _) = Businesses(1_000, rules);
+        double Till(Func<TillRules, TillRules> change) => Tills.Hopes(a.World, rules with { Tills = change(rules.Tills!) }, robber).Till;
+
+        double free = Till(t => t);
+        Assert.Equal(600, free);
+        Assert.True(Till(t => t with { StaffRisk = 1 }) < free);
+        Assert.Equal(free / 2, Till(t => t with { Types = [t.Types![0], t.Types[1] with { Guard = true }] }));
+        shop.Hire(robber.Id);
+        Assert.Equal(0, Till(t => t)); // quem trabalha ali não rouba ali
+        shop.Fire(robber.Id);
+
+        Assert.True(robber.Household is { } home && a.World.FindHousehold(home)!.Members.Count > 1, "o assaltante do teste tem família");
+        Assert.True(Till(t => t with { StaffRisk = 1, StakeDays = 3_650 }) == 0, "o ganho pequeno não compensa a pena de quem tem família");
+    }
+
+    /// <summary>O roubo de ponta a ponta: a moeda sai da gaveta para o bolso, a empresa segue rica, e a gaveta vazia e o alerta tiram a graça de voltar.</summary>
+    [Fact]
+    public void A_robbery_moves_the_till_leaves_the_rest_in_the_bank_and_puts_the_shop_on_alert()
+    {
+        var rules = Vaults(new TillRules { StakeDays = 0 }, 1_000, 0);
+        var (a, robber, shop, _) = Businesses(5_000_000, rules);
         long wallet = robber.Wallet.Amount;
+        double risk = Tills.RiskOf(a.World, rules.Tills!, shop);
         var scene = new EmergencyScene(1, EmergencyScene.Robbery, robber.Id.Value, robber.CurrentLocation.X, robber.CurrentLocation.Y, a.World.CurrentDate.TotalMilliseconds, a.World.CurrentDate.TotalMilliseconds, EmergencySystem.Debt)
         { Building = shop.Building!.Value.Value, Held = [], Stage = EmergencyScene.On };
         a.World.SetEmergencies(a.World.Emergencies!.Put(scene));
@@ -358,11 +380,20 @@ public class Emergencies1369Tests
         Holdups.Step(a.World, a.Ctx, rules, scene, a.World.CurrentDate.TotalMilliseconds);
 
         Assert.Equal((5_000_000 - 600, wallet + 600), (shop.Treasury.Amount, robber.Wallet.Amount));
+        Assert.Equal(0, Tills.OnPremises(a.World, rules, shop));
+        Assert.Equal(risk + rules.Tills!.AlertRisk, Tills.RiskOf(a.World, rules.Tills, shop));
+        Assert.Null(Tills.Choose(a.World, rules, robber, 0.5));
+
+        long month = a.World.CurrentDate.TotalMilliseconds - 30L * a.World.Calendar.HoursPerDay * WorldMillis.PerHour;
+        a.World.SetEmergencies(a.World.Emergencies! with { Robbed = [new RobbedTill(shop.Id.Value, month)] });
+        Assert.Equal(500, Tills.OnPremises(a.World, rules, shop)); // metade do alerta passou: metade do cofre voltou
+        Assert.Equal(risk + rules.Tills.AlertRisk / 2, Tills.RiskOf(a.World, rules.Tills, shop), 6);
     }
 
     [Theory]
-    [InlineData("""{"TillCounterDays": -1}""")]
-    [InlineData("""{"TillTypes": [{"LocationType": 5, "Coins": -3}]}""")]
-    [InlineData("""{"TillTypes": [{"LocationType": 5}, {"LocationType": 5}]}""")]
-    public void The_till_data_is_checked(string block) => Assert.False(WorldRulesScenarioLoader.LoadEmergencies($$"""{"Emergencies": {{block}}}""").IsSuccess);
+    [InlineData("""{"CounterDays": -1}""")]
+    [InlineData("""{"StreetRisk": -1}""")]
+    [InlineData("""{"Types": [{"LocationType": 5, "Coins": -3}]}""")]
+    [InlineData("""{"Types": [{"LocationType": 5}, {"LocationType": 5}]}""")]
+    public void The_till_data_is_checked(string tills) => Assert.False(WorldRulesScenarioLoader.LoadEmergencies("{\"Emergencies\": {\"Tills\": " + tills + "}}").IsSuccess);
 }

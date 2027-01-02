@@ -43,6 +43,12 @@ public sealed class EmergencySystem : ISimulationSystem
                 if (u < yearly / days)
                 {
                     bool till = debt && Tills.Any(world, rules, npc);
+                    if (till) // #1426: o caixa ou a rua, pelo que cada um promete depois do risco; se nada compensa, hoje não
+                    {
+                        var (inShop, street) = Tills.Hopes(world, rules, npc);
+                        if (inShop <= 0 && street <= 0) continue;
+                        till = street <= 0 || inShop > 0 && rng.NextDouble() * (inShop + street) < inShop;
+                    }
                     int hour = till ? 10 + (int)(rng.NextDouble() * 7) : 17 + (int)(rng.NextDouble() * 6); // o caixa, no meio do expediente; a rua, ao escurecer
                     ctx.ScheduleEvent(now - now % hpd + (hour * hpd / 24 <= now % hpd ? hpd : 0) + hour * hpd / 24, SystemName, $"{Go}|{(till ? EmergencyScene.Robbery : EmergencyScene.Holdup)}|{npc.Id.Value}|{cause}");
                     continue;
