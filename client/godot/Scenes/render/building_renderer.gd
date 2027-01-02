@@ -32,6 +32,10 @@ const PANE_FLUSH := 0.0005 ## #965: quanto o vidro da divisa passa da linha: qua
 const PLACEHOLDER_FOOTPRINT := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 
 var nodes: Dictionary = {} ## id -> Node3D
+## #1616: o modelo completo do prédio entrou na tela (`building_shown`) ou saiu dela (`building_hidden`): quem guarda o lugar dele com a versão
+## simples (#1600) troca por estes dois. Redesenhar não avisa; a casa aberta, que o interior substitui, também não.
+signal building_shown(id: int)
+signal building_hidden(id: int)
 signal broke(node: Node3D, info: Dictionary, steps: int) ## #1320: o motor feriu mais o prédio já desenhado (os blocos que caem)
 var revision := 0 ## #641: muda a cada prédio desenhado, redesenhado ou removido (quem guarda a lista dos prédios perto sabe quando refazê-la)
 var dressed: Dictionary = {} ## id -> assinatura do estado desenhado (estilo, placa, fechado): só redesenha se mudar
@@ -76,11 +80,14 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	if store.kind != "City":
 		for id in _floors.keys():
 			_drop_floor(id)
-		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
+		for id: int in nodes: # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
+			var node = nodes[id]
 			if is_instance_valid(node) and node.is_inside_tree():
-				_hiding.append(node)
-			elif is_instance_valid(node):
-				node.free()
+				_hiding.append([id, node])
+			else:
+				if is_instance_valid(node):
+					node.free()
+				building_hidden.emit(id)
 		nodes.clear()
 		_piece_cache.clear()
 		revision += 1
@@ -311,6 +318,7 @@ func lit_count(id: int) -> int:
 
 
 func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
+	var fresh := not nodes.has(int(info.id))
 	var was_faded := faded.has(int(info.id)) # AD-197s: redesenhar (a pessoa nova mudou o estado do prédio) não pode apagar a translucidez
 	_restage(_lots.put(int(info.id), info))
 	_restand(info, state)
@@ -322,6 +330,8 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		_fade(int(info.id), FADE if was_faded else 0.0)
 		veiled.emit(int(info.id))
 	_sync_floor(int(info.id))
+	if fresh:
+		building_shown.emit(int(info.id))
 	return node
 
 
@@ -841,10 +851,13 @@ func passes_mouse(id: int) -> bool:
 
 
 func remove(id: int) -> void:
+	var was := nodes.has(id)
 	_erase(id)
 	_drop_floor(id)
 	_restage(_lots.drop(id))
 	_stands.erase(id)
+	if was:
+		building_hidden.emit(id)
 
 
 ## O desenho do prédio sai; a planta dele fica (redesenhar não mexe com os vizinhos).
@@ -887,10 +900,12 @@ var _hiding: Array = []
 func _hide_step() -> void:
 	var started := Time.get_ticks_usec()
 	while not _hiding.is_empty():
-		var node = _hiding.pop_back()
-		if is_instance_valid(node):
-			(node as Node3D).visible = false
-			_dying.append(node)
+		var last: Array = _hiding.pop_back()
+		if is_instance_valid(last[1]):
+			(last[1] as Node3D).visible = false
+			_dying.append(last[1])
+		if not nodes.has(last[0]): # a cidade pode ter voltado: o prédio de agora já está de pé
+			building_hidden.emit(last[0])
 		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= HIDE_MS:
 			break
 
