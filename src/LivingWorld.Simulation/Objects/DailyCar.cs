@@ -61,7 +61,7 @@ public static class DailyCar
         if (!CarBays.Leaves(world, home)) return false;
         if (!CarWalk.AnyStray(world)) return true;
         var strays = CarWalk.StraysOf(world, CarBays.Of(world)!);
-        return strays.Leaves(world, home) ?? strays.Keep(home, HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+        return strays.Leaves(world, home, out var asked) ?? strays.Keep(home, asked, HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
     }
 
     private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>

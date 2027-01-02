@@ -342,6 +342,13 @@ public class CarsInTheWay1418Tests
                 shut++;
                 Assert.Null(DailyCar.GoMs(world, npc, walk, 0, 30, now));
                 Assert.Equal(walk, DailyCar.CommuteMs(world, npc, walk));
+                var last = left[^1].Edit!; // #1426: o último a fechar a rua sai dali, no mesmo instante e com os outros largados: a resposta muda junto
+                (var spot, last.Car) = (last.Car, null);
+                world.CarsStray = null;
+                Assert.NotNull(DailyCar.GoMs(world, npc, walk, 0, 30, now));
+                last.Car = spot;
+                world.CarsStray = null;
+                Assert.Null(DailyCar.GoMs(world, npc, walk, 0, 30, now));
             }
             foreach (var other in left) other.Edit!.Car = null;
             world.CarsStray = null;

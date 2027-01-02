@@ -28,19 +28,22 @@ internal static class CarWalk
         private (long Ms, long Homes, long Residents) _asked;
 
         /// <summary>O que já se respondeu agora sobre o carro desta casa sair da vaga com estes largados. Vale enquanto o relógio não anda, ninguém muda de casa e nenhum carro muda de lugar (aí este objeto é outro).</summary>
-        public bool? Leaves(WorldState world, Building home)
+        public bool? Leaves(WorldState world, Building home, out (long Ms, long Homes, long Residents) asked)
         {
-            var now = (world.CurrentDate.TotalMilliseconds, LivingWorld.Domain.Population.Family.Household.LocationVersion, LivingWorld.Domain.Population.Family.Household.ResidentsVersion);
+            asked = (world.CurrentDate.TotalMilliseconds, LivingWorld.Domain.Population.Family.Household.LocationVersion, LivingWorld.Domain.Population.Family.Household.ResidentsVersion);
             lock (_leaves)
             {
-                if (_asked != now) { _asked = now; _leaves.Clear(); }
+                if (_asked != asked) { _asked = asked; _leaves.Clear(); }
                 return _leaves.TryGetValue(home.Id.Value, out bool leaves) ? leaves : null;
             }
         }
 
-        public bool Keep(Building home, bool leaves)
+        /// <summary>Guarda a resposta, se nada mudou desde a pergunta (<paramref name="asked"/>).</summary>
+        public bool Keep(Building home, (long Ms, long Homes, long Residents) asked, bool leaves)
         {
-            lock (_leaves) return _leaves[home.Id.Value] = leaves;
+            lock (_leaves)
+                if (_asked == asked) _leaves[home.Id.Value] = leaves;
+            return leaves;
         }
     }
 
