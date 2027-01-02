@@ -22,6 +22,25 @@ public static class WorldRulesScenarioLoader
         return DiseaseScenarioJson.Load(block, enabled); // #166: todos os campos da regra e do perfil
     }
 
+    /// <summary>#1505: o bloco opcional <c>Railways</c>, as linhas de trem (ausente ou <c>Enabled: false</c> = nenhuma).</summary>
+    public static Result<LivingWorld.Domain.Railways.RailRules?> LoadRailways(string json)
+    {
+        var block = Block(json, "Railways", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Railways.RailRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Railways.RailRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Railways.RailRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Railways.RailRules?>.Fail("Railways: bloco inválido")
+                : rules.Problem() is { } wrong ? Result<LivingWorld.Domain.Railways.RailRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Railways.RailRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Railways.RailRules?>.Fail($"Railways: {e.Message}");
+        }
+    }
+
     /// <summary>#1369: o bloco opcional <c>Emergencies</c> (ausente ou <c>Enabled: false</c> = desligado).</summary>
     public static Result<LivingWorld.Domain.Emergencies.EmergencyRules?> LoadEmergencies(string json)
     {

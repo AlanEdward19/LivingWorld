@@ -34,6 +34,7 @@ public class MenuScenarioTests
         Assert.True(all.Count >= 5);
         Assert.All(all, c => Assert.Equal(all[0].Has.Except(ByPlace), c.Has.Except(ByPlace)));
         Assert.All(all, c => Assert.Equal(DefaultPeriodSeeder.DataPayloadFor(c.Id)!.Contains("\"Buildings\":", StringComparison.Ordinal), c.Has.Contains(CityFurniture))); // #1369: só quem tem cidade desenhada tem redação, hospital e banco para mobiliar
+        Assert.All(all, c => Assert.Equal(DefaultPeriodSeeder.DataPayloadFor(c.Id)!.Contains("\"hero-statue\"", StringComparison.Ordinal), c.Has.Contains(HeroFurniture))); // #1505: só quem tem um museu de herói no mapa tem o que pôr nele
         Assert.All(all, c => Assert.Equal(HasStation(c.Id), c.Has.Contains(Firefighters))); // #748: bombeiro empregado pede um quartel no mapa; a ladeira e a noite do berço ainda não têm (#1435)
         Assert.All(all, c => Assert.Equal(TradePlaces.Where(t => Employs(c.Id, t)), c.Has.Contains(HeroTrades) ? TradePlaces : [])); // #1426: com o catálogo, o mapa emprega nos seis lugares; sem ele, em nenhum
 
@@ -45,9 +46,10 @@ public class MenuScenarioTests
 
     private const string Firefighters = "firefighters";
     private const string CityFurniture = "work-places";
+    private const string HeroFurniture = "hero-places";
     private const string HeroTrades = "hero-trades";
     private static readonly int[] TradePlaces = [27, 40, 43, 50, 62, 81]; // mercado da avenida, hospital, delegacia, restaurante, lanchonete e barbearia: os prédios dos seis ofícios
-    private static readonly string[] ByPlace = [Firefighters, CityFurniture, HeroTrades]; // seguem o que o mapa tem
+    private static readonly string[] ByPlace = [Firefighters, CityFurniture, HeroFurniture, HeroTrades]; // seguem o que o mapa tem
 
     /// <summary>Caça ligada sem bicho de caça não é caça: quem a liga diz o que se caça.</summary>
     [Theory]

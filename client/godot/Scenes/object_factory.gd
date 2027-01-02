@@ -49,9 +49,12 @@ func switchable(id: String) -> bool:
 
 ## Nó do objeto com a base no chão da célula; null se o id não existe no catálogo.
 ## Uma parte só sem simetria vira o próprio MeshInstance3D (igual à caixa de antes).
-func build(id: String, variation: int = 0) -> Node3D:
+## `colors` (#1505): as do estilo da casa, por material (`wood`) ou por modelo e material (`sofa.fabric`, que vence).
+func build(id: String, variation: int = 0, colors: Dictionary = {}) -> Node3D:
 	if not _descriptors.has(id):
 		return null
+	if not colors.is_empty() and FurnitureModels.supports(_descriptors[id]):
+		return FurnitureModels.build(styled(_descriptors[id], colors), variation)
 	if FurnitureModels.supports(_descriptors[id]): # #266: o modelo procedural do catálogo, centrado na pegada
 		return FurnitureModels.build(_descriptors[id], variation)
 	var shape: Array = _descriptors[id].shape
@@ -65,6 +68,17 @@ func build(id: String, variation: int = 0) -> Node3D:
 			for sz in ([1.0, -1.0] if "z" in symmetry else [1.0]):
 				root.add_child(_instance(id, variation, index, part, _offset(part, sx, sz)))
 	return root
+
+
+static func styled(descriptor: Dictionary, colors: Dictionary) -> Dictionary:
+	var model: Dictionary = descriptor.model
+	var style: Dictionary = model.get("style", {}).duplicate() if model.get("style") is Dictionary else {}
+	for role in style:
+		style[role] = colors.get("%s.%s" % [model.kind, role], colors.get(role, style[role]))
+	var out := descriptor.duplicate()
+	out.model = model.duplicate()
+	out.model.style = style
+	return out
 
 
 func _offset(part: Dictionary, sx: float, sz: float) -> Vector3:

@@ -29,12 +29,13 @@ const FACES := [
 	[Color("788892"), Color("35607e"), 1.0, 0.0, 1.0, 0.0], [Color("9ba0a0"), Color("26404f"), 1.0, 1.0, 1.5, 0.0],
 ]
 
-## #214: o térreo do comércio em metros de verdade. O andar do motor tem 3 m; o prédio de `LOFTY` andares para cima desenha o térreo `LIFT_M` mais alto e tira
+## #214: o térreo do comércio em metros de verdade. O andar do motor tem 3 m; o prédio de comércio ou público de `LOFTY` andares para cima (o de moradia e o de outra época, não) desenha o térreo `LIFT_M` mais alto e tira
 ## isso dos três andares seguintes (2,7 m cada), de modo que do quarto andar ao topo nada muda. Altura, planta e colisão seguem as do motor.
 const LOFTY := 4
 const LIFT_M := 0.9
 const LIFTED := 3 ## andares que cedem a altura (o shader `tower.gdshader` faz a mesma conta)
 const SIGN_LOW_M := 2.95 ## a borda de baixo do letreiro: acima da vitrine, em cima da laje do primeiro andar ou na platibanda
+const LOW_SIGN_M := Vector2(2.72, 3.12) ## a loja de um andar: o letreiro acaba quase no telhado, porque por ali se anda (#953)
 const SIGN_DROP := 0.45 ## quanto do térreo mais alto o letreiro acompanha
 const SILL := 0.26 ## onde começa a janela do andar, em partes dele (o shader `tower.gdshader`)
 const AWNING_OUT_M := 1.0 ## o toldo fica dentro da calçada de 1,5 m, antes do tronco da árvore
@@ -127,22 +128,26 @@ static func sells(form: Dictionary) -> bool:
 
 
 ## A altura do térreo desenhado (unidades).
-static func ground(floors: int) -> float:
-	return Grid.floor_height() + (Grid.units(LIFT_M) if floors >= LOFTY else 0.0)
+static func ground(floors: int, kind: String) -> float:
+	return Grid.floor_height() + (Grid.units(LIFT_M) if lofty(floors, kind) else 0.0)
+
+
+static func lofty(floors: int, kind: String) -> bool:
+	return floors >= LOFTY and kind not in ["", "block", "home"]
 
 
 ## A borda de baixo do letreiro (unidades): a vitrine e o toldo ficam abaixo dela.
-static func sign_low(floors: int) -> float:
-	return Grid.units(SIGN_LOW_M) + (ground(floors) - Grid.floor_height()) * SIGN_DROP
+static func sign_low(floors: int, kind: String) -> float:
+	return Grid.units(LOW_SIGN_M.x) if floors == 1 else Grid.units(SIGN_LOW_M) + (ground(floors, kind) - Grid.floor_height()) * SIGN_DROP
 
 
 ## A altura do letreiro (unidades): até logo abaixo do peitoril do primeiro andar, para não tapar janela.
 static func sign_high(floors: int, kind: String) -> float:
 	var wanted := 0.46 if kind != "marquee" else 0.7
 	if floors == 1:
-		return wanted
-	var above := (Grid.floor_height() * (LIFTED + 1) - ground(floors)) / LIFTED if floors >= LOFTY else Grid.floor_height()
-	return minf(wanted, ground(floors) + above * SILL - 0.05 - sign_low(floors))
+		return Grid.units(LOW_SIGN_M.y - LOW_SIGN_M.x)
+	var above := (Grid.floor_height() * (LIFTED + 1) - ground(floors, kind)) / LIFTED if lofty(floors, kind) else Grid.floor_height()
+	return minf(wanted, ground(floors, kind) + above * SILL - 0.05 - sign_low(floors, kind))
 
 
 ## O letreiro corrido e o toldo, na fachada da porta e nas outras que dão para a avenida. `box` = a planta (células).
@@ -150,8 +155,8 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 	var urban: Dictionary = form.get("urban", {})
 	if urban.is_empty() or not door.is_finite():
 		return
-	var floor_y := ground(floors)
-	var low := sign_low(floors)
+	var floor_y := ground(floors, String(urban.kind))
+	var low := sign_low(floors, String(urban.kind))
 	var along := Vector3(absf(out.z), 0, absf(out.x))
 	var wide := float(span.x if out.x == 0.0 else span.y)
 	var middle := Vector3(corner.x + span.x / 2.0, 0, corner.y + span.y / 2.0)
@@ -161,8 +166,6 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 		var board := Color(String(urban.sign))
 		var high := sign_high(floors, String(urban.kind))
 		var y := low + high / 2.0
-		if floors == 1: # a platibanda: a loja de um andar sobe a testeira para o letreiro caber acima da vitrine
-			renderer._box(root, along * wide + out.abs() * 0.12 + Vector3(0, low + high + 0.06 - floor_y, 0), front - out * 0.06 + Vector3(0, (low + high + 0.06 + floor_y) / 2.0, 0), flat.call(board.darkened(0.2)), 0, "Trim")
 		renderer._box(root, along * wide * 0.94 + out.abs() * 0.1 + Vector3(0, high, 0), front + out * 0.09 + Vector3(0, y, 0), flat.call(board), 0, "Trim")
 		renderer._box(root, along * wide * 0.96 + out.abs() * 0.12 + Vector3(0, 0.04, 0), front + out * 0.09 + Vector3(0, y - high / 2.0, 0), flat.call(board.lightened(0.45)), 0, "Trim")
 		root.add_child(_letters(String(urban.name).to_upper(), wide * 0.86, high * 0.62, front + out * 0.155 + Vector3(0, y, 0), out))

@@ -259,6 +259,7 @@ internal static class PlayerNature
         {
             cache.Clear = ComputeClear(world);
             LivingWorld.Simulation.Cities.HillGround.AddClearings(world, cache.Clear);
+            LivingWorld.Simulation.Railways.RailTrips.AddClearings(world, cache.Clear);
             (cache.PavedStamp, cache.Ground, cache.Shafts) = (paved, world.Ground, shafts);
         }
         if (!sameBuildings)

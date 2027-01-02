@@ -327,10 +327,12 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 		var pole: Vector3 = (scene.house.get_node("LampPost") as Node3D).position
 		var bulb: Vector3 = (scene.house.get_node("Lamp") as Node3D).position # #214: a altura é a do poste desenhado (ele cresceu)
 		var worst := [0.0, ""]
-		var seen := [0]
+		var seen := [0, 0] # quadros medidos; dos quais, com os pés abaixo do lampião
 		scene.play(Vector2(pole.x, 14), Vector2(0, 1), Vector2(pole.x, 11.5), func(name: String, i: int, k: int) -> bool:
-			if k == 1 and i > 40 or k in [2, 3]: # #214: a cena começa com o corpo no lugar do poste, onde no jogo ninguém pisa; mede-se depois que ele se afastou
+			if k in [1, 2, 3]:
 				seen[0] += 1
+				if scene.actor.power.climb.at.y < bulb.y:
+					seen[1] += 1
 				for part in ClipProbe.body_meshes(scene.actor):
 					for p in ClipProbe.mesh_points(part.mesh):
 						var q: Vector3 = part.global_transform * p
@@ -341,7 +343,7 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 							worst[0] = deep
 							worst[1] = "%s, %s, quadro %d" % [ClipProbe.part_label(scene.actor, part), name, i]
 			return k > 3)
-		check(seen[0] > 30, "%s: houve o que medir" % [form])
+		check(seen[0] > 30 and seen[1] > 20, "%s: houve o que medir, e rente ao poste (%s)" % [form, seen])
 		check(worst[0] <= 0.02, "%s: %.3f u dentro do poste (%s)" % [form, worst[0], worst[1]])
 		var out: Array = scene.house.get_meta("roof").fronts
 		check(out.all(func(box: AABB) -> bool: return box.end.y > 0.15), "%s: o degrau não empurra ninguém" % [form])

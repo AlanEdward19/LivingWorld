@@ -1,0 +1,6129 @@
+{
+ "format": 1,
+ "id": "noite-do-raio",
+ "version": 1,
+ "name": "A noite do raio",
+ "description": "Um raio e um frasco de laboratório fazem de alguém a pessoa mais rápida da cidade. Há um bando em que cada um tem a sua ferramenta.",
+ "texts": {
+  "en_US": [
+   [
+    "A Fúcsia",
+    "Fuchsia"
+   ],
+   [
+    "A Patinadora Dourada",
+    "The Golden Skater"
+   ],
+   [
+    "A noite do raio",
+    "The night of the lightning"
+   ],
+   [
+    "A onda passou pela cidade inteira e subiu até a tempestade.",
+    "The wave swept over the whole city and rose into the storm."
+   ],
+   [
+    "Atirar ferro",
+    "Hurl iron"
+   ],
+   [
+    "Atravessar o que é sólido",
+    "Pass through solid things"
+   ],
+   [
+    "Bomba de brinquedo",
+    "Toy bomb"
+   ],
+   [
+    "Bumerangue",
+    "Boomerang"
+   ],
+   [
+    "Bumerangue que estoura",
+    "Exploding boomerang"
+   ],
+   [
+    "Chiclete que gruda",
+    "Sticky gum"
+   ],
+   [
+    "Chovia. Meia cidade foi ver.",
+    "It was raining. Half the city came to see it."
+   ],
+   [
+    "Chão de gelo",
+    "Icy ground"
+   ],
+   [
+    "Clarão do espelho",
+    "Mirror flash"
+   ],
+   [
+    "Corpo de raio",
+    "Lightning body"
+   ],
+   [
+    "Correr pela parede",
+    "Run up the wall"
+   ],
+   [
+    "De manhã, a mãe dele não estava mais lá. Ninguém acreditou no que ele viu.",
+    "By morning his mother was gone. Nobody believed what he had seen."
+   ],
+   [
+    "Dormiu nove meses. Alguém vinha todos os dias ler para ele.",
+    "He slept for nine months. Someone came every day to read to him."
+   ],
+   [
+    "E então ele correu.",
+    "And then he ran."
+   ],
+   [
+    "Ele tinha onze anos na noite em que dois riscos de luz correram em volta da sala.",
+    "He was eleven the night two streaks of light raced around the living room."
+   ],
+   [
+    "Entrar no espelho",
+    "Step into the mirror"
+   ],
+   [
+    "Jato de fogo",
+    "Fire jet"
+   ],
+   [
+    "Jato de geada",
+    "Frost jet"
+   ],
+   [
+    "Lançar o raio",
+    "Throw lightning"
+   ],
+   [
+    "Lançar o raio vermelho",
+    "Throw red lightning"
+   ],
+   [
+    "Mas a onda não tinha passado só por ele.",
+    "But the wave had not touched only him."
+   ],
+   [
+    "O Capitão Geada",
+    "Captain Frost"
+   ],
+   [
+    "O Capitão Volteio",
+    "Captain Curveball"
+   ],
+   [
+    "O Fornalha",
+    "The Furnace"
+   ],
+   [
+    "O Mestre do Reflexo",
+    "The Reflection Master"
+   ],
+   [
+    "O Pegadinha",
+    "The Gagster"
+   ],
+   [
+    "O Senhor Ventania",
+    "Mister Gale"
+   ],
+   [
+    "O raio entrou pela claraboia do laboratório da polícia. Ele estava embaixo dela.",
+    "The lightning came through the skylight of the police lab. He was right under it."
+   ],
+   [
+    "Prender em ouro",
+    "Trap in gold"
+   ],
+   [
+    "Prender no redemoinho",
+    "Trap in a whirlwind"
+   ],
+   [
+    "Puxão de ímã",
+    "Magnet pull"
+   ],
+   [
+    "Pés de raio",
+    "Lightning feet"
+   ],
+   [
+    "Pés de raio avessos",
+    "Reverse lightning feet"
+   ],
+   [
+    "Pés de raio de novato",
+    "Rookie lightning feet"
+   ],
+   [
+    "Quando acordou, o mundo andava devagar.",
+    "When he woke up, the world moved slowly."
+   ],
+   [
+    "Raio do bastão",
+    "Staff lightning"
+   ],
+   [
+    "Traje do Lampejinho",
+    "Kid Flicker suit"
+   ],
+   [
+    "Traje do Lampejo",
+    "Flicker suit"
+   ],
+   [
+    "Traje do Lampejo Avesso",
+    "Reverse Flicker suit"
+   ],
+   [
+    "Treze anos depois, um laboratório ligou a maior máquina do mundo.",
+    "Thirteen years later, a laboratory switched on the biggest machine in the world."
+   ],
+   [
+    "Um raio e um frasco de laboratório fazem de alguém a pessoa mais rápida da cidade. Há um bando em que cada um tem a sua ferramenta.",
+    "Lightning and a laboratory flask make someone the fastest person in the city. There is a gang, and each member has their own tool."
+   ],
+   [
+    "Ventania",
+    "Gale"
+   ],
+   [
+    "Vento dos braços",
+    "Arm wind"
+   ],
+   [
+    "a Fúcsia",
+    "Fuchsia"
+   ],
+   [
+    "a Patinadora Dourada",
+    "the Golden Skater"
+   ],
+   [
+    "a noite do raio",
+    "the night of the lightning"
+   ],
+   [
+    "apontam para o risco de luz e batem palmas",
+    "they point at the streak of light and clap"
+   ],
+   [
+    "bastão do tempo",
+    "weather staff"
+   ],
+   [
+    "bumerangue de aço",
+    "steel boomerang"
+   ],
+   [
+    "caixa de pegadinhas",
+    "box of pranks"
+   ],
+   [
+    "canhão de geada",
+    "frost cannon"
+   ],
+   [
+    "correm quando alguém aparece com uma daquelas ferramentas",
+    "they run when someone shows up with one of those tools"
+   ],
+   [
+    "espelho de reflexo",
+    "reflection mirror"
+   ],
+   [
+    "fecham as janelas quando o risco vermelho passa",
+    "they shut their windows when the red streak goes by"
+   ],
+   [
+    "ferramenta que não é brinquedo",
+    "a tool that is no toy"
+   ],
+   [
+    "lança-chamas",
+    "flamethrower"
+   ],
+   [
+    "luva de ouro",
+    "golden glove"
+   ],
+   [
+    "luvas de ímã",
+    "magnet gloves"
+   ],
+   [
+    "o Capitão Geada",
+    "Captain Frost"
+   ],
+   [
+    "o Capitão Volteio",
+    "Captain Curveball"
+   ],
+   [
+    "o Fornalha",
+    "the Furnace"
+   ],
+   [
+    "o Lampejinho",
+    "Kid Flicker"
+   ],
+   [
+    "o Lampejo",
+    "the Flicker"
+   ],
+   [
+    "o Lampejo Avesso",
+    "the Reverse Flicker"
+   ],
+   [
+    "o Mestre do Reflexo",
+    "the Reflection Master"
+   ],
+   [
+    "o Pegadinha",
+    "the Gagster"
+   ],
+   [
+    "o Senhor Ventania",
+    "Mister Gale"
+   ],
+   [
+    "risco de raio na rua",
+    "a streak of lightning in the street"
+   ],
+   [
+    "risco vermelho na rua",
+    "a red streak in the street"
+   ],
+   [
+    "Às onze e meia, ela não parou mais de acelerar.",
+    "At half past eleven it would not stop speeding up."
+   ]
+  ]
+ },
+ "blocks": {
+  "Invention": {
+   "Enabled": true
+  },
+  "Crime": {
+   "Enabled": true
+  },
+  "Players": {
+   "Impact": {}
+  },
+  "Extraordinary": {
+   "Enabled": true,
+   "Descriptors": [
+    {
+     "Id": "pe-de-raio",
+     "Name": "Pés de raio",
+     "Source": "a noite do raio",
+     "Effects": [
+      "movement.sprint:340",
+      "time.scale:12:70",
+      "time.scale:24:46",
+      "time.scale:240:7",
+      "time.scale:340:5",
+      "time.focus:10:4",
+      "movement.trail:risca-do-lampejo",
+      "attribute.reaction-speed:3",
+      "combat.resist:impact:60"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "IntrinsicVulnerabilities": [
+      "frio-que-trava:2"
+     ],
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Energy": {
+      "Max": 130,
+      "Start": 0.9,
+      "Regen": [
+       "base:1500",
+       "rest:900",
+       "food:900"
+      ],
+      "MasteryScale": 1.6
+     },
+     "Breath": {
+      "Max": 100,
+      "SpendPerSecond": 19,
+      "StillPerSecond": 9,
+      "WalkPerSecond": 3
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-lampejo",
+       "EffectId": "lampejo-veste",
+       "Persona": "o Lampejo",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      },
+      {
+       "Id": "raio-inteiro",
+       "EffectId": "raio-inteiro-sobe",
+       "Persona": "o Lampejo",
+       "Effects": [
+        "attribute.strength:1.5",
+        "attribute.reaction-speed:2",
+        "combat.resist:all:45"
+       ],
+       "Costs": [
+        "energy.spend:35"
+       ],
+       "Learn": [
+        "training:30",
+        "emotion:fear:80",
+        "emotion:anger:80"
+       ],
+       "Loss": [
+        "asleep",
+        "health:12"
+       ],
+       "DrainPerSecond": 0.8,
+       "DurationMs": 120000,
+       "CooldownMs": 60000,
+       "EnergyFactor": 1.5
+      }
+     ]
+    },
+    {
+     "Id": "raio-lancado",
+     "Name": "Lançar o raio",
+     "Source": "a noite do raio",
+     "Effects": [
+      "combat.projectile:choque:70:45:24"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Cast": {
+      "EffectId": "raio-voa",
+      "WindupMs": 150,
+      "DurationMs": 600,
+      "CooldownMs": 1500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "vento-dos-bracos",
+     "Name": "Vento dos braços",
+     "Source": "a noite do raio",
+     "Effects": [
+      "combat.burst:impact:5:14:10"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Cast": {
+      "EffectId": "bracos-giram",
+      "WindupMs": 250,
+      "DurationMs": 900,
+      "CooldownMs": 1800
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "redemoinho",
+     "Name": "Prender no redemoinho",
+     "Source": "a noite do raio",
+     "Effects": [
+      "combat.grab:14:6000"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:10"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Cast": {
+      "EffectId": "redemoinho-fecha",
+      "WindupMs": 200,
+      "DurationMs": 1200,
+      "CooldownMs": 4000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "corrida-na-parede",
+     "Name": "Correr pela parede",
+     "Source": "a noite do raio",
+     "Effects": [
+      "movement.climb:22"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:2"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Cast": {
+      "EffectId": "parede-risca",
+      "WindupMs": 80,
+      "DurationMs": 500,
+      "CooldownMs": 500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "atravessar",
+     "Name": "Atravessar o que é sólido",
+     "Source": "a noite do raio",
+     "Effects": [
+      "npc.teleport:10"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:14"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Cast": {
+      "EffectId": "corpo-que-vibra",
+      "WindupMs": 300,
+      "DurationMs": 500,
+      "CooldownMs": 2500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "pe-de-raio-avesso",
+     "Name": "Pés de raio avessos",
+     "Source": "a noite do raio",
+     "Effects": [
+      "movement.sprint:340",
+      "time.scale:12:70",
+      "time.scale:24:46",
+      "time.scale:240:7",
+      "time.scale:340:5",
+      "time.focus:10:4",
+      "movement.trail:risca-rubra",
+      "attribute.reaction-speed:3",
+      "combat.resist:impact:60"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "IntrinsicVulnerabilities": [
+      "frio-que-trava:2"
+     ],
+     "Manifestations": [
+      "risco vermelho na rua"
+     ],
+     "Energy": {
+      "Max": 130,
+      "Start": 0.9,
+      "Regen": [
+       "base:1500",
+       "rest:900",
+       "food:900"
+      ],
+      "MasteryScale": 1.6
+     },
+     "Breath": {
+      "Max": 100,
+      "SpendPerSecond": 19,
+      "StillPerSecond": 9,
+      "WalkPerSecond": 3
+     },
+     "Forms": [
+      {
+       "Id": "traje-avesso",
+       "EffectId": "avesso-veste",
+       "Persona": "o Lampejo Avesso",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "raio-rubro",
+     "Name": "Lançar o raio vermelho",
+     "Source": "a noite do raio",
+     "Effects": [
+      "combat.projectile:choque:70:45:26"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "risco vermelho na rua"
+     ],
+     "Cast": {
+      "EffectId": "raio-rubro-voa",
+      "WindupMs": 150,
+      "DurationMs": 600,
+      "CooldownMs": 1500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "pe-de-raio-novato",
+     "Name": "Pés de raio de novato",
+     "Source": "a noite do raio",
+     "Effects": [
+      "movement.sprint:270",
+      "time.scale:12:70",
+      "time.scale:24:46",
+      "time.scale:240:7",
+      "time.focus:10:4",
+      "movement.trail:risca-clara",
+      "attribute.reaction-speed:3",
+      "combat.resist:impact:60"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "IntrinsicVulnerabilities": [
+      "frio-que-trava:2"
+     ],
+     "Manifestations": [
+      "risco de raio na rua"
+     ],
+     "Energy": {
+      "Max": 100,
+      "Start": 0.9,
+      "Regen": [
+       "base:1500",
+       "rest:900",
+       "food:900"
+      ],
+      "MasteryScale": 1.6
+     },
+     "Breath": {
+      "Max": 100,
+      "SpendPerSecond": 38,
+      "StillPerSecond": 9,
+      "WalkPerSecond": 3
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-lampejinho",
+       "EffectId": "lampejinho-veste",
+       "Persona": "o Lampejinho",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "jato-de-geada",
+     "Name": "Jato de geada",
+     "Source": "canhão de geada",
+     "Effects": [
+      "combat.beam:frio:24:14"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "geada-jato",
+      "WindupMs": 250,
+      "DurationMs": 800,
+      "CooldownMs": 1400
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-canhao-de-geada",
+       "EffectId": "geada-veste",
+       "Persona": "o Capitão Geada",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "chao-de-gelo",
+     "Name": "Chão de gelo",
+     "Source": "canhão de geada",
+     "Effects": [
+      "combat.burst:frio:4:14:8"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "geada-chao",
+      "WindupMs": 300,
+      "DurationMs": 900,
+      "CooldownMs": 4000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "jato-de-fornalha",
+     "Name": "Jato de fogo",
+     "Source": "lança-chamas",
+     "Effects": [
+      "combat.beam:calor:14:20"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "fornalha-jato",
+      "WindupMs": 250,
+      "DurationMs": 900,
+      "CooldownMs": 1500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-lanca-fornalha",
+       "EffectId": "fornalha-veste",
+       "Persona": "o Fornalha",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "ventania",
+     "Name": "Ventania",
+     "Source": "bastão do tempo",
+     "Effects": [
+      "combat.burst:impact:7:24:12"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "ventania-sopra",
+      "WindupMs": 350,
+      "DurationMs": 1100,
+      "CooldownMs": 3500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-bastao-do-tempo",
+       "EffectId": "ventania-veste",
+       "Persona": "o Senhor Ventania",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "raio-do-bastao",
+     "Name": "Raio do bastão",
+     "Source": "bastão do tempo",
+     "Effects": [
+      "combat.projectile:choque:80:40:18"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "raio-azul-voa",
+      "WindupMs": 300,
+      "DurationMs": 500,
+      "CooldownMs": 2600
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "passo-de-espelho",
+     "Name": "Entrar no espelho",
+     "Source": "espelho de reflexo",
+     "Effects": [
+      "npc.teleport:16"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:14"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "espelho-abre",
+      "WindupMs": 250,
+      "DurationMs": 500,
+      "CooldownMs": 3000
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-espelho-de-reflexo",
+       "EffectId": "reflexo-veste",
+       "Persona": "o Mestre do Reflexo",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "clarao-de-espelho",
+     "Name": "Clarão do espelho",
+     "Source": "espelho de reflexo",
+     "Effects": [
+      "combat.burst:luz:6:12:6"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "espelho-clarao",
+      "WindupMs": 200,
+      "DurationMs": 700,
+      "CooldownMs": 3000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "bomba-de-riso",
+     "Name": "Bomba de brinquedo",
+     "Source": "caixa de pegadinhas",
+     "Effects": [
+      "combat.burst:impact:3:18:16"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:11"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "pegadinha-estoura",
+      "WindupMs": 300,
+      "DurationMs": 700,
+      "CooldownMs": 2600
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-caixa-de-pegadinhas",
+       "EffectId": "pegadinha-veste",
+       "Persona": "o Pegadinha",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "chiclete-que-gruda",
+     "Name": "Chiclete que gruda",
+     "Source": "caixa de pegadinhas",
+     "Effects": [
+      "combat.grab:12:7000"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:10"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "chiclete-voa",
+      "WindupMs": 200,
+      "DurationMs": 800,
+      "CooldownMs": 5000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "volteio",
+     "Name": "Bumerangue",
+     "Source": "bumerangue de aço",
+     "Effects": [
+      "combat.projectile:impact:34:30:15"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:6"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "volteio-voa",
+      "WindupMs": 200,
+      "DurationMs": 600,
+      "CooldownMs": 1100
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-bumerangue-volteio",
+       "EffectId": "volteio-veste",
+       "Persona": "o Capitão Volteio",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "volteio-que-estoura",
+     "Name": "Bumerangue que estoura",
+     "Source": "bumerangue de aço",
+     "Effects": [
+      "combat.burst:impact:3:26:16"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:13"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "volteio-estoura",
+      "WindupMs": 300,
+      "DurationMs": 700,
+      "CooldownMs": 3600
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "ouro-que-prende",
+     "Name": "Prender em ouro",
+     "Source": "luva de ouro",
+     "Effects": [
+      "combat.grab:16:9000"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "ouro-derrama",
+      "WindupMs": 250,
+      "DurationMs": 900,
+      "CooldownMs": 4500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-luva-de-ouro",
+       "EffectId": "ouro-veste",
+       "Persona": "a Patinadora Dourada",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "ferro-que-voa",
+     "Name": "Atirar ferro",
+     "Source": "luvas de ímã",
+     "Effects": [
+      "combat.projectile:impact:38:34:18"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "ferro-voa",
+      "WindupMs": 250,
+      "DurationMs": 500,
+      "CooldownMs": 1600
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ],
+      "MasteryPerUse": 1
+     },
+     "Forms": [
+      {
+       "Id": "roupa-luvas-de-ima",
+       "EffectId": "fucsia-veste",
+       "Persona": "a Fúcsia",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "puxao-de-ima",
+     "Name": "Puxão de ímã",
+     "Source": "luvas de ímã",
+     "Effects": [
+      "combat.grab:18:5000"
+     ],
+     "Mode": "Active",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Reliability": "Guaranteed",
+     "Manifestations": [
+      "ferramenta que não é brinquedo"
+     ],
+     "Cast": {
+      "EffectId": "ima-puxa",
+      "WindupMs": 200,
+      "DurationMs": 800,
+      "CooldownMs": 3600
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    }
+   ],
+   "CulturalResponses": [
+    {
+     "CultureId": 1,
+     "Manifestation": "risco de raio na rua",
+     "Response": "apontam para o risco de luz e batem palmas",
+     "Reaction": "awe:50"
+    },
+    {
+     "CultureId": 1,
+     "Manifestation": "risco vermelho na rua",
+     "Response": "fecham as janelas quando o risco vermelho passa",
+     "Reaction": "fear:55"
+    },
+    {
+     "CultureId": 1,
+     "Manifestation": "ferramenta que não é brinquedo",
+     "Response": "correm quando alguém aparece com uma daquelas ferramentas",
+     "Reaction": "hostility:55"
+    }
+   ],
+   "Origins": {
+    "Weaknesses": [
+     {
+      "Type": "frio-que-trava",
+      "CutPercent": 70,
+      "AfterSeconds": 8,
+      "Damage": [
+       "frio"
+      ]
+     }
+    ],
+    "Artifacts": [
+     {
+      "Id": "frasco-do-raio",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 90,
+        "WidthMm": 90,
+        "HeightMm": 180,
+        "WallMm": 3,
+        "Material": 5
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 40,
+        "WidthMm": 40,
+        "HeightMm": 30,
+        "WallMm": 0,
+        "Material": 3,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 105
+       }
+      ],
+      "Powers": [
+       "pe-de-raio",
+       "raio-lancado",
+       "vento-dos-bracos",
+       "redemoinho",
+       "corrida-na-parede",
+       "atravessar"
+      ],
+      "Bond": "touch",
+      "Keeps": true,
+      "LifeHours": 876000,
+      "Value": 200
+     },
+     {
+      "Id": "canhao-de-geada",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 420,
+        "WidthMm": 70,
+        "HeightMm": 90,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 180,
+        "WidthMm": 50,
+        "HeightMm": 50,
+        "WallMm": 3,
+        "Material": 1,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 90
+       }
+      ],
+      "Powers": [
+       "jato-de-geada",
+       "chao-de-gelo"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:30"
+     },
+     {
+      "Id": "lanca-fornalha",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 420,
+        "WidthMm": 70,
+        "HeightMm": 90,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 180,
+        "WidthMm": 50,
+        "HeightMm": 50,
+        "WallMm": 3,
+        "Material": 1,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 90
+       }
+      ],
+      "Powers": [
+       "jato-de-fornalha"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:36"
+     },
+     {
+      "Id": "bastao-do-tempo",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 40,
+        "WidthMm": 40,
+        "HeightMm": 700,
+        "WallMm": 4,
+        "Material": 1
+       },
+       {
+        "Shape": "Sphere",
+        "LengthMm": 90,
+        "WidthMm": 90,
+        "HeightMm": 90,
+        "WallMm": 4,
+        "Material": 5,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 390
+       }
+      ],
+      "Powers": [
+       "ventania",
+       "raio-do-bastao"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:42"
+     },
+     {
+      "Id": "espelho-de-reflexo",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 340,
+        "WidthMm": 20,
+        "HeightMm": 440,
+        "WallMm": 0,
+        "Material": 5
+       }
+      ],
+      "Powers": [
+       "passo-de-espelho",
+       "clarao-de-espelho"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:48"
+     },
+     {
+      "Id": "caixa-de-pegadinhas",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 220,
+        "WidthMm": 160,
+        "HeightMm": 140,
+        "WallMm": 4,
+        "Material": 1
+       }
+      ],
+      "Powers": [
+       "bomba-de-riso",
+       "chiclete-que-gruda"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:54"
+     },
+     {
+      "Id": "bumerangue-volteio",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 340,
+        "WidthMm": 60,
+        "HeightMm": 14,
+        "WallMm": 0,
+        "Material": 1
+       }
+      ],
+      "Powers": [
+       "volteio",
+       "volteio-que-estoura"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:60"
+     },
+     {
+      "Id": "luva-de-ouro",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 110,
+        "WidthMm": 110,
+        "HeightMm": 160,
+        "WallMm": 4,
+        "Material": 1
+       }
+      ],
+      "Powers": [
+       "ouro-que-prende"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:66"
+     },
+     {
+      "Id": "luvas-de-ima",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 110,
+        "WidthMm": 110,
+        "HeightMm": 160,
+        "WallMm": 4,
+        "Material": 1
+       }
+      ],
+      "Powers": [
+       "ferro-que-voa",
+       "puxao-de-ima"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:72"
+     }
+    ]
+   }
+  },
+  "Presentation": {
+   "effects": [
+    {
+     "id": "lampejo-veste",
+     "kind": "transform",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "scale": 1.1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 420,
+      "sweep": 1.6,
+      "noise": 0.3,
+      "gain": 0.6
+     },
+     "camera": {
+      "shake": 0.12,
+      "fov": 5,
+      "hitStopMs": 10
+     }
+    },
+    {
+     "id": "avesso-veste",
+     "kind": "transform",
+     "colors": [
+      "ff3a2a",
+      "a01018",
+      "ffd0c0"
+     ],
+     "scale": 1.1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 300,
+      "sweep": 1.4,
+      "noise": 0.4,
+      "gain": 0.6
+     },
+     "camera": {
+      "shake": 0.12,
+      "fov": 5,
+      "hitStopMs": 10
+     }
+    },
+    {
+     "id": "lampejinho-veste",
+     "kind": "transform",
+     "colors": [
+      "fff08a",
+      "ff5a3a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 480,
+      "sweep": 1.6,
+      "noise": 0.3,
+      "gain": 0.55
+     },
+     "camera": {
+      "shake": 0.1,
+      "fov": 4,
+      "hitStopMs": 10
+     }
+    },
+    {
+     "id": "raio-inteiro-sobe",
+     "kind": "transform",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "scale": 2.2,
+     "intensity": 3.4,
+     "noise": 0.3,
+     "light": 8,
+     "durationMs": 1500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 160,
+      "sweep": 2.4,
+      "noise": 0.4,
+      "gain": 1
+     },
+     "camera": {
+      "shake": 0.5,
+      "fov": 13,
+      "hitStopMs": 90
+     }
+    },
+    {
+     "id": "raio-inteiro-aura",
+     "kind": "aura",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "width": 0.6,
+     "scale": 1.15,
+     "intensity": 2,
+     "noise": 0.8,
+     "light": 4,
+     "durationMs": 0,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 240,
+      "sweep": 0.1,
+      "noise": 0.3,
+      "gain": 0.25
+     }
+    },
+    {
+     "id": "raio-voa",
+     "kind": "projectile",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "width": 0.34,
+     "scale": 1,
+     "intensity": 3.2,
+     "noise": 0.8,
+     "light": 7,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 620,
+      "sweep": -1.2,
+      "noise": 0.6,
+      "gain": 0.9
+     },
+     "camera": {
+      "shake": 0.25,
+      "fov": 6,
+      "hitStopMs": 40
+     }
+    },
+    {
+     "id": "raio-rubro-voa",
+     "kind": "projectile",
+     "colors": [
+      "ff3a2a",
+      "a01018",
+      "ffd0c0"
+     ],
+     "width": 0.34,
+     "scale": 1,
+     "intensity": 3.2,
+     "noise": 0.8,
+     "light": 7,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 480,
+      "sweep": -1.2,
+      "noise": 0.6,
+      "gain": 0.9
+     },
+     "camera": {
+      "shake": 0.25,
+      "fov": 6,
+      "hitStopMs": 40
+     }
+    },
+    {
+     "id": "raio-azul-voa",
+     "kind": "projectile",
+     "colors": [
+      "8fe3ff",
+      "3a8fd6",
+      "ffffff"
+     ],
+     "width": 0.3,
+     "scale": 1,
+     "intensity": 3,
+     "noise": 0.8,
+     "light": 6,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 560,
+      "sweep": -1.2,
+      "noise": 0.6,
+      "gain": 0.9
+     },
+     "camera": {
+      "shake": 0.25,
+      "fov": 6,
+      "hitStopMs": 40
+     }
+    },
+    {
+     "id": "bracos-giram",
+     "kind": "burst",
+     "colors": [
+      "e8f0f6",
+      "ffd94a",
+      "ffffff"
+     ],
+     "scale": 2.6,
+     "intensity": 1.6,
+     "noise": 0.7,
+     "light": 2,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 180,
+      "sweep": 0.8,
+      "noise": 0.9,
+      "gain": 0.8
+     },
+     "camera": {
+      "shake": 0.25,
+      "fov": 6,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "redemoinho-fecha",
+     "kind": "tether",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "width": 0.2,
+     "scale": 1,
+     "intensity": 2.4,
+     "noise": 0.6,
+     "light": 4,
+     "durationMs": 1200,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 240,
+      "sweep": 1.2,
+      "noise": 0.8,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.15,
+      "fov": 4,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "parede-risca",
+     "kind": "trail",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "width": 0.4,
+     "scale": 1,
+     "intensity": 2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 200,
+      "sweep": 0.6,
+      "noise": 0.7,
+      "gain": 0.4
+     }
+    },
+    {
+     "id": "corpo-que-vibra",
+     "kind": "transform",
+     "colors": [
+      "ffd94a",
+      "ff8a1f",
+      "fffbe0"
+     ],
+     "scale": 1,
+     "intensity": 1.6,
+     "noise": 1,
+     "light": 3,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 90,
+      "sweep": 0.2,
+      "noise": 0.7,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.1,
+      "fov": 3,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "geada-jato",
+     "kind": "breath",
+     "colors": [
+      "8fe3ff",
+      "3a8fd6",
+      "ffffff"
+     ],
+     "width": 2.4,
+     "scale": 1,
+     "intensity": 2.4,
+     "noise": 0.6,
+     "light": 4,
+     "durationMs": 800,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 520,
+      "sweep": -0.3,
+      "noise": 0.9,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.15,
+      "fov": 4,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "geada-chao",
+     "kind": "burst",
+     "colors": [
+      "8fe3ff",
+      "3a8fd6",
+      "ffffff"
+     ],
+     "scale": 3.4,
+     "intensity": 2.2,
+     "noise": 0.5,
+     "light": 4,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 360,
+      "sweep": -0.6,
+      "noise": 0.9,
+      "gain": 0.8
+     },
+     "camera": {
+      "shake": 0.25,
+      "fov": 6,
+      "hitStopMs": 30
+     }
+    },
+    {
+     "id": "geada-veste",
+     "kind": "transform",
+     "colors": [
+      "8fe3ff",
+      "3a8fd6",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "sine",
+      "baseHz": 520,
+      "sweep": -0.8,
+      "noise": 0.3,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "fornalha-jato",
+     "kind": "breath",
+     "colors": [
+      "ff8a2a",
+      "c02a10",
+      "fff0b0"
+     ],
+     "width": 2.2,
+     "scale": 1,
+     "intensity": 3,
+     "noise": 0.9,
+     "light": 7,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 120,
+      "sweep": 0.3,
+      "noise": 0.95,
+      "gain": 0.9
+     },
+     "camera": {
+      "shake": 0.2,
+      "fov": 5,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "fornalha-veste",
+     "kind": "transform",
+     "colors": [
+      "ff8a2a",
+      "c02a10",
+      "fff0b0"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 140,
+      "sweep": 0.8,
+      "noise": 0.8,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "ventania-sopra",
+     "kind": "burst",
+     "colors": [
+      "dfeef0",
+      "9fc0b0",
+      "ffffff"
+     ],
+     "scale": 5,
+     "intensity": 1.6,
+     "noise": 0.9,
+     "light": 1.5,
+     "durationMs": 1100,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 90,
+      "sweep": 0.5,
+      "noise": 1,
+      "gain": 1
+     },
+     "camera": {
+      "shake": 0.4,
+      "fov": 9,
+      "hitStopMs": 30
+     }
+    },
+    {
+     "id": "ventania-veste",
+     "kind": "transform",
+     "colors": [
+      "bfe8ff",
+      "5a8f6a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 600,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 160,
+      "sweep": 0.9,
+      "noise": 0.9,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "espelho-abre",
+     "kind": "transform",
+     "colors": [
+      "dff3ff",
+      "8fb0c8",
+      "ffffff"
+     ],
+     "scale": 1.2,
+     "intensity": 2.6,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 880,
+      "sweep": -0.8,
+      "noise": 0.1,
+      "gain": 0.6
+     },
+     "camera": {
+      "shake": 0.05,
+      "fov": 6,
+      "hitStopMs": 10
+     }
+    },
+    {
+     "id": "espelho-clarao",
+     "kind": "burst",
+     "colors": [
+      "ffffff",
+      "dff3ff",
+      "ffffff"
+     ],
+     "scale": 3,
+     "intensity": 3.6,
+     "noise": 0.3,
+     "light": 8,
+     "durationMs": 700,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 990,
+      "sweep": 1,
+      "noise": 0.1,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.1,
+      "fov": 6,
+      "hitStopMs": 30
+     }
+    },
+    {
+     "id": "reflexo-veste",
+     "kind": "transform",
+     "colors": [
+      "dff3ff",
+      "c0692a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 700,
+      "sweep": 0.8,
+      "noise": 0.1,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "pegadinha-estoura",
+     "kind": "burst",
+     "colors": [
+      "ff5a8a",
+      "2fb0c8",
+      "ffe24a"
+     ],
+     "scale": 2.4,
+     "intensity": 3,
+     "noise": 0.6,
+     "light": 6,
+     "durationMs": 700,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 260,
+      "sweep": 1.8,
+      "noise": 0.5,
+      "gain": 1
+     },
+     "camera": {
+      "shake": 0.45,
+      "fov": 8,
+      "hitStopMs": 60
+     }
+    },
+    {
+     "id": "chiclete-voa",
+     "kind": "tether",
+     "colors": [
+      "ff8ac0",
+      "c03a7a",
+      "ffe0f0"
+     ],
+     "width": 0.26,
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 800,
+     "sound": {
+      "wave": "sine",
+      "baseHz": 300,
+      "sweep": 0.9,
+      "noise": 0.2,
+      "gain": 0.6
+     }
+    },
+    {
+     "id": "pegadinha-veste",
+     "kind": "transform",
+     "colors": [
+      "ffe24a",
+      "ff5a8a",
+      "2fb0c8"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 440,
+      "sweep": 1.5,
+      "noise": 0.1,
+      "gain": 0.6
+     }
+    },
+    {
+     "id": "volteio-voa",
+     "kind": "projectile",
+     "colors": [
+      "d7dde2",
+      "7f93a5",
+      "ffffff"
+     ],
+     "width": 0.3,
+     "scale": 1,
+     "intensity": 1.4,
+     "noise": 0.1,
+     "light": 1.5,
+     "durationMs": 600,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 330,
+      "sweep": 0.4,
+      "noise": 0.5,
+      "gain": 0.6
+     },
+     "camera": {
+      "shake": 0.12,
+      "fov": 2,
+      "hitStopMs": 30
+     }
+    },
+    {
+     "id": "volteio-estoura",
+     "kind": "burst",
+     "colors": [
+      "ffb04a",
+      "6a4a30",
+      "fff0d0"
+     ],
+     "scale": 2.6,
+     "intensity": 3,
+     "noise": 0.8,
+     "light": 7,
+     "durationMs": 700,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 70,
+      "sweep": -0.6,
+      "noise": 0.9,
+      "gain": 1.1
+     },
+     "camera": {
+      "shake": 0.5,
+      "fov": 8,
+      "hitStopMs": 70
+     }
+    },
+    {
+     "id": "volteio-veste",
+     "kind": "transform",
+     "colors": [
+      "d7dde2",
+      "2d5a8c",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 360,
+      "sweep": 0.7,
+      "noise": 0.2,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "ouro-derrama",
+     "kind": "tether",
+     "colors": [
+      "ffd55a",
+      "b87a10",
+      "fff6d0"
+     ],
+     "width": 0.34,
+     "scale": 1,
+     "intensity": 2.8,
+     "noise": 0.3,
+     "light": 5,
+     "durationMs": 900,
+     "sound": {
+      "wave": "sine",
+      "baseHz": 260,
+      "sweep": -0.5,
+      "noise": 0.3,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.1,
+      "fov": 3,
+      "hitStopMs": 20
+     }
+    },
+    {
+     "id": "ouro-veste",
+     "kind": "transform",
+     "colors": [
+      "ffd55a",
+      "b87a10",
+      "fff6d0"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "triangle",
+      "baseHz": 620,
+      "sweep": 1.2,
+      "noise": 0.1,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "ferro-voa",
+     "kind": "projectile",
+     "colors": [
+      "a8b0b8",
+      "ff5ac8",
+      "ffffff"
+     ],
+     "width": 0.34,
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 200,
+      "sweep": -0.7,
+      "noise": 0.6,
+      "gain": 0.7
+     },
+     "camera": {
+      "shake": 0.2,
+      "fov": 4,
+      "hitStopMs": 40
+     }
+    },
+    {
+     "id": "ima-puxa",
+     "kind": "tether",
+     "colors": [
+      "ff5ac8",
+      "8a2a9a",
+      "ffe0f6"
+     ],
+     "width": 0.24,
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.5,
+     "light": 4,
+     "durationMs": 800,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 110,
+      "sweep": 0.7,
+      "noise": 0.3,
+      "gain": 0.6
+     }
+    },
+    {
+     "id": "fucsia-veste",
+     "kind": "transform",
+     "colors": [
+      "ff5ac8",
+      "8a2a9a",
+      "ffe0f6"
+     ],
+     "scale": 1,
+     "intensity": 2.2,
+     "noise": 0.3,
+     "light": 4,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 220,
+      "sweep": 1,
+      "noise": 0.2,
+      "gain": 0.5
+     }
+    }
+   ],
+   "forms": [
+    {
+     "id": "roupa-canhao-de-geada",
+     "name": "O Capitão Geada",
+     "scale": 1,
+     "outfit": {
+      "color": "27486b",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.06,
+        0.09,
+        0.34
+       ],
+       "at": [
+        0,
+        -0.02,
+        0.12
+       ],
+       "color": "6d7f8c"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.05,
+        0.2,
+        0.05
+       ],
+       "at": [
+        0,
+        0,
+        0.32
+       ],
+       "color": "8fe3ff",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 1.6
+      },
+      {
+       "shape": "sphere",
+       "anchor": "handR",
+       "size": [
+        0.08,
+        0.08,
+        0.08
+       ],
+       "at": [
+        0,
+        0.06,
+        0.06
+       ],
+       "color": "8fe3ff",
+       "glow": 1.8
+      },
+      {
+       "shape": "ring",
+       "anchor": "head",
+       "size": [
+        0.3,
+        0.12,
+        0.3
+       ],
+       "at": [
+        0,
+        -0.06,
+        0
+       ],
+       "color": "e9f2f6"
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.06,
+        0.05
+       ],
+       "at": [
+        0,
+        0.03,
+        0.1
+       ],
+       "color": "8fe3ff",
+       "glow": 0.6
+      }
+     ]
+    },
+    {
+     "id": "roupa-lanca-fornalha",
+     "name": "O Fornalha",
+     "scale": 1,
+     "outfit": {
+      "color": "6a4a2c",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.06,
+        0.09,
+        0.34
+       ],
+       "at": [
+        0,
+        -0.02,
+        0.12
+       ],
+       "color": "4a3a30"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.05,
+        0.2,
+        0.05
+       ],
+       "at": [
+        0,
+        0,
+        0.32
+       ],
+       "color": "ff8a2a",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 1.6
+      },
+      {
+       "shape": "sphere",
+       "anchor": "handR",
+       "size": [
+        0.08,
+        0.08,
+        0.08
+       ],
+       "at": [
+        0,
+        0.06,
+        0.06
+       ],
+       "color": "ff8a2a",
+       "glow": 1.8
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "back",
+       "size": [
+        0.13,
+        0.36,
+        0.13
+       ],
+       "at": [
+        0.08,
+        0.06,
+        -0.14
+       ],
+       "color": "8a8d90"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "back",
+       "size": [
+        0.13,
+        0.36,
+        0.13
+       ],
+       "at": [
+        -0.08,
+        0.06,
+        -0.14
+       ],
+       "color": "8a8d90"
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.06,
+        0.05
+       ],
+       "at": [
+        0,
+        0.03,
+        0.1
+       ],
+       "color": "ffb04a",
+       "glow": 0.4
+      }
+     ]
+    },
+    {
+     "id": "roupa-bastao-do-tempo",
+     "name": "O Senhor Ventania",
+     "scale": 1,
+     "outfit": {
+      "color": "2f6b45",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.035,
+        0.7,
+        0.035
+       ],
+       "at": [
+        0,
+        0.1,
+        0
+       ],
+       "color": "c9b46a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "at": [
+        0,
+        0.48,
+        0
+       ],
+       "color": "bfe8ff",
+       "glow": 2
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.34,
+        0.5,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.02,
+        -0.1
+       ],
+       "color": "c9d24a"
+      }
+     ]
+    },
+    {
+     "id": "roupa-espelho-de-reflexo",
+     "name": "O Mestre do Reflexo",
+     "scale": 1,
+     "outfit": {
+      "color": "c0692a",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "handL",
+       "size": [
+        0.34,
+        0.44,
+        0.02
+       ],
+       "at": [
+        0,
+        0.02,
+        0.06
+       ],
+       "color": "dff3ff",
+       "glow": 0.8
+      },
+      {
+       "shape": "box",
+       "anchor": "handL",
+       "size": [
+        0.38,
+        0.48,
+        0.012
+       ],
+       "at": [
+        0,
+        0.02,
+        0.045
+       ],
+       "color": "8a6a3a"
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.06,
+        0.05
+       ],
+       "at": [
+        0,
+        0.03,
+        0.1
+       ],
+       "color": "dff3ff",
+       "glow": 0.5
+      }
+     ]
+    },
+    {
+     "id": "roupa-caixa-de-pegadinhas",
+     "name": "O Pegadinha",
+     "scale": 1,
+     "outfit": {
+      "color": "d9a51f",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "waist",
+       "size": [
+        0.2,
+        0.16,
+        0.14
+       ],
+       "at": [
+        0.16,
+        -0.02,
+        0.04
+       ],
+       "color": "c03a5a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "handR",
+       "size": [
+        0.13,
+        0.13,
+        0.13
+       ],
+       "at": [
+        0,
+        0,
+        0.05
+       ],
+       "color": "2fb0c8",
+       "glow": 0.4
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.3,
+        0.4,
+        0.03
+       ],
+       "at": [
+        0,
+        0.02,
+        -0.1
+       ],
+       "color": "2f6bd6"
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.05,
+        0.05
+       ],
+       "at": [
+        0,
+        0.03,
+        0.1
+       ],
+       "color": "20242a"
+      }
+     ]
+    },
+    {
+     "id": "roupa-bumerangue-volteio",
+     "name": "O Capitão Volteio",
+     "scale": 1,
+     "outfit": {
+      "color": "2d5a8c",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.24,
+        0.03,
+        0.06
+       ],
+       "at": [
+        0.06,
+        0,
+        0.06
+       ],
+       "color": "d7dde2",
+       "rot": [
+        0,
+        35,
+        0
+       ],
+       "glow": 0.3
+      },
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.24,
+        0.03,
+        0.06
+       ],
+       "at": [
+        -0.06,
+        0,
+        0.06
+       ],
+       "color": "d7dde2",
+       "rot": [
+        0,
+        -35,
+        0
+       ],
+       "glow": 0.3
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.06,
+        0.4,
+        0.03
+       ],
+       "at": [
+        0,
+        0,
+        0.11
+       ],
+       "color": "e8eef2",
+       "rot": [
+        0,
+        0,
+        35
+       ]
+      }
+     ]
+    },
+    {
+     "id": "roupa-luva-de-ouro",
+     "name": "A Patinadora Dourada",
+     "scale": 1,
+     "outfit": {
+      "color": "d8a62a",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.13,
+        0.09,
+        0.13
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "ffd55a",
+       "glow": 1.4
+      },
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.3,
+        0.03,
+        0.24
+       ],
+       "at": [
+        0,
+        -0.06,
+        0
+       ],
+       "color": "fff0b0",
+       "glow": 0.6
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.05,
+        0.05
+       ],
+       "at": [
+        0,
+        0.03,
+        0.1
+       ],
+       "color": "ffe9a0",
+       "glow": 0.4
+      }
+     ]
+    },
+    {
+     "id": "roupa-luvas-de-ima",
+     "name": "A Fúcsia",
+     "scale": 1,
+     "outfit": {
+      "color": "8a2a6a",
+      "glow": 0.1
+     },
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.14,
+        0.07,
+        0.14
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "ff5ac8",
+       "glow": 1.6,
+       "mirror": true
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.34,
+        0.56,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.04,
+        -0.1
+       ],
+       "color": "4a1a3c"
+      },
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.14,
+        0.03,
+        0.14
+       ],
+       "at": [
+        0,
+        0.09,
+        0.11
+       ],
+       "color": "ff5ac8",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 1.2
+      }
+     ]
+    },
+    {
+     "id": "traje-do-lampejo",
+     "name": "Traje do Lampejo",
+     "scale": 1,
+     "outfit": {
+      "color": "a3161c",
+      "glow": 0.1
+     },
+     "eyes": "ffe9a0",
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.15,
+        0.03,
+        0.15
+       ],
+       "at": [
+        0,
+        0.09,
+        0.105
+       ],
+       "color": "fff6e0",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 0.5
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        0.012,
+        0.115,
+        0.125
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        -0.012,
+        0.06,
+        0.125
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.23,
+        0.11,
+        0.2
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "a3161c"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        0.13,
+        0.07,
+        0
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        -62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        -0.13,
+        0.07,
+        0
+       ],
+       "color": "ffd23a",
+       "rot": [
+        0,
+        0,
+        62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.035,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "ffd23a",
+       "glow": 0.6
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.2
+       ],
+       "at": [
+        0,
+        0.05,
+        0
+       ],
+       "color": "ffd23a",
+       "glow": 0.4,
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "ffd23a",
+       "glow": 0.5,
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "traje-avesso",
+     "name": "Traje do Lampejo Avesso",
+     "scale": 1,
+     "outfit": {
+      "color": "e0b41c",
+      "glow": 0.1
+     },
+     "eyes": "ff2a1a",
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.15,
+        0.03,
+        0.15
+       ],
+       "at": [
+        0,
+        0.09,
+        0.105
+       ],
+       "color": "fff6e0",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 0.5
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        0.012,
+        0.115,
+        0.125
+       ],
+       "color": "b0121a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        -0.012,
+        0.06,
+        0.125
+       ],
+       "color": "b0121a",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.23,
+        0.11,
+        0.2
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "e0b41c"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        0.13,
+        0.07,
+        0
+       ],
+       "color": "b0121a",
+       "rot": [
+        0,
+        0,
+        -62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        -0.13,
+        0.07,
+        0
+       ],
+       "color": "b0121a",
+       "rot": [
+        0,
+        0,
+        62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.035,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "b0121a",
+       "glow": 0.6
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.2
+       ],
+       "at": [
+        0,
+        0.05,
+        0
+       ],
+       "color": "b0121a",
+       "glow": 0.4,
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "b0121a",
+       "glow": 0.5,
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "traje-do-lampejinho",
+     "name": "Traje do Lampejinho",
+     "scale": 1,
+     "outfit": {
+      "color": "e8c02a",
+      "glow": 0.1
+     },
+     "eyes": "fff0c0",
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.15,
+        0.03,
+        0.15
+       ],
+       "at": [
+        0,
+        0.09,
+        0.105
+       ],
+       "color": "fff6e0",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 0.5
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        0.012,
+        0.115,
+        0.125
+       ],
+       "color": "c8231c",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        -0.012,
+        0.06,
+        0.125
+       ],
+       "color": "c8231c",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.23,
+        0.11,
+        0.2
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "e8c02a"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        0.13,
+        0.07,
+        0
+       ],
+       "color": "c8231c",
+       "rot": [
+        0,
+        0,
+        -62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        -0.13,
+        0.07,
+        0
+       ],
+       "color": "c8231c",
+       "rot": [
+        0,
+        0,
+        62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.035,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "c8231c",
+       "glow": 0.6
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.2
+       ],
+       "at": [
+        0,
+        0.05,
+        0
+       ],
+       "color": "c8231c",
+       "glow": 0.4,
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "c8231c",
+       "glow": 0.5,
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "raio-inteiro",
+     "name": "Corpo de raio",
+     "scale": 1,
+     "outfit": {
+      "color": "c8281c",
+      "glow": 0.8
+     },
+     "eyes": "ffffff",
+     "glow": {
+      "color": "ffd94a",
+      "strength": 1.4
+     },
+     "auraId": "raio-inteiro-aura",
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.15,
+        0.03,
+        0.15
+       ],
+       "at": [
+        0,
+        0.09,
+        0.105
+       ],
+       "color": "fff6e0",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 0.5
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        0.012,
+        0.115,
+        0.125
+       ],
+       "color": "fff3a0",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.09,
+        0.02
+       ],
+       "at": [
+        -0.012,
+        0.06,
+        0.125
+       ],
+       "color": "fff3a0",
+       "rot": [
+        0,
+        0,
+        -28
+       ],
+       "glow": 1.4
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.23,
+        0.11,
+        0.2
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "c8281c"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        0.13,
+        0.07,
+        0
+       ],
+       "color": "fff3a0",
+       "rot": [
+        0,
+        0,
+        -62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        -0.13,
+        0.07,
+        0
+       ],
+       "color": "fff3a0",
+       "rot": [
+        0,
+        0,
+        62
+       ],
+       "glow": 0.7
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.035,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "fff3a0",
+       "glow": 0.6
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.2
+       ],
+       "at": [
+        0,
+        0.05,
+        0
+       ],
+       "color": "fff3a0",
+       "glow": 0.4,
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "fff3a0",
+       "glow": 0.5,
+       "mirror": true
+      }
+     ]
+    }
+   ],
+   "runs": [
+    {
+     "id": "risca-do-lampejo",
+     "form": "arc",
+     "colors": [
+      "ffd94a",
+      "ff5a1f",
+      "fffbe0"
+     ],
+     "width": 0.06,
+     "jag": 0.85,
+     "discharge": 0.95,
+     "lastsS": 0.8,
+     "light": 3,
+     "bands": 7
+    },
+    {
+     "id": "risca-rubra",
+     "form": "arc",
+     "colors": [
+      "ff2a1a",
+      "7a0a10",
+      "ffd0c0"
+     ],
+     "width": 0.06,
+     "jag": 1,
+     "discharge": 0.95,
+     "lastsS": 0.8,
+     "light": 3,
+     "bands": 7
+    },
+    {
+     "id": "risca-clara",
+     "form": "arc",
+     "colors": [
+      "fff08a",
+      "ffffff",
+      "ff8a3a"
+     ],
+     "width": 0.06,
+     "jag": 0.85,
+     "discharge": 0.95,
+     "lastsS": 0.6,
+     "light": 3,
+     "bands": 5
+    }
+   ],
+   "films": [
+    {
+     "id": "a-noite-do-raio",
+     "title": "A noite do raio",
+     "order": 0,
+     "power": "pe-de-raio",
+     "shots": [
+      {
+       "seconds": 7,
+       "text": "Ele tinha onze anos na noite em que dois riscos de luz correram em volta da sala.",
+       "fade": 1,
+       "sky": {
+        "top": "05060c",
+        "low": "0a0d16",
+        "stars": 0
+       },
+       "light": {
+        "color": "9fb6e0",
+        "energy": 0.7,
+        "from": [
+         2,
+         6,
+         4
+        ],
+        "ambient": 0.35
+       },
+       "camera": {
+        "from": [
+         0,
+         2.1,
+         6.4
+        ],
+        "to": [
+         1.6,
+         1.9,
+         5.2
+        ],
+        "look": [
+         0,
+         1.1,
+         -1
+        ],
+        "lookTo": [
+         0,
+         1.1,
+         -1
+        ],
+        "fov": 56,
+        "shake": 0.25
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          30,
+          0.1,
+          30
+         ],
+         "color": "6b4a36"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2,
+          -5
+         ],
+         "size": [
+          14,
+          4,
+          0.2
+         ],
+         "color": "c8bfa6"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -6,
+          2,
+          0
+         ],
+         "size": [
+          0.2,
+          4,
+          12
+         ],
+         "color": "bdb398"
+        },
+        {
+         "shape": "box",
+         "at": [
+          6,
+          2,
+          0
+         ],
+         "size": [
+          0.2,
+          4,
+          12
+         ],
+         "color": "bdb398"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.4,
+          0.5,
+          -3.6
+         ],
+         "size": [
+          2.6,
+          1,
+          1
+         ],
+         "color": "6a3f38"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.6,
+          1.4,
+          -4.6
+         ],
+         "size": [
+          2,
+          2.8,
+          0.5
+         ],
+         "color": "5a3c28"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.1,
+          -4.85
+         ],
+         "size": [
+          1.7,
+          1.5,
+          0.06
+         ],
+         "color": "1c2a48",
+         "glow": 0.3
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          1.1,
+          -0.6
+         ],
+         "size": [
+          6.4,
+          0.35,
+          6.4
+         ],
+         "color": "ffd23a",
+         "glow": 3,
+         "turn": [
+          0,
+          720,
+          0
+         ],
+         "rot": [
+          6,
+          0,
+          3
+         ]
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          1.5,
+          -0.6
+         ],
+         "size": [
+          7,
+          0.3,
+          7
+         ],
+         "color": "ff3020",
+         "glow": 3,
+         "turn": [
+          0,
+          -820,
+          0
+         ],
+         "rot": [
+          -5,
+          0,
+          4
+         ]
+        },
+        {
+         "shape": "box",
+         "at": [
+          1,
+          1.3,
+          0
+         ],
+         "size": [
+          0.12,
+          0.08,
+          0.16
+         ],
+         "color": "e8e0d0",
+         "turn": [
+          90,
+          200,
+          40
+         ],
+         "copies": {
+          "count": 30,
+          "area": [
+           3.4,
+           1.1,
+           2.4
+          ],
+          "clear": 1.6,
+          "vary": 0.6,
+          "seed": 5
+         }
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0.5,
+          0,
+          -0.7
+         ],
+         "age": 38,
+         "pose": "hold",
+         "sex": "Female",
+         "hair": "8a3a1c",
+         "top": "d8c8b0",
+         "dress": true
+        },
+        {
+         "at": [
+          -0.35,
+          0,
+          -0.3
+         ],
+         "age": 11,
+         "pose": "stand",
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "3a5a9a",
+         "yaw": 10
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "De manhã, a mãe dele não estava mais lá. Ninguém acreditou no que ele viu.",
+       "sky": {
+        "top": "8fa4bb",
+        "low": "d8cbb8",
+        "stars": 0
+       },
+       "light": {
+        "color": "ffe2c0",
+        "energy": 1.1,
+        "from": [
+         6,
+         5,
+         4
+        ],
+        "ambient": 0.7
+       },
+       "fog": 0.006,
+       "camera": {
+        "from": [
+         3.4,
+         1.7,
+         6.2
+        ],
+        "to": [
+         2.2,
+         1.6,
+         5.2
+        ],
+        "look": [
+         0,
+         1,
+         0
+        ],
+        "lookTo": [
+         0,
+         1,
+         0
+        ],
+        "fov": 50
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          90,
+          0.1,
+          90
+         ],
+         "color": "5f7a48"
+        },
+        {
+         "shape": "model",
+         "at": [
+          -7,
+          0,
+          -12
+         ],
+         "size": [
+          1,
+          1,
+          1
+         ],
+         "color": "d9d2c0",
+         "model": "cottage"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.02,
+          3
+         ],
+         "size": [
+          60,
+          0.05,
+          5
+         ],
+         "color": "3a3c40"
+        },
+        {
+         "shape": "box",
+         "at": [
+          5.4,
+          0.75,
+          -2
+         ],
+         "size": [
+          2,
+          0.9,
+          4.4
+         ],
+         "color": "1d2530"
+        },
+        {
+         "shape": "box",
+         "at": [
+          5.4,
+          1.45,
+          -2.1
+         ],
+         "size": [
+          1.8,
+          0.6,
+          2.2
+         ],
+         "color": "9fb6c8"
+        },
+        {
+         "shape": "box",
+         "at": [
+          5.4,
+          1.85,
+          -2
+         ],
+         "size": [
+          1.1,
+          0.16,
+          0.4
+         ],
+         "color": "3a6aff",
+         "glow": 2.4
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0,
+          0,
+          0
+         ],
+         "age": 11,
+         "pose": "stand",
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "3a5a9a",
+         "yaw": 20
+        },
+        {
+         "at": [
+          0.7,
+          0,
+          -0.25
+         ],
+         "age": 43,
+         "pose": "stand",
+         "sex": "Male",
+         "skin": "6b4630",
+         "hair": "8a8a88",
+         "top": "5a4636",
+         "pants": "2f2c2a"
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Treze anos depois, um laboratório ligou a maior máquina do mundo.",
+       "sky": {
+        "top": "070b18",
+        "low": "2a3350",
+        "stars": 0.6
+       },
+       "light": {
+        "color": "a9c4f0",
+        "energy": 0.9,
+        "from": [
+         -6,
+         9,
+         5
+        ],
+        "ambient": 0.5
+       },
+       "fog": 0.002,
+       "camera": {
+        "from": [
+         -34,
+         26,
+         40
+        ],
+        "to": [
+         4,
+         20,
+         18
+        ],
+        "look": [
+         14,
+         10,
+         -50
+        ],
+        "lookTo": [
+         24,
+         9,
+         -48
+        ],
+        "fov": 52
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.5,
+          -60
+         ],
+         "size": [
+          400,
+          1,
+          260
+         ],
+         "color": "20252c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          22,
+          -95
+         ],
+         "size": [
+          9,
+          44,
+          9
+         ],
+         "color": "39424e",
+         "skin": "windows",
+         "second": "ffdf9a",
+         "copies": {
+          "count": 90,
+          "area": [
+           120,
+           0,
+           45
+          ],
+          "clear": 10,
+          "vary": 0.6,
+          "seed": 3
+         }
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          -30,
+          34,
+          -80
+         ],
+         "size": [
+          9,
+          68,
+          9
+         ],
+         "color": "44505e",
+         "skin": "windows",
+         "second": "bfe8ff"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          26,
+          4,
+          -46
+         ],
+         "size": [
+          34,
+          8,
+          34
+         ],
+         "color": "8a949e",
+         "skin": "metal",
+         "second": "5a636c"
+        },
+        {
+         "shape": "ring",
+         "at": [
+          26,
+          9,
+          -46
+         ],
+         "size": [
+          40,
+          6,
+          40
+         ],
+         "color": "c9d3da",
+         "skin": "metal",
+         "second": "7a8790"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          14,
+          16,
+          -50
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          38,
+          16,
+          -50
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          26,
+          16,
+          -62
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Chovia. Meia cidade foi ver.",
+       "sky": {
+        "top": "10141f",
+        "low": "2c3546",
+        "stars": 0
+       },
+       "light": {
+        "color": "ffe7bf",
+        "energy": 1.2,
+        "from": [
+         0,
+         6,
+         4
+        ],
+        "ambient": 0.45
+       },
+       "fog": 0.01,
+       "camera": {
+        "from": [
+         0,
+         1.9,
+         8.6
+        ],
+        "to": [
+         0,
+         2.1,
+         6.4
+        ],
+        "look": [
+         0,
+         1.6,
+         -3
+        ],
+        "lookTo": [
+         0,
+         1.6,
+         -3
+        ],
+        "fov": 50
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          80,
+          0.1,
+          80
+         ],
+         "color": "2c3138"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.4,
+          -4
+         ],
+         "size": [
+          7,
+          0.8,
+          3
+         ],
+         "color": "5a636c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          3.6,
+          -5.6
+         ],
+         "size": [
+          9,
+          5,
+          0.3
+         ],
+         "color": "c9d3da",
+         "skin": "metal",
+         "second": "8a949e"
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          4,
+          -5.4
+         ],
+         "size": [
+          3,
+          0.3,
+          3
+         ],
+         "color": "8fe3ff",
+         "rot": [
+          90,
+          0,
+          0
+         ],
+         "glow": 1.6
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          1.4,
+          -3
+         ],
+         "size": [
+          0.6,
+          1.1,
+          0.4
+         ],
+         "color": "2a3036"
+        },
+        {
+         "shape": "dome",
+         "at": [
+          0,
+          1.95,
+          1.5
+         ],
+         "size": [
+          1.1,
+          0.35,
+          1.1
+         ],
+         "color": "20262e",
+         "copies": {
+          "count": 16,
+          "area": [
+           5,
+           0,
+           1.6
+          ],
+          "clear": 0.6,
+          "vary": 0.2,
+          "seed": 8
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "bcd0e4",
+         "alpha": 0.5,
+         "copies": {
+          "count": 300,
+          "area": [
+           8,
+           4,
+           6
+          ],
+          "vary": 0.4,
+          "seed": 2
+         }
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0,
+          0.8,
+          -3.7
+         ],
+         "age": 38,
+         "pose": "point",
+         "sex": "Male",
+         "skin": "d9b494",
+         "hair": "2a2420",
+         "top": "15171b",
+         "pants": "15171b"
+        },
+        {
+         "at": [
+          -3.2,
+          0,
+          1.6
+         ],
+         "age": 30,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Female"
+        },
+        {
+         "at": [
+          -1.7,
+          0,
+          2.1
+         ],
+         "age": 44,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Male"
+        },
+        {
+         "at": [
+          -0.2,
+          0,
+          1.5
+         ],
+         "age": 26,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Female"
+        },
+        {
+         "at": [
+          1.4,
+          0,
+          2.2
+         ],
+         "age": 35,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Male"
+        },
+        {
+         "at": [
+          2.9,
+          0,
+          1.6
+         ],
+         "age": 61,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Female"
+        },
+        {
+         "at": [
+          4.2,
+          0,
+          2.3
+         ],
+         "age": 22,
+         "pose": "stand",
+         "yaw": 180,
+         "sex": "Male"
+        }
+       ]
+      },
+      {
+       "seconds": 5,
+       "text": "Às onze e meia, ela não parou mais de acelerar.",
+       "sky": {
+        "top": "04060a",
+        "low": "0a1018",
+        "stars": 0
+       },
+       "light": {
+        "color": "9fd8ff",
+        "energy": 0.8,
+        "from": [
+         0,
+         8,
+         2
+        ],
+        "ambient": 0.4
+       },
+       "camera": {
+        "from": [
+         0,
+         2.6,
+         13
+        ],
+        "to": [
+         0,
+         2.4,
+         8
+        ],
+        "look": [
+         0,
+         3,
+         -6
+        ],
+        "lookTo": [
+         0,
+         3,
+         -6
+        ],
+        "fov": 62,
+        "shake": 0.5
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          70,
+          0.1,
+          70
+         ],
+         "color": "2a3038"
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          3.4,
+          -6
+         ],
+         "size": [
+          11,
+          2.4,
+          11
+         ],
+         "color": "7d8a95",
+         "skin": "metal",
+         "second": "3a444c",
+         "rot": [
+          90,
+          0,
+          0
+         ]
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          3.4,
+          -5
+         ],
+         "size": [
+          9,
+          0.5,
+          9
+         ],
+         "color": "8fe3ff",
+         "rot": [
+          90,
+          0,
+          0
+         ],
+         "glow": 3,
+         "turn": [
+          0,
+          0,
+          900
+         ]
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          3.4,
+          -4.6
+         ],
+         "size": [
+          7,
+          0.35,
+          7
+         ],
+         "color": "ffb04a",
+         "rot": [
+          90,
+          0,
+          0
+         ],
+         "glow": 3,
+         "turn": [
+          0,
+          0,
+          -1100
+         ]
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          3.4,
+          -6
+         ],
+         "size": [
+          1,
+          1,
+          1
+         ],
+         "color": "fff3c0",
+         "glow": 4,
+         "grow": [
+          5.5,
+          5.5,
+          5.5
+         ]
+        },
+        {
+         "shape": "box",
+         "at": [
+          -6.4,
+          1,
+          -1
+         ],
+         "size": [
+          2.4,
+          1,
+          0.9
+         ],
+         "color": "39434c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -6.4,
+          1.7,
+          -1.2
+         ],
+         "size": [
+          2,
+          0.7,
+          0.1
+         ],
+         "color": "ff4a3a",
+         "glow": 1.6
+        },
+        {
+         "shape": "box",
+         "at": [
+          6.4,
+          1,
+          -1
+         ],
+         "size": [
+          2.4,
+          1,
+          0.9
+         ],
+         "color": "39434c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          6.4,
+          1.7,
+          -1.2
+         ],
+         "size": [
+          2,
+          0.7,
+          0.1
+         ],
+         "color": "ff4a3a",
+         "glow": 1.6
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          -5.4,
+          0,
+          0.4
+         ],
+         "age": 31,
+         "pose": "run",
+         "sex": "Female",
+         "to": [
+          -9,
+          0,
+          4
+         ]
+        },
+        {
+         "at": [
+          5.2,
+          0,
+          0.5
+         ],
+         "age": 28,
+         "pose": "run",
+         "sex": "Male",
+         "to": [
+          9,
+          0,
+          4
+         ]
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "A onda passou pela cidade inteira e subiu até a tempestade.",
+       "flash": 0.5,
+       "sky": {
+        "top": "120c10",
+        "low": "6a3a20",
+        "stars": 0
+       },
+       "light": {
+        "color": "ffcf7a",
+        "energy": 1.8,
+        "from": [
+         2,
+         8,
+         -4
+        ],
+        "ambient": 0.5
+       },
+       "fog": 0.003,
+       "camera": {
+        "from": [
+         -20,
+         34,
+         46
+        ],
+        "to": [
+         -24,
+         38,
+         56
+        ],
+        "look": [
+         22,
+         12,
+         -46
+        ],
+        "lookTo": [
+         22,
+         12,
+         -46
+        ],
+        "fov": 58,
+        "shake": 0.7
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.5,
+          -60
+         ],
+         "size": [
+          400,
+          1,
+          260
+         ],
+         "color": "20252c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          22,
+          -95
+         ],
+         "size": [
+          9,
+          44,
+          9
+         ],
+         "color": "39424e",
+         "skin": "windows",
+         "second": "ffdf9a",
+         "copies": {
+          "count": 90,
+          "area": [
+           120,
+           0,
+           45
+          ],
+          "clear": 10,
+          "vary": 0.6,
+          "seed": 3
+         }
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          -30,
+          34,
+          -80
+         ],
+         "size": [
+          9,
+          68,
+          9
+         ],
+         "color": "44505e",
+         "skin": "windows",
+         "second": "bfe8ff"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          26,
+          4,
+          -46
+         ],
+         "size": [
+          34,
+          8,
+          34
+         ],
+         "color": "8a949e",
+         "skin": "metal",
+         "second": "5a636c"
+        },
+        {
+         "shape": "ring",
+         "at": [
+          26,
+          9,
+          -46
+         ],
+         "size": [
+          40,
+          6,
+          40
+         ],
+         "color": "c9d3da",
+         "skin": "metal",
+         "second": "7a8790"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          14,
+          16,
+          -50
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          38,
+          16,
+          -50
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          26,
+          16,
+          -62
+         ],
+         "size": [
+          3,
+          32,
+          3
+         ],
+         "color": "9aa5ae"
+        },
+        {
+         "shape": "dome",
+         "at": [
+          26,
+          4,
+          -46
+         ],
+         "size": [
+          10,
+          8,
+          10
+         ],
+         "color": "ffb04a",
+         "glow": 2.4,
+         "alpha": 0.55,
+         "fadeTo": 0.04,
+         "grow": [
+          260,
+          120,
+          260
+         ]
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          26,
+          60,
+          -46
+         ],
+         "size": [
+          3,
+          120,
+          3
+         ],
+         "color": "fff0c0",
+         "glow": 4,
+         "alpha": 0.9,
+         "fadeTo": 0.2
+        }
+       ]
+      },
+      {
+       "seconds": 7,
+       "text": "O raio entrou pela claraboia do laboratório da polícia. Ele estava embaixo dela.",
+       "flash": 4.2,
+       "sky": {
+        "top": "0a0d18",
+        "low": "1a2030",
+        "stars": 0
+       },
+       "light": {
+        "color": "bcd0ff",
+        "energy": 0.8,
+        "from": [
+         0,
+         8,
+         1
+        ],
+        "ambient": 0.4
+       },
+       "camera": {
+        "from": [
+         3.8,
+         1.5,
+         6.4
+        ],
+        "to": [
+         2.4,
+         1.7,
+         4.6
+        ],
+        "look": [
+         0,
+         1.5,
+         -1
+        ],
+        "lookTo": [
+         0,
+         1.9,
+         -1
+        ],
+        "fov": 54,
+        "shake": 0.3
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          40,
+          0.1,
+          40
+         ],
+         "color": "4c5258"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.5,
+          -4
+         ],
+         "size": [
+          16,
+          5,
+          0.2
+         ],
+         "color": "6a6f74"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          1.7,
+          -3.6
+         ],
+         "size": [
+          7,
+          0.1,
+          0.6
+         ],
+         "color": "8a7a60"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.6,
+          -3.6
+         ],
+         "size": [
+          7,
+          0.1,
+          0.6
+         ],
+         "color": "8a7a60"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          0,
+          2,
+          -3.6
+         ],
+         "size": [
+          0.22,
+          0.5,
+          0.22
+         ],
+         "color": "6fd0ff",
+         "glow": 0.9,
+         "copies": {
+          "count": 22,
+          "area": [
+           3.2,
+           0,
+           0.15
+          ],
+          "vary": 0.4,
+          "seed": 6
+         }
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          0,
+          2.9,
+          -3.6
+         ],
+         "size": [
+          0.22,
+          0.5,
+          0.22
+         ],
+         "color": "8aff9a",
+         "glow": 0.8,
+         "copies": {
+          "count": 20,
+          "area": [
+           3.2,
+           0,
+           0.15
+          ],
+          "vary": 0.4,
+          "seed": 7
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.6,
+          0.9,
+          -0.5
+         ],
+         "size": [
+          2.2,
+          0.1,
+          1.1
+         ],
+         "color": "9aa3aa"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0.1,
+          4.1,
+          -0.9
+         ],
+         "size": [
+          0.14,
+          3,
+          0.14
+         ],
+         "color": "fff6b0",
+         "glow": 5,
+         "from": 4.1,
+         "until": 4.5,
+         "rot": [
+          0,
+          0,
+          12
+         ]
+        },
+        {
+         "shape": "box",
+         "at": [
+          -0.15,
+          2.2,
+          -0.9
+         ],
+         "size": [
+          0.12,
+          1.7,
+          0.12
+         ],
+         "color": "fff6b0",
+         "glow": 5,
+         "from": 4.1,
+         "until": 4.5,
+         "rot": [
+          0,
+          0,
+          -16
+         ]
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          1.4,
+          -1
+         ],
+         "size": [
+          0.6,
+          0.6,
+          0.6
+         ],
+         "color": "ffe24a",
+         "glow": 3,
+         "grow": [
+          4,
+          4,
+          4
+         ],
+         "alpha": 0.8,
+         "fadeTo": 0,
+         "from": 4.1,
+         "until": 5.6
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0,
+          0,
+          -1
+         ],
+         "age": 24,
+         "pose": "point",
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "4a5a6a",
+         "pants": "33363c",
+         "cut": "short"
+        }
+       ],
+       "fx": [
+        {
+         "effect": "raio-voa",
+         "at": [
+          0,
+          6,
+          -1
+         ],
+         "to": [
+          0,
+          1.2,
+          -1
+         ],
+         "t": 4.1
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Dormiu nove meses. Alguém vinha todos os dias ler para ele.",
+       "sky": {
+        "top": "9fb2c4",
+        "low": "dfe6ea",
+        "stars": 0
+       },
+       "light": {
+        "color": "fff2dc",
+        "energy": 1.1,
+        "from": [
+         -5,
+         6,
+         4
+        ],
+        "ambient": 0.8
+       },
+       "camera": {
+        "from": [
+         3,
+         1.7,
+         2.6
+        ],
+        "to": [
+         2.2,
+         1.5,
+         1.8
+        ],
+        "look": [
+         0,
+         0.8,
+         -1
+        ],
+        "lookTo": [
+         0,
+         0.8,
+         -1
+        ],
+        "fov": 50
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.755,
+          -1.78
+         ],
+         "size": [
+          0.56,
+          0.08,
+          0.36
+         ],
+         "color": "ffffff"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -1.1,
+          0.42,
+          -0.3
+         ],
+         "size": [
+          0.46,
+          0.05,
+          0.46
+         ],
+         "rot": [
+          0,
+          60,
+          0
+         ],
+         "color": "5b7f8c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -1.1,
+          0.2,
+          -0.3
+         ],
+         "size": [
+          0.4,
+          0.4,
+          0.4
+         ],
+         "rot": [
+          0,
+          60,
+          0
+         ],
+         "color": "aab3b9"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          40,
+          0.1,
+          40
+         ],
+         "color": "cfd6da"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.4,
+          -6
+         ],
+         "size": [
+          24,
+          5,
+          0.2
+         ],
+         "color": "dfe6ea"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.55,
+          -1
+         ],
+         "size": [
+          1.1,
+          0.35,
+          2.3
+         ],
+         "color": "f2f5f7"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.25,
+          -1
+         ],
+         "size": [
+          1,
+          0.3,
+          2.2
+         ],
+         "color": "8d979e"
+        },
+        {
+         "shape": "box",
+         "at": [
+          1.5,
+          1.1,
+          -2
+         ],
+         "size": [
+          0.7,
+          0.6,
+          0.3
+         ],
+         "color": "2a3138"
+        },
+        {
+         "shape": "box",
+         "at": [
+          1.5,
+          1.15,
+          -1.83
+         ],
+         "size": [
+          0.58,
+          0.44,
+          0.02
+         ],
+         "color": "39e08a",
+         "glow": 1.2
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          -1.3,
+          1.1,
+          -2
+         ],
+         "size": [
+          0.05,
+          2.2,
+          0.05
+         ],
+         "color": "aab3b9"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          -1.3,
+          2.1,
+          -2
+         ],
+         "size": [
+          0.2,
+          0.34,
+          0.2
+         ],
+         "color": "dff3ff"
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0,
+          0.74,
+          -1
+         ],
+         "age": 24,
+         "pose": "lie",
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "4a5a6a",
+         "pants": "33363c",
+         "cut": "short"
+        },
+        {
+         "at": [
+          -1.1,
+          0,
+          -0.3
+         ],
+         "age": 25,
+         "pose": "sit",
+         "sex": "Female",
+         "skin": "7a4f36",
+         "hair": "1c1412",
+         "top": "8a3a4a",
+         "cut": "long",
+         "yaw": 60
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Quando acordou, o mundo andava devagar.",
+       "sky": {
+        "top": "a8b8c8",
+        "low": "e4e8ea",
+        "stars": 0
+       },
+       "light": {
+        "color": "fff6e0",
+        "energy": 1.2,
+        "from": [
+         4,
+         7,
+         5
+        ],
+        "ambient": 0.8
+       },
+       "camera": {
+        "from": [
+         -2.8,
+         1.6,
+         3.6
+        ],
+        "to": [
+         -1.2,
+         1.5,
+         3
+        ],
+        "look": [
+         0.2,
+         1.2,
+         -0.6
+        ],
+        "lookTo": [
+         0.2,
+         1.2,
+         -0.6
+        ],
+        "fov": 50
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          40,
+          0.1,
+          40
+         ],
+         "color": "cfd6da"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.4,
+          -6
+         ],
+         "size": [
+          24,
+          5,
+          0.2
+         ],
+         "color": "dfe6ea"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.55,
+          -1
+         ],
+         "size": [
+          1.1,
+          0.35,
+          2.3
+         ],
+         "color": "f2f5f7"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.25,
+          -1
+         ],
+         "size": [
+          1,
+          0.3,
+          2.2
+         ],
+         "color": "8d979e"
+        },
+        {
+         "shape": "box",
+         "at": [
+          1.5,
+          1.1,
+          -2
+         ],
+         "size": [
+          0.7,
+          0.6,
+          0.3
+         ],
+         "color": "2a3138"
+        },
+        {
+         "shape": "box",
+         "at": [
+          1.5,
+          1.15,
+          -1.83
+         ],
+         "size": [
+          0.58,
+          0.44,
+          0.02
+         ],
+         "color": "39e08a",
+         "glow": 1.2
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          -1.3,
+          1.1,
+          -2
+         ],
+         "size": [
+          0.05,
+          2.2,
+          0.05
+         ],
+         "color": "aab3b9"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          -1.3,
+          2.1,
+          -2
+         ],
+         "size": [
+          0.2,
+          0.34,
+          0.2
+         ],
+         "color": "dff3ff"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0.9,
+          1.5,
+          0.5
+         ],
+         "size": [
+          0.05,
+          0.07,
+          0.05
+         ],
+         "color": "bfe8ff",
+         "to": [
+          0.9,
+          1.38,
+          0.5
+         ],
+         "copies": {
+          "count": 60,
+          "area": [
+           1,
+           0.5,
+           0.6
+          ],
+          "vary": 0.5,
+          "seed": 11
+         }
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          1.3,
+          1.1,
+          0.5
+         ],
+         "size": [
+          0.14,
+          0.2,
+          0.14
+         ],
+         "color": "f0f4f6",
+         "rot": [
+          40,
+          0,
+          60
+         ],
+         "to": [
+          1.3,
+          1,
+          0.5
+         ],
+         "turn": [
+          0,
+          0,
+          6
+         ]
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          0,
+          0,
+          0.2
+         ],
+         "age": 24,
+         "pose": "stand",
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "4a5a6a",
+         "pants": "33363c",
+         "cut": "short"
+        },
+        {
+         "at": [
+          1.9,
+          0,
+          -0.4
+         ],
+         "age": 31,
+         "pose": "hold",
+         "sex": "Female",
+         "skin": "d9b494",
+         "hair": "3a2418",
+         "top": "f2f5f7",
+         "yaw": -60,
+         "cut": "long"
+        }
+       ]
+      },
+      {
+       "seconds": 7,
+       "text": "E então ele correu.",
+       "sky": {
+        "top": "3a6ab0",
+        "low": "ffc98a",
+        "stars": 0,
+        "sun": "ffd9a0",
+        "sunSize": 4,
+        "sunAt": [
+         0.3,
+         0.1,
+         -1
+        ]
+       },
+       "light": {
+        "color": "ffe0b0",
+        "energy": 1.6,
+        "from": [
+         4,
+         5,
+         -4
+        ],
+        "ambient": 0.6
+       },
+       "camera": {
+        "from": [
+         7,
+         1.3,
+         9
+        ],
+        "to": [
+         3,
+         1.6,
+         7
+        ],
+        "look": [
+         -8,
+         1,
+         -6
+        ],
+        "lookTo": [
+         6,
+         1,
+         -4
+        ],
+        "fov": 60,
+        "shake": 0.3
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          300,
+          0.1,
+          300
+         ],
+         "color": "4a4e54"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.02,
+          -4
+         ],
+         "size": [
+          240,
+          0.03,
+          0.3
+         ],
+         "color": "f0e6c0"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          10,
+          -90
+         ],
+         "size": [
+          9,
+          20,
+          9
+         ],
+         "color": "8d9cae",
+         "skin": "windows",
+         "second": "ffe7b0",
+         "copies": {
+          "count": 70,
+          "area": [
+           120,
+           0,
+           14
+          ],
+          "vary": 0.7,
+          "seed": 12
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          -46,
+          0.7,
+          -4
+         ],
+         "size": [
+          16,
+          0.07,
+          0.07
+         ],
+         "color": "ffd94a",
+         "to": [
+          46,
+          0.7,
+          -4
+         ],
+         "glow": 4
+        },
+        {
+         "shape": "box",
+         "at": [
+          -49,
+          0.98,
+          -4
+         ],
+         "size": [
+          16,
+          0.07,
+          0.07
+         ],
+         "color": "ff8a1f",
+         "to": [
+          43,
+          0.98,
+          -4
+         ],
+         "glow": 4
+        },
+        {
+         "shape": "box",
+         "at": [
+          -52,
+          1.26,
+          -4
+         ],
+         "size": [
+          16,
+          0.07,
+          0.07
+         ],
+         "color": "fff3a0",
+         "to": [
+          40,
+          1.26,
+          -4
+         ],
+         "glow": 4
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          -34,
+          0,
+          -4
+         ],
+         "age": 24,
+         "pose": "run",
+         "to": [
+          56,
+          0,
+          -4
+         ],
+         "yaw": 90,
+         "sex": "Male",
+         "skin": "d8a884",
+         "hair": "5a3a22",
+         "top": "a3161c",
+         "pants": "a3161c",
+         "cut": "short"
+        }
+       ]
+      },
+      {
+       "seconds": 7,
+       "text": "Mas a onda não tinha passado só por ele.",
+       "fade": 1.2,
+       "sky": {
+        "top": "08060c",
+        "low": "2a1420",
+        "stars": 0
+       },
+       "light": {
+        "color": "ff9a7a",
+        "energy": 0.8,
+        "from": [
+         0,
+         5,
+         -6
+        ],
+        "ambient": 0.35
+       },
+       "fog": 0.02,
+       "camera": {
+        "from": [
+         0,
+         1.2,
+         9
+        ],
+        "to": [
+         0,
+         1.5,
+         7
+        ],
+        "look": [
+         0,
+         1.5,
+         0
+        ],
+        "lookTo": [
+         0,
+         1.5,
+         0
+        ],
+        "fov": 52
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          60,
+          0.1,
+          60
+         ],
+         "color": "1c1e24"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -7,
+          5,
+          -3
+         ],
+         "size": [
+          5,
+          10,
+          16
+         ],
+         "color": "2a2428",
+         "skin": "windows",
+         "second": "6a3a2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          7,
+          5,
+          -3
+         ],
+         "size": [
+          5,
+          10,
+          16
+         ],
+         "color": "2a2428",
+         "skin": "windows",
+         "second": "6a3a2a"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          -1.55,
+          1.15,
+          0.5
+         ],
+         "size": [
+          0.18,
+          0.18,
+          0.18
+         ],
+         "color": "8fe3ff",
+         "glow": 3
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          1.55,
+          1.15,
+          0.5
+         ],
+         "size": [
+          0.18,
+          0.18,
+          0.18
+         ],
+         "color": "ff8a2a",
+         "glow": 3
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          2.9,
+          1.6,
+          0
+         ],
+         "size": [
+          0.16,
+          0.16,
+          0.16
+         ],
+         "color": "bfe8ff",
+         "glow": 2
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.9,
+          1.2,
+          0.2
+         ],
+         "size": [
+          0.4,
+          0.5,
+          0.03
+         ],
+         "color": "dff3ff",
+         "glow": 1
+        },
+        {
+         "shape": "ring",
+         "at": [
+          0,
+          1.5,
+          -9
+         ],
+         "size": [
+          5,
+          0.3,
+          5
+         ],
+         "color": "ff2a1a",
+         "rot": [
+          90,
+          0,
+          0
+         ],
+         "glow": 3,
+         "turn": [
+          0,
+          0,
+          900
+         ],
+         "from": 3.5
+        }
+       ],
+       "people": [
+        {
+         "at": [
+          -1.5,
+          0,
+          0
+         ],
+         "age": 42,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "27486b",
+         "pants": "20303f",
+         "hair": "9a9a98"
+        },
+        {
+         "at": [
+          1.5,
+          0,
+          0
+         ],
+         "age": 45,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "6a4a2c",
+         "pants": "2f2620",
+         "cut": "bald"
+        },
+        {
+         "at": [
+          -3,
+          0,
+          -0.4
+         ],
+         "age": 33,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "c0692a",
+         "pants": "3a2a20"
+        },
+        {
+         "at": [
+          3,
+          0,
+          -0.4
+         ],
+         "age": 38,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "2f6b45",
+         "pants": "1f3a2a"
+        },
+        {
+         "at": [
+          0,
+          0,
+          -0.6
+         ],
+         "age": 24,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "d9a51f",
+         "pants": "20242a"
+        },
+        {
+         "at": [
+          0,
+          0,
+          -8
+         ],
+         "age": 47,
+         "pose": "stand",
+         "sex": "Male",
+         "top": "e0b41c",
+         "pants": "e0b41c"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
