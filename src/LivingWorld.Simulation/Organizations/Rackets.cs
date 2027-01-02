@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -45,10 +46,10 @@ internal static class Rackets
     private static Npc? Free(WorldState world, long id) =>
         world.FindNpc(new NpcId(id)) is { IsAlive: true, IsAway: false } npc && world.Crime?.Holds(id) != true ? npc : null;
 
-    /// <summary>A família que manda na porta desta loja: a força (os soltos) contra a distância da casa do chefe. Nulo para loja de membro ou que vive do cofre da cidade.</summary>
+    /// <summary>A família que manda na porta desta loja: a força (os soltos) contra a distância da casa do chefe ou do negócio dela mais perto. Nulo para loja de membro e para lugar público.</summary>
     internal static Organization? Holder(WorldState world, IReadOnlyList<Organization> families, Workplace shop)
     {
-        if (shop.Owner is null && PublicPlace(world, shop)) return null;
+        if (PublicPlace(world, shop)) return null;
         Organization? best = null;
         double strongest = 0;
         foreach (var family in families)
@@ -57,35 +58,90 @@ internal static class Rackets
             if (shop.Owner is { } owner && family.Has(owner.Value)) return null;
             if (family.CurrentLeader is not { } boss || world.FindNpc(new NpcId(boss)) is not { } head) continue;
             var seat = head.Household is { } id && world.FindHousehold(id) is { } home ? home.Location : head.CurrentLocation;
-            double far = Math.Abs(seat.X - shop.Location.X) + Math.Abs(seat.Y - shop.Location.Y);
+            int far = Steps(seat, shop.Location);
+            foreach (var front in world.Workplaces) // o ponto da família também é dela: quem tem o bar manda na rua do bar
+                if (!front.Closed && front.City == shop.City && front.Owner is { } who && family.Has(who.Value)) far = Math.Min(far, Steps(front.Location, shop.Location));
             double force = family.Members.Count(m => Works(world, m.Npc) is not null) / (20.0 + far);
             if (force > strongest) (best, strongest) = (family, force);
         }
         return best;
     }
 
+    private static int Steps(CellCoord a, CellCoord b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
+
+    /// <summary>A cidade paga pelo serviço, ou algum tipo de família o declara poupado: a prefeitura, o presídio, o asilo.</summary>
     private static bool PublicPlace(WorldState world, Workplace shop) =>
-        world.ObjectCatalog?.Careers?.PublicServices?.Any(s => s.EmployerType == shop.LocationType.Id) == true;
+        world.OrganizationRules!.Types.Any(t => t.Racket?.Spares?.Contains(shop.LocationType.Id) == true) || world.ObjectCatalog?.Careers?.PublicServices?.Any(s => s.EmployerType == shop.LocationType.Id) == true;
 
     private static void Charge(WorldState world, TickContext ctx, Organization family, RacketRules rules, Workplace shop)
     {
-        if (rules.Spares?.Contains(shop.LocationType.Id) == true) return;
+        if (shop.TakenIn is not { } came)
+        {
+            shop.CountTakings(); // o primeiro mês só conta
+            return;
+        }
+        shop.CountTakings();
         long spare = shop.Treasury.Amount - Payroll.WorkingReserve(world, shop) - Careers.CareerWork.MonthOfWages(world, shop);
-        long due = (long)Math.Floor(spare * rules.ProtectionShare);
+        long due = (long)Math.Floor(Math.Min(spare, came * rules.ProtectionShare));
         if (spare < rules.MinTill || due <= 0) return;
         var rng = ctx.OneShot($"racket-{family.Id}-{shop.Id.Value}-{ctx.CurrentTick}");
         var crew = family.Members.Select(m => Works(world, m.Npc)).OfType<Npc>().Where(n => n.Id.Value != family.CurrentLeader).ToList();
         if (crew.Count == 0) return;
         var collector = crew[(int)(rng.NextDouble() * crew.Count)];
         var owner = shop.Owner is { } id && world.FindNpc(id) is { IsAlive: true } alive ? alive : null;
+        if (owner?.ControllerId is not null)
+        {
+            Players.LifeOfferActs.AskRacket(world, owner, collector, due, shop); // quem joga decide
+            return;
+        }
         // sem dono vivo, quem decide é o gerente: o risco é do patrão de fora, então a coragem é a média
         double fear = owner is null ? 0.5 : Math.Max(owner.Personality.RiskAversion / 100.0, PsycheMechanic.EmotionOf(world, owner, Emotion.Fear, ctx.CurrentTick));
         if (rng.NextDouble() >= rules.RefuseChance * (1 - fear))
         {
-            if (shop.TryDebitTreasury(new Money(due)).IsSuccess) family.Credit(new Money(due));
+            Pay(shop, family, due);
             return;
         }
         Smash(world, ctx, rules, shop, collector, owner, rng);
+    }
+
+    private static bool Pay(Workplace shop, Organization family, long due)
+    {
+        if (!shop.TryDebitTreasury(new Money(due)).IsSuccess) return false;
+        family.Credit(new Money(due));
+        return true;
+    }
+
+    private static (Organization Family, Workplace Shop)? Behind(WorldState world, long collector, long shop)
+    {
+        if (world.FindWorkplace(new WorkplaceId(shop)) is not { Closed: false } place || world.Organizations is not { } ledger) return null;
+        foreach (var family in ledger.Of(collector)) if (family.IsActive && Of(world, family) is not null) return (family, place);
+        return null;
+    }
+
+    /// <summary>O jogador pagou: o erro diz por que não deu.</summary>
+    internal static string? PlayerPays(WorldState world, long collector, long shop, long due) =>
+        Behind(world, collector, shop) is not { } behind ? "quem cobrava já não cobra" : Pay(behind.Shop, behind.Family, due) ? null : "o caixa da loja não tem isso agora";
+
+    /// <summary>O jogador recusou, ou deixou passar o prazo.</summary>
+    internal static void PlayerRefuses(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop)
+    {
+        if (Behind(world, collector.Id.Value, shop) is { } behind && collector.IsAlive)
+            Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, ctx.OneShot($"racket-refused-{collector.Id.Value}-{shop}-{ctx.CurrentTick}"));
+    }
+
+    /// <summary>O jogador foi à guarda. Anotaram: o caso anda com o nome de quem cobra, e a loja fica em paz. Não anotaram (<see cref="Heard"/>): a família soube, e quebra.</summary>
+    internal static bool PlayerReports(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop, long due)
+    {
+        if (!world.CrimeOn || Behind(world, collector.Id.Value, shop) is not { } behind) return false;
+        var rng = ctx.OneShot($"racket-report-{collector.Id.Value}-{shop}-{ctx.CurrentTick}");
+        var made = Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner.Id.Value, behind.Shop.Location, due, "moeda", Motive, caught: false, rng, victimKnows: true);
+        if (world.Crime!.Cases.Find(c => c.Id == made.CaseId) is { } crime && crime.Accused == collector.Id.Value && rng.NextDouble() < Heard(world, crime))
+        {
+            Justice.Complain(world, ctx, crime, owner, collector, rng);
+            return true;
+        }
+        Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, rng);
+        return false;
     }
 
     /// <summary>Recusou: quebram parte do que há na loja. Há vítima, há quem viu, e a queixa segue o caminho de qualquer crime.</summary>
@@ -157,7 +213,7 @@ internal static class Rackets
         if (Barred(world, rules, npc) is { } barred) return barred;
         if (world.DoubleLifeOf(npc.Id.Value) is not null) return null;
         long daily = 2 * Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
-        return !world.HasWork(npc) && npc.Wallet.Amount < daily * rules.RecruitWalletDays ? null : "Npc: não precisa disto";
+        return !world.HasWork(npc) && npc.Wallet.Amount < daily * rules.RecruitWalletDays && !world.Workplaces.Any(w => w.Owner == npc.Id && !w.Closed) ? null : "Npc: não precisa disto";
     }
 
     /// <summary>As organizações que o dado já traz prontas; erro com o caminho do campo, ou nulo.</summary>

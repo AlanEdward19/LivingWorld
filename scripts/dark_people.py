@@ -22,6 +22,8 @@ JOBS = {
     "quimica-goteira": ("corporacao", 213, "Química Ás de Espadas", [("Operador de tanque", "Operadora de tanque"), ("Químico", "Química"), ("Mestre de produção", "Mestra de produção")], 1.3),
     "asilo-goteira": ("corporacao", 214, "Asilo Arcano", [("Atendente do asilo", "Atendente do asilo"), ("Psiquiatra", "Psiquiatra"), ("Diretor do asilo", "Diretora do asilo")], 1.4),
     "presidio-goteira": ("seguranca-publica", 215, "Presídio Tranca Dupla", [("Carcereiro", "Carcereira"), ("Chefe de ala", "Chefe de ala"), ("Diretor do presídio", "Diretora do presídio")], 1.4),
+    "fundacao-goteira": ("escritorio", 271, "Fundação Uéine", [("Mordomo", "Governanta"), ("Secretário da fundação", "Secretária da fundação"), ("Presidente da fundação", "Presidente da fundação")], 1.5),
+    "diario-blefaven": ("redacao", 227, "Diário do Blefe", None, 1.2),
     "prefeitura-blefaven": ("escritorio", 220, "Prefeitura de Blefaven", None, 1.5), "policia-blefaven": ("seguranca-publica", 221, "Delegacia de Blefaven", None, 0),
     "mercado-blefaven": ("comercio", 222, "Mercado do Cais Velho", None, 0),
     "estaleiro-blefaven": ("corporacao", 223, "Estaleiro Blefaven", [("Soldador naval", "Soldadora naval"), ("Carpinteiro naval", "Carpinteira naval"), ("Mestre de estaleiro", "Mestra de estaleiro")], 1.3),
@@ -58,10 +60,10 @@ def couple(a, b, *children):
 
 GOOD = {"Altruism": 90, "Conscientiousness": 90, "RiskAversion": 20, "Loyalty": 88}
 MANSION = [  # na mansão, longe da cidade
-    person("Breno Uéine", M, 34, None, traits=GOOD | {"Extroversion": 30, "EmotionalStability": 62, "Openness": 70, "Agreeableness": 42}, look={"SkinTone": 24, "HairTone": 10, "HairCurl": 12, "Build": 62, "BodyFrame": 60},
+    person("Breno Uéine", M, 34, "fundacao-goteira", 2, traits=GOOD | {"Extroversion": 30, "EmotionalStability": 62, "Openness": 70, "Agreeableness": 42}, look={"SkinTone": 24, "HairTone": 10, "HairCurl": 12, "Build": 62, "BodyFrame": 60},
            Holds=["cinto-do-corujao?"]),
-    person("Alfredo Pena", M, 66, None, traits={"Loyalty": 96, "Conscientiousness": 94, "EmotionalStability": 90}, look={"SkinTone": 20, "HairTone": 80, "Build": 40}),
-    person("Tito Dracco", M, 15, None, traits=GOOD | {"Openness": 90, "Extroversion": 58}, look={"SkinTone": 26, "HairTone": 12, "Build": 42}, Holds=["cinto-do-tico-tico?"]),
+    person("Alfredo Pena", M, 66, "fundacao-goteira", 0, traits={"Loyalty": 96, "Conscientiousness": 94, "EmotionalStability": 90}, look={"SkinTone": 20, "HairTone": 80, "Build": 40}),
+    person("Tito Dracco", M, 18, "ueine-goteira", 0, traits=GOOD | {"Openness": 90, "Extroversion": 58}, look={"SkinTone": 26, "HairTone": 12, "Build": 42}, Holds=["cinto-do-tico-tico?"]),
 ]
 goteira = [
     [person("Jaime Jordão", M, 55, "policia-goteira", 2, {"Conscientiousness": 94, "Loyalty": 88, "Altruism": 82}, {"HairTone": 70}), person("Bárbara Jordão", F, 23, "prefeitura-goteira", 0, GOOD | {"Openness": 92}, {"HairTone": 46, "Build": 46}, Father=0, Holds=["cinto-da-corujinha?"])],
@@ -73,8 +75,11 @@ goteira = [
     [person("Jeremias Arcano", M, 58, "asilo-goteira", 2, {"Conscientiousness": 46, "Ambition": 76, "EmotionalStability": 40})],
     [person("Lúcio Raposo", M, 54, "ueine-goteira", 2, {"Conscientiousness": 92, "Openness": 88}, {"SkinTone": 74})],
     [person("Leila Tomaz", F, 61, "hospital-goteira", 3, {"Altruism": 96})],
+    # a imprensa: quem corre atrás do vulto de capa
+    [person("Viviane Valle", F, 31, "gazeta-goteira", 1, {"Openness": 90, "Extroversion": 82, "Ambition": 84, "Conscientiousness": 74, "RiskAversion": 22})],
+    [person("Alexandre Nocaute", M, 38, "gazeta-goteira", 0, {"Openness": 78, "Extroversion": 70, "Ambition": 76, "Agreeableness": 62, "RiskAversion": 30})],
     # os que já vivem de máscara
-    [rogue("João Ninguém", M, 42, "o Engraçadão", None, "flor-de-gas", {"EmotionalStability": 4, "Extroversion": 92, "Openness": 94, "Impulsivity": 90, "Altruism": 2}, {"SkinTone": 10, "HairTone": 52, "Build": 36})],
+    [rogue("João Ninguém", M, 42, "o Engraçadão", "quimica-goteira", "flor-de-gas", {"EmotionalStability": 4, "Extroversion": 92, "Openness": 94, "Impulsivity": 90, "Altruism": 2}, {"SkinTone": 10, "HairTone": 52, "Build": 36})],
     [rogue("Osvaldo Copa-Pote", M, 48, "o Pinguço", "salao-goteira", "guarda-chuva-de-tiro", {"Ambition": 94}, {"Build": 65, "BodyFrame": 36})],
     [rogue("Eduardo Nigmão", M, 35, "o Adivinha", "gazeta-goteira", "bengala-da-pergunta", {"Openness": 96, "Conscientiousness": 76})],
     [rogue("Celina Quilha", F, 30, "a Gatuna", "bar-goteira", "garras-da-gatuna", {"Altruism": 58, "Agreeableness": 46})],
@@ -82,7 +87,7 @@ goteira = [
     [rogue("Pamela Raiz", F, 33, "a Urtiga", "quimica-goteira", "sementes-da-urtiga", {"Openness": 90}, {"HairTone": 46})],
     [rogue("Valdir Jacarandá", M, 38, "o Jacaré", "docas-goteira", None, {"Agreeableness": 10, "Extroversion": 20}, {"Build": 65, "BodyFrame": 65}, Powers=["pele-de-jacare?"])],
     [rogue("Dorival Penha", M, 36, "o Quebra-Costas", "docas-goteira", "bomba-de-veneno", {"Conscientiousness": 86, "EmotionalStability": 70}, {"Build": 65, "BodyFrame": 65})],
-    [rogue("Razal Gulão", M, 63, "a Cabeça da Liga", None, "lamina-da-liga", {"Conscientiousness": 94, "EmotionalStability": 90, "Loyalty": 60}, {"HairTone": 74}), rogue("Tália Gulão", F, 31, "a Filha da Liga", None, None, {"Loyalty": 90, "Altruism": 50}, {"HairTone": 14}, Father=0)],
+    [rogue("Razal Gulão", M, 63, "a Cabeça da Liga", "quimica-goteira", "lamina-da-liga", {"Conscientiousness": 94, "EmotionalStability": 90, "Loyalty": 60}, {"HairTone": 74}), rogue("Tália Gulão", F, 31, "a Filha da Liga", "hospital-goteira", None, {"Loyalty": 90, "Altruism": 50}, {"HairTone": 14}, Father=0)],
     [rogue("Otaviano Lâmina", M, 40, "o Mestre da Liga", "obra-goteira", None, {"Loyalty": 96})],
     [rogue("Micaela Dune", F, 29, "a Sombra da Liga", "bar-goteira", None, {"Loyalty": 92})],
     # as duas famílias do crime, que são patrões de muita gente
@@ -99,10 +104,13 @@ blefaven = [
     [person("Dadá Redondo", M, 50, "policia-blefaven", 1, {"Conscientiousness": 16, "Altruism": 18, "Ambition": 88})],
     [person("Gílson Roldão", M, 33, "cassino-blefaven", 0, ROGUE)], [person("Nádia Vesga", F, 30, "cassino-blefaven", 0, ROGUE)],
     [person("Amélia Rolim", F, 28, "policia-blefaven", 0, {"Conscientiousness": 88, "Altruism": 80})],
+    [person("Marlene Pauta", F, 46, "diario-blefaven", 1, {"Conscientiousness": 86, "Openness": 74, "Ambition": 60}), person("Beto Pauta", M, 24, "diario-blefaven", 0, {"Openness": 84, "Extroversion": 80, "Impulsivity": 70, "RiskAversion": 24}, None, Mother=0)],  # mãe e filho no mesmo jornal
 ]
+# de quem é o lugar, e a bolsa dessa pessoa
+OWNERS = (("Breno Uéine", 207, 400000),)
 # as famílias que já existem quando o mundo abre: (tipo, quem são — o primeiro manda —, a caixa, os negócios dela)
 FAMILIES = (
-    ("familia-do-crime", ["Carmino Falcão", "Sofia Falcão", "Alberto Falcão", "Vitor Zázaro", "Nicola Brasa"], 42000, [208, 212]),
+    ("familia-do-crime", ["Carmino Falcão", "Sofia Falcão", "Alberto Falcão", "Lucrécia Falcão", "Vitor Zázaro", "Nicola Brasa"], 42000, [208, 212]),
     ("familia-do-crime", ["Salvador Maronita", "Tonino Zuco", "Ângelo Maronita", "Pia Maronita"], 30000, [211]),
     ("familia-do-crime", ["Osvaldo Copa-Pote", "Valdir Jacarandá", "Dorival Penha"], 36000, [209, 210]),
     ("liga-da-meia-noite", ["Razal Gulão", "Tália Gulão", "Otaviano Lâmina", "Micaela Dune"], 60000, []),
@@ -110,16 +118,16 @@ FAMILIES = (
 )
 RACKET = {"ProtectionShare": 0.12, "MinTill": 400, "RefuseChance": 0.35, "SmashShare": 0.25, "WageShare": 0.5, "LeaderParts": 3, "BribeShare": 0.2, "HushPower": 0.8, "BribeBelow": 40, "RecruitWalletDays": 15, "Spares": [200, 214, 215, 220]}
 TYPES = [
-    {"Id": "familia-do-crime", "Name": "Família do crime", "FoundingMembers": 4, "FoundingTrust": 70, "MinMembers": 2, "AdmissionTrust": 30, "JoinPerMonth": 0.15, "Succession": "trusted", "Racket": RACKET},
-    {"Id": "liga-da-meia-noite", "Name": "Liga da Meia-Noite", "FoundingMembers": 4, "FoundingTrust": 90, "MinMembers": 2, "AdmissionTrust": 70, "JoinPerMonth": 0.02, "Succession": "trusted"},
+    {"Id": "familia-do-crime", "Name": "Família do crime", "FoundingMembers": 4, "FoundingTrust": 70, "MinMembers": 2, "AdmissionTrust": 30, "JoinPerMonth": 0.15, "Succession": "trusted", "Places": 4, "MinAge": 18, "Cities": ["Goteira City", "Blefaven"], "Racket": RACKET},
+    {"Id": "liga-da-meia-noite", "Name": "Liga da Meia-Noite", "FoundingMembers": 4, "FoundingTrust": 90, "MinMembers": 2, "AdmissionTrust": 70, "JoinPerMonth": 0.02, "Succession": "trusted", "MinAge": 18, "Side": "outlaw", "Cities": ["Goteira City"]},
 ]
 SIR = "Ambrósio Baltazar Casimiro Donato Estevão Felício Genaro Horácio Inácio Jerônimo Leopoldo Maximiliano Narciso Oswaldo Pascoal Romualdo Silvestre Teobaldo".split()
 MISS = "Adelaide Benedita Conceição Doralice Eulália Filó Genoveva Hortência Iolanda Jordana Leonor Magnólia Natércia Ofélia Perpétua Rosalina Serafina Teodora".split()
 KIDS = "Aninha Binho Caíto Didi Edu Fabinho Gabi Huguinho Ique Juju Kiko Lalá Malu Neco Otto Pepê Quim Rita Susi Téo Vavá Zizi".split()
-NEED = ["policia-goteira", "hospital-goteira", "mercado-goteira", "prefeitura-goteira", "docas-goteira", "ueine-goteira", "beco-goteira", "presidio-goteira", "ensino-goteira", "obra-goteira", "quimica-goteira", "bar-goteira", "hospital-goteira",
+NEED = ["bombeiro-dia-a", "bombeiro-noite-a", "policia-goteira", "hospital-goteira", "bombeiro-dia-b", "bombeiro-noite-b", "mercado-goteira", "prefeitura-goteira", "docas-goteira", "ueine-goteira", "beco-goteira", "presidio-goteira", "ensino-goteira", "obra-goteira", "quimica-goteira", "bar-goteira", "hospital-goteira",
         "cantina-goteira", "gazeta-goteira", "asilo-goteira", "salao-goteira", "policia-goteira", "docas-goteira", "mercado-goteira", "ueine-goteira", "presidio-goteira", "hospital-goteira", "beco-goteira", "ensino-goteira", "obra-goteira",
         "ueine-goteira", "docas-goteira", "prefeitura-goteira", "salao-goteira", "quimica-goteira", "asilo-goteira", "gazeta-goteira", "policia-goteira"]
-NEED_B = ["mercado-blefaven", "estaleiro-blefaven", "prefeitura-blefaven", "policia-blefaven", "ginasio-blefaven", "estaleiro-blefaven", "cassino-blefaven", "estaleiro-blefaven", "mercado-blefaven", "prefeitura-blefaven", "estaleiro-blefaven", "policia-blefaven"]
+NEED_B = ["bombeiro-dia-a", "bombeiro-noite-a", "mercado-blefaven", "bombeiro-dia-b", "bombeiro-noite-b", "estaleiro-blefaven", "prefeitura-blefaven", "policia-blefaven", "ginasio-blefaven", "estaleiro-blefaven", "cassino-blefaven", "estaleiro-blefaven", "mercado-blefaven", "prefeitura-blefaven", "estaleiro-blefaven", "policia-blefaven"]
 
 
 def townsfolk(taken):
@@ -135,9 +143,10 @@ def townsfolk(taken):
             home.append([person(her, F, age, job())])
             home.append([person(him, M, r.randint(24, 64), job())])
             continue
-        family = couple(person(her, F, age, job()), person(him, M, age + r.randint(-3, 5), job() if i % 3 else None))
+        his = max(24, age + r.randint(-3, 5))
+        family = couple(person(her, F, age, job()), person(him, M, his, job() if i % 3 else None))
         for _ in range(r.randint(0, 2) if age < 44 else 0):
             if kids:
                 kid = kids.pop(0)
-                family.append(person(kid if kid not in taken else kid + " Garoa", F if r.random() < .5 else M, r.randint(3, min(15, age - 19)), Mother=0, Father=1))
+                family.append(person(kid if kid not in taken else kid + " Garoa", F if r.random() < .5 else M, r.randint(3, min(15, min(age, his) - 20)), Mother=0, Father=1))
         home.append(family)

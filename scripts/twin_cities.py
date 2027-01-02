@@ -607,10 +607,11 @@ def towns_people():
             home.append([person(her, F, age, job())])
             home.append([person(him, M, r.randint(24, 66), job())])
             continue
-        family = couple(person(her, F, age, job()), person(him, M, age + r.randint(-3, 5), job() if i % 3 else None))
+        his = max(24, age + r.randint(-3, 5))
+        family = couple(person(her, F, age, job()), person(him, M, his, job() if i % 3 else None))
         for _ in range(r.randint(0, 2) if age < 44 else 0):
             if kids:
-                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, age - 19)), Mother=0, Father=1))
+                family.append(person(kids.pop(0), F if r.random() < .5 else M, r.randint(3, min(15, min(age, his) - 20)), Mother=0, Father=1))
         home.append(family)
 
 

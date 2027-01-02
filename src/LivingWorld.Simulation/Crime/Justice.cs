@@ -409,6 +409,12 @@ internal static class Justice
         return Math.Min(1, rules.LateReportChance * courage * (company ? rules.LateWitnessFactor : 1) * (1 - world.CrimeRules.Justice.FearSilence * Math.Clamp(fear, 0, 1)));
     }
 
+    /// <summary>#1504: a vítima foi à guarda por conta própria, e a guarda anotou.</summary>
+    internal static void Complain(WorldState world, TickContext ctx, CrimeCase crime, Npc who, Npc accused, WorldRng rng)
+    {
+        if (crime is { Closed: false, ReportedBy: < 0 }) Report(world, ctx, crime, who, accused, rng, late: false);
+    }
+
     private static void Report(WorldState world, TickContext ctx, CrimeCase crime, Npc who, Npc accused, WorldRng rng, bool late)
     {
         var rules = world.CrimeRules!.Justice;

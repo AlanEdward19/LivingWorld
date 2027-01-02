@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Organizations;
+using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Organizations.OrganizationWorlds;
 using City = LivingWorld.Domain.Cities.City;
 
@@ -38,9 +39,11 @@ public class Rackets1504Tests
     private static Workplace Shop(WorldState world, City city, int x, long till, NpcId? owner = null)
     {
         var shop = new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(77), new CellCoord(x, 5), 2, [],
-            new Dictionary<ResourceType, long> { [new ResourceType(1)] = 100 }, new Money(till), new Dictionary<ResourceType, long>(), city.Id, owner: owner);
+            new Dictionary<ResourceType, long> { [new ResourceType(1)] = 100 }, new Money(0), new Dictionary<ResourceType, long>(), city.Id, owner: owner);
         world.AddWorkplace(shop);
         shop.CreditTreasury(new Money(Payroll.WorkingReserve(world, shop))); // o giro da loja fica de fora da cobrança
+        shop.CountTakings();
+        shop.CreditTreasury(new Money(till)); // o que entrou no mês
         return shop;
     }
 
@@ -155,13 +158,76 @@ public class Rackets1504Tests
     }
 
     [Fact]
-    public void The_players_shop_pays_by_the_same_rule_and_the_player_who_belongs_gets_a_share()
+    public void The_family_takes_a_share_of_the_month_and_never_of_what_the_shop_opened_with()
     {
         var (world, city) = Town(Family("a", Feared));
-        var family = Form(world, city, "a", 5);
+        Form(world, city, "a", 5);
+        var shop = Shop(world, city, 6, 0);
+        shop.CreditTreasury(new Money(1_000_000));
+        shop.CountTakings(); // o capital
+        shop.CreditTreasury(new Money(500));
+        Month(world);
+        Assert.Equal(1_000_000 + 500 - 60, Spare(world, shop));
+        Month(world); // nada entrou: nada se cobra
+        Assert.Equal(1_000_440, Spare(world, shop));
+    }
+
+    [Fact]
+    public void A_shop_is_only_watched_in_the_first_month()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        Form(world, city, "a", 5);
+        var shop = new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(77), new CellCoord(6, 5), 2, [], new Dictionary<ResourceType, long>(), new Money(900_000), new Dictionary<ResourceType, long>(), city.Id);
+        world.AddWorkplace(shop);
+        Month(world);
+        Assert.Equal((900_000, 0), (shop.Treasury.Amount, shop.TakenIn));
+    }
+
+    [Fact]
+    public void Each_family_takes_people_in_and_the_type_lives_only_where_the_data_says()
+    {
+        var type = Family("a") with { Places = 2, JoinPerMonth = 1, AdmissionTrust = 0 };
+        var (world, city) = Town(type);
+        var (first, second) = (Form(world, city, "a", 2), Form(world, city, "a", 60));
+        var poor = AddPerson(world, city, wallet: 0);
+        foreach (var member in second.Members) Trusts(world, world.FindNpc(new NpcId(member.Npc))!, poor, 90); // só a segunda o conhece
+        Month(world);
+        Assert.Equal((false, true), (first.Has(poor.Id.Value), second.Has(poor.Id.Value)));
+        Assert.Null(OrganizationMechanic.Ineligible(world, type with { Cities = [city.Name] }, city.Id, null, poor));
+        Assert.Contains("não existe na cidade", OrganizationMechanic.Ineligible(world, type with { Cities = ["Outra"] }, city.Id, null, poor));
+        Assert.Contains("vida dupla", OrganizationMechanic.Ineligible(world, type with { Side = "outlaw" }, city.Id, null, poor));
+        Assert.Contains("jovem", OrganizationMechanic.Ineligible(world, type with { MinAge = 40 }, city.Id, null, poor));
+    }
+
+    [Theory]
+    [InlineData("accept")]
+    [InlineData("decline")]
+    [InlineData("report")]
+    public void The_player_hears_the_demand_and_chooses(string choice)
+    {
+        var (world, city) = Town(Family("a", Feared));
+        Form(world, city, "a", 5);
         var owner = AddPerson(world, city);
         var shop = Shop(world, city, 6, 1000, owner.Id);
         owner.Incarnate("alan");
+        Month(world);
+        Assert.Equal((1000, 100), (Spare(world, shop), shop.Stock.Values.Single())); // nada acontece antes da resposta
+        var demand = Assert.Single(LifeOffers.For(world, owner));
+        Assert.Contains("120 moedas", demand.Text);
+        if (choice == "report") Assert.Contains("guarda", LifeRequests.Do(world, Ctx(world), owner, LifeRequests.Self, "report-racket").Value);
+        else Assert.True(LifeOffers.Answer(world, Ctx(world), owner, demand.Id, choice).IsSuccess);
+        Assert.Empty(LifeOffers.For(world, owner));
+        Assert.Equal(choice == "accept" ? 880 : 1000, Spare(world, shop));
+        Assert.Equal(choice == "decline" ? 70 : 100, shop.Stock.Values.Single());
+        if (choice == "report") Assert.Equal(owner.Id.Value, Assert.Single(world.Crime!.Cases).ReportedBy); // sem guarda comprada, anotam
+    }
+
+    [Fact]
+    public void The_player_who_belongs_gets_a_share()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        var family = Form(world, city, "a", 5);
+        var shop = Shop(world, city, 6, 1000);
         var member = world.FindNpc(new NpcId(family.Members.First(m => m.Npc != family.CurrentLeader).Npc))!;
         member.Incarnate("outro");
         long before = member.Wallet.Amount;

@@ -22,6 +22,12 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Breaches { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int LessonHours { get; set; }
 
+    /// <summary>#1504: atacou de dentro da fumaça e está à vista até aqui.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long SeenUntilMs { get; set; }
+
+    /// <summary>#1504: a última conta do poste aceso, para a célula em que está. Só memória.</summary>
+    [JsonIgnore] internal (Domain.Geography.CellCoord At, bool Lit)? LampSeen { get; set; }
+
     /// <summary>O caldeirão no fogo e quando fica pronto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Brewing { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BrewedAtMs { get; set; }

@@ -4,7 +4,7 @@ namespace LivingWorld.Domain.Organizations;
 /// grossa da guarda. A moeda só muda de mão. Nulo = organização comum.</summary>
 public sealed record RacketRules
 {
-    /// <summary>A parte do caixa, acima do giro da loja, pedida por mês; quem tem menos que <see cref="MinTill"/> acima do giro não é cobrado.</summary>
+    /// <summary>A parte do que entrou no caixa no mês, e nunca mais do que sobra acima do giro e da folha da loja; quem tem menos que <see cref="MinTill"/> de sobra não é cobrado.</summary>
     public double ProtectionShare { get; init; } = 0.12;
     public long MinTill { get; init; } = 50;
 
@@ -48,6 +48,6 @@ public sealed record FoundedOrganization
     public IReadOnlyList<string> Members { get; init; } = [];
     public long Treasury { get; init; }
 
-    /// <summary>Os negócios dela: o tipo de cada lugar de trabalho (<c>Workplaces[].LocationTypeId</c>), da mesma cidade e sem dono. O chefe é o dono: paga salário, tira o lucro, e quem herda é a família dele.</summary>
+    /// <summary>Os negócios dela: o tipo de cada lugar de trabalho (<c>Workplaces[].LocationTypeId</c>), da mesma cidade e sem dono. O chefe é o dono: paga salário, tira o lucro na medida de <c>SurplusDrawShare</c> do cenário (zero = o lucro fica na loja), e quem herda é a família dele.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Businesses { get; init; }
 }

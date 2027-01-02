@@ -1,8 +1,13 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Organizations;
 using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Packs;
 
@@ -52,13 +57,58 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
     }
 
     [Fact]
-    public void The_young_helpers_live_with_who_raises_them_and_only_go_to_school()
+    public void Who_wears_a_mask_or_belongs_to_a_family_is_an_adult_with_something_to_live_on()
     {
-        var tito = Who("Tito Dracco");
-        Assert.InRange(tito.AgeYears(seen.World.CurrentDate), 13, 17);
-        Assert.Equal(Who("Breno Uéine").Household, tito.Household);
-        Assert.Null(seen.World.Careers?.JobOf(tito.Id.Value));
-        Assert.True(Who("Ricardo Graúna").AgeYears(seen.World.CurrentDate) >= 18 && Who("Bárbara Jordão").AgeYears(seen.World.CurrentDate) >= 18);
+        var world = seen.World;
+        foreach (string name in new[] { "Breno Uéine", "Alfredo Pena", "Tito Dracco", "Bárbara Jordão", "Ricardo Graúna", "Celina Quilha", "João Ninguém", "Razal Gulão", "Tália Gulão" })
+        {
+            Assert.True(Who(name).AgeYears(world.CurrentDate) >= 18, name);
+            Assert.True(world.Careers!.JobOf(Who(name).Id.Value) is not null, name);
+        }
+        Assert.All(world.Organizations!.All.SelectMany(o => o.Members), m => Assert.True(world.FindNpc(new NpcId(m.Npc))!.AgeYears(world.CurrentDate) >= 18));
+        var breno = Who("Breno Uéine");
+        Assert.Equal(breno.Household, Who("Tito Dracco").Household);
+        Assert.Equal(breno.Id, world.Workplaces.Single(w => w.LocationType.Id == 207).Owner);
+        Assert.NotNull(OrganizationMechanic.Ineligible(world, world.OrganizationRules!.Find("familia-do-crime")!, breno.City, null, breno) ?? Rackets.Ineligible(world, world.OrganizationRules.Find("familia-do-crime")!.Racket!, breno));
+    }
+
+    [Fact]
+    public void Each_dark_city_has_its_fire_station_and_its_police_is_the_guard()
+    {
+        var world = seen.World;
+        foreach (string name in new[] { "Goteira City", "Blefaven" })
+        {
+            var city = world.Cities.Single(c => c.Name == name);
+            var station = world.Workplaces.Single(w => w.City == city.Id && w.LocationType.Id == 30);
+            Assert.Equal(4, world.Careers!.Jobs.Count(j => j.Employer == station.Id.Value));
+        }
+        Assert.Equal([201, 221], world.CrimeRules!.CourtOn!.GuardPlaces!);
+        CityWatch.Review(world, new TickContext(world, world.Rng, world.Scheduler, null));
+        foreach (var (who, kind, name) in new[] { ("Vando Flores", 201, "Goteira City"), ("Dadá Redondo", 221, "Blefaven") })
+        {
+            Assert.Equal(kind, world.FindWorkplace(new WorkplaceId(world.Careers!.JobOf(Who(who).Id.Value)!.Employer))!.LocationType.Id);
+            Assert.Contains(Who(who).Id.Value, world.Crime!.Court!.CityOf(world.Cities.Single(c => c.Name == name).Id.Value)!.Guards);
+        }
+    }
+
+    [Fact]
+    public void No_family_opens_the_world_with_the_whole_city()
+    {
+        var world = seen.World;
+        var families = world.Organizations!.All.Where(o => o.Type == "familia-do-crime").ToList();
+        var goteira = world.Cities.Single(c => c.Name == "Goteira City").Id;
+        var shops = world.Workplaces.Where(w => w.City == goteira && !w.Closed).Select(w => (w.LocationType.Id, Rackets.Holder(world, families, w)?.Id)).Where(s => s.Item2 is not null).ToList();
+        var streets = shops.GroupBy(s => s.Item2).Select(g => g.Count()).Order().ToList();
+        Assert.True(streets.Count == families.Count(f => f.City == goteira) && streets[^1] * 2 <= shops.Count, string.Join(" ", shops));
+    }
+
+    [Fact]
+    public void Nobody_was_a_parent_before_twenty()
+    {
+        var world = seen.World;
+        foreach (var npc in world.Npcs.Where(n => world.Cities.First(c => c.Id == n.City).Name is "Goteira City" or "Blefaven"))
+            foreach (var parent in new[] { npc.MotherId, npc.FatherId })
+                if (parent is { } id && world.FindNpc(id) is { } who) Assert.True(who.AgeYears(world.CurrentDate) - npc.AgeYears(world.CurrentDate) >= 19.9, npc.Name);
     }
 
     /// <summary>O pacote e o jogo traduzem cada um os seus textos: o que está nos dois tem o mesmo nome em inglês.</summary>

@@ -25,10 +25,11 @@ KINDS = {
     200: ("Prefeitura de Goteira City", 20, 13, 6, 41), 201: ("Central de Polícia de Goteira", 18, 13, 8, 43), 202: ("Hospital Geral de Goteira", 18, 13, 9, 40), 203: ("Colégio das Gárgulas", 18, 12, 4, 3),
     204: ("Mercado da Garoa", 13, 9, 3, 27), 205: ("Mercado do Beco das Pérolas", 11, 9, 2, 27), 206: ("Gazeta de Goteira", 13, 12, 16, 26), 207: ("Indústrias Uéine", 17, 16, 34, 25),
     208: ("Cantina do Falcão", 11, 9, 4, 50), 209: ("Salão Geleira", 18, 12, 3, 42), 210: ("Docas do Pinguço", 22, 12, 2, 54), 211: ("Construtora Maronita", 13, 12, 9, 35),
+    216: ("Quartel dos bombeiros", 10, 5, 1, 30), 226: ("Quartel dos bombeiros", 10, 5, 1, 30),
     212: ("Bar Meia-Noite", 9, 9, 3, 50), 213: ("Química Ás de Espadas", 20, 15, 3, 87), 214: ("Asilo Arcano", 22, 14, 4, 40), 215: ("Presídio Tranca Dupla", 24, 16, 4, 43),
     # onde se trabalha em Blefaven
     220: ("Prefeitura de Blefaven", 14, 11, 4, 41), 221: ("Delegacia de Blefaven", 12, 9, 4, 43), 222: ("Mercado do Cais Velho", 11, 9, 2, 27), 223: ("Estaleiro Blefaven", 24, 14, 2, 87),
-    224: ("Cassino Blefe Alto", 16, 12, 5, 42), 225: ("Ginásio do Trapézio", 14, 12, 2, 91),
+    224: ("Cassino Blefe Alto", 16, 12, 5, 42), 225: ("Ginásio do Trapézio", 14, 12, 2, 91), 227: ("Diário do Blefe", 11, 9, 4, 26),
     # a cidade velha: pedra, tijolo escuro, escada de incêndio
     230: ("Torre das Gárgulas", 14, 13, 22, 32), 231: ("Edifício Corvo", 13, 13, 18, 34), 232: ("Edifício Campanário", 13, 12, 14, 35), 233: ("Torre do Sino", 12, 13, 26, 33),
     234: ("Cortiço da Rua do Beco", 11, 9, 6, 36), 235: ("Cortiço dos Imigrantes", 13, 9, 7, 57), 236: ("Sobrado de pedra", 9, 9, 4, 37), 237: ("Casa de penhores", 8, 9, 3, 60),
@@ -40,12 +41,13 @@ KINDS = {
     258: ("Parque de diversões fechado", 18, 12, 1, 91), 259: ("Usina do Narigão", 18, 13, 5, 87), 260: ("Igreja do lado leste", 9, 13, 3, 73), 261: ("Clínica da Doutora Lúcia", 9, 9, 3, 71),
     262: ("Hangar do dirigível", 24, 12, 3, 88), 263: ("Torre de vigia do presídio", 4, 4, 4, 83), 264: ("Farol da baía", 5, 5, 6, 83), 265: ("Terminal do aeródromo", 20, 10, 2, 46), 266: ("Torre do aeródromo", 5, 5, 6, 83),
     # a mansão e o que fica em volta
-    270: ("Mansão Uéine", 24, 15, 3, 85), 271: ("Casa da estufa", 9, 7, 1, 77), 272: ("Garagem da mansão", 12, 8, 1, 53), 273: ("Jazigo da família", 5, 7, 1, 67),
+    270: ("Mansão Uéine", 24, 15, 3, 85), 271: ("Fundação Uéine", 11, 9, 2, 41), 272: ("Garagem da mansão", 12, 8, 1, 53), 273: ("Jazigo da família", 5, 7, 1, 67),
     # Blefaven
     280: ("Prédio dos estivadores", 13, 9, 5, 57), 281: ("Casa de pescador", 8, 7, 2, 68), 282: ("Galpão de peixe", 16, 9, 1, 88), 283: ("Bar do Leme", 9, 9, 2, 50), 284: ("Loja de apostas", 8, 9, 2, 60),
     285: ("Hotel Maré Baixa", 11, 9, 7, 39), 286: ("Igreja dos Marujos", 9, 13, 3, 73), 287: ("Posto do trevo", 8, 5, 1, 61), 288: ("Edifício Blefaven", 13, 9, 9, 35),
 }
-WORKPLACE = (*range(200, 216), *range(220, 226))
+FIRE = {216: 0, 226: 1}  # o quartel de cada cidade: o prédio, os cargos e o turno são os que o mundo já tem
+WORKPLACE = (*range(200, 217), *range(220, 228), 271)
 TOWNS = (("Goteira City", "goteira"), ("Blefaven", "blefaven"))
 
 rng = random.Random(SEED)
@@ -256,7 +258,7 @@ LANDMARKS = {
     ("Cidade Velha", 4, 1): (246, 0), ("Cidade Velha", 5, 1): (247, 0), ("Cidade Velha", 3, 1): (200, 0), ("Cidade Velha", 6, 1): (209, 180), ("Cidade Velha", 2, 1): (213, 0), ("Cidade Velha", 1, 1): (259, 0), ("Cidade Velha", 3, 2): (210, 0),
 }
 # onde se trabalha em loja de rua: (a quadra, o prédio)
-CORNERS = {("Centro", 8, 2): 208, ("Centro", 1, 1): 204, ("Cidade Alta", 7, 1): 205, ("Cidade Velha", 5, 2): 212, ("Cidade Alta", 8, 1): 261}
+CORNERS = {("Centro", 8, 2): 208, ("Centro", 1, 1): 204, ("Cidade Alta", 7, 1): 205, ("Centro", 3, 0): 212, ("Cidade Alta", 8, 1): 261, ("Cidade Velha", 3, 0): 216}
 
 
 def zone(key):
@@ -328,7 +330,7 @@ for k, (x, w) in enumerate([*L_GAPS, *B_GAPS]):
         Q["Blefaven", k, r] = Quarter(1, x, y, w, d)
 for key, kind, turn in (((3, 1), 220, 0), ((4, 1), 221, 0), ((5, 0), 224, 0), ((5, 1), 225, 0), ((2, 0), 285, 0)):
     assert Q["Blefaven", *key].middle(kind, turn), (key, KINDS[kind][0])
-BLEF = [280, 281, 283, 284, 280, 288, 285]
+BLEF = [280, 281, 283, 284, 280, 288, 281, 285]
 for key, q in Q.items():
     if key[0] != "Blefaven" or key[1:] in ((3, 1), (4, 1), (5, 0), (5, 1), (2, 0)):
         continue
@@ -336,7 +338,7 @@ for key, q in Q.items():
     if r == 2:
         q.rows(fill(q.w, [282, 280]), fill(q.w, [282]))
     else:
-        q.rows(fill(q.w, BLEF), ([222] if (c, r) == (4, 0) else []) + fill(q.w, BLEF))
+        q.rows(fill(q.w, BLEF), ([222] if (c, r) == (4, 0) else [226] if (c, r) == (3, 0) else [227] if (c, r) == (2, 1) else []) + fill(q.w, BLEF))
 assert put(223, 1302, B_BOTTOM + 3, 180, 1) or put(223, 1330, B_BOTTOM + 3, 180, 1), "o estaleiro não cabe"
 put(286, 1300, 460, 0, 1)
 put(287, 1476, B_LINK_Y + 8, 180, 1)
@@ -426,7 +428,7 @@ highways = [
 ]
 
 # ---------- juntar ao mundo
-TABLE = {200: 20, 201: 20, 202: 20, 203: 16, 204: 10, 205: 8, 206: 14, 207: 30, 208: 8, 209: 12, 210: 30, 211: 20, 212: 8, 213: 20, 214: 16, 215: 16, 220: 14, 221: 12, 222: 8, 223: 30, 224: 12, 225: 6}  # vagas de cada lugar
+TABLE = {200: 20, 201: 20, 202: 20, 203: 16, 204: 10, 205: 8, 206: 14, 207: 30, 208: 8, 209: 12, 210: 30, 211: 20, 212: 8, 213: 20, 214: 16, 215: 16, 220: 14, 221: 12, 222: 8, 223: 30, 224: 12, 225: 6, 227: 8, 216: 4, 226: 4, 271: 4}  # vagas de cada lugar
 MARKETS, MEALS = (204, 205, 222), (208, 212)
 OPENS = {"goteira": (Q["Centro", 4, 1].x + 8, Q["Centro", 4, 1].y + 8), "blefaven": (Q["Blefaven", 3, 0].x + 18, Q["Blefaven", 3, 0].y + 9)}
 
@@ -435,7 +437,7 @@ def workplaces():
     stock = {"1": 2400, "2": 2400, "4": 480, "47": 80, "60": 160, "62": 40}
     prices = {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}
     shop = lambda k: (60000, stock, prices) if k in MARKETS else (300000, {"3": 60}, {"3": 11}) if k in MEALS else (TABLE[k] * 90000, {}, {})
-    return [{"LocationTypeId": k, **works[k], "MaxVacancies": TABLE[k], "Treasury": shop(k)[0], "Stock": shop(k)[1], "Prices": shop(k)[2]} for k in sorted(TABLE)]
+    return [{"LocationTypeId": 30 if k in FIRE else k, **works[k], "MaxVacancies": TABLE[k], "Treasury": shop(k)[0], "Stock": shop(k)[1], "Prices": shop(k)[2]} for k in sorted(TABLE)]
 
 
 PACK = "noite-de-goteira"
@@ -493,6 +495,8 @@ def clear(d):
     jobs["outsideSales"] = [c for c in jobs["outsideSales"] if c["career"] not in people.JOBS]
     jobs["publicServices"] = [c for c in jobs["publicServices"] if str(c["employerType"]) not in ids]
     d.pop("Organizations", None)
+    d.pop("Owners", None)
+    d["Crime"]["Court"].pop("GuardPlaces", None)
     d["Presentation"].pop("districts", None)
     d["Packs"] = [k for k in d["Packs"] if k != PACK]
     d["Presentation"]["Lives"] = [v for v in d["Presentation"]["Lives"] if v["Id"] not in {k["Id"] for k in LIVES}]
@@ -510,12 +514,12 @@ def put_in_the_world(d):
     twice = there & set(names) | {n for n in names if names.count(n) > 1}
     assert not twice, f"nome repetido no mundo: {sorted(twice)}"
     d["AuthoredHouseholds"] += households
-    kinds = [{"Id": k, "Name": v[0]} for k, v in KINDS.items() if k != 270]
+    kinds = [{"Id": k, "Name": v[0]} for k, v in KINDS.items() if k != 270 and k not in FIRE]
     d["Descriptors"]["LocationType"] += [n for n in kinds if n["Id"] in WORKPLACE]
     d["Descriptors"]["BuildingType"] += kinds
     plans, things = d["Rooms"]["plans"], d["Furnishings"]
     for kind, (_, wide, deep, floors, source) in KINDS.items():
-        if kind == 270:
+        if kind == 270 or kind in FIRE:
             continue
         d["Rooms"]["shapes"][str(kind)] = {"width": wide, "depth": deep, "floors": floors}
         for end in ("", "@each", "@up", "@top"):
@@ -544,13 +548,17 @@ def put_in_the_world(d):
             jobs["outsideSales"].append({"career": career, "markup": markup, "fundsShare": 0.02})
     everyone = {m["Name"]: m for h in households for m in h["Members"]}
     places = sorted(TABLE)
+    ladder |= {c["id"]: c for c in json.loads((ROOT / "catalog" / "firefighters.json").read_text(encoding="utf-8"))["Careers"]["careers"]}
+    lives = {m["Name"]: SLUGS.index(h["Settlement"]) for h in households for m in h["Members"]}
     for c in people.careers:
         job = ladder[c["Career"]]
         level = min(c["Level"], len(job["levels"]) - 1)
         if least := job["levels"][level].get("minSkill"):
             skills = everyone[c["Member"]].setdefault("Skills", {})
             skills[str(job["skillId"])] = max(skills.get(str(job["skillId"]), 0), least + 4)
-        d["CareerStart"].append({"Member": c["Member"], "Career": c["Career"], "Level": level, "Employer": first_job + places.index(people.JOBS[c["Career"]][1])})
+        d["CareerStart"].append({"Member": c["Member"], "Career": c["Career"], "Level": level, "Employer": first_job + places.index(people.JOBS[c["Career"]][1] if c["Career"] in people.JOBS else next(k for k, city in FIRE.items() if city == lives[c["Member"]]))})
+    d["Crime"]["Court"]["GuardPlaces"] = [201, 221]
+    d["Owners"] = [{"Member": who, "Workplace": first_job + places.index(kind), "Purse": coins} for who, kind, coins in people.OWNERS]
     for kind, price, ages in people.PUBLIC:
         jobs["publicServices"].append({"employerType": kind, "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     for k in MARKETS:

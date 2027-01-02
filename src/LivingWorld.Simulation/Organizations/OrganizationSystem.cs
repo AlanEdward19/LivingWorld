@@ -150,9 +150,13 @@ public sealed class OrganizationSystem : ISimulationSystem
         long month = ctx.CurrentTick / world.Calendar.HoursPerMonth;
         foreach (var type in rules.Types)
         {
-            var seats = new Dictionary<(CityId City, int? Trade), Organization>();
+            var seats = new Dictionary<(CityId City, int? Trade), List<Organization>>();
             foreach (var organization in active)
-                if (organization.Type == type.Id) seats.TryAdd((organization.City, organization.Profession), organization);
+            {
+                if (organization.Type != type.Id) continue;
+                if (!seats.TryGetValue((organization.City, organization.Profession), out var there)) seats[(organization.City, organization.Profession)] = there = [];
+                there.Add(organization);
+            }
 
             var free = new SortedDictionary<(Guid City, int Trade), List<Npc>>();
             foreach (var npc in world.AliveNpcIndex.Alive)
@@ -161,26 +165,32 @@ public sealed class OrganizationSystem : ISimulationSystem
                 int? trade = type.SameProfession ? LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id) : null;
                 if (OrganizationMechanic.Ineligible(world, type, npc.City, trade, npc) is not null || world.FindActiveCity(npc.City) is null) continue;
                 if (type.Racket is { } racket && Rackets.Ineligible(world, racket, npc) is not null) continue; // #1504
-                if (!seats.TryGetValue((npc.City, trade), out var organization))
+                bool inside = false;
+                int open = 0;
+                if (seats.TryGetValue((npc.City, trade), out var doors))
+                    foreach (var organization in doors)
+                    {
+                        open++;
+                        if (inside = organization.Has(npc.Id.Value) || Knock(world, ctx, type, organization, npc, month)) break; // #1504: uma por vez, e só se entra numa
+                    }
+                if (!inside && open < type.PerCity)
                 {
                     var key = (npc.City.Value, trade ?? 0);
                     if (!free.TryGetValue(key, out var list)) free[key] = list = [];
                     list.Add(npc);
-                    continue;
                 }
-                if (!organization.Has(npc.Id.Value)) Knock(world, ctx, type, organization, npc, month);
             }
             foreach (var ((city, _), people) in free) TryFound(world, ctx, type, new CityId(city), people);
         }
     }
 
     /// <summary>Bate à porta quem quer entrar (mais gente quer a de bom nome), e os membros que o conhecem decidem.</summary>
-    private static void Knock(WorldState world, TickContext ctx, OrganizationType type, Organization organization, Npc npc, long month)
+    private static bool Knock(WorldState world, TickContext ctx, OrganizationType type, Organization organization, Npc npc, long month)
     {
-        if (OrganizationMechanic.Refusal(world, ctx, type, organization, npc) is not null) return;
+        if (OrganizationMechanic.Refusal(world, ctx, type, organization, npc) is not null) return false;
         double chance = type.JoinPerMonth * organization.Reputation / Organization.NeutralReputation;
-        if (ctx.DrawFor("organization-join", unchecked((npc.Id.Value * 1_000_003L + organization.Id) * 1_000_003L + month)) >= chance) return;
-        OrganizationMechanic.Admit(world, ctx, organization.Id, npc);
+        if (ctx.DrawFor("organization-join", unchecked((npc.Id.Value * 1_000_003L + organization.Id) * 1_000_003L + month)) >= chance) return false;
+        return OrganizationMechanic.Admit(world, ctx, organization.Id, npc).IsSuccess;
     }
 
     /// <summary>Funda em volta de quem tem o maior círculo de confiança mútua entre os do ofício (empate: menor id).</summary>

@@ -32,7 +32,7 @@ public static class ScenarioPackBlocks
     public static readonly IReadOnlyDictionary<string, string> NotForPacks = Reasons(
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
-            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies Rentals StartHour"),
+            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Owners Tenancies Rentals StartHour"),
         ("saiu com a tecnologia por eixos (#175): use Paving", "Emergence"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),

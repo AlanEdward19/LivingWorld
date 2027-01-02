@@ -15,6 +15,8 @@ public static class CareerSeeding
         if (!rented.IsSuccess) return rented;
         var toLet = Phones.RentalSeeding.Seed(world, root); // #1366: as moradias para alugar
         if (!toLet.IsSuccess) return toLet;
+        var owned = SeedOwners(world, root);
+        if (!owned.IsSuccess) return owned;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);
         if (node is not JsonArray list) return Result<Unit>.Fail("CareerStart: precisa ser uma lista");
         if (CareerWork.CatalogOf(world) is null) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
@@ -31,6 +33,28 @@ public static class CareerSeeding
             if (employer is null) return Result<Unit>.Fail($"{at}.Employer: Workplace {employerIndex} não existe em Workplaces[]");
             var hired = CareerWork.Hire(world, npc, career, level, employer, world.CurrentDate.TotalMilliseconds);
             if (!hired.IsSuccess) return Result<Unit>.Fail($"{at}: {hired.Error}");
+        }
+
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#1504: o bloco opcional <c>Owners</c> = [{Member, Workplace, Purse}]: de quem é o lugar (o mesmo índice de <c>CareerStart[].Employer</c>) e, se dito, quanto essa pessoa tem na bolsa quando o mundo abre.</summary>
+    private static Result<Unit> SeedOwners(WorldState world, JsonObject root)
+    {
+        if (root["Owners"] is not { } node) return Result<Unit>.Ok(Unit.Value);
+        if (node is not JsonArray list) return Result<Unit>.Fail("Owners: precisa ser uma lista");
+        for (int i = 0; i < list.Count; i++)
+        {
+            var at = $"Owners[{i}]";
+            if (list[i] is not JsonObject o || o["Member"]?.ToString() is not { Length: > 0 } member || o["Workplace"] is not JsonValue v || !v.TryGetValue(out int index) || index < 0)
+                return Result<Unit>.Fail($"{at}: {{Member, Workplace}}");
+            if (world.Npcs.FirstOrDefault(n => n.Name == member) is not { } npc) return Result<Unit>.Fail($"{at}.Member: '{member}' não existe nas famílias autoradas");
+            if (world.Workplaces.Skip(index).FirstOrDefault() is not { } shop) return Result<Unit>.Fail($"{at}.Workplace: {index} não existe em Workplaces[]");
+            if (shop.Owner is not null) return Result<Unit>.Fail($"{at}.Workplace: {index} já tem dono");
+            long purse = 0;
+            if (o["Purse"] is { } coins && (coins is not JsonValue c || !c.TryGetValue(out purse) || purse < 0)) return Result<Unit>.Fail($"{at}.Purse: moedas, 0 ou mais");
+            shop.AssignOwner(npc.Id);
+            if (purse > 0) npc.CreditWallet(new Money(purse));
         }
 
         return Result<Unit>.Ok(Unit.Value);

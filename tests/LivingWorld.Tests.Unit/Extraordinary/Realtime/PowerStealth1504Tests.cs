@@ -130,6 +130,26 @@ public class PowerStealth1504Tests
     }
 
     [Fact]
+    public void Under_the_lamp_of_a_door_there_is_no_shadow()
+    {
+        var a = Night(Power("sombra", "\"stealth.shadow:30\""), "sombra", dark: true);
+        var door = a.World.Buildings.Where(b => b.UnderWork is null).Select(PlayerGround.DoorOf).First(d => d is not null)!.Value.Doorstep;
+        Place(a.World, a.Hero, door);
+        Assert.False(PowerCommands.Use(a.World, a.Ctx, a.Hero, "sombra", null, null) is { IsSuccess: true, Value.Applied: true });
+    }
+
+    [Fact]
+    public void Who_strikes_from_inside_the_smoke_is_seen_for_a_moment()
+    {
+        var a = Night(Power("fumaca", "\"stealth.smoke:6:8\""), "fumaca", dark: false);
+        Assert.True(Use(a, "fumaca").Applied);
+        PowerCombat.NoteAttack(a.World, a.Hero, a.Other, a.World.CurrentDate.TotalMilliseconds);
+        Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
+        a.Fast(3200);
+        Assert.False(PowerWitness.InView(a.World, a.Other, a.Hero));
+    }
+
+    [Fact]
     public void The_smoke_covers_everyone_in_it_and_clears()
     {
         var a = Night(Power("fumaca", "\"stealth.smoke:6:2\""), "fumaca", dark: false);

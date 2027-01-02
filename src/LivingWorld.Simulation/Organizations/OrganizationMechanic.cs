@@ -23,6 +23,9 @@ public static class OrganizationMechanic
         if (!npc.IsAlive || npc.IsAway) return "Npc: não está vivo no mundo";
         if (npc.City != city) return "Npc: não mora na cidade-sede";
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) return "Npc: ainda é criança";
+        if (npc.AgeYears(world.CurrentDate) < type.MinAge) return "Npc: ainda é jovem demais";
+        if (type.Cities is { } cities && world.FindActiveCity(city)?.Name is { } town && !cities.Contains(town)) return "Npc: este tipo não existe na cidade dele";
+        if (type.Side is { } side && world.DoubleLifeOf(npc.Id.Value)?.Side != side) return "Npc: não vive essa vida dupla";
         if (type.Racket is { } racket && Rackets.Barred(world, racket, npc) is { } barred) return barred; // #1504
         if (type.SameProfession && (npc.Profession == ProfessionType.None || (profession is { } trade && !TradeWork.Practises(world, npc, trade))))
             return "Npc: não é do ofício";

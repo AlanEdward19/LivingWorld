@@ -66,7 +66,7 @@ internal static class SpellDark
         if (world.PowerStudy is not { } study) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         if (StudyPeople.Of(world, npc.Id) is { } person && person.VeilUntilMs > now && (!person.Shadow || InShadow(world, npc))) return true;
-        return study.Smokes is { Count: > 0 } smokes && InSmoke(world, smokes, npc, now);
+        return study.Smokes is { Count: > 0 } smokes && !(StudyPeople.Of(world, npc.Id)?.SeenUntilMs > now) && InSmoke(world, smokes, npc, now);
     }
 
     // --- #1504: a sombra e a fumaça ---
@@ -75,11 +75,29 @@ internal static class SpellDark
     internal static bool InShadow(WorldState world, Npc npc)
     {
         if (SpellActs.Lit(world, npc)) return false;
-        if (PlayerGround.InsideBuilding(world, npc) is not { } building) return HomeTending.IsDark(world);
+        if (PlayerGround.InsideBuilding(world, npc) is not { } building) return HomeTending.IsDark(world) && !UnderLamp(world, npc);
         if (!RoomLighting.IsDarkIndoors(world, 0)) return false;
         foreach (var light in world.Lights?.On ?? [])
             if (light.Building == building) return false;
         return true;
+    }
+
+    private const int LampCells = 3; // #1504: a luz do poste da porta alcança 4,5 m
+
+    /// <summary>De noite, a porta de um prédio que se usa tem o poste aceso (o mesmo que o cliente desenha): perto dela não há sombra.</summary>
+    private static bool UnderLamp(WorldState world, Npc npc)
+    {
+        var at = npc.CurrentLocation;
+        var person = StudyPeople.Of(world, npc.Id);
+        if (person?.LampSeen is { } seen && seen.At == at) return seen.Lit;
+        bool lit = false;
+        foreach (var building in world.Buildings)
+        {
+            if (building.Position is not { } p || building.UnderWork is not null || Math.Abs(p.X - at.X) > 40 || Math.Abs(p.Y - at.Y) > 40 || PlayerGround.DoorOf(building) is not { } door) continue;
+            if (Math.Max(Math.Abs(door.Doorstep.X - at.X), Math.Abs(door.Doorstep.Y - at.Y)) <= LampCells) { lit = true; break; }
+        }
+        if (person is not null) person.LampSeen = (at, lit);
+        return lit;
     }
 
     internal static void Hide(WorldState world, Npc npc, long lastsMs)
@@ -89,7 +107,7 @@ internal static class SpellDark
         StudyPeople.Edit(world, npc.Id).Shadow = true;
     }
 
-    /// <summary>A fumaça é do lugar e não escolhe lado: cobre quem está nela, solto ou preso, e quem sai aparece. Dentro dela, bater não mostra ninguém.</summary>
+    /// <summary>A fumaça é do lugar e não escolhe lado: cobre quem está nela, solto ou preso, e quem sai aparece. Quem ataca de dentro dela se mostra por um instante.</summary>
     internal static void Smoke(WorldState world, Npc npc, double meters, long lastsMs)
     {
         StudyPeople.Edit(world, npc.Id); // abre o livro, se ainda não há
@@ -113,9 +131,14 @@ internal static class SpellDark
         return false;
     }
 
-    /// <summary>Atacou: a sombra não o esconde mais.</summary>
+    private const long SeenMs = 3000;
+
+    /// <summary>Atacou: a sombra não o esconde mais, e a fumaça deixa vê-lo por <see cref="SeenMs"/>.</summary>
     internal static void Reveal(WorldState world, Npc npc)
     {
-        if (world.PowerStudy is not null && StudyPeople.Of(world, npc.Id) is { Shadow: true }) Veil(world, npc, 0);
+        if (world.PowerStudy is not { } study) return;
+        if (StudyPeople.Of(world, npc.Id) is { Shadow: true }) Veil(world, npc, 0);
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (study.Smokes is { Count: > 0 } smokes && InSmoke(world, smokes, npc, now)) StudyPeople.Edit(world, npc.Id).SeenUntilMs = now + SeenMs;
     }
 }
