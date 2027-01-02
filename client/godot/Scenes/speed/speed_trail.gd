@@ -27,6 +27,8 @@ const STEP_U := 0.55
 const FOAM_U := 0.45
 const DEBRIS_S := 1.8
 const SKID_S := 4.0
+const GONE_S := 0.35 ## s de quem olha: parou, a luz some. Com o mundo devagar ela ficava pendurada no ar por muitos segundos
+const APART_U := 1.0 ## u além do passo do quadro: ponto mais longe que isto é de outra corrida, e a fita não os liga
 const BOOM_SIZE := 9.0 ## o anel de quem passa do som: abre bem mais que o de um degrau
 const BURST_S := 0.3 ## segundos de quem olha, não do mundo: com ele quase parado, o anel taparia o chão
 const BOLTS := 8
@@ -73,6 +75,7 @@ var _walked := 0.0
 var _last := Vector3.INF
 var _echo_from := 0.0
 var _clock := 0.0
+var _fades := 0.0 ## o relógio das fitas, descargas e imagens: o do mundo enquanto ele corre; parado, o de quem olha
 var _beats := 0.0 ## quantas vezes as fitas e as descargas já mudaram de caminho
 var _sign := 0 ## o que ele vestia e levava quando as imagens foram tiradas
 var _sign_seen := 0
@@ -89,6 +92,9 @@ var _shapes: Node3D
 var sound: Sound
 var _skin: ShaderMaterial
 var _debris_until := -1.0
+var _high := 0.0 ## u acima do chão em que o corpo está desenhado: no pulo e no voo o rastro sai dele, não da sombra
+var _tall_said := 0.0
+const OFF_U := 0.12
 var _wet := false ## corre sobre a água: em vez de poeira, espuma e respingo
 static var _strip: ArrayMesh
 static var _ring: ArrayMesh
@@ -133,19 +139,28 @@ func _process(delta: float) -> void:
 
 ## Um quadro. `dt`: segundos de mundo; `on`: corre muito agora; `braking`: 0..1 o quanto freia.
 func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `seen_dt`: segundos de quem olha
+	if braking < 0.02: # a freada se desfaz aos poucos e nunca chega a zero: o rastro ficava preso a quem já estava parado
+		braking = 0.0
 	_clock += dt
 	var watched := seen_dt if not is_nan(seen_dt) else dt / maxf(NpcActor.world_share, 0.01)
 	_burst_age += watched
 	_beats += minf(dt * BEATS, watched * CALM_BEATS) if calm else dt * BEATS
 	sound.hold(Clock.stopped())
 	var there: bool = _actor != null and is_instance_valid(_actor) and _actor.is_inside_tree()
+	var goes: bool = (on or braking > 0.0) and _actor != null and is_instance_valid(_actor) and _last.distance_squared_to(_actor.position + Vector3(0, _high, 0)) > 0.0001 # o corpo anda mesmo, e não só a medida dele, que se desfaz aos poucos
+	var hangs := not goes and dt > 0.0 and (not _echoes.is_empty() or not _points.is_empty() and _fades - _points[-1].w < look.lasts)
+	_fades += maxf(dt, watched * look.lasts / GONE_S) if hangs else dt
 	if there and dt > 0.0:
-		var at: Vector3 = _actor.position
+		_high = _actor.air_lift()
+		var at: Vector3 = _actor.position + Vector3(0, _high, 0)
 		var moved := at - _last if _last != Vector3.INF else Vector3.ZERO
 		if moved.length() > 8.0 and not _actor.dashing() and _actor.walk == null: # outro lugar (porta, viagem): não risca o caminho
 			_points.clear()
 			_marks.clear()
 			moved = Vector3.ZERO
+		if (on or braking > 0.0) and not _points.is_empty() and Vector3(_points[-1].x, _points[-1].y, _points[-1].z).distance_to(at) > moved.length() + STEP_U + APART_U: # #1361: voltou a correr noutro lugar
+			_points.clear()
+			_marks.clear()
 		var flat := Vector3(moved.x, 0, moved.z)
 		mps = lerpf(mps, flat.length() * Grid.cell_meters / dt, 1.0 - exp(-SMOOTH * dt))
 		if flat.length() > 0.002:
@@ -154,7 +169,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 		_last = at
 		_walked += flat.length()
 		step = look.step_at(mps) if on else maxf(0.0, step - dt * 6.0)
-		var wet: bool = (on or braking > 0.0) and world != null and world.has_method("over_water") and world.over_water(at)
+		var wet: bool = (on or braking > 0.0) and _high <= OFF_U and world != null and world.has_method("over_water") and world.over_water(at)
 		if wet != _wet:
 			_wet = wet
 			_actor.skim(wet)
@@ -185,8 +200,8 @@ func _force() -> float:
 
 func _mark(at: Vector3, braking: float) -> void:
 	if _points.is_empty() or Vector3(_points[-1].x, _points[-1].y, _points[-1].z).distance_to(at) > (STEP_U if braking <= 0.0 else 0.25):
-		_points.append(Vector4(at.x, at.y, at.z, _clock))
-		_marks.append(Vector4(_force(), braking, _walked, 0))
+		_points.append(Vector4(at.x, at.y, at.z, _fades))
+		_marks.append(Vector4(_force(), braking, _walked, _high))
 		if _points.size() > POINTS - 1:
 			_drop_point()
 		_spots_new = true
@@ -200,19 +215,21 @@ func _mark(at: Vector3, braking: float) -> void:
 	if not _poses.is_empty() and step >= 1.6 and _walked - _echo_from > lerpf(1.5, 2.3, clampf(step - 2.0, 0.0, 1.0)):
 		_echo_from = _walked
 		_next_pose = (_next_pose + 1) % _poses.size()
-		_echoes.append({"at": _where(), "born": _clock, "pose": _next_pose})
+		_echoes.append({"at": _where(), "born": _fades, "pose": _next_pose})
 		if _echoes.size() > ECHOES:
 			_echoes.pop_front()
 
 
 func _lay(at: Vector3, kind: float) -> void:
+	if _high > OFF_U: # no ar não há poeira
+		return
 	_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
 	_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), kind)
 	_slot = (_slot + 1) % POINTS
 
 
 func _where() -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, atan2(_way.x, _way.z)).scaled(_actor.scale), _actor.position)
+	return Transform3D(Basis(Vector3.UP, atan2(_way.x, _way.z)).scaled(_actor.scale), _actor.position + Vector3(0, _high, 0))
 
 
 ## O arranque e cada degrau novo estouram o ar.
@@ -328,9 +345,9 @@ func _bone_skin() -> ShaderMaterial:
 
 
 func _forget() -> void:
-	while not _echoes.is_empty() and _clock - _echoes[0].born > ECHO_S:
+	while not _echoes.is_empty() and _fades - _echoes[0].born > ECHO_S:
 		_echoes.pop_front()
-	while not _points.is_empty() and _clock - _points[0].w > (SKID_S if _marks[0].y > 0.05 else look.lasts):
+	while not _points.is_empty() and _fades - _points[0].w > (SKID_S if _marks[0].y > 0.05 else look.lasts):
 		_drop_point()
 
 
@@ -345,8 +362,8 @@ func _draw_shapes(on: bool) -> void:
 	_drawn = 0
 	pieces = 0
 	for echo in _echoes:
-		var age: float = clampf((_clock - echo.born) / ECHO_S, 0.0, 1.0)
-		if shadowing and _clock - echo.born < 0.05: # colada ao corpo inteiro, só o sujaria
+		var age: float = clampf((_fades - echo.born) / ECHO_S, 0.0, 1.0)
+		if shadowing and _fades - echo.born < 0.05: # colada ao corpo inteiro, só o sujaria
 			continue
 		_put(echo.pose, echo.at, Color((1.0 - age) * 0.62, 0.10 + 0.25 * age, 0.35 + 0.65 * age, float(echo.pose) * 0.37))
 	if on and not shadowing and not _poses.is_empty(): # o corpo de agora: a silhueta esticada para trás
@@ -391,11 +408,11 @@ func _draw_wake(live: bool) -> void:
 	var end := Vector3(_points[-1].x, _points[-1].y, _points[-1].z)
 	var long := _marks[-1].z - _marks[0].z ## o caminho andado: nenhum ponto está mais longe que isto do último
 	if live:
-		var at: Vector3 = _actor.position
+		var at: Vector3 = _actor.position + Vector3(0, _high, 0)
 		long += end.distance_to(at)
 		end = at
-		points.append(Vector4(at.x, at.y, at.z, _clock))
-		marks.append(Vector4(_force(), _marks[-1].y, _walked, 0))
+		points.append(Vector4(at.x, at.y, at.z, _fades))
+		marks.append(Vector4(_force(), _marks[-1].y, _walked, _high))
 		count += 1
 	points.resize(POINTS)
 	marks.resize(POINTS)
@@ -406,8 +423,11 @@ func _draw_wake(live: bool) -> void:
 	m.set_shader_parameter("points", points)
 	m.set_shader_parameter("marks", marks)
 	m.set_shader_parameter("count", count)
-	m.set_shader_parameter("now", _clock)
+	m.set_shader_parameter("now", _fades)
 	m.set_shader_parameter("beats", _beats)
+	if live and absf(_actor.scale.y - _tall_said) > 0.01:
+		_tall_said = _actor.scale.y
+		m.set_shader_parameter("tall", _actor.body_top() * 0.93)
 	if int(calm) != _calm_said:
 		_calm_said = int(calm)
 		m.set_shader_parameter("apart", 0.0 if calm else 7.0)
@@ -436,7 +456,7 @@ func _draw_air() -> void:
 
 ## Quem joga vê o próprio corpo de costas: o rastro se abre na frente dele.
 func _keep_clear() -> void:
-	var at: Vector3 = _actor.position + Vector3(0, 0.55 * _actor.scale.y, 0) if shadowing and _actor != null and is_instance_valid(_actor) else Vector3.ZERO
+	var at: Vector3 = _actor.position + Vector3(0, 0.55 * _actor.scale.y + _high, 0) if shadowing and _actor != null and is_instance_valid(_actor) else Vector3.ZERO
 	var keep := Vector4(at.x, at.y, at.z, 1.0 if at != Vector3.ZERO else 0.0)
 	for node: GeometryInstance3D in [_wake, _debris, _burst]:
 		if node.visible:
@@ -463,7 +483,7 @@ func _draw_light(on: bool, watched: float) -> void:
 		if _points.size() > 4 and Look.full:
 			var half := _points.size() / 2
 			var back := _points[half]
-			left = look.light * 0.6 * clampf(1.0 - (_clock - back.w) / look.lasts, 0.0, 1.0) * _marks[half].x * dim
+			left = look.light * 0.6 * clampf(1.0 - (_fades - back.w) / look.lasts, 0.0, 1.0) * _marks[half].x * dim
 			left = left if look.light * dim >= SEEN else 0.0
 			if left > 0.02:
 				_after.position = Vector3(back.x, back.y + 0.6, back.z)
@@ -476,7 +496,7 @@ func _draw_light(on: bool, watched: float) -> void:
 
 func _place_lamp() -> void:
 	if _lit and _lamp.visible and is_instance_valid(_actor):
-		_lamp.position = _actor.position + Vector3(0, 0.4, 0) - _way * 1.7
+		_lamp.position = _actor.position + Vector3(0, 0.4 + _high, 0) - _way * 1.7
 
 
 ## Nos quadros em que o resto espera: a luz e o vão em volta do corpo andam com ele.

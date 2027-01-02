@@ -225,10 +225,17 @@ func test_flying_up_is_smooth() -> void:
 
 ## Sem cerca, no meio do pulo o corpo está esticado; agacha um pouco no impulso e no pouso.
 func test_in_the_air_the_body_is_stretched() -> void:
+	for pace: float in [4.0, 18.0]:
+		_stretched(pace)
+
+
+func _stretched(pace: float) -> void:
 	var actor := _child()
+	actor.running = pace > 6.0
 	var at := Vector2(20.5, 20.5)
 	for i in 30:
-		at.x += 4.0 / 1.5 * DT
+		at.x += pace / 1.5 * DT
+		actor._rig.rush = 1.0 if pace > 6.0 else 0.0
 		actor.set_fine(at)
 		actor.advance(DT)
 	if "jump_over" in actor:
@@ -236,8 +243,10 @@ func test_in_the_air_the_body_is_stretched() -> void:
 	actor.play_jump(0.5, 0.0, 1.0) if "jump_over" in actor else actor.play_jump(0.5)
 	var least := 1.0
 	var bent := 0.0
+	var high := 0.0 # de onde saem os raios
 	for i in 45:
-		at.x += 4.0 / 1.5 * DT
+		at.x += pace / 1.5 * DT
+		actor._rig.rush = 1.0 if pace > 6.0 else 0.0
 		actor.set_fine(at)
 		actor.advance(DT)
 		var t: float = (actor._clock - actor._jump_from) / actor._jump_air
@@ -246,11 +255,14 @@ func test_in_the_air_the_body_is_stretched() -> void:
 		var long: float = hip.distance_to(ankle) / (actor._rig._thigh + actor._rig._shin)
 		if t > 0.2 and t < 0.6:
 			least = minf(least, long)
+			high = maxf(high, actor.air_lift())
 		elif t > 1.0:
 			bent = maxf(bent, 1.0 - long)
-	print("pulo correndo: no ar a perna fica a %.0f%% do comprimento; no pouso dobra %.0f%%" % [least * 100.0, bent * 100.0])
+	print("pulo correndo a %.0f m/s: no ar a perna fica a %.0f%% do comprimento; no pouso dobra %.0f%%" % [pace, least * 100.0, bent * 100.0])
 	check(least > 0.85, "esticado no ar (%.2f)" % least)
 	check(bent > 0.05, "amortece o pouso")
+	print("no meio do pulo o rastro sai a %.2f u do chão; no pouso, a %.2f" % [high, actor.air_lift()])
+	check(high > 0.1 and actor.air_lift() < 0.01, "o rastro sobe e desce com ele (%.2f)" % high)
 	actor.free()
 
 
@@ -304,3 +316,57 @@ func test_the_screen_stops_where_the_engine_does() -> void:
 		check(hud.fine.distance_to(end) * 1.5 < 0.1, "para no mesmo ponto")
 		check(most * 1.5 < 0.02, "só diminui")
 		hud.free()
+
+
+## #1361: os raios saem do corpo desenhado (no pulo e no voo também), somem logo depois de ele parar mesmo com o mundo devagar e nunca ligam uma corrida à outra.
+func test_the_bolts_follow_the_body_and_go_when_he_stops() -> void:
+	var Scene := preload("res://Scenes/dev/speed_scene.gd")
+	var Look := preload("res://Scenes/speed/speed_look.gd")
+	var Shots := preload("res://Scenes/dev/speed_shots.gd")
+	for high: float in [0.0, 3.0]:
+		var scene := Scene.new()
+		scene.look = Look.parse(Shots.ARC)
+		scene.build(tree, "")
+		var actor = scene.add(1, Vector2(2, 8))
+		actor.power = preload("res://Scenes/power/power_body.gd").new(actor) if high > 0.0 else actor.power
+		for i in 60:
+			scene.run(Vector2.RIGHT, 260.0, SCALE)
+			if high > 0.0:
+				actor.power.lift = high
+		var trail = scene.speed_feel.trail
+		var end: Vector4 = trail._points[-1]
+		var off: float = absf(end.y - actor.position.y - high * actor.scale.y)
+		print("raios a %.1f u do chão: saem a %.2f u da altura do corpo, %d pontos" % [high, off, trail._points.size()])
+		check(off < 0.05, "o raio sai do corpo (%.2f)" % off)
+		var left := 0
+		while left < 600 and trail._wake.visible and trail._fades - trail._points[-1].w < trail.look.lasts:
+			scene.run(Vector2.ZERO, 0.0, SCALE)
+			left += 1
+		print("parou: os raios somem em %.2f s" % (left * DT))
+		check(left * DT < 1.0, "somem logo (%.2f s)" % (left * DT))
+		actor.set_fine(Vector2(actor.position.x, actor.position.z) / preload("res://Scenes/grid.gd").CELL + Vector2(0, 4)) # andou até ali
+		var longest := 0.0
+		for i in 40:
+			scene.run(Vector2.RIGHT, 260.0, SCALE)
+			for k in range(1, trail._points.size()):
+				var a: Vector4 = trail._points[k - 1]
+				var b: Vector4 = trail._points[k]
+				longest = maxf(longest, Vector3(a.x, a.y, a.z).distance_to(Vector3(b.x, b.y, b.z)))
+		check(longest < 2.0, "não liga pontos distantes (%.2f u)" % longest)
+		scene.free_all()
+
+
+## Pairando com a supervelocidade acesa: o mostrador diz a velocidade do próximo passo, e a roda muda o que se pede ao motor.
+func test_hovering_the_wheel_changes_what_he_asks() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	hud.is_active = true
+	hud.run.press(1000, 300)
+	hud.run.release()
+	hud.run.press(1100, 300)
+	hud.apply_pose({"runCeiling": 0.43, "speedMps": 108.0, "running": false, "cellM": 1.5, "fx": 20.0, "fy": 20.0, "x": 20, "y": 20})
+	eq([hud.run_kept, hud.run.asked()], [108.0, 40], "pairando a 40%")
+	check(hud.hold_pace(6), "a roda é dele no ar")
+	eq(hud.run.asked(), 100, "pede 100%")
+	hud.hold_pace(-3)
+	eq(hud.run.asked(), 70, "e volta a 70%")
+	hud.free()

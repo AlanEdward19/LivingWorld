@@ -92,6 +92,7 @@ public static partial class PowerMobility
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
         double best = 0;
+        bool aloft = carrier.Runtime?.Air is { Kind: PowerAir.Flight }; // #1361: no ar, o teto é o da ponta do voo
         foreach (var power in PowerEffects.Powers(world, carrier))
         {
             Read(power.Effects);
@@ -104,6 +105,7 @@ public static partial class PowerMobility
         {
             for (int i = 0; i < effects.Count; i++)
                 if (SprintMechanic.Sprint.TryParse(effects[i], out var sprint)) best = Math.Max(best, sprint.Mps);
+                else if (aloft && AscendMechanic.Ascend.TryParse(effects[i], out var wings)) best = Math.Max(best, wings.FastMps);
         }
     }
 

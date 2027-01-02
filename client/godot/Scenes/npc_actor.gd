@@ -2834,6 +2834,14 @@ func _apply_defense() -> void:
 
 
 var _jump_from := -1.0
+var _hop := 0.0
+
+
+## #1361: quanto (u) o corpo está desenhado acima do lugar dele: o pulo e o voo.
+func air_lift() -> float:
+	return (_hop + (power.lift if power != null else 0.0)) * scale.y
+
+
 var _jump_air := 0.0 ## o voo e a parada
 var _jump_hold := 0.0
 var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
@@ -3095,11 +3103,13 @@ func _animate(dt: float) -> void:
 		else:
 			for i in 2:
 				_arms[i].rotation.x = -1.15
+	_hop = 0.0
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
 		var spent := _clock - _jump_from
 		var t := (spent - clampf(spent - (_jump_air - _jump_hold) * 0.5, 0.0, _jump_hold)) / (_jump_air - _jump_hold)
 		var lift := 4.0 * _jump_rise * t * (1.0 - t) + _jump_push(t)
 		_body.position.y += lift
+		_hop = lift
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
 			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25 if jump_over else 0.18, t))

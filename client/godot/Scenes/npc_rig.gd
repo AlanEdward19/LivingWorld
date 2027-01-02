@@ -470,7 +470,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	var need: float = lerpf(0.012, 0.035, run) * gait + reach_need + ground_need
 	if roof: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
 		need = minf(need, a.power.climb.most_drop())
-	_drop += need
+	_drop += need * (1.0 - stretch * gather) # #1361: no ar não há passada a alcançar: o quadril baixo da corrida o deixava sentado
 
 
 ## #1361: quem corre por poder quase não pisa: aberta a passada, o pé da frente e o de trás estão no ar (unidades acima do chão).

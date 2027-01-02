@@ -238,6 +238,46 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         for (int i = 1; i < 30; i++) Assert.InRange(lets[i] - lets[i - 1], 0, 1.3); // 10 m/s: meio metro a cada 50 ms de tela
     }
 
+    /// <summary>Voando com a supervelocidade acesa, a roda muda a velocidade dele igual a correndo, e nunca a lentidão do mundo; parado no ar, a pose já diz a do próximo passo.</summary>
+    [Theory]
+    [InlineData("", 260)]
+    [InlineData("\"movement.ascend:60:10:0:400\", ", 400)]
+    public void In_the_air_the_wheel_sets_his_speed_and_not_the_worlds(string wings, double top)
+    {
+        (double Mps, double Scale, double Hover, double? Ceiling) Fly(int pace, bool aloft)
+        {
+            var a = PowerArena.Of(3, PowerArena.Power("corredor", wings + SeenInTime1441Tests.Quick, mode: wings.Length > 0 ? "Conditional" : "Passive"), "corredor", rules: r => r with { Impact = new BodyImpactRules().ForNewWorld(), Fast = FastBodyRules.NewWorld });
+            var start = PlayerGround.PoseOf(a.World, a.Hero);
+            a.ClearOutdoors(start, 200);
+            a.Fast(50);
+            a.Hero.SetHealth(100);
+            if (aloft)
+            {
+                PowerMobility.Begin(a.World, a.Ctx, a.Hero, PowerMobility.PlanAscent(a.World, a.Hero, "corredor", new PowerAscend(60, 10, 0), 30).Value);
+                for (int i = 0; i < 80; i++) a.Clock.Tick(a.World, 50);
+            }
+            for (int i = 0; i < 3; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, pace);
+            double hover = PlayerWalk.TriesMps(a.World, a.Hero);
+            int way = start.X * 2 < a.World.Map.Width ? 1000 : -1000;
+            Play(a.World, a.Clock, a.Service, way, 0, true, pace);
+            var from = PlayerCombat.Where(a.World, a.Hero);
+            long began = a.World.CurrentDate.TotalMilliseconds;
+            for (int i = 0; i < 6; i++) Play(a.World, a.Clock, a.Service, way, 0, true, pace);
+            double mps = Math.Abs(PlayerCombat.Where(a.World, a.Hero).X - from.X) * a.World.Players.CellM * 1000 / (a.World.CurrentDate.TotalMilliseconds - began);
+            Assert.Equal(aloft, PowerMobility.HeightM(a.World, a.Hero) > 29);
+            return (mps, HighSpeed.ScalePercent(a.World), hover, HighSpeed.CeilingOf(a.World, a.Hero));
+        }
+        var (slow, full, ground) = (Fly(40, true), Fly(100, true), Fly(40, false));
+        output.WriteLine($"voando a 40%: {slow.Mps:0} m/s, a 100%: {full.Mps:0} m/s, correndo a 40%: {ground.Mps:0} m/s; mundo {slow.Scale:0.0}% e {full.Scale:0.0}%; pairando diz {slow.Hover:0} e {full.Hover:0}; teto {full.Ceiling:0}");
+        double reach = full.Ceiling!.Value / top, run = 7;
+        Assert.InRange(full.Mps, top * reach * 0.93, top * reach * 1.05);
+        Assert.InRange(slow.Mps, run + (full.Mps - run) * 0.35, run + (full.Mps - run) * 0.45);
+        Assert.Equal(full.Scale, slow.Scale, 1);
+        Assert.InRange(slow.Scale, 0.5, 8);
+        Assert.InRange(slow.Hover, slow.Mps * 0.9, slow.Mps * 1.1);
+        if (top == 260) Assert.InRange(slow.Mps, ground.Mps * 0.93, ground.Mps * 1.07);
+    }
+
     /// <summary>Desligar o voo: cai dali, por gravidade, e o chão fere pela altura; religado no meio, para no ar; quem resiste a impacto cai de pé e inteiro.</summary>
     [Theory]
     [InlineData("", 20, true)]
