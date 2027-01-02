@@ -101,7 +101,7 @@ public static class ObjectUsage
     public static bool WaitsTurnBeforeBed(WorldState world, Npc npc, IReadOnlyDictionary<string, double>? before)
     {
         if (before is null || npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc) || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false; // #397: o corpo do jogador no livre-arbítrio espera a vez como o parceiro
-        if (!world.FineTime && Rhythm.ShiftNeedsBed(world, npc, world.CurrentDate.TotalMilliseconds)) return false; // #1534: de hora em hora cada uso dos outros ocupa a hora: na casa de cinco, o bombeiro da noite esperava o banheiro a tarde inteira e faltava ao turno
+        if (!world.FineTime && Rhythm.NightShiftNeedsBed(world, npc, world.CurrentDate.TotalMilliseconds)) return false; // #1534: de hora em hora cada uso dos outros ocupa a hora: na casa de cinco, o bombeiro da noite esperava o banheiro a tarde inteira e faltava ao turno
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         foreach (var (needId, level) in before)

@@ -165,6 +165,7 @@ public class CareBeforeLeaving508Tests
         Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
 
         // #1027: sem quem venda na feira nem o passeio nela, o mundo em que o controle foi achado (a manhã de sábado passa a ter outra saída)
-        static void Scene(JsonObject root) { SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutFairSellers(root); }
+        // #1534: sem as lojas, como foi medido: com elas, em 24 sementes × 56 dias, um dia da 279 tem três passeios (6:05, 10:50 e 16:10, de 25 a 60 min), e nenhum é a volta que se mede
+        static void Scene(JsonObject root) { SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutFairSellers(root); SandboxFixtures.WithoutFashion(root); }
     }
 }

@@ -45,8 +45,8 @@ def put_in_the_world(d, first_city, kinds, slugs):
     known = {m["Name"] for h in d["AuthoredHouseholds"] for m in h["Members"]}
     for city, family in NEWCOMERS:
         assert not known & {m["Name"] for m in family}, [m["Name"] for m in family]
-        kind = 234 if city == GOTEIRA else 288  # cortiço de pedra, edifício de Blefaven
-        home = leave(kind, city)
+        kind, at = (240, {"X": 1850, "Y": 517}) if city == GOTEIRA else (288, {})  # o hotel barato da cidade velha vira cortiço; em Blefaven, um edifício
+        home = leave(kind, city, **at)
         _, wide, deep, _, _ = kinds[kind]
         d["AuthoredHouseholds"].append({"Settlement": slugs[city], "Members": family, "Home": {"X": home["X"], "Y": home["Y"], "Orientation": home["Orientation"], "Width": wide, "Depth": deep, "Floors": 3}})
     for city, front, x, y, kind, jobs, cash, stock, staff in FRONTS:

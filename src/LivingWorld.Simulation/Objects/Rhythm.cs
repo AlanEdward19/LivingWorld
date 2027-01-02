@@ -132,6 +132,10 @@ internal static class Rhythm
     internal static bool ShiftNeedsBed(WorldState world, Npc npc, long ms) =>
         Rules(world) is { } r && ShiftNeedsBed(world, npc, ms, r.Bed, HomeLife.Value(world, npc, "sleep", ms) ?? 100);
 
+    /// <summary>#1534: quem dorme de dia: o próximo turno começa nas doze horas antes da hora de deitar de todos (<c>bed.custom.hour</c>), e a cama já é obrigação.</summary>
+    internal static bool NightShiftNeedsBed(WorldState world, Npc npc, long ms) =>
+        Rules(world) is { } r && HomePlan.NextCommitment(world, npc, ms) is { } next && (r.Bed.Custom.Hour * (long)WorldMillis.PerHour - next.Leave % DayMs(world) + DayMs(world)) % DayMs(world) < DayMs(world) / 2 && ShiftNeedsBed(world, npc, ms);
+
     private static bool ShiftNeedsBed(WorldState world, Npc npc, long ms, PlanBed b, double sleep)
     {
         if (HomePlan.NextCommitment(world, npc, ms) is not { } next) return false;
