@@ -25,13 +25,14 @@ JOBS = {
     "fundacao-goteira": ("escritorio", 271, "Fundação Uéine", [("Mordomo", "Governanta"), ("Secretário da fundação", "Secretária da fundação"), ("Presidente da fundação", "Presidente da fundação")], 1.5),
     "diario-blefaven": ("redacao", 227, "Diário do Blefe", None, 1.2),
     "prefeitura-blefaven": ("escritorio", 220, "Prefeitura de Blefaven", None, 1.5), "policia-blefaven": ("seguranca-publica", 221, "Delegacia de Blefaven", None, 0),
+    "clinica-blefaven": ("enfermagem", 228, "Clínica do Cais", None, 0),
     "mercado-blefaven": ("comercio", 222, "Mercado do Cais Velho", None, 0),
     "estaleiro-blefaven": ("corporacao", 223, "Estaleiro Blefaven", [("Soldador naval", "Soldadora naval"), ("Carpinteiro naval", "Carpinteira naval"), ("Mestre de estaleiro", "Mestra de estaleiro")], 1.3),
     "cassino-blefaven": ("vendas", 224, "Cassino Blefe Alto", [("Crupiê", "Crupiê")], 1.4),
     "ginasio-blefaven": ("vendas", 225, "Ginásio do Trapézio", [("Instrutor de ginástica", "Instrutora de ginástica")], 1.2),
 }
 # o que a cidade paga por quem mora nela: (o lugar, moedas por pessoa e semana, idades)
-PUBLIC = ((203, 40, (6, 17)), (201, 60, (0, 150)), (202, 30, (0, 150)), (221, 60, (0, 150)))
+PUBLIC = ((203, 40, (6, 17)), (201, 60, (0, 150)), (202, 30, (0, 150)), (221, 60, (0, 150)), (228, 30, (0, 150)))
 careers = []  # quem trabalha em quê
 ROGUE = {"Altruism": 14, "RiskAversion": 16, "Ambition": 78, "Conscientiousness": 40, "Agreeableness": 24}
 
@@ -132,7 +133,7 @@ KIDS = "Aninha Binho Caíto Didi Edu Fabinho Gabi Huguinho Ique Juju Kiko Lalá 
 NEED = ["bombeiro-dia-a", "bombeiro-noite-a", "policia-goteira", "hospital-goteira", "bombeiro-dia-b", "bombeiro-noite-b", "mercado-goteira", "prefeitura-goteira", "docas-goteira", "ueine-goteira", "beco-goteira", "presidio-goteira", "ensino-goteira", "obra-goteira", "quimica-goteira", "bar-goteira", "hospital-goteira",
         "cantina-goteira", "gazeta-goteira", "asilo-goteira", "salao-goteira", "policia-goteira", "docas-goteira", "mercado-goteira", "ueine-goteira", "presidio-goteira", "hospital-goteira", "beco-goteira", "ensino-goteira", "obra-goteira",
         "ueine-goteira", "docas-goteira", "prefeitura-goteira", "salao-goteira", "quimica-goteira", "asilo-goteira", "gazeta-goteira", "policia-goteira"]
-NEED_B = ["bombeiro-dia-a", "bombeiro-noite-a", "mercado-blefaven", "bombeiro-dia-b", "bombeiro-noite-b", "estaleiro-blefaven", "prefeitura-blefaven", "policia-blefaven", "ginasio-blefaven", "estaleiro-blefaven", "cassino-blefaven", "estaleiro-blefaven", "mercado-blefaven", "prefeitura-blefaven", "estaleiro-blefaven", "policia-blefaven"]
+NEED_B = ["bombeiro-dia-a", "bombeiro-noite-a", "clinica-blefaven", "mercado-blefaven", "bombeiro-dia-b", "bombeiro-noite-b", "estaleiro-blefaven", "prefeitura-blefaven", "policia-blefaven", "ginasio-blefaven", "estaleiro-blefaven", "cassino-blefaven", "estaleiro-blefaven", "mercado-blefaven", "prefeitura-blefaven", "estaleiro-blefaven", "policia-blefaven"]
 
 
 def townsfolk(taken):

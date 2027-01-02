@@ -155,8 +155,9 @@ internal static class LifeRequests
             case ReportRacket: // #1504
                 var demand = LifeOffers.OpenOf(world, npc, LifeOfferActs.Racket)!;
                 LifeOffers.Lapse(world, ctx, demand);
-                return Said("done", world.FindNpc(new NpcId(demand.From!.Value)) is { } thug && Organizations.Rackets.PlayerReports(world, ctx, npc, thug, demand.Subject, demand.Amount)
-                    ? "A guarda anotou a queixa, com o nome de quem cobrava." : "A guarda não quis anotar, e a família ficou sabendo.");
+                bool? heard = world.FindNpc(new NpcId(demand.From!.Value)) is { } thug ? Organizations.Rackets.PlayerReports(world, ctx, npc, thug, demand.Subject, demand.Amount) : null;
+                return heard is { } noted ? Said("done", noted ? "A guarda anotou a queixa, com o nome de quem cobrava." : "A guarda não quis anotar, e a família ficou sabendo.")
+                    : Said("refused", "Essa cobrança já não vale, e não há o que anotar.");
             case "court":
                 if (CourtshipSystem.Wish(world, other!, npc).No is { } veto) return Said("refused", veto switch
                 {

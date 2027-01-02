@@ -165,14 +165,11 @@ public sealed class OrganizationSystem : ISimulationSystem
                 int? trade = type.SameProfession ? LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id) : null;
                 if (OrganizationMechanic.Ineligible(world, type, npc.City, trade, npc) is not null || world.FindActiveCity(npc.City) is null) continue;
                 if (type.Racket is { } racket && Rackets.Ineligible(world, racket, npc) is not null) continue; // #1504
-                bool inside = false;
-                int open = 0;
-                if (seats.TryGetValue((npc.City, trade), out var doors))
-                    foreach (var organization in doors)
-                    {
-                        open++;
-                        if (inside = organization.Has(npc.Id.Value) || Knock(world, ctx, type, organization, npc, month)) break; // #1504: uma por vez, e só se entra numa
-                    }
+                var doors = seats.GetValueOrDefault((npc.City, trade)) ?? [];
+                int open = doors.Count;
+                bool inside = doors.Any(o => o.Has(npc.Id.Value)); // #1504: quem já é de uma não bate em outra, seja qual for a ordem das portas
+                foreach (var organization in inside ? [] : doors)
+                    if (inside = Knock(world, ctx, type, organization, npc, month)) break; // uma por vez, e só se entra numa
                 if (!inside && open < type.PerCity)
                 {
                     var key = (npc.City.Value, trade ?? 0);

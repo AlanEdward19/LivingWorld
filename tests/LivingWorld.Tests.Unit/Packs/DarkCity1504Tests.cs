@@ -1,3 +1,4 @@
+using LivingWorld.Simulation.Cities;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
@@ -30,6 +31,15 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
         foreach (var a in areas)
             for (int y = a[1]; y < a[1] + a[3]; y++)
                 for (int x = a[0]; x < a[0] + a[2]; x++) Assert.Null(LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)));
+    }
+
+    /// <summary>O motor só conhece a rua que se liga ao centro da cidade: com o centro dentro de uma quadra, a cidade fica sem rua, e o carro, sem vaga. O tabuleiro da ponte não conta: ali não se constrói.</summary>
+    [Fact]
+    public void Each_city_of_the_scenario_knows_its_own_streets()
+    {
+        foreach (var city in seen.World.ActiveCities())
+            if (seen.World.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location) is { Streets.Count: > 0 } drawn)
+                Assert.True(CityStreets.Of(seen.World, city).Count >= drawn.Streets.Count * 0.8, $"{city.Name}: {CityStreets.Of(seen.World, city).Count} de {drawn.Streets.Count}");
     }
 
     [Fact]

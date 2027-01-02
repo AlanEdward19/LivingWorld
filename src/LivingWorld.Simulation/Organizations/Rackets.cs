@@ -130,10 +130,10 @@ internal static class Rackets
             Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, ctx.OneShot($"racket-refused-{collector.Id.Value}-{shop}-{ctx.CurrentTick}"));
     }
 
-    /// <summary>O jogador foi à guarda. Anotaram: o caso anda com o nome de quem cobra, e a loja fica em paz. Não anotaram (<see cref="Heard"/>): a família soube, e quebra.</summary>
-    internal static bool PlayerReports(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop, long due)
+    /// <summary>O jogador foi à guarda. Anotaram: o caso anda com o nome de quem cobra, e a loja fica em paz. Não anotaram (<see cref="Heard"/>): a família soube, e quebra. Nulo: a cobrança já não vale, e nada aconteceu.</summary>
+    internal static bool? PlayerReports(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop, long due)
     {
-        if (!world.CrimeOn || Behind(world, owner, collector.Id.Value, shop) is not { } behind) return false;
+        if (!world.CrimeOn || Behind(world, owner, collector.Id.Value, shop) is not { } behind) return null;
         var rng = ctx.OneShot($"racket-report-{collector.Id.Value}-{shop}-{ctx.CurrentTick}");
         var made = Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner.Id.Value, behind.Shop.Location, due, "moeda", Motive, caught: false, rng, victimKnows: true);
         var crime = world.Crime!.Cases.Find(c => c.Id == made.CaseId);

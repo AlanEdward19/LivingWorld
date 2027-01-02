@@ -199,6 +199,18 @@ public class Rackets1504Tests
         Assert.Contains("jovem", OrganizationMechanic.Ineligible(world, type with { MinAge = 40 }, city.Id, null, poor));
     }
 
+    [Fact]
+    public void Who_is_in_one_family_never_joins_another_whatever_the_order_of_the_doors()
+    {
+        var (world, city) = Town(Family("a") with { Places = 2, JoinPerMonth = 1, AdmissionTrust = 0 });
+        var (first, second) = (Form(world, city, "a", 2), Form(world, city, "a", 60));
+        foreach (var (inside, other) in new[] { (first, second), (second, first) })
+            foreach (var mine in inside.Members)
+                foreach (var theirs in other.Members) Trusts(world, world.FindNpc(new NpcId(theirs.Npc))!, world.FindNpc(new NpcId(mine.Npc))!, 90); // a outra os quer
+        for (int i = 0; i < 3; i++) Month(world);
+        Assert.Empty(first.Members.Select(m => m.Npc).Intersect(second.Members.Select(m => m.Npc)));
+    }
+
     [Theory]
     [InlineData("accept")]
     [InlineData("decline")]

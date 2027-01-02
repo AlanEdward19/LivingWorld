@@ -106,14 +106,6 @@ public static class WorldPackMerger
 
     private static readonly string[] Seeded = ["CareerStart", "Owners"]; // #1504: quem começa em que emprego e de quem é o lugar: nenhum pacote os escreve, e o cenário inteiro já os confere
 
-    /// <summary>#1504: das listas por tipo de prédio (mobília, planta), só as que este pacote traz: numa cidade grande as outras são a maior parte da conta, e já foram conferidas.</summary>
-    private static void Keep(JsonNode? now, JsonNode? before, JsonNode? brought)
-    {
-        if (now is not JsonObject all || before is not JsonObject old) return;
-        foreach (var (kind, _) in old)
-            if (brought?[kind] is null) all.Remove(kind);
-    }
-
     /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
     private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
     {
@@ -124,11 +116,6 @@ public static class WorldPackMerger
                     if (brought?[drawn] is null) shown.Remove(drawn);
         if (scenario["Settlements"] is JsonArray towns) foreach (var town in towns.OfType<JsonObject>()) town.Remove("Streets"); // #1504: quem lê a rua lê o mapa inteiro
         foreach (var seeded in Seeded) scenario.Remove(seeded);
-        if (!pack.Blocks.ContainsKey("FurnishingSwaps")) // quem troca móvel precisa dos que já estavam na casa
-        {
-            Keep(scenario["Furnishings"], before["Furnishings"], pack.Blocks["Furnishings"]);
-            Keep(scenario["Rooms"]?["plans"], before["Rooms"]?["plans"], pack.Blocks["Rooms"]?["plans"]);
-        }
         if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
         var ids = known.OfType<JsonObject>().Select(o => o["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var item in objects.OfType<JsonObject>()) // o que não é ficha de móvel quem recusa é o leitor

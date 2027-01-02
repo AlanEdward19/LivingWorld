@@ -232,7 +232,7 @@ public class PowerMaker1440Tests
         if (one.Mode == "Passive") return; // dado a alguém, já vale
         if (dark) a.World.UseWeather(new() { Day = 0, DaylightMinutes = 0 });
         bool place = LivingWorld.Simulation.Extraordinary.Realtime.PowerAim.Of(a.World.Extraordinary.Descriptors.Single(d => d.Id == "Teste"), Reach).Kind == "cell";
-        if (place) Place(a.World, a.Hero, PowerMobilityTests.Crossing(a).Before);
+        if (place) Place(a.World, a.Hero, PowerMobilityTests.Crossing(a, unlit: dark).Before);
         if (high) LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerStealth1504Tests.OnARoof(a);
         var here = a.Hero.CurrentLocation;
         a.Hero.SetHealth(50);

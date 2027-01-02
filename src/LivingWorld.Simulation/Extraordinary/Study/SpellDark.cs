@@ -87,6 +87,7 @@ internal static class SpellDark
     /// <summary>De noite, a porta de um prédio que se usa tem o poste aceso (o mesmo que o cliente desenha): perto dela não há sombra.</summary>
     private static bool UnderLamp(WorldState world, Npc npc)
     {
+        if (PowerMobility.OnRoof(world, npc)) return false; // o poste ilumina a calçada, não o telhado
         var at = npc.CurrentLocation;
         long now = world.CurrentDate.TotalMilliseconds; // guarda só para quem olha neste mesmo instante: a obra de um prédio muda a resposta
         var person = StudyPeople.Of(world, npc.Id);
