@@ -211,15 +211,30 @@ internal static class BiasMechanic
     }
 
     /// <summary>O preço da comida que a pessoa acredita que a banca cobra; nulo se não sabe.</summary>
-    public static long? PriceKnown(WorldState world, Npc npc, BiasRules rules, Workplace market, long tick)
+    private static double? PriceKnown(WorldState world, Npc npc, BiasRules rules, Workplace market, long tick)
     {
         if (rules.Prices == PriceSource.Truth) return PriceAt(world, market);
         if (npc.Psyche?.Prices is not { } known) return null;
         long oldest = tick - (long)rules.PriceMemoryDays * world.Calendar.HoursPerDay;
-        for (int i = 0; i < known.Count; i++)
-            if (known[i].Market == market.Id.Value && known[i].SeenTick >= oldest) return known[i].Price;
+        for (int i = known.Count - 1; i >= 0; i--)
+        {
+            var latest = known[i];
+            if (latest.Market != market.Id.Value || latest.SeenTick < oldest) continue;
+            // Learn keeps the two versions adjacent. A visit leaves just one.
+            if (i == 0) return latest.Price;
+            var other = known[i - 1];
+            if (other.Market != latest.Market || other.SeenTick < oldest) return latest.Price;
+            double first = TrustWeight(world, npc, latest.From);
+            double second = TrustWeight(world, npc, other.From);
+            return (latest.Price * first + other.Price * second) / (first + second);
+        }
         return null;
     }
+
+    private static double TrustWeight(WorldState world, Npc listener, long source) =>
+        world.Relationships.TryGetValue(new RelationshipKey(listener.Id, new NpcId(source)), out var bond)
+            ? 1 + 3 * Math.Clamp(bond.Trust, 0, 100) / 100
+            : 2.5;
 
     private static long? PriceAt(WorldState world, Workplace market) =>
         market.Prices.TryGetValue(new ResourceType(world.EconomyRules.FoodResourceId), out long price) && price > 0 ? price : null;
@@ -240,33 +255,85 @@ internal static class BiasMechanic
         var rules = RulesOf(world);
         if (rules.Prices != PriceSource.Belief) return false;
         KnownPrice? news = null;
-        for (int i = 0; i < known.Count; i++) // por índice: o foreach de IReadOnlyList aloca o enumerador, e isto corre a cada conversa
+        for (int i = 0; i < known.Count; i++) // por índice: o foreach de IReadOnlyList aloca o enumerador
         {
             var price = known[i];
-            if (price.From != hearer.Id.Value && !(news?.SeenTick >= price.SeenTick) && !(SeenAt(hearer, price.Market) >= price.SeenTick)) news = price;
+            // Uma cotação em disputa não vira um novo boato: espera a próxima ida à banca.
+            if (i + 1 < known.Count && known[i + 1].Market == price.Market)
+            {
+                i++;
+                continue;
+            }
+            if (price.From == hearer.Id.Value || news?.SeenTick >= price.SeenTick) continue;
+            var heardAt = SeenAt(hearer, price.Market);
+            if (heardAt >= price.SeenTick && (price.From != Knowledge.Nobody || !CouldDispute(world, hearer, price, teller.Id.Value, rules))) continue;
+            news = price;
         }
         if (news is not { } told) return false;
         double error = rules.HeardPriceError * (2 * world.Rng.DrawFor("price-heard",
             unchecked((teller.Id.Value * 1_000_003L + hearer.Id.Value) * 1_000_003L + tick)) - 1);
-        Learn(hearer, rules, told with { Price = Math.Max(1, (long)Math.Round(told.Price * (1 + error))), From = teller.Id.Value });
+        var heard = told with { Price = Math.Max(1, (long)Math.Round(told.Price * (1 + error))), From = teller.Id.Value };
+        var dispute = told.From == Knowledge.Nobody ? DisputedVersion(world, hearer, heard, rules) : null;
+        if (dispute is null && SeenAt(hearer, heard.Market) >= heard.SeenTick) return false;
+        Learn(hearer, rules, heard, dispute);
         return true;
     }
+
+    // A diferença tem de exceder o erro plausível de duas transmissões.
+    private static bool Disagrees(long a, long b, BiasRules rules) =>
+        Math.Abs((double)a - b) > Math.Max(1, 2 * rules.HeardPriceError * Math.Max(a, b));
+
+    private static bool CouldDispute(WorldState world, Npc hearer, in KnownPrice told, long teller, BiasRules rules)
+    {
+        if (hearer.Psyche?.Prices is not { } known) return false;
+        int quotes = 0;
+        bool disagrees = false;
+        for (int i = 0; i < known.Count; i++)
+        {
+            var price = known[i];
+            if (price.Market != told.Market) continue;
+            if (++quotes > 1 || price.From == Knowledge.Nobody || price.From == teller) return false;
+            disagrees = WithinDay(world, price, told) && Disagrees(price.Price, told.Price, rules);
+        }
+        return disagrees && rules.PriceCapacity >= 2;
+    }
+
+    private static KnownPrice? DisputedVersion(WorldState world, Npc hearer, in KnownPrice heard, BiasRules rules)
+    {
+        if (rules.PriceCapacity < 2 || hearer.Psyche?.Prices is not { } known) return null;
+        for (int i = known.Count - 1; i >= 0; i--)
+        {
+            var previous = known[i];
+            if (previous.Market != heard.Market || previous.From == heard.From || previous.From == Knowledge.Nobody) continue;
+            if (WithinDay(world, previous, heard) && Disagrees(previous.Price, heard.Price, rules))
+                return previous;
+        }
+        return null;
+    }
+
+    private static bool WithinDay(WorldState world, in KnownPrice a, in KnownPrice b) =>
+        Math.Abs(a.SeenTick - b.SeenTick) < world.Calendar.HoursPerDay;
 
     private static long? SeenAt(Npc npc, long market)
     {
         if (npc.Psyche?.Prices is { } known)
-            for (int i = 0; i < known.Count; i++) if (known[i].Market == market) return known[i].SeenTick;
+            for (int i = known.Count - 1; i >= 0; i--) if (known[i].Market == market) return known[i].SeenTick;
         return null;
     }
 
-    private static void Learn(Npc npc, BiasRules rules, KnownPrice price)
+    private static void Learn(Npc npc, BiasRules rules, KnownPrice price, KnownPrice? dispute = null)
     {
         var psyche = npc.Psyche ?? PsycheState.Empty;
         var kept = new List<KnownPrice>(rules.PriceCapacity + 1);
         if (psyche.Prices is { } had)
             for (int i = 0; i < had.Count; i++) if (had[i].Market != price.Market) kept.Add(had[i]);
+        if (dispute is { } earlier)
+        {
+            if (earlier.SeenTick > price.SeenTick) (earlier, price) = (price, earlier);
+            kept.Add(earlier);
+        }
         kept.Add(price);
-        if (kept.Count > rules.PriceCapacity)
+        while (kept.Count > rules.PriceCapacity)
         {
             int oldest = 0;
             for (int i = 1; i < kept.Count; i++) if (kept[i].SeenTick < kept[oldest].SeenTick) oldest = i;

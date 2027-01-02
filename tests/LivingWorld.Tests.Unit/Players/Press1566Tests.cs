@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Press;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerClimbTests;
@@ -163,6 +164,22 @@ public class Press1566Tests
         int leads = a.World.Press.Leads.Count;
         PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, deal, a.Other, a.Hero, PressDeal.Publish);
         Assert.Equal(leads, a.World.Press.Leads.Count);
+    }
+
+    [Fact]
+    public void Someone_the_engine_moves_looks_for_a_corner_to_change_and_the_player_is_on_their_own()
+    {
+        int Knowers(bool player)
+        {
+            var a = Arena(player: player);
+            Mask(a);
+            var at = PlayerGround.PoseOf(a.World, a.Hero);
+            Place(a.World, a.Other, new CellCoord(at.X + 2, at.Y)); // olhando, a dois passos
+            for (int i = 0; i < 20; i++) DoubleLife.Wear(a.World, a.Ctx, a.Hero, i % 2 == 1);
+            return a.World.DoubleLifeOf(a.Hero.Id.Value)!.Knowers?.Count ?? 0;
+        }
+        Assert.Equal(0, Knowers(player: false));
+        Assert.True(Knowers(player: true) > 0);
     }
 
     // ---------------- a capa ----------------
@@ -410,6 +427,27 @@ public class Press1566Tests
     }
 
     [Fact]
+    public void A_world_saved_in_the_middle_of_a_blackmail_and_of_a_story_goes_on_as_if_never_saved()
+    {
+        var (a, deal) = Blackmail();
+        var desk = a.World.Press!.Desks[0];
+        Lead(a, "rescue-holdup", a.Hero, PressLevel.Suit, 4, power: true);
+        Close(a, desk);
+        Lead(a, "rescue-fall", a.Hero, PressLevel.Suit, 4, power: true); // a continuação espera na mesa
+        Assert.True(deal is { Amount: > 0, DueMs: > 0 } && desk.Stories.Count == 1);
+
+        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(again));
+        foreach (var world in new[] { a.World, again }) new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
+        Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(again));
+        Assert.NotEqual(1, again.Press!.Desks[0].No); // saiu edição depois de abrir
+        Assert.DoesNotContain(again.Press.Deals, d => d.Id == 77 && d.Kind == PressDeal.Blackmail && d.Paid == 0); // e a cobrança teve resposta
+        again.Press.Deals.Clear();
+        again.PressChanged();
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(again));
+    }
+
+    [Fact]
     public void A_secret_is_sold_to_an_enemy_he_knows_and_the_hero_can_follow_it_back()
     {
         var a = Arena();
@@ -492,6 +530,38 @@ public class Press1566Tests
         Desk(a);
         Assert.Empty(PressViews.Of(a.World, a.Hero)!.Outlets);
         Assert.False(PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, 1, "read:gazeta").IsSuccess);
+    }
+
+    [Fact]
+    public void Only_the_hidden_paper_has_moving_photos_and_only_of_who_it_names()
+    {
+        var a = Arena(Gazette with { Folk = true, Style = PressOutlet.FolkStyle });
+        var desk = Desk(a);
+        Lead(a, "secret-broken", a.Hero, PressLevel.Name, 3);
+        Close(a, desk);
+        Assert.Equal([a.Hero.Id.Value], PressViews.Pictured(a.World));
+        desk.Editions[0].Articles[0].Who = null; // o jornal não diz quem foi
+        Assert.Empty(PressViews.Pictured(a.World));
+
+        var b = Arena();
+        Lead(b, "fire", b.Hero, PressLevel.Name, 3);
+        Close(b, Desk(b));
+        Assert.Empty(PressViews.Pictured(b.World));
+    }
+
+    [Fact]
+    public void The_crier_never_speaks_like_a_newspaper_and_the_same_news_has_more_than_one_headline()
+    {
+        var a = Arena();
+        var crier = Gazette with { Style = PressOutlet.Crier };
+        var article = new PressArticle { Id = 3, Topic = "rescue-holdup", Actor = a.Hero.Id.Value, Who = a.Hero.Name, Level = PressLevel.Name, BeforeLevel = PressLevel.Name, BeforeMs = 1, Seers = 3, There = true, Wild = true };
+        Assert.Contains("este jornal", PressWriter.Of(a.World, Gazette, article).Body.Pt, StringComparison.OrdinalIgnoreCase);
+        string said = PressWriter.Of(a.World, crier, article).Body.Pt;
+        Assert.DoesNotContain("jornal", said, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reportagem", said, StringComparison.OrdinalIgnoreCase);
+        var titles = new HashSet<string>();
+        for (article.Id = 3; article.Id < 9; article.Id++) titles.Add(PressWriter.Of(a.World, Gazette, article).Title.En);
+        Assert.Equal(3, titles.Count);
     }
 
     [Fact]

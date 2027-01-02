@@ -14,7 +14,8 @@ namespace LivingWorld.Simulation.Press;
 /// <summary>Uma matéria como o leitor a vê. <see cref="Body"/> nulo: a edição ainda não foi lida (o jornal de papel se compra).</summary>
 public sealed record PressArticleView(long Id, string Topic, bool Cover, string Title, string TitleEn,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BodyEn,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Byline, long Ms, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AboutYou);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Byline, long Ms, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AboutYou,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Photo = null);
 
 public sealed record PressEditionView(int No, long Ms, bool Read, IReadOnlyList<PressArticleView> Articles);
 
@@ -59,10 +60,17 @@ public static class PressViews
         foreach (var a in edition.Articles)
         {
             var (title, body) = PressWriter.Of(world, outlet, a);
-            articles.Add(new PressArticleView(a.Id, a.Topic, articles.Count == 0, title.Pt, title.En, read ? body.Pt : null, read ? body.En : null, a.Byline, a.Ms, a.Actor == npc.Id.Value));
+            articles.Add(new PressArticleView(a.Id, a.Topic, articles.Count == 0, title.Pt, title.En, read ? body.Pt : null, read ? body.En : null, a.Byline, a.Ms, a.Actor == npc.Id.Value, outlet.Folk ? Photo(world, a) : null));
         }
         return new PressEditionView(edition.No, edition.Ms, read, articles);
     }
+
+    /// <summary>De quem é a foto, que no jornal do povo escondido se mexe: só de quem a matéria diz o nome.</summary>
+    private static long? Photo(WorldState world, PressArticle a) => a.Who is not null && world.FindNpc(new NpcId(a.Actor)) is not null ? a.Actor : a.Whom is not null && world.FindNpc(new NpcId(a.Victim)) is not null ? a.Victim : null;
+
+    /// <summary>Quem aparece nas fotos das edições guardadas do jornal do povo escondido, sem repetir.</summary>
+    public static IEnumerable<long> Pictured(WorldState world) => world.PressRules is not { } rules || world.Press is not { } press ? []
+        : rules.Outlets.Where(o => o.Folk).Select(o => press.DeskOf(o.Id)).OfType<PressDesk>().SelectMany(d => d.Editions.TakeLast(Shown)).SelectMany(e => e.Articles).Select(a => Photo(world, a)).OfType<long>().Distinct();
 
     private static bool Has(WorldState world, Npc npc, PressOutlet outlet, PressEdition edition) => world.Press!.Bought?.Exists(b => b.Npc == npc.Id.Value && b.Outlet == outlet.Id && b.No == edition.No) == true;
 

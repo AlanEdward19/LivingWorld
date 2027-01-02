@@ -32,6 +32,10 @@ falou, e fica a mágoa.
 - **Venda:** só a quem ele conhece ou ouviu falar, que ganha com isso e tem o dinheiro: inimigo, gente do crime, jornal rival. O comprador passa a saber e age pelas regras dele.
 - Cada passagem guarda de quem veio (`SecretKnower.From`): é por aí que se acha quem vazou. Publicada, quem leu passa a saber e a família em casa leva o susto.
 
+## Quem troca de roupa
+Onde há jornal, o mascarado que o motor conduz procura um canto para se trocar: quem é cuidadoso quase nunca é flagrado. Visto depois de cara limpa, é notícia como qualquer pessoa, e o
+jornal não liga o rosto à máscara. Quem um jogador conduz escolhe o próprio canto.
+
 ## O que nunca sai
 Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agressão», sem a vítima. Vítima criança sai sem nome. O fato verdadeiro por trás do vulto fica no motor e não vai à tela.
 
@@ -44,7 +48,8 @@ Nada sexual. O crime sexual não vira pauta; só a sentença aparece, como «agr
 | `Keep`, `LeadDays` | Quantas edições cada jornal guarda e quantos dias uma pista vale |
 | `Weights` | Peso por assunto, por cima do catálogo |
 
-Os assuntos, os pesos e os modelos de texto (pt e en) moram em `scenarios/catalog/press.json`, por estilo. Mundo novo com redação: só `Outlets`.
+Os assuntos, os pesos e os modelos de texto (pt e en) moram em `scenarios/catalog/press.json`; `also` dá outros jeitos de contar o mesmo assunto, e `styles.*.lines`, a fala própria do
+arauto. No jornal do povo escondido (`Folk`) feitiço não é notícia, e a foto de quem a matéria cita se mexe (`power-hidden-life.md`). Mundo novo com redação: só `Outlets`.
 
 ```json
 "Press": {"Outlets": [{"Id": "diario", "Name": "Diário do Porto", "Style": "newspaper", "Career": "redacao", "Channels": ["paper", "tv", "phone"], "Hour": 6}]}

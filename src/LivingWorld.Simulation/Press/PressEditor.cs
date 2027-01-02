@@ -66,7 +66,7 @@ internal static class PressEditor
         int same = 0;
         for (int i = Math.Max(0, desk.Editions.Count - 5); i < desk.Editions.Count; i++)
             foreach (var old in desk.Editions[i].Articles) if (old.Topic == lead.Topic && old.Actor == lead.Actor) same += 2; else if (old.Topic == lead.Topic) same++;
-        score *= 1 / (1 + 0.12 * same);
+        score *= 1 / (1 + 0.2 * same);
         if (lead.City != desk.City) score *= 0.45;
         return score - 7 * Math.Max(0, PressIntake.Day(world, now) - PressIntake.Day(world, lead.Ms) - 1);
     }
@@ -110,6 +110,7 @@ internal static class PressEditor
             Age = actor?.AgeYears(world.CurrentDate) ?? 0,
             Child = lead.Child,
             First = lead.Power && story is null && actor is not null && !Apart(world, desk, lead),
+            Earlier = desk.Debuts,
             Dead = lead.Dead,
             Count = lead.Count,
             Thing = lead.Thing,

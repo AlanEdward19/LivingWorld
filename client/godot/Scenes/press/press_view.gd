@@ -3,6 +3,7 @@ extends PanelContainer
 ## celular, arauto, mural), e devolve o verbo (`interact {kind:"press"}`). Fechado, não pergunta nem desenha nada.
 
 const Lang := preload("res://lang/lang.gd")
+const Moving := preload("res://Scenes/pictures/moving_pictures.gd")
 const SIZE := Vector2(720, 660)
 const CHANNELS := {"paper": "No papel", "tv": "Na televisão", "computer": "No computador", "phone": "No celular", "crier": "Pelo arauto", "board": "No mural"}
 const VERBS := {"pay": "Pagar", "refuse": "Recusar", "report": "Denunciar", "confront": "Confrontar", "confess": "Contar à família e recusar",
@@ -119,7 +120,7 @@ func _read(quiet := false) -> bool:
 	var player: String = player_of.call()
 	var reply: Dictionary = await api.player_press(player)
 	busy = false
-	var ok: bool = int(reply.status) == 200 and reply.body is Dictionary
+	var ok: bool = int(reply.status) == 200 and reply.body is Dictionary and reply.body.get("outlets") is Array and reply.body.get("deals") is Array
 	if int(reply.status) in [200, 404]:
 		known_for = player
 		exists = ok and not (reply.body.outlets.is_empty() and reply.body.deals.is_empty())
@@ -235,7 +236,11 @@ func _edition(of: Dictionary, at: int) -> void:
 			continue
 		if article.get("byline") != null:
 			_list.add_child(_ink(_label("Por %s" % String(article.byline), 13), 2))
-		_list.add_child(_ink(_label(_said(article, "body"), 17 if cover else 15), 1))
+		var body := _ink(_label(_said(article, "body"), 17 if cover else 15), 1)
+		if article.get("photo") != null and Moving.people.has(int(article.photo)):
+			_list.add_child(_illustrated(int(article.photo), body, Vector2(168, 210) if cover else Vector2(96, 120)))
+		else:
+			_list.add_child(body)
 		if cover:
 			_list.add_child(HSeparator.new())
 	if not bool(page.read):
@@ -244,6 +249,21 @@ func _edition(of: Dictionary, at: int) -> void:
 		_list.add_child(buy)
 	else:
 		_seen(String(of.id), int(page.no))
+
+
+## No jornal do povo escondido a foto se mexe: a pessoa da matéria ao lado do texto.
+func _illustrated(who: int, body: Label, size: Vector2) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var photo := ColorRect.new()
+	photo.name = "photo_%d" % who
+	photo.custom_minimum_size = size
+	photo.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	photo.material = Moving.material({"who": who, "masked": false}, false, true)
+	row.add_child(photo)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(body)
+	return row
 
 
 ## A chantagem recebida, ou o segredo que a repórter descobriu: cada saída é um botão, e quem diz quais existem é o motor.

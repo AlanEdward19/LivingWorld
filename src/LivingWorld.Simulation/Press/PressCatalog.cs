@@ -14,11 +14,18 @@ public sealed record PressTopic(int Weight, string Tone, PressText Title, PressT
 
     public PressText? Suspect { get; init; }
 
+    /// <summary>Outros jeitos de contar o mesmo, para a mesma manchete não sair todo dia.</summary>
+    public IReadOnlyList<PressPiece> Also { get; init; } = [];
+
     /// <summary>Assunto que só o povo escondido conta.</summary>
     public bool Folk { get; init; }
 }
 
-public sealed record PressStyle(IReadOnlyDictionary<string, int> Weights, PressText Open);
+public sealed record PressStyle(IReadOnlyDictionary<string, int> Weights, PressText Open)
+{
+    /// <summary>As frases que este meio diz do jeito dele: o arauto não é «este jornal».</summary>
+    public IReadOnlyDictionary<string, PressText> Lines { get; init; } = new Dictionary<string, PressText>();
+}
 
 /// <summary>#1566: as palavras da imprensa (<c>scenarios/catalog/press.json</c>). Nenhuma frase mora no código nem no estado do mundo.</summary>
 public sealed record PressWords(IReadOnlyDictionary<string, PressTopic> Topics, IReadOnlyDictionary<string, PressStyle> Styles,

@@ -74,6 +74,9 @@ internal static class PressIntake
             case WorldEventKind.OfficeTaken when Person(world, p, 0) is { } officer:
                 Put(world, ctx, new PressLead { Topic = "office", Actor = officer.Id.Value, Thing = p[2], Official = true }, officer.City, officer.CurrentLocation, named: true);
                 break;
+            case WorldEventKind.BuildWorkStarted when p.Length > 5 && p[5] == "cidade" && Guid.TryParse(p[1], out var builder) && world.FindCity(new CityId(builder)) is { } works: // a obra pública
+                Put(world, ctx, new PressLead { Topic = "works", Official = true }, works.Id, new CellCoord((int)Long(p, 3), (int)Long(p, 4)));
+                break;
             case WorldEventKind.VentureFounded when Person(world, p, 1) is { } founder:
                 Put(world, ctx, new PressLead { Topic = "venture", Actor = founder.Id.Value, Official = true }, founder.City, founder.CurrentLocation, named: true);
                 break;
@@ -106,7 +109,7 @@ internal static class PressIntake
         or WorldEventKind.KidnappingEnded or WorldEventKind.Verdict or WorldEventKind.Executed or WorldEventKind.FireOut or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure
         or WorldEventKind.GalePassed or WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.BuildingWrecked or WorldEventKind.OfficeTaken
         or WorldEventKind.VentureFounded or WorldEventKind.DesignPrototyped or WorldEventKind.Marriage or WorldEventKind.Birth or WorldEventKind.OldAge or WorldEventKind.Disease
-        or WorldEventKind.PowerSecretBroken or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon;
+        or WorldEventKind.PowerSecretBroken or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon or WorldEventKind.BuildWorkStarted;
 
     private static string House(WorldState world, string id) =>
         world.Extraordinary.Study?.Society?.Schools.SelectMany(s => s.Houses).FirstOrDefault(h => h.Id == id)?.Name ?? id;

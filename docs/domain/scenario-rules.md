@@ -75,6 +75,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Player` | `Players` | corpo e corrida de mundo novo (#1383) | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Presence` | `Presence` | desligada | = | desligado | desligado | desligado | = | = | = | = |
+| `Press` | `Press` | sem jornal (#1566) | = | = | = | = | = | = | = | = |
 | `Rail` | `Railways` | nenhum trem corre | = | = | = | = | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
 | `Wildlife` | `Wildlife` | fauna sem porte, idade nem caça | desligado | desligado | desligado | desligado | desligado | = | = | = |

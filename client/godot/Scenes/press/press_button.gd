@@ -10,6 +10,7 @@ var app
 var press: Control
 var _clock := 0.0
 var _ask := 0.0
+var _fails := 0 ## respostas seguidas que não disseram se há jornal: cada uma dobra a espera
 var _body := -1
 
 
@@ -61,17 +62,20 @@ func _learn() -> void:
 	if not app.player_hud.is_active or app.player_hud.player_id == "":
 		press.forget()
 		_ask = 0.0
+		_fails = 0
 		return
 	if press.known_for not in ["", app.player_hud.player_id] or _body != app.player_hud.npc_id:
 		_body = app.player_hud.npc_id
 		press.forget()
 		_ask = 0.0
+		_fails = 0
 	if press.exists:
 		return
 	_ask -= 0.25
 	if _ask > 0.0:
 		return
-	_ask = ASK_AGAIN if press.known_for == app.player_hud.player_id else 3.0
+	_ask = ASK_AGAIN if press.known_for == app.player_hud.player_id else minf(ASK_AGAIN, 3.0 * pow(2.0, _fails))
+	_fails = mini(_fails + 1, 5)
 	press.ask()
 
 

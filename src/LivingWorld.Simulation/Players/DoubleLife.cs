@@ -149,6 +149,7 @@ public static class DoubleLife
         foreach (var other in PowerWitness.Watching(world, npc))
         {
             if (other.Id == npc.Id || Knows(world, npc, other) || !HighSpeed.Follows(world, other, npc)) continue;
+            if (changing && npc.ControllerId is null && world.Press is not null && !CaughtChanging(world, ctx, npc, other)) continue;
             if (!masked)
             {
                 Learn(world, ctx, npc, other, changing ? $"viu {npc.Name} virar {name}" : $"viu {npc.Name} fazer o que ninguém faz");
@@ -160,6 +161,10 @@ public static class DoubleLife
         }
         if (Showing(world, npc) && (world.DoubleLifeOf(npc.Id.Value)?.LookMs ?? 0) <= ctx.CurrentMs) Look(world, ctx, npc);
     }
+
+    /// <summary>#1566: quem tem jornal atrás de si procura um canto para trocar de roupa. Quem é cuidadoso quase nunca é flagrado; o afobado, mais. O corpo que o jogador conduz escolhe o próprio canto.</summary>
+    private static bool CaughtChanging(WorldState world, TickContext ctx, Npc npc, Npc other) =>
+        ctx.OneShot($"caught-changing-{npc.Id.Value}-{other.Id.Value}-{ctx.CurrentMs}").NextDouble() < 0.002 + 0.01 * (1 - npc.Personality.Conscientiousness / 100.0);
 
     private static bool Exerts(WorldState world, Npc npc) => PowerMobility.Aloft(world, npc) || CarLift.HomeOfHeld(world, npc) is not null;
 

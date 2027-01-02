@@ -15,23 +15,26 @@ public static class PressWriter
     {
         var words = PressWords.Default;
         var topic = words.Topics[a.Topic];
-        var open = words.Styles[outlet.Style].Open;
+        var style = words.Styles[outlet.Style];
+        var open = style.Open;
+        int way = (int)(a.Id % (topic.Also.Count + 1));
+        var (title, body) = way == 0 ? (topic.Title, topic.Body) : (topic.Also[way - 1].Title, topic.Also[way - 1].Body);
         string Say(bool en, PressText text) => Fill(world, words, a, en ? text.En : text.Pt, en);
         string Body(bool en)
         {
-            var lines = new List<string> { Say(en, topic.Body) };
+            var lines = new List<string> { Say(en, body) };
             if (topic.Suspect is { } suspect && a.Actor >= 0 && a.Level != PressLevel.None) lines.Add(Say(en, suspect));
-            foreach (string id in Lines(a)) lines.Add(Say(en, words.Lines[id]));
+            foreach (string id in Lines(a)) lines.Add(Say(en, style.Lines.TryGetValue(id, out var own) ? own : words.Lines[id]));
             return string.Join(' ', lines);
         }
-        return new PressPiece(new PressText(open.Pt + Say(false, topic.Title), open.En + Say(true, topic.Title)), new PressText(Body(false), Body(true)));
+        return new PressPiece(new PressText(open.Pt + Say(false, title), open.En + Say(true, title)), new PressText(Body(false), Body(true)));
     }
 
     private static IEnumerable<string> Lines(PressArticle a)
     {
         if (a.Dead > 0 && a.Topic is not ("murder" or "fall" or "obituary")) yield return a.Dead == 1 ? "dead-one" : "dead";
-        if (a.First) yield return "first";
-        if (a.BeforeMs > 0)
+        if (a.First) yield return a.Earlier == 0 ? "first" : "another";
+        if (a.BeforeMs > 0 && !(a.Level == PressLevel.Face && a.Age < 18)) // de um menor não se dá nem o rastro
             yield return a.BeforeLevel == PressLevel.Blur && a.Level == PressLevel.Suit ? "blur-suit" : a.BeforeLevel == PressLevel.Blur && a.Level == PressLevel.Face ? "blur-face"
                 : a.Level == PressLevel.Name && a.BeforeLevel < PressLevel.Name ? "to-name" : "again";
         if (a.Seers > 0 && a.Actor >= 0 && a.Level != PressLevel.None) yield return a.Seers == 1 ? "seen-one" : "seen";

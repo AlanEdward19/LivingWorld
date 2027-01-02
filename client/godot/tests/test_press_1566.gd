@@ -6,6 +6,7 @@ const PressButton := preload("res://Scenes/press/press_button.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const Lang := preload("res://lang/lang.gd")
+const Moving := preload("res://Scenes/pictures/moving_pictures.gd")
 
 
 static func _page(read: bool) -> Dictionary:
@@ -132,3 +133,28 @@ func test_the_button_appears_only_where_there_is_a_paper() -> void:
 		eq(button.wanted(), case[2])
 		button.free()
 		made[0].queue_free()
+
+
+func test_the_hidden_folks_paper_shows_who_it_writes_about_and_others_have_no_photo() -> void:
+	Moving.people = {17: {"id": 17, "look": {}, "obs": {}, "garb": {}}}
+	var world := _world()
+	world.outlets[0].editions[0].articles[0]["photo"] = 17
+	world.outlets[0].editions[0].articles[1]["photo"] = 18 # o motor não a mandou: sem retrato, só o texto
+	var made := _made(world)
+	var view = made[0]
+	await view.open()
+	check(view.find_child("photo_17", true, false) is ColorRect, "a capa tem a foto de quem a matéria fala")
+	check(view.find_child("photo_18", true, false) == null and _text_of(view).contains("Sem feridos."), "sem retrato, só o texto")
+	view.free()
+	Moving.forget()
+
+
+func test_a_reply_without_a_newspaper_is_nothing_to_read_and_never_an_error() -> void:
+	for body: Variant in [{}, {"playerId": "p-1"}, {"outlets": null, "deals": null}]:
+		for status in [200, 404, 500]:
+			var made := _made(body, status)
+			var view = made[0]
+			await view.ask()
+			check(not view.exists, "não há jornal: %s %d" % [body, status])
+			check(not await view.open() and not view.visible, "nada se abre")
+			view.free()
