@@ -24,11 +24,18 @@ public sealed class LeavesHome1426Tests
 {
     private const int Days = 6;
 
-    private static (WorldState World, WorldClock Clock) Town()
+    private static (WorldState World, WorldClock Clock) Town(ulong? seed = null)
     {
         string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var (json, ids) = PeriodPacks.Split(File.ReadAllText(Path.Combine(scenarios, "periods", "campina-do-poente.json"))).Value;
         json = WorldPackMerger.Apply(json, ids.Select(id => WorldPack.Parse(File.ReadAllText(Path.Combine(scenarios, "packs", id, "pack.json"))).Value!).ToList()).Value!.Json;
+        if (seed is { } other)
+        {
+            var scenario = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            scenario["Seed"] = other;
+            json = scenario.ToJsonString();
+        }
+
         return ScenarioLoaderV2.LoadWorld(json).Value;
     }
 
@@ -317,13 +324,16 @@ public sealed class LeavesHome1426Tests
         Assert.Equal(sheltered, home.ShelterSinceTick is not null);
     }
 
-    /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã).</summary>
+    /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã). Só a fome chama: o corpo vai para a cama sem sede
+    /// e com o resto em dia, porque a ida ao banheiro no meio da noite, que cai em hora diferente em cada mundo, não é o que se mede aqui; por isso vale em mais de uma semente.</summary>
     [Theory]
-    [InlineData(34, 100, false)]
-    [InlineData(42, 15, true)]
-    public void The_rested_get_up_hungry_and_the_tired_sleep_on(int hours, int sleep, bool stays)
+    [InlineData(null, 34, 100, false)]
+    [InlineData(null, 42, 15, true)]
+    [InlineData(301UL, 42, 15, true)]
+    [InlineData(7UL, 42, 15, true)]
+    public void The_rested_get_up_hungry_and_the_tired_sleep_on(ulong? seed, int hours, int sleep, bool stays)
     {
-        var (world, clock) = Town();
+        var (world, clock) = Town(seed);
         clock.Run(world, hours);
         var npc = world.Npcs.First(n => n.Name == "Edite"); // sem emprego: a noite é dela
         var home = HomeOf(world, npc);
@@ -333,6 +343,8 @@ public sealed class LeavesHome1426Tests
         npc.SetCurrentAction(ActionType.Sleep, now);
         npc.SetSleep(sleep, now);
         npc.SetHunger(15, now);
+        npc.SetThirst(100, now);
+        foreach (var (id, need) in npc.ExtraNeeds!.ToList()) npc.SetExtraNeed(id, new LazyNeed(100, world.CurrentDate.TotalMilliseconds, need.DecayRatePerHour));
         SimulationWakeTestHelper.Wake(world, npc);
         int asleep = 0;
         for (int hour = 0; hour < 3; hour++)
