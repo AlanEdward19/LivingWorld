@@ -125,7 +125,8 @@ public static partial class PlayerWalk
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null, Objects.ParkedCars cars = default, IReadOnlyDictionary<CellCoord, int>? beside = null)
     {
         bool met = false, over = hops ?? floor == 0 && Escape.Hops(world, npc);
-        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, beside, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, beside, ref met) : null);
+        var path = Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, beside, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, beside, ref met) : null);
+        return path is null || floor != 0 || over ? path : ByTheBridge(world, npc, from, to, path, at, blocked, maxSteps, cars, beside) ?? path; // #1505
     }
 
     private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)

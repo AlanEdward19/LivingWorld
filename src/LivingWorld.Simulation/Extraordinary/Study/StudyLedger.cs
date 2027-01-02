@@ -56,6 +56,19 @@ public sealed class StudyPerson
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long VeilUntilMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardUntilMs { get; set; }
+
+    /// <summary>A veste serve até esta hora do mundo; 0 = não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RobeUntilTick { get; set; }
+
+    /// <summary>As horas no posto desde o último pagamento, e há quantos dias trabalha sem receber.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Shift { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Unpaid { get; set; }
+
+    /// <summary>A última vez que pediu para entrar, o mestre de quem entrou tarde demais para a escola, a escola em que ensina e quantas aulas seguidas deixou de dar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AskedTick { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Master { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Teaches { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Missed { get; set; }
 }
 
 /// <summary>A peça que escolheu a pessoa: a madeira, o miolo, quanto combina com ela e quanto lhe é fiel (‰).</summary>
@@ -76,7 +89,8 @@ public sealed class StudyCharge
     public long Tick { get; set; }
 }
 
-public sealed record StudyNews(long Tick, string Text);
+/// <summary>Uma notícia e, se é de alguém, quem aparece na foto dela.</summary>
+public sealed record StudyNews(long Tick, string Text, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Who = null);
 
 /// <summary>#1371: o que é do povo inteiro: os pontos das casas, as provas já feitas, as acusações e as notícias.</summary>
 public sealed class StudyCommons
@@ -90,6 +104,14 @@ public sealed class StudyCommons
     /// <summary>As escolas fundadas no jogo e as que estão no chão (do dado ou fundadas).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyFounded>? Founded { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Fallen { get; set; }
+
+    /// <summary>O grande mestre e quem chefia o círculo (o morto fica até outro tomar o lugar), e se as relíquias já têm dono.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Head { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Lord { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Legends { get; set; }
+
+    /// <summary>O que cada oficina tem pronto: a peça e a parte de fera que vai em cada uma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SortedDictionary<string, List<string>>? Shelves { get; set; }
 }
 
 /// <summary>Uma escola que alguém fundou: quem, onde, quando abre, o prédio (-1 = no largo), as casas e as turmas.</summary>

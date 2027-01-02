@@ -31,6 +31,13 @@ public sealed record CityRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CityLayoutRules? Layout { get; init; }
 
+    /// <summary>#1426: por quantos dias a vaga aberta onde está segura a família sem casa que foi para lá; depois, sem ninguém a contratar, um teto vazio noutra cidade volta a chamá-la.
+    /// Nulo = <see cref="DefaultOpeningWaitDays"/>: duas voltas do mês de quem contrata.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? MigrationOpeningWaitDays { get; init; }
+
+    public const int DefaultOpeningWaitDays = 60;
+
     /// <summary>O traçado em vigor: o gravado no mundo, senão o de quando ele não era gravado.</summary>
     public CityLayoutRules EffectiveLayout() => Layout ?? CityLayoutRules.Unsaved;
 

@@ -9,7 +9,7 @@ namespace LivingWorld.Tests.Unit.Packs;
 public class ArcanaEditsTests
 {
     private const string Mine = """
-        {"Say": {"wands": "Varetas da Nair", "school": "Liceu do Jatobá", "street": "Rua do Sumiço", "platform": "Plataforma Três e Pouco", "line": "Trem do Jatobá", "prison": "A Gaveta", "match": "roda-vento"},
+        {"Say": {"wands": "Varetas da Nair", "school": "Liceu do Jatobá", "street": "Rua do Sumiço", "platform": "Plataforma Três e Pouco", "line": "Trem do Jatobá", "prison": "A Gaveta", "match": "roda-vento", "lord": "O Sem-Sombra", "relic-arm": "a Vara de Ontem", "relic-cloak": "o Xale Vazio"},
          "Shops": ["herbs"],
          "Houses": {"school": [{"Name": "Jatobá", "Trait": "Loyalty", "Motto": "raiz funda"}, {"Name": "Sabiá", "Trait": "Openness"}]},
          "Coin": [{"Name": "grão", "Plural": "grãos", "Worth": 1}, {"Name": "espiga", "Plural": "espigas", "Worth": 30}],
@@ -51,6 +51,7 @@ public class ArcanaEditsTests
         Assert.Equal(["espiga", "grão"], society.Coin!.Pieces.Select(p => p.Name));
         Assert.Equal(("A Gaveta", "roda-vento", "gente do claro"), (society.Council!.PrisonName, society.Match!.Name, society.Kin!.Outside));
         Assert.Equal(("Trem do Jatobá", "Plataforma Três e Pouco", 9, 5), (society.Line!.Name, society.Line.Platform, society.Line.Price, society.Line.EveryMinutes));
+        Assert.Equal(("O Sem-Sombra", "a Vara de Ontem", "o Xale Vazio"), (society.Figures!.Lord!.Assumed, society.Relics!.Items[0].Name, society.Relics.Items[2].Name));
         Assert.Contains(study.Hidden, h => h.Name == "Rua do Sumiço");
         Assert.Contains(loaded.Value.World.Workplaces, w => w.LocationType.Id == 22);
         Assert.DoesNotContain(loaded.Value.World.Workplaces, w => w.LocationType.Id == 21);

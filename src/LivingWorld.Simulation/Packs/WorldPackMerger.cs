@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Periods;
@@ -30,12 +31,13 @@ public static class WorldPackMerger
         if (Selection(packs) is { } wrong) return Result<PackedScenario>.Fail(wrong);
 
         JsonObject? root = null;
+        WorldMap? ground = null;
         // o cenário que já não valida sozinho falha com o erro dele, sem culpar pacote
         if (Guard(() =>
             {
                 root = JsonNode.Parse(scenarioJson) as JsonObject ?? throw new JsonException("o cenário precisa ser um objeto");
                 var extended = HomeLifeLoader.Extend(root); // os catálogos embutidos entram antes: a colisão com um item deles também aparece
-                return extended.IsSuccess ? Check(root) : extended.Error;
+                return extended.IsSuccess ? Check(root, ref ground) : extended.Error;
             }, "cenário sem pacote", report) is { } broken) return Result<PackedScenario>.Fail(WorldPack.Line(broken));
 
         var merge = new PackMerge(root!);
@@ -60,7 +62,8 @@ public static class WorldPackMerger
             }
 
             // o que só aparece com o cenário inteiro (ofício citado que não existe, por exemplo)
-            if (Guard(() => Check(root!), $"cenário com o pacote {pack.Id}", report) is { } invalid) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {invalid}"));
+            if (GroundIds.Any(pack.Blocks.ContainsKey)) ground = null;
+            if (Guard(() => Check(root!, ref ground), $"cenário com o pacote {pack.Id}", report) is { } invalid) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {invalid}"));
             if (PackProbe.HasTooManyFields(pack.Blocks))
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
             string? Fields(PackProbe.Budget left) =>
@@ -75,6 +78,7 @@ public static class WorldPackMerger
 
     /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
     private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
+    private static readonly string[] GroundIds = ["TerrainIds", "BiomeIds", "ResourceIds", "CostWeights"]; // o que um pacote escreve e o leitor do mapa lê
     private static readonly string[] Shown = ["films", "fields", "highways", "stones", "plots", "houseStyles"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
@@ -194,9 +198,11 @@ public static class WorldPackMerger
         return null;
     }
 
-    private static string? Check(JsonObject root)
+    /// <param name="ground">O chão já lido, para não o refazer a cada pacote; sai nulo de um cenário em que o pacote pode mudar o mapa.</param>
+    private static string? Check(JsonObject root, ref WorldMap? ground)
     {
-        var valid = PeriodDefinitionValidator.Validate(root.ToJsonString());
+        var valid = PeriodDefinitionValidator.Validate(root.ToJsonString(), null, ground);
+        ground = valid.IsSuccess && root["Cells"] is not null ? valid.Value!.Map : null; // sem chão desenhado, o relevo sai do clima, que um pacote muda
         return valid.IsSuccess ? null : valid.Error;
     }
 

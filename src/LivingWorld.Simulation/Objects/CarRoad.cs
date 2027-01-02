@@ -295,26 +295,32 @@ internal static class CarRoad
         int width = world.Map.Width, height = world.Map.Height;
         var away = new int[width * height];
         Array.Fill(away, int.MaxValue >> 4);
-        var open = new PriorityQueue<int, int>();
+        var ring = new Stack<int>[5]; // um passo custa 1 ou 4: cinco pilhas, em roda, já dão a ordem da mais perto para a mais longe
+        for (int i = 0; i < ring.Length; i++) ring[i] = new();
         foreach (var end in exits)
         {
             away[end.Y * width + end.X] = 0;
-            open.Enqueue(end.Y * width + end.X, 0);
+            ring[0].Push(end.Y * width + end.X);
         }
 
-        while (open.TryDequeue(out int at, out int far))
+        for (int far = 0, idle = 0; idle < ring.Length; far++)
         {
-            if (far != away[at]) continue;
-            int x = at % width, y = at / width;
-            for (int d = 0; d < 8; d += 2)
+            var open = ring[far % ring.Length];
+            idle = open.Count == 0 ? idle + 1 : 0;
+            while (open.TryPop(out int at))
             {
-                int nx = x + Ways[d].X, ny = y + Ways[d].Y;
-                if (nx < 0 || ny < 0 || nx >= width || ny >= height || !ground.Open(nx, ny)) continue;
-                bool tight = !ground.Open(nx - 1, ny) || !ground.Open(nx + 1, ny) || !ground.Open(nx, ny - 1) || !ground.Open(nx, ny + 1);
-                int next = far + (tight ? 4 : 1), to = ny * width + nx;
-                if (next >= away[to]) continue;
-                away[to] = next;
-                open.Enqueue(to, next);
+                if (far != away[at]) continue;
+                int x = at % width, y = at / width;
+                for (int d = 0; d < 8; d += 2)
+                {
+                    int nx = x + Ways[d].X, ny = y + Ways[d].Y;
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height || !ground.Open(nx, ny)) continue;
+                    bool tight = !ground.Open(nx - 1, ny) || !ground.Open(nx + 1, ny) || !ground.Open(nx, ny - 1) || !ground.Open(nx, ny + 1);
+                    int next = far + (tight ? 4 : 1), to = ny * width + nx;
+                    if (next >= away[to]) continue;
+                    away[to] = next;
+                    ring[next % ring.Length].Push(to);
+                }
             }
         }
         return away;
