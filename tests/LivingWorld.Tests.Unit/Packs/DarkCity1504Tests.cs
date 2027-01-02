@@ -54,9 +54,9 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
             if (LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)) is not null) grown.Add($"{what} {x},{y}");
         }
         for (int x = 1348; x <= 1540; x++)
-            for (int y = 418; y <= 444; y++)
-                if (y <= 424 && y >= 419 || y >= 435) Look("pista", x, y);
-        for (int x = 1596; x < 1640; x++) for (int y = 480; y < 510; y++) Look("mansão", x, y);
+            for (int y = 448; y <= 474; y++)
+                if (y <= 454 && y >= 449 || y >= 465) Look("pista", x, y);
+        for (int x = 1596; x < 1640; x++) for (int y = 510; y < 540; y++) Look("mansão", x, y);
         foreach (var city in seen.World.ActiveCities())
             if (city.Name is "Goteira City" or "Blefaven") foreach (var street in seen.World.Map.Settlements.Single(s => s.Cell == city.Location).Streets!) Look("calçada", street.X, street.Y);
         Assert.Empty(grown);
