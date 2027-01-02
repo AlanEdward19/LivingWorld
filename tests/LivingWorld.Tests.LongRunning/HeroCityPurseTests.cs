@@ -20,9 +20,9 @@ public class HeroCityPurseTests(ITestOutputHelper output)
     private static ulong Seed => ulong.TryParse(Environment.GetEnvironmentVariable("LW_PURSE_SEED"), out ulong seed) ? seed : 6944;
 
     [Theory]
-    [InlineData("noite-do-berco")]
-    [InlineData("campina-do-poente")]
-    public void The_towns_keep_their_jobs_and_the_purse_settles(string period)
+    [InlineData("noite-do-berco", 0.9)] // sem o conserto sobram 0,83 da bolsa no fim do primeiro ano; com ele, 0,95
+    [InlineData("campina-do-poente", 0.81)] // sem ele, 0,78; com ele, 0,84 a 0,85
+    public void The_towns_keep_their_jobs_and_the_purse_settles(string period, double firstYear)
     {
         var (world, first) = Load(period);
         long coins = Coins(world);
@@ -45,6 +45,7 @@ public class HeroCityPurseTests(ITestOutputHelper output)
         Assert.True(coins == Coins(world), $"{line}: a moeda era {coins} e é {Coins(world)}");
         Assert.True(working >= jobs * (Months <= 12 ? 0.95 : 0.8), line);
         Assert.True(alive >= people * 0.8, line);
+        if (Months >= 12) Assert.True(purse[12] >= purse[0] * firstYear, $"{line}: a bolsa seca depressa já no primeiro ano");
         if (Months > 2 * TwoYears) Assert.True(purse[^1] >= purse[^(TwoYears + 1)] * 0.8, $"{line}: nos dois últimos anos a bolsa ainda seca");
     }
 
