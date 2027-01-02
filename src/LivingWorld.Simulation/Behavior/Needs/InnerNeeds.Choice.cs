@@ -33,6 +33,17 @@ public static partial class InnerNeeds
         return true;
     }
 
+    /// <summary>#1428: está baixa uma necessidade que se enche com gente ou fora de casa (tédio, estima, propósito, pertencer): a que puxa a conversa, pede variedade ou leva ao largo.</summary>
+    internal static bool CallsOutside(WorldState world, Npc npc)
+    {
+        if (Wanting(npc) is not { } state || TablesOf(world.NeedsRules) is not { } tables) return false;
+        int low = state.Low & (tables.PullsMask | tables.VarietyMask | tables.PlacesMask);
+        for (int i = 0; low != 0 && i < tables.Count; i++)
+            if ((low & 1 << i) != 0 && (tables.Inner[i].Variety > 0 || tables.Pull[i * NeedTables.ActionCount + (int)ActionType.Socialize] > 0
+                || tables.PlaceWeightOf(i, NeedPlace.Square) > 0)) return true;
+        return false;
+    }
+
     /// <summary>O puxão de uma ação só.</summary>
     private static double PullOf(NeedTables tables, NeedLevels state, int low, ActionType action)
     {

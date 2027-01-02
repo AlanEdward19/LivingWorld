@@ -44,11 +44,14 @@ public class PowerPossessionContestTests
         return new Scene(world, clock, sink, possessor, target);
     }
 
-    private static void Possess(Scene s)
+    private static void Possess(Scene s, int tries = 1)
     {
-        var result = ExtraordinaryInvocationEngine.Invoke(s.World, new TickContext(s.World, s.World.Rng, s.World.Scheduler, s.Sink),
-            new ExtraordinaryInvocation(s.World.NextEventId, s.Possessor.Id, PowerId, s.Target.Id));
+        var result = Try();
+        while (!result.IsSuccess && --tries > 0) { s.Clock.Run(s.World, 1); result = Try(); }
         Assert.True(result.IsSuccess, result.Error);
+
+        LivingWorld.Domain.Shared.Result<ExtraordinaryInvocationResult> Try() => ExtraordinaryInvocationEngine.Invoke(s.World, new TickContext(s.World, s.World.Rng, s.World.Scheduler, s.Sink),
+            new ExtraordinaryInvocation(s.World.NextEventId, s.Possessor.Id, PowerId, s.Target.Id));
     }
 
     private static bool Freed(Scene s) =>
@@ -79,7 +82,7 @@ public class PowerPossessionContestTests
         double Control(IReadOnlyList<string> costs, string reliability)
         {
             var s = Build(3, 35, 35, 65, costs: costs, reliability: reliability);
-            Possess(s);
+            Possess(s, tries: 10); // #1428: o poder que não é garantido pode falhar no sorteio, que muda com o mundo; aqui se mede o controle de quando ele pega
             return PossessionContest.PowerControl(s.World, s.Target, 0)!.Value;
         }
 

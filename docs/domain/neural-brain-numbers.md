@@ -36,6 +36,25 @@ efeitos se repetiram nas sementes 21 a 40.
 - Nenhuma vila se extinguiu nem teve morte de fome em nenhum braço.
 - A tabela inteira, com os intervalos, está na [#185](https://github.com/AlanEdward19/LivingWorld/issues/185).
 
+## Tamanho da rede (#1428)
+Vila pequena e cidade média, sementes 1 a 6, 4 anos de aprendizado e 4 semanas medidas hora a hora; diferença pareada contra
+os 8 grupos de hoje, média ± erro padrão. "Valor do estado" é o que a rede tenta melhorar; "reconhecida" é a parte das
+pessoas cuja semana parece mais com a própria semana anterior do que com a de um colega de ofício.
+
+| Rede | Valor do estado | Reconhecida | Disciplina no trabalho | Ganhos por pessoa | Tempo por decisão |
+|---|---|---|---|---|---|
+| sem rede | +1,6 ± 0,8 | +0,018 ± 0,017 | −0,149 ± 0,027 | 0 | 307 ns |
+| 8 grupos sem aprender | +0,3 ± 1,0 | −0,002 ± 0,009 | −0,010 ± 0,022 | 160 B | igual a 8 |
+| 4 grupos | +0,2 ± 0,8 | −0,015 ± 0,017 | −0,016 ± 0,018 | 80 B | 388 ns |
+| **8 grupos (hoje)** | 404,8 | 0,379 | 0,145 | 160 B | 359 ns |
+| 33 grupos (um por termo) | +0,6 ± 1,0 | +0,022 ± 0,015 | −0,013 ± 0,012 | 660 B | 407 ns |
+| 28-16-10 (sem treino) | não medida | não medida | não medida | 1,3 kB | 499 ns |
+
+Nenhum tamanho se distingue do de hoje, então ficam os 8. O que a rede dá é temperamento no tempo livre (disciplina aparece no
+trabalho com ela, some sem ela); o que se aprendeu em 4 anos quase não muda a semana. As de 4 e 33 rodaram numa cópia à
+parte: 33 não cabe no `Pending` de 64 bits e pediria formato novo de save. Tempo: o menor de 3 rodadas de `BrainDecisionCostHarness`, numa máquina com ruído
+(diferenças abaixo de uns 50 ns não contam).
+
 ## Como medir
 O relatório de demografia aceita um nome de `BrainRules.Variant` ou `Campo=número`, lido pelo mesmo caminho do cenário:
 
