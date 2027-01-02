@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -45,14 +46,16 @@ public class Transit1367Tests
         var (world, clock) = Open(Map());
         To(world, clock, 3, 7);
         var garage = world.Workplaces.Single(w => w.LocationType.Id == Garage);
+        bool Bound(TransitSeat s) => s.Phase == TransitSeat.Wait && world.Careers!.JobOf(s.Who) is { ReturnMs: > 0 };
         long till = garage.Treasury.Amount, fares = world.Transit!.Fares;
-        Assert.True(Until(world, clock, 180, () => world.Transit!.Seats.Any(s => s.Phase == TransitSeat.Wait && world.Careers!.JobOf(s.Who) is { ReturnMs: > 0 })), "ninguém foi à parada");
-        var seat = world.Transit!.Seats.First(s => s.Phase == TransitSeat.Wait && world.Careers!.JobOf(s.Who) is { ReturnMs: > 0 });
+        Assert.True(Until(world, clock, 180, () => world.Transit!.Seats.Any(Bound)), "ninguém foi à parada");
+        var seat = world.Transit!.Seats.First(Bound);
         var who = world.FindNpc(new NpcId(seat.Who))!;
         var job = world.Careers!.JobOf(seat.Who)!;
         var route = world.Transit!.RouteOf(seat.Line, seat.City)!;
         Assert.Equal(route.Stops[seat.Stop].Cell, TransitRides.SpotOf(world, who));
         Assert.Contains(City(world).Npcs, n => n.Id == who.Id); // à vista na parada, e não sumida
+        who.CreditWallet(new Money(200)); // a conta da casa vence às 8 h e leva o que houver: sem troco a volta seria a pé
         long purse = who.Wallet.Amount;
 
         Assert.True(Until(world, clock, 30, () => world.Transit!.Of(seat.Who)?.Phase == TransitSeat.Ride), "não subiu");
@@ -139,6 +142,9 @@ public class Transit1367Tests
         Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(again));
         Assert.Equal(a.Transit.Seats, again.Transit!.Seats);
         Assert.Equal(a.TransitRules!.Lines.Select(l => l.Id), again.TransitRules!.Lines.Select(l => l.Id));
+        ca.Run(a, 12);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(again, 12);
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(again)); // o reaberto segue igual até a volta do trabalho
     }
 
     [Fact]
@@ -169,6 +175,29 @@ public class Transit1367Tests
         Assert.Null(world.Transit!.Of(who.Id.Value));
         Assert.Equal(route.Stops[4].Cell, who.CurrentLocation);
         Assert.Equal(purse - 4, who.Wallet.Amount);
+    }
+
+    [Fact]
+    public void When_the_driver_dies_on_the_way_the_passenger_gets_off_near_the_bus_and_not_where_it_got_on()
+    {
+        var (world, clock) = Open(Map());
+        To(world, clock, 3, 9);
+        var route = world.Transit!.Routes.Single();
+        var who = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 60 && !CareerWork.IsAway(world, n) && n.Employer is null && n.Wallet.Amount >= 10);
+        world.Careers!.Jobs.RemoveAll(j => j.Npc == who.Id.Value);
+        Assert.True(who.Incarnate("p").IsSuccess);
+        who.ExitBuilding();
+        who.MoveTo(route.Stops[1].Cell, 0);
+        Assert.True(LifeRequests.Do(world, Ctx(world), who, -1, "bus:centro:1:4").IsSuccess);
+        for (int i = 0; i < 90 * 60 && Far(who.CurrentLocation, route.Stops[3].Cell) > 4; i++) clock.Tick(world, 1000);
+        Assert.Equal(TransitSeat.Ride, world.Transit!.Of(who.Id.Value)!.Phase);
+
+        world.FindNpc(new NpcId(world.Transit.Runs.Single().Driver))!.Die(world.CurrentDate);
+        for (int i = 0; i < 30 * 60 && world.Transit!.Of(who.Id.Value) is not null; i++) clock.Tick(world, 1000);
+        Assert.Null(world.Transit!.Of(who.Id.Value));
+        Assert.True(Far(who.CurrentLocation, route.Stops[1].Cell) > Far(who.CurrentLocation, route.Stops[3].Cell), $"desceu em {who.CurrentLocation}");
+
+        static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
     }
 
     [Theory]

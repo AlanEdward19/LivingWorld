@@ -189,8 +189,9 @@ internal static class TransitBuses
         if (world.Transit!.RouteOf(line.Id, city.Id.Value) is not { } route || stop >= route.Stops.Count) return;
         if (world.FindNpc(new NpcId(run.Driver)) is not { IsAlive: true } wheel || world.IsHeld(wheel.Id)) // sem quem dirija, a viagem acaba ali: todos descem
         {
+            int near = Nearest(route, SpotOf(world, run, nowMs));
             world.SetTransit(world.Transit!.Drop(run));
-            TransitRides.Leftover(world, ctx, line, route, nowMs);
+            TransitRides.Leftover(world, ctx, line, route, near, nowMs);
             return;
         }
 
@@ -203,11 +204,21 @@ internal static class TransitBuses
             case Back: TransitRides.FromTown(world, ctx, line, route, run, nowMs); break;
             default:
                 world.SetTransit(world.Transit!.Drop(run));
-                TransitRides.Leftover(world, ctx, line, route, nowMs);
+                TransitRides.Leftover(world, ctx, line, route, 0, nowMs); // de volta à garagem: a ponta de onde saiu
                 break;
         }
 
         world.CareersChanged(); // quem está à vista mudou
+    }
+
+    /// <summary>A parada mais perto de onde o ônibus está; fora do mapa, a última.</summary>
+    private static int Nearest(TransitRoute route, CellCoord? at)
+    {
+        int best = route.Stops.Count - 1;
+        if (at is not { } cell) return best;
+        for (int i = best - 1; i >= 0; i--) if (Away(i) < Away(best)) best = i;
+        return best;
+        int Away(int i) => Math.Max(Math.Abs(route.Stops[i].X - cell.X), Math.Abs(route.Stops[i].Y - cell.Y));
     }
 
     /// <summary>O corpo de quem dirige e de quem viaja vai com o ônibus, parada a parada.</summary>

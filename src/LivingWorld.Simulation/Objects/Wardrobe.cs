@@ -485,6 +485,7 @@ public static class Wardrobe
         if (!NeedsChange(world, npc, nowMs, forBed)) return null; // forBed: a pessoa vai deitar agora (o banho não veio): o pijama vem, sem esperar o banho
         int piece = DressPiece(world, rules, home);
         if (piece < 0) return null;
+        if (npc.Wardrobe.Chosen is not null) npc.SetWardrobe(npc.Wardrobe with { Chosen = null }); // #1534: a escolha de uma troca que o jogador largou no meio não vale para esta
         var started = queue ? ObjectUsage.Enqueue(world, ctx, npc, home.Id.Value, piece, rules.DressUse) : ObjectUsage.Begin(world, ctx, npc, home.Id.Value, piece, rules.DressUse);
         if (!started.IsSuccess) return null;
         if (!queue && npc.BodyTask is { Action: ObjectUsage.Action } task) npc.SetBodyTask(task with { Auto = true }); // por vontade dela: a campainha, a conversa e o comando do jogador a interrompem (ela tenta de novo depois)
@@ -514,7 +515,7 @@ public static class Wardrobe
         if (rules.Laundry.Loads.TryGetValue(useId, out int load)) { Wash(world, npc, rules, load, nowMs); return; }
         if (rules.Moments.FreshAfter is { } after && after.Contains(useId))
         {
-            npc.SetWardrobe(npc.Wardrobe with { Fresh = true });
+            npc.SetWardrobe(npc.Wardrobe with { Fresh = true, Chosen = null });
             if ((npc.ControllerId is null || CriticalNeeds.FreeBody(world, npc)) && HomeLife.HomeOf(world, npc) is { } home && DressPiece(world, rules, home) is var piece and >= 0
                 && npc.UseQueue is not { Count: >= Npc.MaxUseQueue } && ObjectUsage.Resolve(world, home.Id.Value, piece, rules.DressUse).IsSuccess)
                 npc.SetUseQueue([new QueuedUse(home.Id.Value, piece, rules.DressUse), .. npc.UseQueue ?? []]); // saiu do banho: veste-se antes do que vinha na fila (a cama, o turno)

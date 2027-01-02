@@ -145,6 +145,21 @@ public class FashionTests
 
     /// <summary>Marina entra na loja, compra uma peça da arara (o dinheiro e o estoque mudam), veste no provador, e devolve outra sem uso; o que não está à venda ali é recusado.</summary>
     [Fact]
+    public void A_change_the_player_gave_up_on_does_not_dress_the_body_later()
+    {
+        var run = Couple(body: false, 23, 275);
+        var (world, marina, now) = (run.World, run.Marina, run.World.CurrentDate.TotalMilliseconds);
+        run.Host.Cycle(run.Service);
+        Wear(marina, now, "terno", "sapato-social");
+        var w = marina.Wardrobe!;
+        int suit = w.Worn;
+        marina.SetWardrobe(w with { Items = [.. w.Items.Select(g => g.Id == suit ? g with { Place = GarmentPlace.Closet } : g)], Worn = -1, WornSinceMs = -1, Chosen = suit }); // mandou vestir o terno e parou no caminho
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.NotNull(Wardrobe.TryDress(world, ctx, marina, now, forBed: true));
+        Assert.Null(marina.Wardrobe!.Chosen);
+    }
+
+    [Fact]
     public void The_player_buys_what_hangs_on_the_rack_wears_it_and_returns_another_piece()
     {
         var run = Couple(body: false, 11, 275);

@@ -368,11 +368,11 @@ internal static class TransitRides
         return true;
     }
 
-    /// <summary>A viagem acabou: ninguém fica dentro.</summary>
-    internal static void Leftover(WorldState world, TickContext ctx, TransitLine line, TransitRoute route, long nowMs)
+    /// <summary>A viagem acabou: ninguém fica dentro, e todos descem na parada <paramref name="stop"/>, a mais perto do ônibus.</summary>
+    internal static void Leftover(WorldState world, TickContext ctx, TransitLine line, TransitRoute route, int stop, long nowMs)
     {
         foreach (var seat in world.Transit!.Seats)
-            if (seat.Phase == TransitSeat.Ride && seat.Line == line.Id && seat.City == route.City && world.FindNpc(new NpcId(seat.Who)) is { } npc) Alight(world, ctx, route, npc, seat, seat.Stop, nowMs);
+            if (seat.Phase == TransitSeat.Ride && seat.Line == line.Id && seat.City == route.City && world.FindNpc(new NpcId(seat.Who)) is { } npc) Alight(world, ctx, route, npc, seat, stop, nowMs);
     }
 
     // ---------------- quem joga ----------------
