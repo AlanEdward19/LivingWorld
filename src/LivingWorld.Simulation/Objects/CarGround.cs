@@ -47,7 +47,7 @@ internal sealed class CarGround
         private readonly int _width, _height;
         private readonly HashSet<CellCoord> _water = [];
         private readonly Dictionary<CellCoord, (double X, double Y)> _trees = [];
-        private readonly byte[] _solid; // 0: ainda não olhada; 1: livre; 2: não passa; 3: tem um poste; 4: tem um tronco (e talvez um poste)
+        private readonly byte[] _solid; // 0: ainda não olhada; 1: livre; 2: não passa; 3: tem um poste; 4: tem um tronco (e talvez um poste); 5: não é parede, e falta olhar se tem árvore
         private readonly byte[]? _far;
         public readonly Dictionary<CellCoord, List<Block>> Posts = [];
         public int Looks { get; private set; } // quantas células já foram olhadas
@@ -82,19 +82,39 @@ internal sealed class CarGround
         /// <summary>Nada atrapalha até <paramref name="cells"/> células desta? Falso também quando não se sabe.</summary>
         public bool Open(int x, int y, int cells) => _far is not null && x >= 0 && y >= 0 && x < _width && y < _height && _far[y * _width + x] > cells;
 
+        private byte[]? _tight; // #1585: 0: ainda não olhada; 1: folgada; 2: rente a algo. Cada cidade pergunta do mapa inteiro
+
+        public bool Tight(int x, int y)
+        {
+            ref byte known = ref (_tight ??= new byte[_solid.Length])[y * _width + x];
+            if (known == 0) known = Wall(x - 1, y) || Wall(x + 1, y) || Wall(x, y - 1) || Wall(x, y + 1) ? (byte)2 : (byte)1;
+            return known == 2;
+
+            bool Wall(int cx, int cy) => cx >= 0 && cy >= 0 && cx < _width && cy < _height && Shut(new CellCoord(cx, cy));
+        }
+
         public (double X, double Y) Tree(CellCoord cell) => _trees[cell];
 
         public int Solid(CellCoord cell)
         {
+            if (Shut(cell)) return 2;
             ref byte known = ref _solid[cell.Y * _width + cell.X];
-            if (known != 0) return known;
-            Looks++;
-            bool shut = !_world.Map.TryGetCell(cell, out var land) || land.HasWater && !_street(cell) || BuildingGroundIndex.Covering(_world, cell) is not null
-                || StreetRoutes.YardOwnerAt(_world, cell) is not null || _water.Contains(cell) || _world.Mines?.Keeps(cell) == true;
-            if (shut) return known = 2;
+            if (known != 5) return known;
             if (PlayerNature.TreeAt(_world, cell) is not { } tree) return known = Posts.ContainsKey(cell) ? (byte)3 : (byte)1;
             _trees[cell] = (tree.FineX / (double)Domain.Population.FinePose.PerCell, tree.FineY / (double)Domain.Population.FinePose.PerCell);
             return known = 4;
+        }
+
+        /// <summary>O carro não passa ali de jeito nenhum? #1585: sem olhar se há árvore, que custa mais e o guia das saídas não pergunta.</summary>
+        public bool Shut(CellCoord cell)
+        {
+            ref byte known = ref _solid[cell.Y * _width + cell.X];
+            if (known != 0) return known == 2;
+            Looks++;
+            bool shut = !_world.Map.TryGetCell(cell, out var land) || land.HasWater && !_street(cell) || BuildingGroundIndex.Covering(_world, cell) is not null
+                || StreetRoutes.YardOwnerAt(_world, cell) is not null || _water.Contains(cell) || _world.Mines?.Keeps(cell) == true;
+            known = shut ? (byte)2 : (byte)5;
+            return shut;
         }
     }
 
@@ -110,23 +130,25 @@ internal sealed class CarGround
     /// <summary>A vaga <paramref name="bay"/> passa a ter carro: ninguém mais passa por ela.</summary>
     public void Park(CellCoord at, (int X, int Y) axis, int bay, Body body)
     {
-        Add(_bays, new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, body.Half, body.Side, bay));
-        Count();
+        var car = new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, body.Half, body.Side, bay);
+        Add(_bays, car);
+        Count(car);
         Mark(at, body, 1);
     }
 
     /// <summary>A vaga <paramref name="bay"/>, que era em <paramref name="at"/>, mudou de lugar: ali já se passa.</summary>
-    public void Leave(CellCoord at, int bay, Body body)
+    public void Leave(CellCoord at, (int X, int Y) axis, int bay, Body body)
     {
-        foreach (var list in _bays.Values) list.RemoveAll(b => b.Bay == bay);
-        Count();
+        var car = new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, body.Half, body.Side, bay);
+        foreach (var cell in Under(car)) if (_bays.TryGetValue(cell, out var list)) list.RemoveAll(b => b.Bay == bay);
+        Count(car);
         Mark(at, body, -1);
     }
 
-    private void Count()
+    private void Count(Block car) // #1585: só as células dele mudaram; contar as de todos os carros a cada um custava o quadrado deles
     {
-        foreach (var (cell, list) in _bays)
-            if (cell.X >= 0 && cell.Y >= 0 && cell.X < _width && cell.Y < _height) _bay[cell.Y * _width + cell.X] = (byte)Math.Min(byte.MaxValue, list.Count);
+        foreach (var cell in Under(car))
+            if (_bays.TryGetValue(cell, out var list) && cell.X >= 0 && cell.Y >= 0 && cell.X < _width && cell.Y < _height) _bay[cell.Y * _width + cell.X] = (byte)Math.Min(byte.MaxValue, list.Count);
     }
 
     /// <summary>Uma célula que a lataria toca em algum ponto de uma manobra, contada da célula em que ela começa; <paramref name="Shuts"/>: se ela é parede, a manobra não passa.</summary>
@@ -222,10 +244,15 @@ internal sealed class CarGround
 
     private static void Add(Dictionary<CellCoord, List<Block>> to, Block block)
     {
+        foreach (var cell in Under(block)) (to.TryGetValue(cell, out var list) ? list : to[cell] = []).Add(block);
+    }
+
+    private static IEnumerable<CellCoord> Under(Block block)
+    {
         double ex = Math.Abs(block.Cos) * block.Half + Math.Abs(block.Sin) * block.Side, ey = Math.Abs(block.Sin) * block.Half + Math.Abs(block.Cos) * block.Side;
         for (int y = (int)Math.Floor(block.Y - ey); y <= block.Y + ey; y++)
             for (int x = (int)Math.Floor(block.X - ex); x <= block.X + ex; x++)
-                (to.TryGetValue(new CellCoord(x, y), out var list) ? list : to[new CellCoord(x, y)] = []).Add(block);
+                yield return new CellCoord(x, y);
     }
 
     /// <summary>O carro com o meio em (<paramref name="x"/>, <paramref name="y"/>) e virado para (<paramref name="cos"/>, <paramref name="sin"/>) não encosta em nada que não sai do lugar?</summary>
@@ -251,7 +278,10 @@ internal sealed class CarGround
     }
 
     /// <summary>Nada que não sai do lugar ocupa a célula inteira? Fora do mapa também é aberto: é por onde se sai.</summary>
-    internal bool Open(int x, int y) => x < 0 || y < 0 || x >= _width || y >= _height || _land.Solid(new CellCoord(x, y)) != 2;
+    internal bool Open(int x, int y) => x < 0 || y < 0 || x >= _width || y >= _height || !_land.Shut(new CellCoord(x, y));
+
+    /// <summary>Encosta em parede, prédio ou água?</summary>
+    internal bool Tight(int x, int y) => _land.Tight(x, y);
 
     /// <summary>... e em que carro parado numa vaga? -1: em nenhum; -2: em mais de um; senão, só no daquela vaga.</summary>
     public int Bay(double x, double y, double cos, double sin)

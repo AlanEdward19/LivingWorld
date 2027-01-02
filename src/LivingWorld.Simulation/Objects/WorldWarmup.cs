@@ -8,8 +8,12 @@ public static class WorldWarmup
 {
     public static void Run(WorldState world)
     {
-        if (world.ObjectCatalog is { } catalog) // a mobília de cada prédio só depende dele e do catálogo: vários por vez
-            Parallel.ForEach(world.Buildings, building => HomeFurniture.Of(building, catalog));
-        CarBays.Of(world);
+        Parallel.Invoke(
+            () =>
+            {
+                if (world.ObjectCatalog is { } catalog) // a mobília de cada prédio só depende dele e do catálogo: vários por vez
+                    Parallel.ForEach(world.Buildings, building => HomeFurniture.Of(building, catalog));
+            },
+            () => CarBays.Of(world)); // uma conta só, na ordem de sempre: a vaga de um prédio depende das que já foram dadas
     }
 }
