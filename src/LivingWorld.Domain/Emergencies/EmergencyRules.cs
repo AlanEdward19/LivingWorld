@@ -50,16 +50,19 @@ public sealed record EmergencyRules
 
     /// <summary>Roubo a caixa com gente dentro: de quem está endividado ou vive disso; quanto se imagina que haja na gaveta para valer o risco, quanto dela se leva e quanto dura.</summary>
     public double RobberyPerYear { get; init; } = 2;
-    public int RobberyTill { get; init; } = 10;
+    public int RobberyTill { get; init; } = 150;
     public double RobberyShare { get; init; } = 0.6;
     public int RobberyMinutes { get; init; } = 7;
 
-    /// <summary>#1426: o que fica no prédio, em dias de folha do lugar: quem vende no balcão e quem não vende. O resto está no banco.</summary>
-    public double TillCounterDays { get; init; } = 4;
-    public double TillBackDays { get; init; } = 0.1;
+    /// <summary>#1426: o que fica no prédio, em dias de folha do lugar: quem vende no balcão (sem dado, 4) e quem não vende (sem dado, 0,1). O resto está no banco.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TillCounterDays { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TillBackDays { get; init; }
 
-    /// <summary>Quanto cada pessoa que trabalha ali pesa no risco de quem escolhe onde roubar.</summary>
-    public double TillStaffRisk { get; init; } = 0.2;
+    /// <summary>Quanto cada pessoa que trabalha ali pesa no risco de quem escolhe onde roubar; sem dado, 0,2.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TillStaffRisk { get; init; }
 
     /// <summary>Os tipos de lugar que fogem à regra: o banco e a joalheria guardam mais, e são mais vigiados.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

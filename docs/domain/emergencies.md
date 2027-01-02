@@ -27,7 +27,7 @@ O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`
 
 O tesouro de um negócio é tudo o que ele tem, e quase tudo está no banco. Um assalto só alcança o que fica no prédio:
 
-- quem vende no balcão (tem preço à mostra) junta o movimento de `TillCounterDays` dias; a fábrica, o escritório e o serviço público, `TillBackDays`. O dia se mede pela
+- quem vende no balcão (tem preço à mostra) junta o movimento de `TillCounterDays` dias (4); a fábrica, o escritório e o serviço público, `TillBackDays` (0,1). O dia se mede pela
   folha do lugar: casa com mais gente gira mais. Nunca passa do que o negócio tem;
 - `TillTypes[]` (`LocationType`, `Days`, `Coins`, `Risk`) diz quem foge à regra: o banco ou a joalheria guardam `Coins` a mais e são mais vigiados; a delegacia não guarda nada.
   Um golpe grande só existe onde o dado põe um cofre.

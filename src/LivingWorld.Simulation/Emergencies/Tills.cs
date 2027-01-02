@@ -17,7 +17,7 @@ internal static class Tills
     internal static long Known(WorldState world, EmergencyRules rules, Workplace shop)
     {
         var type = TypeOf(rules, shop);
-        double days = type?.Days ?? (shop.Prices.Count > 0 ? rules.TillCounterDays : rules.TillBackDays);
+        double days = type?.Days ?? (shop.Prices.Count > 0 ? rules.TillCounterDays ?? 4 : rules.TillBackDays ?? 0.1);
         return (long)(DayPay(world, shop) * days) + (type?.Coins ?? 0);
     }
 
@@ -52,7 +52,7 @@ internal static class Tills
     {
         if (shop.City != npc.City || shop.Closed || shop.Owner == npc.Id || shop.Employees.Contains(npc.Id) || shop.Building is not { } at || world.FindBuilding(at)?.Position is null) return 0;
         long known = Known(world, rules, shop);
-        return known < Math.Max(1, rules.RobberyTill) ? 0 : known / (1 + rules.TillStaffRisk * Staff(world, shop) + (TypeOf(rules, shop)?.Risk ?? 0));
+        return known < Math.Max(1, rules.RobberyTill) ? 0 : known / (1 + (rules.TillStaffRisk ?? 0.2) * Staff(world, shop) + (TypeOf(rules, shop)?.Risk ?? 0));
     }
 
     private static TillType? TypeOf(EmergencyRules rules, Workplace shop)
