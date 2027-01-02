@@ -152,7 +152,7 @@ public static partial class PowerMobility
         var (x, y) = PlayerCombat.Where(world, npc);
         double dx = cell.X + 0.5 - x, dy = cell.Y + 0.5 - y;
         double meters = Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM;
-        return meters <= rangeM ? null : string.Create(CultureInfo.InvariantCulture, $"x, y: longe demais (a {meters:0.0} m; alcança {rangeM:0.0} m)");
+        return meters <= rangeM ? null : string.Create(CultureInfo.InvariantCulture, $"longe demais (a {meters:0.0} m; alcança {rangeM:0.0} m)");
     }
 
     /// <summary>O arco até o alvo. Se o corpo tocaria em algo no caminho (parede, beiral, telhado; o prédio do fio também), ele pousa antes, na célula

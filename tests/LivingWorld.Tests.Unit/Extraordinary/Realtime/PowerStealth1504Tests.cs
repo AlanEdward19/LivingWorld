@@ -158,4 +158,18 @@ public class PowerStealth1504Tests
         a.Fast(2500);
         Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
     }
+
+    /// <summary>A fumaça some quem a solta: o efeito abre no corpo dele, mesmo com a mira longe, e dura o que o poder diz, não o gesto.</summary>
+    [Fact]
+    public void The_smoke_opens_on_who_drops_it_wherever_the_aim_points()
+    {
+        var a = Night(Power("fumaca", "\"stealth.smoke:6:10\"", extra: "\"Cast\": { \"WindupMs\": 0, \"DurationMs\": 300, \"CooldownMs\": 1000, \"EffectId\": \"fumaca-abre\" }"), "fumaca", dark: false);
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "fumaca", null, new CellCoord(at.X + 3, at.Y)).Value!.Applied);
+        var cast = Assert.Single(a.World.CarrierOf(a.Hero.Id)!.Runtime!.Casts!);
+        Assert.Null(cast.TargetX);
+        Assert.Null(cast.TargetY);
+        a.Fast(8000);
+        Assert.False(PowerWitness.InView(a.World, a.Other, a.Hero));
+    }
 }

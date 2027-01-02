@@ -110,7 +110,7 @@
      "Cast": {
       "EffectId": "sombra-fecha",
       "WindupMs": 300,
-      "DurationMs": 600,
+      "DurationMs": 200,
       "CooldownMs": 4000
      },
      "Energy": {
@@ -136,7 +136,7 @@
      "Cast": {
       "EffectId": "fumaca-abre",
       "WindupMs": 200,
-      "DurationMs": 1600,
+      "DurationMs": 300,
       "CooldownMs": 6000
      },
      "Energy": {
@@ -625,7 +625,7 @@
      "Cast": {
       "EffectId": "noite-engole",
       "WindupMs": 250,
-      "DurationMs": 600,
+      "DurationMs": 200,
       "CooldownMs": 5000
      },
      "Energy": {
@@ -800,7 +800,7 @@
      "Cast": {
       "EffectId": "noite-engole",
       "WindupMs": 250,
-      "DurationMs": 600,
+      "DurationMs": 200,
       "CooldownMs": 4000
      },
      "Energy": {
@@ -1429,17 +1429,17 @@
     },
     {
      "id": "sombra-fecha",
-     "kind": "transform",
+     "kind": "ground",
      "colors": [
       "12141c",
       "05060a",
       "3a4458"
      ],
-     "scale": 1.2,
-     "intensity": 1.2,
+     "scale": 1,
+     "intensity": 1,
      "noise": 0.5,
-     "light": 0.1,
-     "durationMs": 600,
+     "light": 0,
+     "durationMs": 900,
      "sound": {
       "wave": "noise",
       "baseHz": 70,
@@ -1456,11 +1456,11 @@
       "4a4e56",
       "c8ccd2"
      ],
-     "scale": 3.4,
-     "intensity": 1.1,
+     "scale": 2,
+     "intensity": 0.3,
      "noise": 0.5,
-     "light": 0.3,
-     "durationMs": 1600,
+     "light": 0,
+     "durationMs": 10000,
      "sound": {
       "wave": "noise",
       "baseHz": 160,
@@ -1688,17 +1688,17 @@
     },
     {
      "id": "noite-engole",
-     "kind": "transform",
+     "kind": "ground",
      "colors": [
       "12141c",
       "05060a",
       "4a3a58"
      ],
-     "scale": 1.2,
-     "intensity": 1.8,
+     "scale": 1,
+     "intensity": 1,
      "noise": 0.5,
-     "light": 0.1,
-     "durationMs": 600,
+     "light": 0,
+     "durationMs": 900,
      "sound": {
       "wave": "noise",
       "baseHz": 70,

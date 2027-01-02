@@ -4208,7 +4208,7 @@
 "x, y: aqui há luz demais para sumir; procure a sombra": "x, y: there is too much light to vanish here; look for shade",
 "x, y: diga onde pousar": "x, y: say where to land",
 "x, y: fora do mapa": "x, y: off the map",
-"x, y: longe demais (a %s m; alcança %s m)": "x, y: too far (%s m away; reaches %s m)",
+"longe demais (a %s m; alcança %s m)": "too far (%s m away; reaches %s m)",
 "x, y: nada quebrado ao alcance": "x, y: nothing broken within reach",
 "x, y: nada solto ao alcance": "x, y: nothing loose within reach",
 "x, y: nenhuma porta fechada ao alcance": "x, y: no closed door within reach",

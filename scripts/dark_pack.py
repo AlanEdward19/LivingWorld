@@ -98,16 +98,16 @@ def heroes():
     veste = effect("noite-veste", "transform", dark, 450, hz=120, scale=1.1, light=0.4)
     fio = effect("gancho-voa", "tether", ["9aa4b0", "3a4048", "e8eef4"], 800, "saw", 520, width=0.05, sweep=1.2, light=0.3, intensity=1)
     capa = effect("capa-abre", "trail", dark, 900, hz=140, width=0.8, light=0.2, intensity=0.9)
-    sombra = effect("sombra-fecha", "transform", ["12141c", "05060a", "3a4458"], 600, hz=70, scale=1.2, light=0.1, intensity=1.2)
-    fumo = effect("fumaca-abre", "burst", ["8a8f98", "4a4e56", "c8ccd2"], 1600, hz=160, scale=3.4, light=0.3, intensity=1.1)
+    sombra = effect("sombra-fecha", "ground", ["12141c", "05060a", "3a4458"], 900, hz=70, light=0, intensity=1)  # névoa escura nos pés: o círculo de luz do «transform» denunciava
+    fumo = effect("fumaca-abre", "burst", ["8a8f98", "4a4e56", "c8ccd2"], 10000, hz=160, scale=2, light=0, intensity=0.3)  # dez segundos: o tempo em que ela esconde
     asa = effect("lamina-gira", "projectile", ["c8d2e0", "3a4458", "ffffff"], 500, "saw", 700, width=0.16, light=0.6)
     cinto, source = t("cinto de ferramentas", "tool belt"), "cinto de ferramentas"
     t(NIGHT, "caped shape on the rooftop")
     gancho = power("gancho-de-telhado", t("Gancho de telhado", "Rooftop grapple"), cinto, ["movement.tether:45:4:17"], 5, (fio, 120, 800, 500), seen=NIGHT)
     cabo = power("subir-pelo-cabo", t("Subir pelo cabo", "Climb the line"), source, ["movement.climb:5"], 2, (fio, 100, 500, 400), seen=NIGHT)
     planar = power("planar-com-a-capa", t("Planar com a capa", "Glide on the cape"), source, ["movement.glide:3:14"], 2, (capa, 80, 900, 400), seen=NIGHT)
-    sumir = power("sumir-na-sombra", t("Sumir na sombra", "Vanish into the shadow"), source, ["stealth.shadow:40"], 8, (sombra, 300, 600, 4000), seen=None)
-    fumaca = power("bomba-de-fumaca", t("Bomba de fumaça", "Smoke bomb"), source, ["stealth.smoke:6:10"], 12, (fumo, 200, 1600, 6000), seen=NIGHT)
+    sumir = power("sumir-na-sombra", t("Sumir na sombra", "Vanish into the shadow"), source, ["stealth.shadow:40"], 8, (sombra, 300, 200, 4000), seen=None)
+    fumaca = power("bomba-de-fumaca", t("Bomba de fumaça", "Smoke bomb"), source, ["stealth.smoke:6:10"], 12, (fumo, 200, 300, 6000), seen=NIGHT)
     lamina = power("coruja-de-aco", t("Coruja de aço", "Steel owl"), source, ["combat.projectile:impact:34:30:12"], 5, (asa, 150, 500, 900), seen=NIGHT)
     algema = power("algema-de-cabo", t("Algema de cabo", "Cable cuffs"), source, ["combat.grab:8:6000"], 9, (fio, 250, 800, 4000), seen=NIGHT)
     fit = ["attribute.reaction-speed:1.4", "attribute.perception:2", "attribute.strength:1.3", "combat.danger-sense:10"]
@@ -145,7 +145,7 @@ def rogues():
     sobe = effect("disfarce-veste", "transform", ["6a6470", "2a2630", "d8d0e0"], 450, hz=150, scale=1.1, light=0.6)
     cresce = effect("corpo-cresce", "transform", ["5a8a4a", "24401f", "c8f0a8"], 900, hz=60, scale=1.5, light=1)
     capa = effect("guarda-chuva-abre", "trail", ["2a2a34", "101018", "c8c8d8"], 900, hz=180, width=0.5, light=0.2, intensity=0.8)
-    some = effect("noite-engole", "transform", ["12141c", "05060a", "4a3a58"], 600, hz=70, scale=1.2, light=0.1)
+    some = effect("noite-engole", "ground", ["12141c", "05060a", "4a3a58"], 900, hz=70, light=0, intensity=1)
 
     def own(tool, name, en, tokens, cost, cast, known, known_en, also=()):
         source = t(tool.replace("-", " "), en[1])
@@ -161,12 +161,12 @@ def rogues():
     item("garras-da-gatuna", [solid("Cylinder", 90, 90, 110, 2, 3), solid("Capsule", 20, 20, 60, 0, 1, z=80)], *own("garras-da-gatuna", ("garras-na-parede", "Garras na parede"), ("Claws on the wall", "cat thief claws"), ["movement.climb:5"], 2, (prende, 80, 500, 400), "a Gatuna", "the Cat Thief",
          [power("chicote-que-enrola", t("Chicote que enrola", "Coiling whip"), "garras da gatuna", ["combat.grab:7:4000"], 7, (prende, 200, 900, 3000)),
           power("pulo-de-gato", t("Pulo de gato", "Cat leap"), "garras da gatuna", ["movement.leap:10:4"], 4, (capa, 80, 700, 600)),
-          power("passo-de-veludo", t("Passo de veludo", "Velvet step"), "garras da gatuna", ["stealth.shadow:30"], 8, (some, 250, 600, 5000), seen=None)]))
+          power("passo-de-veludo", t("Passo de veludo", "Velvet step"), "garras da gatuna", ["stealth.shadow:30"], 8, (some, 250, 200, 5000), seen=None)]))
     item("gas-do-medo", [solid("Cylinder", 80, 80, 200, 2, 1), solid("Cylinder", 30, 30, 50, 2, 1, z=120)], *own("gas-do-medo", ("sopro-do-medo", "Sopro do medo"), ("Breath of fear", "fear gas"), ["spell.torment:9:4"], 12, (medo, 300, 900, 3500), "o Espanta-Gente", "the Crowd Scarer"))
     item("sementes-da-urtiga", [solid("Box", 120, 90, 60, 2, 3)], *own("sementes-da-urtiga", ("cipo-que-prende", "Cipó que prende"), ("Binding vine", "nettle seeds"), ["combat.grab:14:7000"], 10, (cipo, 250, 1100, 5000), "a Urtiga", "the Nettle",
          [power("polen-que-arde", t("Pólen que arde", "Stinging pollen"), "sementes da urtiga", ["combat.burst:veneno:4:14:10"], 11, (gas, 300, 1400, 3500))]))
     item("lamina-da-liga", [solid("Box", 50, 8, 780, 0, 1), solid("Cylinder", 34, 34, 180, 0, 3, z=-480)], *own("lamina-da-liga", ("adaga-da-liga", "Adaga da liga"), ("League dagger", "league blade"), ["combat.projectile:corte:22:32:13"], 6, (tiro, 120, 400, 900), "a Cabeça da Liga", "the Head of the League",
-         [power("manto-da-liga", t("Manto da liga", "League shroud"), "lamina da liga", ["stealth.shadow:60"], 8, (some, 250, 600, 4000), seen=None)]))
+         [power("manto-da-liga", t("Manto da liga", "League shroud"), "lamina da liga", ["stealth.shadow:60"], 8, (some, 250, 200, 4000), seen=None)]))
     veneno = power("veneno-nas-veias", t("Veneno nas veias", "Venom in the veins"), t("bomba de veneno", "venom pump"), ["attribute.strength:1.5"], reserve=True, form={
         "Id": "corpo-de-veneno", "EffectId": cresce, "Persona": t("o Quebra-Costas", "the Backsnapper"), "Effects": ["attribute.strength:5", "combat.resist:all:45"], "Costs": ["energy.spend:30"], "Loss": ["asleep"], "Scale": 1.25, "DurationMs": 240000, "CooldownMs": 120000})
     item("bomba-de-veneno", [solid("Box", 200, 90, 260, 3, 1), solid("Cylinder", 24, 24, 420, 2, 3, x=90)], veneno)
