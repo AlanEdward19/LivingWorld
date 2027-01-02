@@ -17,7 +17,7 @@ internal static class PressWaves
     internal static string? Joins(WorldState world, PressDesk desk, PressLead lead, PressKnown known, long now)
     {
         // o morador que só aceitou falar (Spoke) não conta: é o caso comum, e a onda nunca se formaria
-        if (known.Tipped || Played(world, lead.Victim) || Played(world, lead.Actor)) return null;
+        if (known.Tipped || Played(world, lead.Victim) || Played(world, lead.Actor) || lead.Seers.Exists(s => Played(world, s.Npc))) return null;
         bool rescue = lead.Topic == "rescue-holdup";
         if (lead.Dead > 0 || !rescue && (lead.Topic is not ("holdup" or "robbery") || lead.Masked)) return null;
         if (rescue && (!lead.Masked || known.Level < PressLevel.Suit || desk.StoryOf(lead.Actor) is not { } story || known.Level > story.LastLevel && story.LastLevel < PressLevel.Suit)) return null; // agora se sabe mais dele

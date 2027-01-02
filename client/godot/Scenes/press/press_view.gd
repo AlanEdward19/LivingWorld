@@ -124,6 +124,7 @@ func ask() -> void:
 
 
 func forget() -> void:
+	busy = false # trocou de mundo: a pergunta pendente era do outro
 	known_for = ""
 	exists = false
 

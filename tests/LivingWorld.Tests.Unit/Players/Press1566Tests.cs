@@ -691,8 +691,23 @@ public class Press1566Tests
         for (int i = 1; i < 4; i++) Assert.NotEqual(ways[i - 1], ways[i]);
     }
 
+    [Fact]
+    public void A_trial_with_a_sentence_and_an_acquittal_are_different_stories()
+    {
+        foreach (int days in new[] { 0, 30 })
+        {
+            var a = Arena();
+            PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.PowerTrialHeld, $"{a.Other.Id.Value}|corredor|2|{days}", "study");
+            var lead = Assert.Single(a.World.Press!.Leads);
+            Assert.Equal((days > 0 ? "trial" : "trial-free", (long)days), (lead.Topic, lead.Count));
+            var text = PressWriter.Of(a.World, Gazette, new PressArticle { Topic = lead.Topic, Actor = lead.Actor, Who = a.Other.Name, Level = PressLevel.Name, Count = lead.Count, City = lead.City });
+            Assert.Contains(a.Other.Name, text.Title.Pt);
+            Assert.Equal(days > 0, text.Body.Pt.Contains("30 dias", StringComparison.Ordinal) && text.Body.En.Contains("30 days", StringComparison.Ordinal));
+        }
+    }
+
     /// <summary>Um caso, noutra hora que o anterior, e os assuntos da edição que saiu (nenhum, se não saiu).</summary>
-    private static string[] Out(PowerArena a, string topic, Npc? actor = null, int dead = 0, Npc? victim = null, bool tipped = false)
+    private static string[] Out(PowerArena a, string topic, Npc? actor = null, int dead = 0, Npc? victim = null, bool tipped = false, Npc? seer = null)
     {
         var desk = a.World.Press!.Desks[0];
         int before = desk.No;
@@ -700,6 +715,7 @@ public class Press1566Tests
         var lead = Lead(a, topic, actor, actor is null ? PressLevel.None : PressLevel.Suit, actor is null ? 0 : 3, dead);
         lead.Victim = victim?.Id.Value ?? -1;
         lead.Known[0].Tipped = tipped;
+        if (seer is not null) lead.Seers.Add(new PressSeer(seer.Id.Value, PressLevel.Face));
         Close(a, desk);
         return desk.No == before ? [] : [.. desk.Editions[^1].Articles.Select(x => x.Topic)];
     }
@@ -732,6 +748,7 @@ public class Press1566Tests
         Assert.Empty(Out(a, "holdup"));
         Assert.Equal(["holdup"], Out(a, "holdup", victim: a.Hero));
         Assert.Equal(["holdup"], Out(a, "holdup", tipped: true));
+        Assert.Equal(["robbery"], Out(a, "robbery", victim: a.Other, seer: a.Hero)); // refém ou testemunha: ainda pode contar
         Mask(a);
         for (int i = 0; i < 5; i++) Assert.Equal(["rescue-holdup"], Out(a, "rescue-holdup", a.Hero));
     }
