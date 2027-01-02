@@ -16,15 +16,16 @@ Half the town cannot see this street. Pick one of four lives, such as Pedro, 11,
 - **Wands and spells.** The wand chooses its owner. Without practice a spell can go wrong, and the forbidden ones have a price and a trial.
 - **Two schools**, with houses, classes, exams and a broom game on Sundays.
 - **A secret to keep.** If an outsider sees magic, there is a fine, and the witness may talk.
+- **A village of their own.** Magic families run workshops and keep dragons and other beasts. There are relics, potions and photos that move and show real residents.
 - **In your own world too.** In a free world, choose **Customize more…** and mark **Hidden magic in this world**. The seed draws the schools, shops and train, or you name them.
 
 ## The young man from another planet
 
 **League of Supers** has a country town, Tinyville, and a metropolis of towers, Megalopolis, joined by a highway, bridges and dirt roads. In new worlds, nine kinds of vehicle share the streets, from bicycles to pickups. An opening film tells how Elias left the planet Kriptar. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone affect him, each in its own way: most take his powers, others change how he acts.
 
-A bullet train links Megalopolis to two more cities, and you and the residents can ride it. **Centrol City** has a museum with a secret base on its top floor, and **Stonekey City** lives off its assembly plant, steelworks and pier. **The night of the lightning** is the story told there, with its own film and three lives: Beto, the fastest man alive; Valter, 18, who is just finding out he can run; and Leonardo, who leads a gang where each one has a different tool.
+A bullet train links Megalopolis to two more cities, and you and the residents can ride it. **Centrol City** has a museum with a secret base on its top floor, and **Stonekey City** lives off its assembly plant, steelworks and pier. **The night of the lightning** is the story told there, with its own film and four lives: Beto, the fastest man alive; Valter, 18, who is just finding out he can run; Jair, 74, who ran fifty years before Beto; and Leonardo, who leads a gang where each one has a different tool.
 
-Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in both League of Supers worlds a plane may fail. There is always a reason, such as debt or a skipped repair.
+Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in both League of Supers worlds a plane may fail. There is always a reason, such as debt or a skipped repair. In the origin, downtown Megalopolis now has wide avenues.
 
 ## Sea and wildlife
 
@@ -35,12 +36,13 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 **Big city by the sea** (Porto Aurora) and **Capital city** (Serra Clara) each open with 62 families in apartment buildings, houses and crowded tenements. In both cities and in every career world, press **T** for the phone. Your character must be at least 12.
 
 - Message people you know, send money, see the bills, look for a job and find a place to rent.
-- Careers have ranks you climb by doing the job well. There is an opening only where the employer exists. In both League of Supers worlds, the restaurant, snack bar, supermarket, hospital, police station and barbershop now have people at work.
+- Careers have ranks you climb by doing the job well. There is an opening only where the employer exists. In both League of Supers worlds, the restaurant, snack bar, supermarket, hospital, police station and barbershop now have people at work, and the cities hold together: in five-year tests, nobody died of hunger or thirst and most poor homes got out of poverty.
 
 ## People remember what you do
 
 - **They ask for help.** Someone hungry, in debt, ill or grieving may ask you. Keeping your word brings people closer. Breaking it leaves a grudge. Press **Tab** for **Requests** and **My story**.
 - **A blow has weight.** Whoever is hit may run, fight back, call for help or cower, and those who saw it remember.
+- **Someone saw it, so it is news.** In both League of Supers worlds, the school of magic and the Highland valley, reporters talk to witnesses and the newspaper tells the story: first a blur, then a costume, then a name. You can tell or sell it what you saw.
 - **The dead are mourned.** Someone finds the body, calls the others, and carries it to the wake and then to a grave with a name. This happens while you are there to see it, not during skipped years.
 - **A talk ends when you walk away**, and the other person may mind. If you take over someone's body, you know only what you have managed to reach in their memory, and people close to them may get suspicious.
 - **People keep to their day.** In new worlds, grown-ups follow the day's plan and drop it only for a reason, such as hunger, thirst or sleep. Talking to nobody at home is much rarer. With free time at home, they may practice their trade, sew winter clothes or play with the children. The cost is small: they give up a few more trips halfway, and in small villages they spend slightly more hours short of company.
@@ -49,7 +51,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 
 - **Create powers** starts with one question, **What does it do?**, and thirteen answers, from flying to healing. A figure shows the power as you change its look, strength, origin and risk, and **Try it** lets you use it yourself.
 - Give powers to anyone, several at once, or take them away, even in a world that started without any: **More**, then **Grant power…**.
-- In new worlds, powers that spend energy have four levels, learned through practice, real use and teachers. You choose the starting level when you create a character or give a power. More about [how powers work](page:wiki/powers).
+- In new worlds, powers that spend energy have four levels, learned through practice, real use and teachers. You choose the starting level when you create a character or give a power. In a fight, people count on the powers they can use right then, and whoever is winning may spare the other. If you are frozen, you can push or melt your way out. More about [how powers work](page:wiki/powers).
 
 ## Years in seconds
 
@@ -67,7 +69,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 
 ## Crime, guards and prison
 
-Guards walk their rounds and only see what happens near them. Family and friends visit prisoners and bring food. Punishments follow the era: modern and future worlds have no flogging, banishment or gallows.
+Guards walk their rounds and only see what happens near them. Family and friends visit prisoners and bring food. Punishments follow the era: modern and future worlds have no flogging, banishment or gallows. Kind, honest people almost never rob, and ask relatives and friends for help first. In the League of Supers worlds, a thief gets only what is in the pocket or the till. Whoever leaves home with nowhere to go now buys food and looks for a roof.
 
 ## New controls
 
@@ -78,21 +80,20 @@ Guards walk their rounds and only see what happens near them. Family and friends
 
 ## Also in this build
 
-- A new logo, and a short opening film. Any key skips it.
-- Follow someone with the camera, and it goes into buildings with them.
+- A new logo, a short opening film that any key skips, and a camera that follows people into buildings.
+- Shopfronts, lamps and signs have real measures, so people no longer look like giants. On our test machine, a street of shops also ran 5% to 9% faster.
 - Cars drive on the street, park at the curb and no longer pass through houses.
-- With super speed, when you play alone, the world slows down around you, so you can steer. Ice and deep snow still bring you down.
 - You can connect your own Claude account from the title screen, with a daily spending limit, so people answer in their own words. It is optional. [How it works](page:wiki/engine).
 - The game asks for English or Portuguese the first time. Change it in **Options > General**, and people answer in that language.
 
 ## Known problems
 
-- You cannot drive a motorcycle or bicycle to the shop or home yet: they only take you to work and on outings.
-- You cannot finish going down the stairs while someone stands at the bottom.
-- A few labels and street signs are still in Portuguese when you play in English.
+- Motorcycles and bicycles only take you to work and on outings. You cannot finish going down the stairs while someone stands at the bottom.
+- A few labels and street signs are still in Portuguese when you play in English, and the search in the power catalog only understands Portuguese words.
 - Turning around sharply at super speed can jolt the picture.
-- With the game in English, the search in the power catalog only understands Portuguese words.
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
-- The first time you enter a world, the picture can freeze for about three seconds.
-- Creating a League of Supers world takes about 40 seconds.
+- The first time you enter a world, the picture can freeze for about three seconds. Creating a League of Supers world takes about 40.
+- Worlds saved by older versions may not open. The game tells you and does not delete the file.
+- In the League of Supers worlds, planes crash too often and Stonekey City's funds still shrink slowly. The wide avenues are only in the origin.
+- In some very poor homes, a child can still go hungry for hours, and sometimes a person wakes up at night just to change into clean pajamas.
 - The build is not signed yet, so your system may warn you: [how to open it](page:play#download).

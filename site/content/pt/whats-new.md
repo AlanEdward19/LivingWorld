@@ -16,15 +16,16 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 - **Varinhas e feitiços.** A varinha escolhe o dono. Sem treino, o feitiço pode dar errado, e os proibidos têm um preço e um julgamento.
 - **Duas escolas**, com casas, aulas, provas e um jogo de vassoura aos domingos.
 - **Um segredo para guardar.** Se alguém de fora vê magia, há multa, e a testemunha pode contar.
+- **Uma vila só deles.** Famílias mágicas têm oficinas e criam dragões e outras feras. Há relíquias, poções e fotos que se mexem e mostram moradores de verdade.
 - **No seu mundo também.** No Mundo livre, escolha **Personalizar mais…** e marque **Magia escondida neste mundo**. A semente sorteia as escolas, as lojas e o trem, ou você dá os nomes.
 
 ## O rapaz de outro planeta
 
 **Liga dos Supers** tem uma cidade do interior, Miudópolis, e uma metrópole de torres, Megalópolis, ligadas por rodovia, pontes e estrada de terra. Nos mundos novos, nove tipos de veículo dividem as ruas, da bicicleta à picape. Um filme de abertura conta como Elias saiu do planeta Kriptar. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
 
-Um trem-bala liga Megalópolis a mais duas cidades, e você e os moradores podem embarcar. **Centrolândia** tem um museu com uma base secreta no último andar, e **Pedra-Chave** vive da montadora, da siderúrgica e do cais. **A noite do raio** é a história contada ali, com filme próprio e três vidas: Beto, o mais rápido do mundo; Valter, de 18 anos, que acabou de descobrir que corre; e Leonardo, chefe de um bando em que cada um tem a sua ferramenta.
+Um trem-bala liga Megalópolis a mais duas cidades, e você e os moradores podem embarcar. **Centrolândia** tem um museu com uma base secreta no último andar, e **Pedra-Chave** vive da montadora, da siderúrgica e do cais. **A noite do raio** é a história contada ali, com filme próprio e quatro vidas: Beto, o mais rápido do mundo; Valter, de 18 anos, que acabou de descobrir que corre; Jair, de 74, que corria cinquenta anos antes de Beto; e Leonardo, chefe de um bando em que cada um tem a sua ferramenta.
 
-Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita.
+Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita. Em **a origem**, o centro de Megalópolis agora tem avenidas largas.
 
 ## Mar e bichos
 
@@ -35,12 +36,13 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 **Cidade grande à beira-mar** (Porto Aurora) e **Capital** (Serra Clara) abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
-- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe. Nos dois mundos da Liga dos Supers, restaurante, lanchonete, supermercado, hospital, delegacia e barbearia agora têm gente trabalhando.
+- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe. Nos dois mundos da Liga dos Supers, restaurante, lanchonete, supermercado, hospital, delegacia e barbearia agora têm gente trabalhando, e as cidades se sustentam: em testes de cinco anos, ninguém morreu de fome ou sede, e a maioria das casas pobres saiu da pobreza.
 
 ## As pessoas lembram o que você faz
 
 - **Elas pedem ajuda.** Quem está com fome, endividado, doente ou de luto pode pedir a você. Cumprir aproxima. Falhar deixa mágoa. Aperte **Tab** para ver **Pedidos** e **Minha história**.
 - **Um golpe pesa.** Quem apanha pode correr, revidar, chamar ajuda ou se encolher, e quem viu se lembra.
+- **Alguém viu, virou notícia.** Nos dois mundos da Liga dos Supers, na escola de magia e no vale da serra, repórteres ouvem quem viu e o jornal conta: primeiro um vulto, depois um traje, depois um nome. Você pode contar ou vender ao jornal o que viu.
 - **Os mortos são velados.** Alguém acha o corpo, chama os outros e o leva ao velório e depois a um túmulo com nome. Isso acontece enquanto você está ali para ver, não nos anos avançados.
 - **A conversa acaba quando você se afasta**, e a outra pessoa pode não gostar. Se você conduz o corpo de outro morador, sabe só o que já alcançou na memória dele, e quem é próximo pode desconfiar.
 - **Cada um segue o seu dia.** Nos mundos novos, os adultos seguem o plano do dia e só o largam com motivo, como fome, sede ou sono. Conversar sozinho em casa ficou bem mais raro. No tempo à toa em casa, podem treinar o ofício, costurar roupa de inverno ou brincar com as crianças. O que piora um pouco: largam mais viagens no meio do caminho e, nas vilas pequenas, passam um pouco mais de horas com pouca companhia.
@@ -49,7 +51,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 
 - **Criar poderes** começa com uma pergunta, **O que ele faz?**, e treze respostas, de voar a curar. Um boneco mostra o poder enquanto você muda a aparência, a força, a origem e o risco, e **Experimentar** deixa você usá-lo.
 - Dê poderes a qualquer pessoa, vários de uma vez, ou tire, mesmo num mundo que nasceu sem nenhum: **Mais**, depois **Dar poder…**.
-- Nos mundos novos, os poderes que gastam energia têm quatro níveis, que se aprendem com treino, uso de verdade e professores. Você escolhe o nível inicial ao criar um personagem ou dar um poder. Veja [como os poderes funcionam](page:wiki/powers).
+- Nos mundos novos, os poderes que gastam energia têm quatro níveis, que se aprendem com treino, uso de verdade e professores. Você escolhe o nível inicial ao criar um personagem ou dar um poder. Numa briga, cada um conta com o poder que pode usar naquela hora, e quem está ganhando pode poupar o outro. Preso no gelo, dá para forçar ou derreter a saída. Veja [como os poderes funcionam](page:wiki/powers).
 
 ## Anos em segundos
 
@@ -67,7 +69,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 
 ## Crime, guarda e prisão
 
-A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visitam quem está preso e levam comida. As penas seguem a época: mundos modernos e do futuro não têm açoite, banimento nem forca.
+A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visitam quem está preso e levam comida. As penas seguem a época: mundos modernos e do futuro não têm açoite, banimento nem forca. Gente bondosa e honesta quase nunca rouba, e antes pede ajuda a parentes e amigos. Nos mundos da Liga dos Supers, o ladrão leva só o que está no bolso ou no caixa. Quem sai de casa sem ter para onde ir agora compra comida e procura um teto.
 
 ## Controles novos
 
@@ -78,10 +80,9 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 
 ## Também nesta build
 
-- Logo nova e uma abertura curta de cinema. Qualquer tecla pula.
-- Siga alguém com a câmera, e ela entra nos prédios com a pessoa.
+- Logo nova, uma abertura curta que qualquer tecla pula e uma câmera que segue a pessoa para dentro dos prédios.
+- Fachadas, lampiões e placas têm medida de verdade, e as pessoas não parecem mais gigantes. Na nossa máquina de teste, uma rua de lojas também rodou de 5% a 9% mais rápido.
 - Os carros andam pela rua, param no meio-fio e não atravessam mais casas.
-- Em supervelocidade, quando você joga sozinho, o mundo fica lento em volta, e dá para dirigir o corpo. Gelo e neve funda ainda derrubam.
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
 - Na primeira abertura, o jogo pergunta se você quer português ou inglês. Troque em **Opções > Geral**, e as pessoas respondem nesse idioma.
 
@@ -91,6 +92,8 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 - Não dá para terminar de descer a escada enquanto houver alguém parado no pé dela.
 - Virar de repente para trás na supervelocidade pode dar um tranco na imagem.
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
-- Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
-- Criar um mundo da Liga dos Supers leva cerca de 40 segundos.
+- Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos. Criar um mundo da Liga dos Supers leva cerca de 40.
+- Mundos salvos em versões antigas podem não abrir. O jogo avisa e não apaga o arquivo.
+- Nos mundos da Liga dos Supers, os aviões caem demais e o cofre de Pedra-Chave ainda encolhe devagar. As avenidas largas só existem em **a origem**.
+- Em algumas casas muito pobres, uma criança ainda pode passar horas de fome, e às vezes a pessoa acorda à noite só para trocar o pijama pelo limpo.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).
