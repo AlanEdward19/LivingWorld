@@ -1182,7 +1182,7 @@ public sealed class InventionTally
     public long AidAsked;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
-    public long ModelsStarted, ModelsBuilt, ModelsChangedChoice;
+    public long ModelsStarted, ModelsBuilt, ModelsChangedChoice, ModelsKeptWalking;
     // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto
     public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
     public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;

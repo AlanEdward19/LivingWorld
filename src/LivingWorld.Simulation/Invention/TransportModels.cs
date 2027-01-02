@@ -2,7 +2,9 @@ using System.Globalization;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -37,12 +39,15 @@ internal static class TransportModels
         if (npc.Household is not { } home || rules.Material(leading[0].Material) is not { CoatingOnly: false } material ||
             rules.Cargo?.MaterialOf(material.Id) is null) return false;
         if (alternate is null && !compareOnFoot) return false;
-        var first = PhysicsEvaluator.Haul(leading, rules, belief);
+        int pull = (int)Math.Round(rules.HumanPullN * Math.Clamp(
+            BodyMechanic.WorkCapacityMultiplier(world, npc) * AttributeMechanic.StrengthMultiplier(world, npc), 0.25, 2));
+        var personal = pull == rules.HumanPullN ? rules : rules with { HumanPullN = pull };
+        var first = PhysicsEvaluator.Haul(leading, personal, belief);
         long capacity = rules.FootCarryKg * 1000L;
         int alternateMinutes = 0;
         if (alternate is not null)
         {
-            var second = PhysicsEvaluator.Haul(alternate, rules, belief);
+            var second = PhysicsEvaluator.Haul(alternate, personal, belief);
             if (!second.Works) return false;
             (capacity, alternateMinutes) = (second.CapacityG, second.BuildMinutes);
         }
@@ -98,6 +103,7 @@ internal static class TransportModels
         if (chosen.Length == 0)
         {
             // A experiência disse que a casa pode seguir como está. Reconsidera depois da vida útil da maquete.
+            world.InventionTally.ModelsKeptWalking++;
             ledger.PutCarryMind(mind with { BusyUntilTick = models[^1].ExpiresTick });
             return;
         }

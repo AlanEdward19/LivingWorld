@@ -15,7 +15,7 @@ ou abandono impedem a conclusão.
 Em cada rodada, um contador representa o transportador que pega na banca o
 que cabe e descarrega em casa. A maquete compara as duas propostas em até
 oito viagens por desenho. Usa a carga que faltou, uma estimativa de quanto
-cabe nos braços, a capacidade calculada com a crença sobre os materiais e
+cabe nos braços, a capacidade calculada com a força de quem puxa e a crença sobre os materiais e
 um custo de viagem aproximado a partir do tempo perdido. Compara o trabalho
 de fabricar com as viagens estimadas de quatro compras parecidas. Quando
 continuar levando a pé custa menos, a pessoa pode adiar a fabricação.
@@ -40,20 +40,22 @@ esses contadores, sem rodar código de NPC ou instanciar um mundo dentro dele.
 ## Como repetir
 
 ```bash
-bash scripts/observe-transport-models.sh 15 12 1
-bash scripts/observe-transport-models.sh 15 24 13
+bash scripts/observe-transport-models.sh 15 36 1
 LW_MEASURE_SCALE_ONLY=1 LW_MEASURE_POP=1000 bash scripts/compare-simulation-cost.sh ../LivingWorld
 LW_MEASURE_SCALE_ONLY=1 LW_MEASURE_POP=1000 LW_MEASURE_MODELS=off \
   LW_AFTER_ENV=LW_MEASURE_MODELS=on bash scripts/compare-simulation-cost.sh .
 ```
 
-## Resultados iniciais
+## Resultados
 
 Um piloto de 10 anos em oito sementes, restrito a comparar dois veículos,
-não gerou maquetes. Na versão que também considera a viagem a pé, o ensaio
-de 15 anos em 12 sementes encontrou uma na seed 4. Ela adiou a fabricação.
-O controle da seed 4 inventou três veículos e fez 129 viagens; o mundo com
-maquetes não chegou a fazer viagens em veículo nessa seed.
+não gerou maquetes. O desenho final também considera continuar a pé e ajusta
+a tração à capacidade física. Em 36 pares de mundos regionais por 15 anos,
+os NPCs construíram dez maquetes em quatro sementes. Quatro decisões mudaram.
+Na seed 4, a maquete levou o inventor a continuar a pé. Na seed 28, houve
+sete maquetes, três mudanças de desenho e 700 viagens em veículo, contra 96
+no controle. No total, foram 1.321 contra 1.853 viagens e seis contra doze
+veículos inventados. As diferenças não estabelecem uma vantagem de bem-estar.
 
 Com a opção desligada, os seis mundos de 1.000 NPCs tiveram o mesmo hash
 e 14.748 bytes de snapshot por vivo. Em três pares, o tempo mediano por NPC
@@ -61,18 +63,8 @@ por tick foi 0,997 para 0,995 µs com 34.056 bytes alocados por tick.
 Com matérias físicas na mesma árvore, ativá-la mudou de 1,009 para 1,014 µs
 e manteve 34.561 bytes por tick. A amostra de escala cobre 30 dias.
 
-## Sementes inéditas
-
-Nas seeds 13–36 durante 15 anos, houve nove maquetes concluídas em três mundos
-e três escolhas alteradas. A seed 28 fez sete maquetes, alterou três escolhas
-e fez 700 viagens em veículo, contra 96 no par de controle. Somando os 24
-mundos, os totais foram 1.307 contra 1.710 viagens e seis contra nove veículos
-inventados. As diferenças não estabelecem uma vantagem geral de bem-estar.
-
-Nos 24 pares, a mediana da razão ligada/desligada foi 0,943 para o tempo e
-0,999 para alocações por NPC-tick. Esse ensaio rodou mundos em paralelo,
-estima NPC-ticks pelo total de vivos no início do dia e inclui os efeitos
-de decisões que mudam o mundo. O custo variou por vila. Na seed 21, por
-exemplo, as alocações por NPC-tick subiram de 1.165 para 1.537 enquanto a
-população final passou de 99 para 109. A medida de escala acima controla
-o tamanho inicial, o horizonte e a ordem das rodadas.
+Nos 36 pares de longa duração com a força individual, a mediana da razão
+ligada/desligada foi 1,000 para o tempo e para a alocação por NPC-tick.
+Essa medição paralela captura o efeito das mudanças de comportamento e
+estima NPC-ticks pelo número de vivos no início de cada dia. Há variação
+por vila. O ensaio de escala controla população inicial e ordem das rodadas.

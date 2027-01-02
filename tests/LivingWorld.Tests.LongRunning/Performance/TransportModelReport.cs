@@ -48,6 +48,7 @@ public class TransportModelReport
             tally.ModelsStarted,
             tally.ModelsBuilt,
             tally.ModelsChangedChoice,
+            tally.ModelsKeptWalking,
             tally.HaulInventions,
             tally.HaulTrips,
             survivors = world.AliveNpcIndex.Alive.Count,
