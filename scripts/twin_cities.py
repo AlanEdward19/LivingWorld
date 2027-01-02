@@ -831,7 +831,8 @@ def put_in_the_world(d):
             continue
         jobs["careers"].append(known[career] | {"id": career + TAG, "name": TITLES[career], "employerType": NUMBER[kind]})
         if career in sells:
-            jobs["outsideSales"].append(sells[career] | {"career": career + TAG})
+            # o hospital abre com anos de folha no caixa: a nota de fora paga metade das horas, e o resto sai do caixa dele, não da bolsa da cidade (#1426)
+            jobs["outsideSales"].append(sells[career] | {"career": career + TAG} | ({"markup": 0.5} if career == CARE[0] else {}))
     for career, (base, kind, name, titles, markup) in EAST_JOBS.items():
         job = json.loads(ONE(known[base])) | {"id": career + EAST_TAG, "name": name, "employerType": NUMBER[kind]}
         if titles:

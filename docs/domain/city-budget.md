@@ -38,7 +38,8 @@ anos, a bolsa caía sem parar até a metade antes de alguém pagar. Em `campina-
 cidades gêmeas têm serviço público maior, e o imposto de 6% não o cobria.
 
 O quadro do serviço público também é dado: `MaxVacancies` é o teto, e quem procura emprego o enche. O hospital que atende sessenta moradores
-abria com três pessoas, chegava a vinte no primeiro ano e custava mais que tudo o que a cidade recebia. Hoje são dez; a delegacia de Pedra-Chave, sete; a polícia de Centrolândia, oito em vez de dezesseis (quatro guardas de ronda já na abertura).
+abria com três pessoas, chegava a vinte no primeiro ano e custava mais que tudo o que a cidade recebia. Hoje são dez; a delegacia de Pedra-Chave, sete; a polícia de Centrolândia, oito em vez de dezesseis (quatro guardas de ronda já na abertura). O hospital de
+Centrolândia abre com cinco anos de folha no caixa: a nota de fora paga metade das horas dele (`markup` 0,5), e o resto sai desse caixa.
 
 ## A empresa rica
 A corporação tem seis milhões e vende pouco para fora: paga dez ou seis salários, o imposto e a maior parte do próprio prejuízo. É esteio, e não
@@ -63,7 +64,16 @@ Dez anos de `noite-do-berco`, bolsa das cidades em milhões (abre com 4,04) e em
 
 Mortes de fome e sede em dez anos: 7 → 0 na 6944 e 0 → 0 na 301. A soma de toda a moeda é a mesma no primeiro e no último dia.
 
-Cinco anos de `campina-do-poente`: a medida final ainda está rodando.
+Três anos de `campina-do-poente`, bolsa em milhões no fim de cada ano (sementes 6944 e 301):
+
+| Cidade | abre | ano 1 | ano 2 | ano 3 |
+|---|---|---|---|---|
+| Megalópolis | 4,00 | 3,85 e 3,85 | 3,73 e 3,70 | 3,63 e 3,62 |
+| Centrolândia | 4,00 | 3,49 e 3,49 | 3,18 e 3,18 | 2,99 e 3,10 |
+| Pedra-Chave | 4,00 | 3,43 e 3,43 | 2,99 e 3,00 | 2,76 e 2,78 |
+
+Empregos: 164 no ano 1, 164 e 163 no ano 3. A queda freia porque o aperto cresce com a distância até a reserva. A ajuda a quem passa fome não chega à casa que
+ainda tem um pão por boca (regra antiga, de todos os mundos).
 
 ## Limites
 - A delegacia, o hospital e a corporação só empregam: fechar uma delas tira salário e imposto, mas não muda o crime nem a saúde do bairro.
