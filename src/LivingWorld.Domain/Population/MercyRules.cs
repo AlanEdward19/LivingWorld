@@ -23,6 +23,9 @@ public sealed record MercyRules
     public double PerWitness { get; init; } = 30;
     public double Masked { get; init; } = 0.3;
 
+    /// <summary>Quantos socos comuns vale, no máximo, um golpe de quem é muito mais forte que gente e não está frio nem enfurecido: o resto da briga ele decide no golpe seguinte.</summary>
+    public double BlowPunches { get; init; } = 2;
+
     /// <summary>Quem prometeu não matar para aqui, seja qual for a conta.</summary>
     public double Vowed { get; init; } = 50;
 }
