@@ -75,7 +75,7 @@ public static class PowerHolds
     private static long FirstMs(PowerDescriptor power, long startMs) => startMs + power.Cast!.WindupMs + power.Cast.DurationMs;
 
     /// <summary>Continua segurando: cobra e fere pelo tempo que passou desde a última vez, na mira de agora. Sem fôlego, para; sem alvo ao alcance, segue sem cobrar.</summary>
-    internal static PowerUseResult Go(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, NpcId? target, CellCoord? cell, long keep = KeepMs)
+    internal static PowerUseResult Go(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, NpcId? target, CellCoord? cell, long keep = KeepMs, double? pitch = null)
     {
         var carrier = world.CarrierOf(npc.Id)!;
         var held = carrier.Runtime!.Held!;
@@ -94,6 +94,7 @@ public static class PowerHolds
         foreach (string effect in PowerEffects.Effects(world, carrier, power, ExtraordinaryPowerStageSystem.EffectiveEffects(power, npc.AgeYears(world.CurrentDate), carrier.UseCount)))
         {
             if (!PowerShots.TryRead(effect, out var shot)) continue;
+            shot = shot with { PitchDeg = pitch };
             blocked ??= PowerShots.Refusal(world, npc, aimed, cell, shot);
             shots.Add((effect, shot with { Damage = (int)Part(shot.Damage * Inheritance.PowerGeneticsMechanic.Intensity(world, npc, power.Id)) }));
         }

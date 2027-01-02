@@ -27,7 +27,7 @@ class FakeApi extends RefCounted:
 	func player_powers(_p: String) -> Dictionary:
 		sent.append(["list"])
 		return {"ok": true, "status": 200, "body": VIEW}
-	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, _held: Variant = null) -> Dictionary:
+	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, _held: Variant = null, _cancel := false, _pitch: Variant = null) -> Dictionary:
 		if risk >= 0.0:
 			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])

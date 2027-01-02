@@ -470,7 +470,7 @@ var _keeps := false ## a última recusa foi só da mira: o poder segue ligado e 
 func _send_grip(id: String, on: bool) -> Dictionary:
 	var at: Dictionary = aim.call(view.find(id))
 	var risk: float = view.risk_read(id, view.find(id))
-	return await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), -1.0, risk, on), not on)
+	return await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), -1.0, risk, on, false, at.get("pitch")), not on)
 
 
 ## Usa o poder; `height` só no voo, a altura a que decola (sem ela, a do poder). "" = o motor aplicou; senão, por que não.
@@ -485,7 +485,7 @@ func use(id: String, height := -1.0) -> String:
 		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))
 	var risk: float = view.risk_read(id, view.find(id))
-	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), height, risk))
+	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), height, risk, null, false, at.get("pitch")))
 	return _used(id, response)
 
 

@@ -12,6 +12,7 @@ const Kit := preload("res://Scenes/power/fx_kit.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
+const Eyes := preload("res://Scenes/power/kinds/eyes.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
 const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
@@ -70,11 +71,15 @@ var _fov := 0.0
 var _used := 0 ## peças emprestadas agora
 
 
+var look := Callable() ## #1361: (de onde) -> o ponto do mundo sob a mira de quem joga, ou nulo
+
+
 func _init() -> void:
 	name = "PowerLayer"
 
 
 func _ready() -> void: # ao entrar na cena o Godot liga o processo de quem tem `_process`
+	process_priority = 10 # #1361: depois da pose do quadro e da câmera: o raio sai do olho de agora
 	set_process(not _live.is_empty())
 
 
@@ -337,7 +342,26 @@ func _anchor(fx) -> void:
 		fx.aim = Room.at_of(fx.target) + Vector3(0, 0.68 * fx.target.scale.y, 0)
 	elif fx.age == 0.0 and not fx.memory.fixed_to and fx.actor != null and is_instance_valid(fx.actor):
 		fx.aim = fx.from + Vector3(sin(fx.actor.rotation.y), 0, cos(fx.actor.rotation.y)) * 4.0
+	_from_the_eyes(fx)
 	fx.to = _this_side(fx)
+
+
+## #1361: o raio dos olhos de quem joga vai ao que está sob a mira, e a cabeça o acompanha.
+func _from_the_eyes(fx) -> void:
+	if fx.actor == null or not is_instance_valid(fx.actor) or fx.leaving >= 0.0 or not fx.data.kind in ["eyes", "beam"]:
+		return
+	var socket := String(fx.data.get("socket", ""))
+	if (socket if socket != "" else String(fx.kind.SOCKET)) != "eyes":
+		return
+	if fx.mine and look.is_valid():
+		var point: Variant = look.call(fx.from)
+		if point != null:
+			fx.aim = point
+			fx.memory.fixed_to = true
+	if not (fx.target != null or fx.memory.fixed_to):
+		return
+	Eyes.turn(fx)
+	fx.from = Room.at_of(fx.actor) + _socket(fx.actor, "eyes")
 
 
 ## #722: a ponta do que vai de um lugar a outro, até a parede do cômodo: o impacto fica do lado de quem golpeou, não dentro nem atrás dela.

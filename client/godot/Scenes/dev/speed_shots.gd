@@ -5,7 +5,7 @@ extends SceneTree
 ## `medir` no lugar das cenas: o custo por quadro, em ms, de três corredores vistos da rua e de quem joga correndo, em rodadas alternadas com e sem a corrida.
 ## `medir-praca`: 80 pessoas e três corredores, com e sem a rajada na roupa.
 ## `medir-lente`: quem joga correndo com o mundo no ritmo normal (o caso em que a lente borra), com a opção de borrão no Leve e desligada, em 4 pares alternados.
-## Cenas: rajada (três pessoas na rua, alguém passa), rajada-parada (o mesmo com o mundo quase parado, e a freada), chuva-parada (o mundo quase parado), chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
+## Cenas: rajada (três pessoas na rua, alguém passa), rajada-parada (o mesmo com o mundo quase parado, e a freada), chuva-parada (o mundo quase parado), chuva-de-cima (o mesmo a 336 m/s e 85 vezes mais devagar, com a câmera no alto), chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -24,6 +24,7 @@ var sun: DirectionalLight3D
 var sky: WorldEnvironment
 var _card: Array = [] ## ms da placa em cada quadro da volta (`medir-lente`)
 var _smeared := 0
+var above := false ## a câmera do alto, olhando quem corre
 
 
 func _init() -> void:
@@ -38,6 +39,10 @@ func _init() -> void:
 		match name:
 			"chuva": await _run(name, ARC, 28.0, 0.2, false)
 			"chuva-parada": await _run(name, ARC, 28.0, 0.02, false)
+			"chuva-de-cima":
+				above = true
+				await _run(name, ARC, 336.0, 1.0 / 85.0, false)
+				above = false
 			"chuva-fraco": await _run(name, VEIL, 12.0, 0.75, false)
 			"rastro": await _pass(name, ARC, 28.0, false)
 			"noite": await _pass(name, ARC, 28.0, true)
@@ -80,6 +85,9 @@ func _run(name: String, look: Dictionary, mps: float, scale: float, night: bool)
 		camera.fov = 62.0 + scene.rig.speed_fov
 		camera.position = runner.position + back * 3.0 + Vector3(0, 1.45, 0) + back.cross(Vector3.UP) * -0.55
 		camera.look_at(runner.position + dir * 2.0 + Vector3(0, 0.75, 0))
+		if above:
+			camera.position = runner.position + Vector3(0, 7.0, 0) + back * 2.0
+			camera.look_at(runner.position, dir)
 		camera.rotation.z += scene.rig.speed_lean
 		scene.world_view.weather.follow(runner.position, 6.0, 1.0)
 		await _shot(name, i, frames, [27, 34, 70, 95, 122, 163])

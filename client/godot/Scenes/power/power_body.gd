@@ -1074,7 +1074,7 @@ func _hang(dt: float) -> void:
 static func socket(a, name: String) -> Vector3:
 	var at := Vector3.ZERO
 	if a.power != null and a.power.creature != null: # #1370: da mão, do olho ou do peito da criatura
-		var spot: Variant = a.power.creature.point({"chest": "chest", "eyes": "eyes"}.get(name, "handL" if a.power.other_hand else "handR"))
+		var spot: Variant = a.power.creature.point({"chest": "chest", "eyes": "eyes", "eye_l": "eyes", "eye_r": "eyes"}.get(name, "handL" if a.power.other_hand else "handR"))
 		if spot != null:
 			return a.global_basis.orthonormalized() * (a.global_transform.affine_inverse() * spot) * a.scale if a.is_inside_tree() else a.basis * (a.transform.affine_inverse() * spot)
 	match name:
@@ -1082,6 +1082,8 @@ static func socket(a, name: String) -> Vector3:
 			at = a._body.transform * Vector3(0, 0.68, 0.02)
 		"eyes":
 			at = a._body.transform * (a._head.transform * Vector3(0, 0.026, 0.12))
+		"eye_l", "eye_r": # #1361: cada olho do rosto desenhado (`NpcProps.face`)
+			at = a._body.transform * (a._head.transform * Vector3(-0.047 if name == "eye_l" else 0.047, 0.026, 0.12))
 		"hands":
 			var ends: Array = []
 			for i in 2:
