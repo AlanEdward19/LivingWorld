@@ -536,6 +536,16 @@ public class Press1566Tests
         PressIntake.Shown(a.World, a.Ctx, a.Hero);
         Assert.NotEqual(home, away.Id);
         Assert.Equal(away.Id.Value, Assert.Single(a.World.Press!.Leads).City);
+
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        a.World.Crime!.Cases.Add(new CrimeCase { Id = 8, Kind = CrimeKind.Theft, City = away.Id.Value, Accused = a.Other.Id.Value });
+        Place(a.World, a.Hero, new CellCoord(start.X + 1, start.Y));
+        a.World.Press.Leads.Clear();
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Verdict, $"{a.Other.Id.Value}|{a.Hero.Id.Value}|8|furto|culpado|multa|0|1", "crime"); // a corte que julgou
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.OfficeTaken, $"{a.Other.Id.Value}|{away.Id.Value}|juiz|eleito", "crime"); // a cidade do cargo
+        PressIntake.OnEvent(a.World, a.Ctx, WorldEventKind.Marriage, $"{a.Hero.Id.Value}|{Apart(a, 0).Id.Value}", "family"); // onde se casaram
+        Assert.Equal(["verdict", "office", "wedding"], a.World.Press.Leads.Select(l => l.Topic));
+        Assert.All(a.World.Press.Leads, l => Assert.Equal(away.Id.Value, l.City));
     }
 
     [Fact]

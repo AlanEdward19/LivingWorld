@@ -23,8 +23,14 @@ static func run(app: Node, arg: String) -> void:
 	for one in view.data.outlets:
 		print("jornal: ", one.name, " meios=", one.channels, " edições=", one.editions.size())
 		view.outlet_id = one.id
+		if not one.editions.is_empty() and not bool(one.editions[0].read): # compra a de hoje, como quem joga
+			await view.act("read:" + String(one.id), int(one.editions[0].no))
 		for way in one.channels if not one.channels.is_empty() else [""]:
 			view.channel = way
 			view._draw_page()
 			await Screens.shot(app.get_tree(), "%s/%s-%s-%s.png" % [parts[0], parts[1], one.id, way], Vector2i(1600, 900))
+	if parts.size() > 3: # `chantagem`: uma cobrança de exemplo, só na tela, para fotografar os botões
+		view.data.deals = [{"id": 0, "victim": true, "who": "Bruno Sá", "persona": "Raio", "amount": 120, "dueMs": float(view.data.outlets[0].editions[0].ms) + 172800000.0, "verbs": ["pay", "refuse", "report", "confront", "confess"]}]
+		view._draw_page()
+		await Screens.shot(app.get_tree(), "%s/%s-chantagem.png" % [parts[0], parts[1]], Vector2i(1600, 900))
 	view.close()

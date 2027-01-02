@@ -2,6 +2,7 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Press;
 

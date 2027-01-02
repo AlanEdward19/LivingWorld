@@ -47,10 +47,10 @@ internal static class PressIntake
                 Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Nameless = told < 0, Official = true }, Nearest(world, back), back);
                 break;
             case WorldEventKind.Verdict when p[4] == "culpado" && Person(world, p, 0) is { } convict: // a vítima nunca sai
-                Put(world, ctx, new PressLead { Topic = "verdict", Actor = convict.Id.Value, Thing = p[3], Official = true }, convict.City, convict.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "verdict", Actor = convict.Id.Value, Thing = p[3], Official = true }, Court(world, Long(p, 2), convict), world.FindCity(Court(world, Long(p, 2), convict))?.Location ?? convict.CurrentLocation, named: true);
                 break;
             case WorldEventKind.Executed when Person(world, p, 0) is { } hanged:
-                Put(world, ctx, new PressLead { Topic = "execution", Actor = hanged.Id.Value, Official = true }, hanged.City, hanged.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "execution", Actor = hanged.Id.Value, Official = true }, Nearest(world, hanged.CurrentLocation), hanged.CurrentLocation, named: true);
                 break;
             case WorldEventKind.FireOut when Long(p, 6) >= 100 || Long(p, 9) > 0:
                 var burnt = new CellCoord((int)Long(p, 1), (int)Long(p, 2));
@@ -73,7 +73,7 @@ internal static class PressIntake
                 Put(world, ctx, new PressLead { Topic = "wreck", Official = true }, fell.City, ruin);
                 break;
             case WorldEventKind.OfficeTaken when Person(world, p, 0) is { } officer:
-                Put(world, ctx, new PressLead { Topic = "office", Actor = officer.Id.Value, Thing = p[2], Official = true }, officer.City, officer.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "office", Actor = officer.Id.Value, Thing = p[2], Official = true }, Guid.TryParse(p[1], out var seat) ? new CityId(seat) : officer.City, officer.CurrentLocation, named: true);
                 break;
             case WorldEventKind.BuildWorkStarted when p.Length > 5 && p[5] == "cidade" && Guid.TryParse(p[1], out var builder) && world.FindCity(new CityId(builder)) is { } works: // a obra pública
                 Put(world, ctx, new PressLead { Topic = "works", Official = true }, works.Id, new CellCoord((int)Long(p, 3), (int)Long(p, 4)));
@@ -87,32 +87,32 @@ internal static class PressIntake
             case WorldEventKind.VehicleCrashed when Person(world, p, 0) is { } driver: // o nome de quem dirigia não sai
                 Put(world, ctx, new PressLead { Topic = "crash", Official = true }, Nearest(world, new CellCoord((int)Long(p, 2), (int)Long(p, 3))), new CellCoord((int)Long(p, 2), (int)Long(p, 3)));
                 break;
-            case WorldEventKind.Banished when Person(world, p, 0) is { } exile:
-                Put(world, ctx, new PressLead { Topic = "banished", Actor = exile.Id.Value, Official = true }, exile.City, exile.CurrentLocation, named: true);
+            case WorldEventKind.Banished when p[3] == "sentenca" && Person(world, p, 0) is { } exile: // quem fugiu antes da sentença não foi banido pela corte
+                Put(world, ctx, new PressLead { Topic = "banished", Actor = exile.Id.Value, Official = true }, Court(world, Long(p, 1), exile), exile.CurrentLocation, named: true);
                 break;
             case WorldEventKind.RetiredFromWork when Person(world, p, 0) is { } rests:
                 Put(world, ctx, new PressLead { Topic = "retired", Actor = rests.Id.Value, Count = rests.AgeYears(world.CurrentDate), Official = true }, rests.City, rests.CurrentLocation, named: true);
                 break;
             case WorldEventKind.VentureFounded when Person(world, p, 1) is { } founder:
-                Put(world, ctx, new PressLead { Topic = "venture", Actor = founder.Id.Value, Official = true }, founder.City, founder.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "venture", Actor = founder.Id.Value, Official = true }, Nearest(world, founder.CurrentLocation), founder.CurrentLocation, named: true);
                 break;
             case WorldEventKind.DesignPrototyped when p[2] == "0" && Person(world, p, 0) is { } inventor:
-                Put(world, ctx, new PressLead { Topic = "invention", Actor = inventor.Id.Value, Official = true }, inventor.City, inventor.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "invention", Actor = inventor.Id.Value, Official = true }, Nearest(world, inventor.CurrentLocation), inventor.CurrentLocation, named: true);
                 break;
             case WorldEventKind.Marriage when Person(world, p, 0) is { } one && Person(world, p, 1) is { } two && !Child(world, one) && !Child(world, two):
-                Put(world, ctx, new PressLead { Topic = "wedding", Actor = one.Id.Value, Victim = two.Id.Value, Official = true }, one.City, one.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "wedding", Actor = one.Id.Value, Victim = two.Id.Value, Official = true }, Nearest(world, one.CurrentLocation), one.CurrentLocation, named: true);
                 break;
             case WorldEventKind.Birth when Person(world, p, 0) is { } baby:
-                Put(world, ctx, new PressLead { Topic = "birth", Official = true }, baby.City, baby.CurrentLocation);
+                Put(world, ctx, new PressLead { Topic = "birth", Official = true }, Nearest(world, baby.CurrentLocation), baby.CurrentLocation);
                 break;
             case WorldEventKind.OldAge or WorldEventKind.Disease when Person(world, p, 0) is { } gone && !Child(world, gone):
-                Put(world, ctx, new PressLead { Topic = "obituary", Victim = gone.Id.Value, Count = gone.AgeYears(world.CurrentDate), Official = true }, gone.City, gone.CurrentLocation);
+                Put(world, ctx, new PressLead { Topic = "obituary", Victim = gone.Id.Value, Count = gone.AgeYears(world.CurrentDate), Official = true }, Nearest(world, gone.CurrentLocation), gone.CurrentLocation);
                 break;
             case WorldEventKind.PowerSecretBroken when Person(world, p, 0) is { } shower:
-                Put(world, ctx, new PressLead { Topic = "secret-broken", Actor = shower.Id.Value, Official = true }, shower.City, shower.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "secret-broken", Actor = shower.Id.Value, Official = true }, Nearest(world, shower.CurrentLocation), shower.CurrentLocation, named: true);
                 break;
             case WorldEventKind.PowerTrialHeld when Person(world, p, 0) is { } tried:
-                Put(world, ctx, new PressLead { Topic = "trial", Actor = tried.Id.Value, Count = Long(p, 3), Official = true }, tried.City, tried.CurrentLocation, named: true);
+                Put(world, ctx, new PressLead { Topic = "trial", Actor = tried.Id.Value, Count = Long(p, 3), Official = true }, Nearest(world, tried.CurrentLocation), tried.CurrentLocation, named: true);
                 break;
             case WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerCupWon when world.Cities is [var home, ..]:
                 bool cup = kind == WorldEventKind.PowerCupWon, second = !cup && Long(p, 4) > Long(p, 2);
@@ -120,6 +120,9 @@ internal static class PressIntake
                 break;
         }
     }
+
+    /// <summary>A cidade da corte que julgou: a do caso.</summary>
+    private static CityId Court(WorldState world, long caseId, Npc convict) => world.Crime?.Cases.Find(c => c.Id == caseId) is { } tried ? new CityId(tried.City) : convict.City;
 
     /// <summary>A marca de quem já se sabe que sumiu: a hora; negativa quando o nome não pode sair.</summary>
     private static string AwayKey(long victim) => string.Create(CultureInfo.InvariantCulture, $"away|{victim}");
@@ -165,9 +168,10 @@ internal static class PressIntake
         var told = world.Crime?.Cases.Find(c => c.Id == caseId);
         var accused = told is { Accused: >= 0 } && (seers > 0 || told.Witnesses > 0) ? world.FindNpc(new NpcId(told.Accused)) : null;
         var lead = new PressLead { Topic = "theft", Actor = accused?.Id.Value ?? -1, Victim = victim?.Id.Value ?? -1, Child = victim is not null && Child(world, victim), Official = value >= 200, Count = value };
+        bool hearsay = told?.Knowers.Count(k => k.Accused == told.Accused) > seers; // mais gente aponta do que viu: a vítima ausente soube por quem viu
         if (accused is not null)
             foreach (var knower in told!.Knowers)
-                if (knower.Accused == accused.Id.Value && lead.Seers.Count < MaxSeers && world.FindNpc(new NpcId(knower.Npc)) is { } who && who.Id != accused.Id) lead.Seers.Add(new PressSeer(knower.Npc, LevelOf(world, who, accused)));
+                if (!(hearsay && knower.Npc == victim?.Id.Value) && knower.Accused == accused.Id.Value && lead.Seers.Count < MaxSeers && world.FindNpc(new NpcId(knower.Npc)) is { } who && who.Id != accused.Id) lead.Seers.Add(new PressSeer(knower.Npc, LevelOf(world, who, accused)));
         if (victim is { IsAlive: true } && !lead.Seers.Exists(s => s.Npc == victim.Id.Value)) lead.Seers.Add(new PressSeer(victim.Id.Value, PressLevel.None));
         if (lead.Actor >= 0 && lead.Seers.TrueForAll(s => s.Level == PressLevel.None)) lead.Actor = -1;
         Put(world, ctx, lead, Nearest(world, at), at);
