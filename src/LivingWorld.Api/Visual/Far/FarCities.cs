@@ -45,7 +45,7 @@ public sealed record FarKind(
 /// térreo em retângulos <c>[x, y, largura, fundura]</c> a partir dela.</summary>
 public sealed record FarBuilding(long Id, int Kind, int X, int Y, int Floors, int Wall, IReadOnlyList<int[]> Plan)
 {
-    /// <summary>A abertura da porta: <c>[ax, ay, bx, by, dx, dy]</c>, a aresta em cantos de célula e o lado para onde abre.</summary>
+    /// <summary>A porta: <c>[x, y, dx, dy]</c>, a célula de dentro e o lado para onde abre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int[]? Door { get; init; }
 
@@ -197,11 +197,9 @@ public static class FarCities
     private static int[]? DoorOf(BuildingPlan plan)
     {
         if (plan.GroundDoors is not [var door, ..]) return null;
-        var cells = plan.GroundFootprint.Select(cell => cell.Cell).ToHashSet();
-        bool upright = door.A.X == door.B.X; // a aresta corre no y: a porta abre para leste ou oeste
-        var (x, y) = (Math.Min(door.A.X, door.B.X), Math.Min(door.A.Y, door.B.Y));
-        var (dx, dy) = upright ? (cells.Contains(new CellCoord(x, y)) ? -1 : 1, 0) : (0, cells.Contains(new CellCoord(x, y)) ? -1 : 1);
-        return [door.A.X, door.A.Y, door.B.X, door.B.Y, dx, dy];
+        bool within = plan.GroundFootprint.Any(cell => cell.Cell == door.A); // a abertura fica entre duas células vizinhas, e só uma é do prédio
+        var (inside, outside) = within ? (door.A, door.B) : (door.B, door.A);
+        return [inside.X, inside.Y, outside.X - inside.X, outside.Y - inside.Y];
     }
 
     /// <summary>A planta em poucos retângulos: cada célula ainda solta, da primeira linha para a última, cresce para o lado e depois para baixo.</summary>

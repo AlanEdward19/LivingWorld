@@ -111,6 +111,7 @@ func repaint() -> void:
 	for id: String in cities:
 		var again: Dictionary = cities[id].raw.duplicate()
 		again["fresh"] = true
+		again["lit"] = cities[id].lit.keys()
 		if not _queue.any(func(raw: Dictionary) -> bool: return raw.id == id) and (_job.is_empty() or _job.raw.id != id):
 			_queue.append(again)
 	if not _job.is_empty():

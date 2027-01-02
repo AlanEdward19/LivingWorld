@@ -35,11 +35,19 @@
           "closed": "boolean",
           "fabric?": [
             {
-              "look?": "string"
+              "doneTick": "number",
+              "level": "number",
+              "look": "string",
+              "part": "string",
+              "tech": "string"
             }
           ],
           "function": "string",
-          "look?": {},
+          "look?": {
+            "color": "string",
+            "form": "string",
+            "windows": "[]"
+          },
           "name?": "string",
           "placeName?": "string",
           "type": "number",

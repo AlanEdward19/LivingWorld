@@ -87,6 +87,22 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
+    /// <summary>#1600: a cidade vista de longe também não mostra o bairro a quem não o acha.</summary>
+    [Fact]
+    public async Task The_city_seen_from_afar_keeps_the_hidden_street_from_who_cannot_find_it()
+    {
+        var (client, world, outsider, folk, _) = await Begin();
+        const string path = "/world/far-cities";
+        async Task<int> Veiled(string url)
+        {
+            var seen = await client.GetFromJsonAsync<JsonElement>(url);
+            return seen.GetProperty("cities").EnumerateArray().SelectMany(c => c.GetProperty("buildings").EnumerateArray()).Count(b => Inside(b, world, outsider.Id.Value));
+        }
+
+        foreach (string blind in new[] { path, $"{path}?playerNpcId={outsider.Id.Value}" }) Assert.Equal(0, await Veiled(blind));
+        foreach (string open in new[] { $"{path}?playerNpcId=-1", $"{path}?playerNpcId={folk.Id.Value}" }) Assert.True(await Veiled(open) > 0, open);
+    }
+
     private static async Task Step(HttpClient client)
     {
         var response = await client.PostAsync("/simulation/step", null);

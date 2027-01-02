@@ -18,8 +18,8 @@ const MARK_SCREEN := 0.05 ## #537: lado da casinha do marco por unidade de zoom 
 const DRAWN_LABEL := 0.62 ## partes do tamanho de antes
 const DRAWN_MARK := 0.55
 ## Para onde a placa se afasta quando cobriria outra, em partes do tamanho dela, do mais perto ao mais longe.
-const ASIDE: Array[Vector2] = [Vector2.ZERO, Vector2(0.45, -0.3), Vector2(-0.45, -0.3), Vector2(0, 0.5), Vector2(0.6, -0.75), Vector2(-0.6, -0.75), Vector2(0.5, 0.5), Vector2(-0.5, 0.5), Vector2(0, 1.05),
-	Vector2(0.65, 1.05), Vector2(-0.65, 1.05), Vector2(0, 1.6), Vector2(0, 2.2)]
+const ASIDE: Array[Vector2] = [Vector2.ZERO, Vector2(0.35, 0), Vector2(-0.35, 0), Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5), Vector2(0, 1.05), Vector2(0.65, 1.05), Vector2(-0.65, 1.05),
+	Vector2(0, 1.6), Vector2(0.65, -0.6), Vector2(-0.65, -0.6), Vector2(0, 2.2)]
 const GAP := 0.012 ## folga entre a cidade, a casinha e a placa, por unidade de zoom
 
 var nodes: Dictionary = {} ## id -> Node3D
@@ -171,9 +171,8 @@ func _process(_delta: float) -> void:
 func _arrange(view: Basis, size: float) -> void:
 	_fit(true)
 	var placed: Array[Rect2] = []
-	var ids := nodes.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool: return nodes[a].get_node("CityLabel").position.dot(view.y) < nodes[b].get_node("CityLabel").position.dot(view.y)) # de baixo para cima
-	for id: String in ids:
+	var waiting: Array = [] # [placa, casinha, lugar da casinha na tela, tamanho da placa]
+	for id: String in nodes:
 		var root: Node3D = nodes[id]
 		var label: Label3D = root.get_node("CityLabel")
 		var mark: Node3D = root.get_node("CityMark")
@@ -190,6 +189,13 @@ func _arrange(view: Basis, size: float) -> void:
 		label.pixel_size = pixel
 		mark.position = foot + view.y * (crown + GAP * size)
 		var house := Rect2(mark.position.dot(view.x) - mark.scale.x / 2.0, mark.position.dot(view.y), mark.scale.x, mark.scale.y)
+		placed.append(house)
+		waiting.append([label, mark, house, wide])
+	waiting.sort_custom(func(a: Array, b: Array) -> bool: return a[2].position.y < b[2].position.y) # de baixo para cima, com todas as casinhas já no lugar
+	for one: Array in waiting:
+		var mark: Node3D = one[1]
+		var house: Rect2 = one[2]
+		var wide: Vector2 = one[3]
 		var spot := Rect2(house.get_center().x - wide.x / 2.0, house.end.y + mark.scale.y * 0.1, wide.x, wide.y)
 		var best := Vector2.ZERO
 		for aside: Vector2 in ASIDE: # o lugar livre mais perto da casinha
@@ -197,8 +203,8 @@ func _arrange(view: Basis, size: float) -> void:
 			if not placed.any(func(other: Rect2) -> bool: return other.intersects(there)):
 				best = aside * spot.size
 				break
-		placed.append_array([house, Rect2(spot.position + best, spot.size)])
-		label.position = mark.position + view.y * (mark.scale.y * 1.1 + best.y) + view.x * best.x
+		placed.append(Rect2(spot.position + best, spot.size))
+		one[0].position = mark.position + view.y * (mark.scale.y * 1.1 + best.y) + view.x * best.x
 
 
 func _fit(_fresh: bool) -> void:

@@ -58,8 +58,8 @@ static func read(raw: Dictionary) -> Dictionary:
 		var out := Vector3(0, 0, 1)
 		if one.get("door") is Array:
 			var d: Array = one.door
-			door = Vector3(at.x + (float(d[0]) + float(d[2])) / 2.0, 0, at.y + (float(d[1]) + float(d[3])) / 2.0)
-			out = Vector3(float(d[4]), 0, float(d[5]))
+			out = Vector3(float(d[2]), 0, float(d[3]))
+			door = Vector3(at.x + float(d[0]) + 0.5, 0, at.y + float(d[1]) + 0.5) + out * 0.5
 		top = maxi(top, int(one.floors))
 		rows.append({"raw": one, "kind": raw.kinds[int(one.kind)], "state": states[int(one.kind)], "box": box, "door": door, "out": out,
 			"info": {"id": int(one.id), "type": int(raw.kinds[int(one.kind)].type), "cell": at, "orientation": 0, "floors": int(one.floors), "footprint": footprint,
@@ -285,7 +285,7 @@ static func _arcane(brush: Brush, want: Dictionary) -> void:
 			brush.face(want.home * v[i], want.home * v[i + 1], want.home * v[i + 2], (want.home.basis * n[i]).normalized(), c[i], part[1])
 
 
-## A torre: as mesmas caixas de `tower_front.steps` e uma coroa de poucas peças que diz qual é.
+## A torre: as mesmas caixas de `tower_front.steps`, com o tampo da cor da platibanda, e uma coroa de poucas peças que diz qual é.
 static func _tower(brush: Brush, one: Dictionary, middle: Vector3, size: Vector2, height: float) -> void:
 	var wall: Color = one.wall
 	var luck := Tower.luck_of(one.id)
@@ -295,7 +295,7 @@ static func _tower(brush: Brush, one: Dictionary, middle: Vector3, size: Vector2
 	var base := 0.0
 	for step: Array in (steps if not steps.is_empty() else [[low, height, size]]):
 		top = step[2]
-		brush.box(Vector3(top.x, step[1] - base, top.y), middle + Vector3(0, (step[1] + base) / 2.0, 0), wall, FRONT, one.roof if step[1] >= height - 0.01 else wall)
+		brush.box(Vector3(top.x, step[1] - base, top.y), middle + Vector3(0, (step[1] + base) / 2.0, 0), wall, FRONT, wall.darkened(0.25))
 		base = step[1]
 	_crown(brush, one, middle, top, size, height, luck)
 
