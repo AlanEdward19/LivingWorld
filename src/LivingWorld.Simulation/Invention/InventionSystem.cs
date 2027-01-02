@@ -38,6 +38,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (!world.InventionOn) return;
         long now = ctx.CurrentTick;
         ExpireItems(world, now);
+        if (world.Invention!.TransportModels is { Count: > 0 }) TransportModels.Expire(world, now);
         Gear.DropWorn(world);
         InventionMarket.CloseMonth(world);
         Minds(world, ctx, now);

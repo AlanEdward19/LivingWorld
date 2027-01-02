@@ -149,14 +149,26 @@ internal static class CarryInvention
         if (seeds.Count == 0) { ledger.PutCarryMind(mind with { Attempts = mind.Attempts + 1 }); return; }
 
         var belief = InventionSystem.Belief(rules, usable, skill, rng);
+        bool considersModel = TransportModels.Available(world, npc, mind, skill, now);
+        List<DesignPart>? leadingHaul = null, alternateHaul = null;
+        long leadingHaulScore = long.MinValue, alternateHaulScore = long.MinValue;
         List<DesignPart>? best = null;
         long bestScore = long.MinValue;
         for (int v = 0; v < rules.VariantsPerAttempt; v++)
         {
             var seed = seeds[v == 0 && mind.LastTried is not null ? 0 : (int)(rng.NextDouble() * seeds.Count)];
             var variant = DesignSearch.Variant(seed, known, usable, mind.LastFailure, rng, ground: rules.LandVehicles && !mind.NeedsClosed, cover: mind.NeedsClosed);
-            long score = HaulInvention.Judge(variant, mind, rules, belief).Score;
+            var judgment = HaulInvention.Judge(variant, mind, rules, belief);
+            long score = judgment.Score;
             if (score > bestScore) { bestScore = score; best = variant; }
+            if (!considersModel || !judgment.Works || judgment.Function != HaulInvention.Function || score < bar) continue;
+            if (leadingHaul is not null && variant.SequenceEqual(leadingHaul)) continue;
+            if (score > leadingHaulScore)
+            {
+                (alternateHaul, alternateHaulScore) = (leadingHaul, leadingHaulScore);
+                (leadingHaul, leadingHaulScore) = (variant, score);
+            }
+            else if (score > alternateHaulScore) (alternateHaul, alternateHaulScore) = (variant, score);
         }
 
         var next = mind with { Attempts = mind.Attempts + 1 };
@@ -166,6 +178,8 @@ internal static class CarryInvention
             ledger.PutCarryMind(next);
             return;
         }
+        if (ReferenceEquals(best, leadingHaul) &&
+            TransportModels.TryOpen(world, ctx, npc, next, best, alternateHaul, belief, compareOnFoot: improveOn == 0)) return;
         Schedule(world, ctx, npc, next, best, DesignOrigin.Invented, 0, now);
     }
 
@@ -193,8 +207,8 @@ internal static class CarryInvention
             anyoneKnows ? DesignOrigin.Copied : DesignOrigin.ReverseEngineered, design.Id, now);
     }
 
-    private static void Schedule(WorldState world, TickContext ctx, Npc npc, InventionMind mind, IReadOnlyList<DesignPart> parts,
-        DesignOrigin origin, int parent, long now)
+    internal static void Schedule(WorldState world, TickContext ctx, Npc npc, InventionMind mind, IReadOnlyList<DesignPart> parts,
+        DesignOrigin origin, int parent, long now, long? cause = null)
     {
         var perf = PhysicsEvaluator.Contain(parts, world.InventionRules!);
         long hours = Math.Max(1, perf.BuildMinutes / 60);
@@ -206,7 +220,7 @@ internal static class CarryInvention
         if (PrototypeBench.On(world)) // #196: anda pelas horas de quem está na bancada
         {
             world.Invention!.PutCarryMind(mind);
-            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: false, got.Picked);
+            PrototypeBench.Open(world, ctx, npc, payload, parts, perf.BuildMinutes, floats: false, got.Picked, cause: cause);
             return;
         }
         world.Invention!.PutCarryMind(mind with { BusyUntilTick = until });
