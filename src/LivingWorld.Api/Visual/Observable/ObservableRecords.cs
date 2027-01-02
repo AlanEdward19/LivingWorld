@@ -118,6 +118,10 @@ public sealed record BuildingStateVisual(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? BurntPm { get; init; }
 
+    /// <summary>#1367: o bairro em que o prédio fica; ausente na cidade sem bairros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Neighborhood { get; init; }
+
     /// <summary>#186: o que o prédio faz para quem é de fora, lido do que rende nele; ausente quando ele só tem a função de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BuildingUseVisual? Use { get; init; }

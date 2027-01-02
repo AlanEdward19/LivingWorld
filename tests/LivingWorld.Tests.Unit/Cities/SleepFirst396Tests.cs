@@ -92,8 +92,13 @@ public class SleepFirst396Tests
         foreach (var kept in new[] { now, ruled })
         {
             Assert.All(kept, n => Assert.True(n.SleepHours >= 4 * 6 && !n.Fired, table));
-            Assert.True(kept.Average(n => n.LongestAwake) <= 24 && kept.Average(n => n.ExhaustedAwake) <= 2, table);
+            Assert.True(kept.Average(n => n.LongestAwake) <= 24, table);
         }
+
+        // #1534: as horas exaustas variam muito de uma semente a outra (de 0 a 4), e catorze não separam 1,9 de 2,1: a média é a de cem seguidas, com o mesmo limite (1,91 antes das lojas e do ônibus, 1,72 com eles)
+        var wide = new Night[100];
+        Parallel.For(0, wide.Length, i => wide[i] = Measure(r => { r["Seed"] = (ulong)(i + 1); BedtimeChain412Tests.NoChain(r); }));
+        Assert.True(now.Average(n => n.ExhaustedAwake) <= 2 && wide.Average(n => n.ExhaustedAwake) <= 2, $"{wide.Average(n => n.ExhaustedAwake)}\n{table}");
 
         Assert.True(before.Average(n => n.LongestAwake) > 24 && before.Average(n => n.ExhaustedAwake) >= 24, table);
     }

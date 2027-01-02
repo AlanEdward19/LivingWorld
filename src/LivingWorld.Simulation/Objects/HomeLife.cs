@@ -258,8 +258,9 @@ public static class HomeLife
 
     private static bool Raises(ObjectUseDef use, string need)
     {
-        foreach (var e in use.Effects)
-            if (e.Need == need && e.PerHour > 0) return true;
+        var effects = use.Effects; // por índice: perguntado a cada peça da casa, e o enumerador da interface aloca
+        for (int i = 0; i < effects.Count; i++)
+            if (effects[i].PerHour > 0 && effects[i].Need == need) return true;
         return false;
     }
 
@@ -407,9 +408,10 @@ public static class HomeLife
     /// O mesmo peso vale para a conversa do jogador, entre dois NPCs e nas interações sociais do catálogo.</summary>
     public static void WeighBond(WorldState world, Npc speaker, Npc listener, long nowMs)
     {
-        if (BondPenalty(world, speaker, nowMs) is var penalty and < 0
-            && world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(listener.Id, speaker.Id), out var heard))
-            heard.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Affection, penalty);
+        if (BondPenalty(world, speaker, nowMs) is var weight && weight >= 0 && Wardrobe.Rules(world)?.Fashion is null
+            || !world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(listener.Id, speaker.Id), out var heard)) return;
+        if (weight >= 0) weight = Wardrobe.FirstImpression(world, speaker, heard, nowMs); // #1534: bem-vestido
+        if (weight != 0) heard.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Affection, weight);
     }
 
     /// <summary>O quanto o estado da pessoa pesa no laço com quem conversa com ela (soma dos <c>bond</c> das necessidades abaixo do limite; 0 = nada).

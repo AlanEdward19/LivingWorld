@@ -58,7 +58,7 @@ public static class CareerWork
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
-    private static long DayOf(WorldState world, long ms) => Math.DivRem(ms, DayMs(world), out _);
+    internal static long DayOf(WorldState world, long ms) => Math.DivRem(ms, DayMs(world), out _);
 
     private static int HourOfDay(WorldState world, long ms) => (int)(ms % DayMs(world) / WorldMillis.PerHour);
 
@@ -80,6 +80,11 @@ public static class CareerWork
         if (world.FindBuilding(dwelling) is not { } home || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
             || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
         if (StepsBetween(world, npc, from.Doorstep, to.Doorstep) is not (>= 0 and var steps)) return fallback;
+        return StepsMs(world, steps);
+    }
+
+    private static long StepsMs(WorldState world, int steps)
+    {
         double seconds = Math.Max(1, steps) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
         return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
     }
@@ -120,7 +125,12 @@ public static class CareerWork
     /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>; #296: longe e com o carro da casa livre, a ida de carro) menos a folga do dado
     /// (<see cref="CareerRules.CommuteMarginMin"/>). No mundo de minuto a saída é neste minuto (evento agendado); no de hora em hora, na hora cheia de antes (como sempre foi).</summary>
     public static long LeaveOffsetMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
-        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - DailyCar.CommuteMs(world, npc, HighSpeed.OnFootMs(world, npc, CommuteMsOf(world, npc, def, employerId))) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - LeadMs(world, npc, level, employerId, HighSpeed.OnFootMs(world, npc, CommuteMsOf(world, npc, def, employerId))) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+
+    /// <summary>Quanto a ida leva: de carro, de ônibus (#1541: o que chega a tempo, com a espera na parada) ou a pé.</summary>
+    private static long LeadMs(WorldState world, Npc npc, CareerLevel level, long employerId, long walk) =>
+        DailyCar.CommuteMs(world, npc, walk) is var drive && drive < walk && !Transit.TransitRides.Rather(world, npc, employerId) ? drive
+            : Transit.TransitRides.LeadMs(world, npc, employerId, level.StartHour * (long)WorldMillis.PerHour, walk) ?? drive;
 
     /// <summary>#263: o instante de sair para o turno do dia <paramref name="day"/>: no minuto (<see cref="LeaveOffsetMs"/>) quando o mundo anda de minuto; senão na hora cheia da janela.</summary>
     public static long LeaveMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId, long day) =>
@@ -161,7 +171,22 @@ public static class CareerWork
     internal static long? WagePerHourOf(WorldState world, Npc npc) =>
         CatalogOf(world) is { } catalog && world.Careers?.JobOf(npc.Id.Value) is { } job && Resolve(catalog, job) is { } r ? r.Level.WagePerHour : null;
 
-    private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
+    /// <summary>#1541: o ônibus atrasou, ou não veio: quem já saiu para o turno chega em <paramref name="arriveMs"/>, e o desempenho e a paga do dia contam o que faltou.</summary>
+    internal static void ArriveLate(WorldState world, CareerJob job, long arriveMs)
+    {
+        if (CatalogOf(world) is not { } catalog || Resolve(catalog, job) is not { } r || job.WorkEndMs <= 0) return;
+        long start = Shift(world, r.Level, job.ShiftDay).Start, arrive = Math.Clamp(arriveMs, start, job.WorkEndMs);
+        double was = Math.Max(1, job.WorkEndMs - job.ArriveMs), will = job.WorkEndMs - arrive;
+        job.PendingScore = (int)Math.Round(job.PendingScore * Math.Min(1, will / was));
+        job.ArriveMs = arrive;
+        world.CareersChanged();
+    }
+
+    /// <summary>#1367: o turno desta vaga no dia <paramref name="day"/>, ou nulo num dia de folga.</summary>
+    internal static (long Start, long End)? ShiftOn(WorldState world, CareerJob job, long day) =>
+        CatalogOf(world) is { } catalog && Resolve(catalog, job) is { } r && IsWorkday(world, catalog, r.Level, day) ? Shift(world, r.Level, day) : null;
+
+    internal static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;
 
     /// <summary>#285: o cargo no local (<c>OnSite</c>) da pessoa, ou nulo (sem livro, sem emprego ou cargo fora do mapa). Sem ninguém no livro, nem procura.</summary>
@@ -333,7 +358,10 @@ public static class CareerWork
         var (start, end) = Shift(world, level, day);
         long foot = CommuteMsOf(world, npc, def, job.Employer), walk = HighSpeed.OnFootMs(world, npc, foot), commute = DailyCar.CommuteMs(world, npc, walk); // #1397: quem corre por poder corre ao turno
         bool drives = commute < walk; // #296: longe, com o carro da casa
-        if (!drives) commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, walk, end, nowMs); // #304: sem o carro, no veículo que a casa tem, ou a pé
+        var bus = drives && !Transit.TransitRides.Rather(world, npc, job.Employer) ? null : Transit.TransitRides.ForShift(world, npc, job.Employer, start, end, nowMs, walk); // #1541: sem o carro, ou se ele sai caro, de ônibus
+        if (bus is not null) drives = false;
+        if (bus is not null) commute = bus.InTownMs - nowMs;
+        else if (!drives) commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, walk, end, nowMs); // #304: sem o carro, no veículo que a casa tem, ou a pé
         long arrive = Math.Max(start, nowMs + commute);
         long late = arrive - start;
         double lateFraction = Math.Clamp(late / (double)(end - start), 0, 1);
@@ -341,7 +369,7 @@ public static class CareerWork
         job.DepartMs = nowMs;
         job.ArriveMs = arrive;
         job.WorkEndMs = end;
-        job.ReturnMs = end + commute;
+        job.ReturnMs = bus?.HomeMs ?? end + commute;
         job.ShiftDay = day;
         job.AwayAppliedMs = 0;
         LivingWorld.Simulation.Objects.MealsOut.Pack(world, ctx, npc, job, level.Breaks, nowMs); // #349: a marmita
@@ -364,7 +392,12 @@ public static class CareerWork
         if (npc.Household is { } hh && world.FindHousehold(hh)?.Dwelling is { } dw && world.FindBuilding(dw) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoor, nowMs); // #283: a porta da frente
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
-        if (drives) DailyCar.Depart(world, ctx, npc, world.FindWorkplace(new WorkplaceId(job.Employer)), commute, job.ReturnMs, nowMs);
+        if (drives)
+        {
+            Transit.TransitRides.Park(world, npc, job.Employer); // #1541: a vaga no centro se paga
+            DailyCar.Depart(world, ctx, npc, world.FindWorkplace(new WorkplaceId(job.Employer)), commute, job.ReturnMs, nowMs);
+        }
+        else if (bus is not null) Transit.TransitRides.SetOut(world, ctx, npc, bus, nowMs);
         else if (commute == walk) HighSpeed.PayOnFoot(world, ctx, npc, foot, walk);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.TitleFor(npc.Sex)}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
@@ -1106,6 +1139,7 @@ public static class CareerWork
                 int taken = def.OnSite && ledger is not null ? ledger.Jobs.Count(j => j.Employer == workplace.Id.Value && j.Career == def.Id) : 0;
                 bool roster = def.OnSite && ledger?.Posts is not null;
                 if (taken >= posts) continue; // ocupado, não é vaga
+                if (def.Posts > 0 && ledger is not null && ledger.Jobs.Count(j => j.Employer == workplace.Id.Value && j.Career == def.Id) >= def.Posts) continue; // #1367
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
                 list.Add(new Vacancy(def, workplace, roster ? Math.Min(workplace.MaxVacancies - used, posts - taken) : workplace.MaxVacancies - used, entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1), roster ? 1 - taken / (double)posts : 0));
@@ -1139,21 +1173,26 @@ public static class CareerWork
     public static Vacancy? BestVacancy(WorldState world, Npc npc, IReadOnlyList<Vacancy> list)
     {
         if (CatalogOf(world) is not { } catalog) return null;
-        Vacancy? best = null;
+        // #1367 (custo): a ida em linha reta dá o melhor que a vaga pode valer. Começa pela mais promissora e para quando nenhuma das que faltam ganha: o caminho até a cidade vizinha quase nunca se traça
+        var door = npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home ? PlayerGround.DoorOf(home)?.Doorstep : null;
+        Span<double> most = list.Count <= 128 ? stackalloc double[list.Count] : new double[list.Count];
+        for (int i = 0; i < most.Length; i++) most[i] = Worth(list[i], CommuteFloorMs(world, list[i], door));
+
+        int best = -1;
         double bestScore = double.MinValue;
-        // #1504 (custo): a rota até cada vaga é a parte cara. A mais promissora em linha reta é contada primeiro, e quem nem em linha reta a alcança não precisa de rota.
-        double Score(Vacancy v, long ms) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (ms / (double)WorldMillis.PerHour));
-        var at = list.Count > 1 && npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } d && world.FindBuilding(d) is { } home ? PlayerGround.DoorOf(home)?.Doorstep : null;
-        double Most(Vacancy v) => Score(v, CommuteFloorMs(world, v, at));
-        double floor = list.Count > 1 && list.MaxBy(Most) is { } first ? Score(first, CommuteMsOf(world, npc, first.Career, first.Employer.Id.Value)) : double.MinValue;
-        foreach (var v in list)
+        while (true)
         {
-            if (Most(v) < floor) continue;
-            double score = Score(v, CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value));
-            if (score > bestScore || score == bestScore && v.Short > best!.Short) (best, bestScore) = (v, score);
+            int next = -1;
+            for (int i = 0; i < most.Length; i++) if (!double.IsNaN(most[i]) && (next < 0 || most[i] > most[next])) next = i;
+            if (next < 0 || most[next] < bestScore) break;
+            most[next] = double.NaN;
+            double score = Worth(list[next], CommuteMsOf(world, npc, list[next].Career, list[next].Employer.Id.Value));
+            if (score > bestScore || score == bestScore && (list[next].Short, -next).CompareTo((list[best].Short, -best)) > 0) (best, bestScore) = (next, score); // no empate, a casa mais desfalcada (#1426) e, depois, a primeira da lista
         }
 
-        return best;
+        return best < 0 ? null : list[best];
+
+        double Worth(Vacancy v, long commuteMs) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (commuteMs / (double)WorldMillis.PerHour));
     }
 
     /// <summary>O menos que <see cref="CommuteMsOf"/> pode dar: a linha reta entre as soleiras ou, se menor, o tempo do cargo, que vale quando não há rota.</summary>

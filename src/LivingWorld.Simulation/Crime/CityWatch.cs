@@ -32,7 +32,7 @@ internal static class CityWatch
         world.CrimeRules?.CourtOn is { } rules ? Scaled(rules, rules.GuardTheftEffect, Density(world, city)) : 0;
 
     /// <summary>#1020: no ato, com a guarda andando pelo mapa, só atrapalha o guarda que está à vista.</summary>
-    public static double TheftEffect(WorldState world, Npc thief, CellCoord where) => CivicDuty.Rules(world) is not { } patrol ? TheftEffect(world, thief.City)
+    public static double TheftEffect(WorldState world, Npc thief, CellCoord where) => CivicDuty.Rules(world) is not { } patrol ? TheftEffect(world, thief.City) * (world.Neighborhoods?.PatrolAt(where) ?? 1)
         : CivicDuty.GuardInSight(world, patrol, thief.City, where, thief.Id.Value, -1) is null ? 0 : patrol.NearEffect;
 
     public static double ArrestChance(WorldState world, CityId city) =>
@@ -43,7 +43,7 @@ internal static class CityWatch
     {
         if (CivicDuty.Rules(world) is { } patrol) return CivicDuty.GuardInSight(world, patrol, city, where, offender.Id.Value, victim?.Id.Value ?? -1); // #1020
         if (world.CrimeRules?.CourtOn is not { } rules || world.Crime?.Court?.CityOf(city.Value) is not { Guards.Count: > 0 } court) return null;
-        if (rng.NextDouble() >= Scaled(rules, rules.RoundChance, Density(world, city))) return null;
+        if (rng.NextDouble() >= Scaled(rules, rules.RoundChance, Density(world, city)) * (world.Neighborhoods?.PatrolAt(where) ?? 1)) return null; // #1367: a ronda passa menos no bairro esquecido
         int first = Math.Min(court.Guards.Count - 1, (int)(rng.NextDouble() * court.Guards.Count));
         for (int i = 0; i < court.Guards.Count; i++)
         {

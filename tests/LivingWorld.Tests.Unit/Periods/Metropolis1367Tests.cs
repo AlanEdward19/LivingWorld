@@ -128,8 +128,32 @@ public class Metropolis1367Tests
 
         root = City("porto-aurora");
         string crowded = root["AuthoredHouseholds"]![0]!["Rental"]!.GetValue<string>();
-        foreach (var family in root["AuthoredHouseholds"]!.AsArray()) family!["Rental"] = crowded;
+        foreach (var family in root["AuthoredHouseholds"]!.AsArray().Where(f => f!["Rental"] is not null)) family!["Rental"] = crowded;
         Assert.Contains("já está cheia", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    /// <summary>As casas próprias formam três bairros separados no mapa, cada uma de frente para a rua, e sobra lote na cidade velha.</summary>
+    [Theory]
+    [InlineData("porto-aurora")]
+    [InlineData("serra-clara")]
+    public void Own_houses_form_three_districts_on_the_map(string id)
+    {
+        var root = City(id);
+        var world = Open(City(id)).World;
+        var owned = root["AuthoredHouseholds"]!.AsArray().Select(h => h!["Home"]).OfType<JsonNode>().Select(h => (X: (int)h["X"]!, Y: (int)h["Y"]!, Floors: (int)h["Floors"]!)).ToList();
+        Assert.Equal(28, owned.Count);
+        int old = owned.Where(h => h.Floors == 2).Min(h => h.X) - 6; // onde a cidade velha acaba
+        Assert.Equal((7, 14, 7), (owned.Count(h => h.Floors == 2), owned.Count(h => h.X > old && h.Floors == 1), owned.Count(h => h.X < old)));
+        Assert.True(owned.Where(h => h.Floors == 2).Max(h => h.Y) < owned.Where(h => h.X > old && h.Floors == 1).Min(h => h.Y));
+
+        var streets = CityStreets.AllStreetCells(world).ToHashSet();
+        foreach (var at in owned)
+        {
+            var house = world.Buildings.Single(b => b.Position == new CellCoord(at.X, at.Y));
+            var step = Simulation.Players.PlayerGround.DoorOf(house)!.Value.Doorstep;
+            Assert.DoesNotContain(step, streets); // a porta tem calçada na frente
+            Assert.Contains(streets, c => Math.Abs(c.X - step.X) + Math.Abs(c.Y - step.Y) <= 4);
+        }
     }
 
     /// <summary>Numa cidade com apartamentos, a família que constrói encomenda a casa do cenário, não um prédio de seis famílias.</summary>
@@ -142,7 +166,7 @@ public class Metropolis1367Tests
     [Fact]
     public void The_new_house_gets_the_size_the_scenario_draws()
     {
-        var world = Open(City("serra-clara")).World; // em Porto Aurora não sobra lote no começo: quem precisa aluga uma vaga
+        var world = Open(City("serra-clara")).World;
         var home = world.Households.First(h => h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) >= 18));
         var members = home.Members.Select(m => world.FindNpc(m)!).ToList();
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
@@ -191,7 +215,7 @@ public class Metropolis1367Tests
         Assert.Equal(world.Map.Width * world.Map.Height, Cells(world).Count());
 
         var root = City("serra-clara");
-        root["Cells"]!["Patches"]![0]!["X"] = 100;
+        root["Cells"]!["Patches"]![0]!["X"] = 150;
         Assert.Contains("Cells.Patches[0]: sai do mapa", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
 
         static IEnumerable<Domain.Geography.Map.MapCell> Cells(WorldState world) =>

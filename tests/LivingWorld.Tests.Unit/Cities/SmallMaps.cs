@@ -52,6 +52,7 @@ internal static class SmallMaps
         if (!own) root["Social"] = social;
         (int X, int Y)[] shops = [(14, 14), (18, 14), (9, 14), (14, 10), (23, 12), (12, 12), (16, 12), (8, 12)];
         var places = root["Workplaces"]!.AsArray();
+        SandboxFixtures.WithoutNewShops(root); // nem loja de roupa nem bar, pelo mesmo motivo
         for (int i = 0; i < places.Count; i++) (places[i]!["X"], places[i]!["Y"]) = shops[i];
         var cells = new JsonArray();
         for (int y = 0; y < 24; y++)

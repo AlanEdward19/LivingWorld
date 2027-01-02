@@ -175,6 +175,9 @@ public sealed record LivingScopeState(
     /// <summary>#1426: os modelos de veículo do mundo (a forma, o tamanho, onde se senta), que <see cref="Cars"/> cita por id. Constante do dado: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.VehicleModelVisual> VehicleModels { get; init; } = [];
 
+    /// <summary>#1367: as paradas de ônibus da cidade em foco. Só mudam quando uma obra fecha a rua: vão no retrato, nunca no delta, e ficam fora da igualdade.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.TransitStopVisual> TransitStops { get; init; } = [];
+
     /// <summary>#956: até quantas células da borda o corpo conduzido ainda é desenhado nesta cidade (ver <see cref="Scope.BodyReach"/>).
     /// Constante: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
     public int BodyReach { get; init; }

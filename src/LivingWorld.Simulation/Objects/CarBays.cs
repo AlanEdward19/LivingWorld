@@ -39,7 +39,8 @@ internal static class CarBays
         private readonly Dictionary<CellCoord, int> _at = [];
         private readonly SortedDictionary<int, (Bay Bay, CarGround.Body Body)> _parked = [];
         private int _next;
-        public readonly Dictionary<long, bool> Leaves = [];
+        public readonly Lock Gate = new(); // o que a conta das vagas guarda é de quem a tranca
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> Leaves = []; // perguntado a cada plano de ida: lido sem tranca
         private readonly Dictionary<CellCoord, int[]> _away = []; // #1369: as distâncias até as saídas de cada cidade, pela primeira delas
         public int[] Away(WorldState world, CarGround.Body body, CellCoord[] exits) => _away.TryGetValue(exits[0], out var away) ? away : _away[exits[0]] = CarRoad.Away(world, FitOf(body).Ground, exits);
         public int BayAt(CellCoord at) => _at.TryGetValue(at, out int bay) ? bay : -1;
@@ -92,7 +93,7 @@ internal static class CarBays
     /// <summary>As vagas com os prédios de agora; nulo sem carro com tamanho no dado, ou com a regra desligada.</summary>
     internal static Lot? Of(WorldState world)
     {
-        if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
+        if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.CurrentShape(world) is not { } cover) return null;
         return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) && SameModels(world, lot) && SameLand(world, lot) ? lot : Made(world, cover, haul.CurbReach);
     }
 
@@ -355,9 +356,10 @@ internal static class CarBays
     internal static bool Leaves(WorldState world, Building home)
     {
         if (Of(world) is not { } lot || !lot.Of.TryGetValue(home.Id.Value, out var bay) || world.FindCity(home.City) is not { } city) return true;
-        lock (lot)
+        if (lot.Leaves.TryGetValue(home.Id.Value, out bool known)) return known;
+        lock (lot.Gate)
         {
-            if (lot.Leaves.TryGetValue(home.Id.Value, out bool known)) return known;
+            if (lot.Leaves.TryGetValue(home.Id.Value, out known)) return known;
             var net = CityStreets.Of(world, city);
             return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, CarGround.BodyOf(world, home)!.Value, bay.At, bay.Axis, exits, null, None, away: lot.Away(world, CarGround.BodyOf(world, home)!.Value, exits)) is not null;
         }

@@ -42,7 +42,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool CareCallsHome(WorldState world, Npc npc, long nowMs)
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation == home.Location) return false;
-        return (LivingWorld.Simulation.Objects.HomeLife.UrgentHomeServes(world, npc, nowMs) || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs) // #277: a hora do hábito e a de antes do turno também chamam para casa
+        return (LivingWorld.Simulation.Objects.HomeLife.UrgentHomeServes(world, npc, nowMs) || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs) && (world.FineTime || !LivingWorld.Simulation.Careers.CareerWork.OnShiftAt(world, npc, nowMs)) // #277: a hora do hábito e a de antes do turno também chamam para casa; #1534: de hora em hora, não no meio do turno (o bombeiro da noite ia e voltava do jantar na mesma hora e não trabalhava)
                 || npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.ColdCallsHome(world, npc, nowMs)) // #388: na rua sem agasalho, esfriando: volta para casa
             && SleepDestinationOf(world, npc) is { } bed && bed == home.Location;
     }

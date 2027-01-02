@@ -78,6 +78,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Press` | `Press` | sem jornal (#1566) | = | = | = | = | = | = | = | = |
 | `Rail` | `Railways` | nenhum trem corre | = | = | = | = | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
+| `Transit` | `Transit` | sem ônibus | = | = | = | = | próprio | = | = | = |
 | `Wildlife` | `Wildlife` | fauna sem porte, idade nem caça | desligado | desligado | desligado | desligado | desligado | = | = | = |
 
 O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima do

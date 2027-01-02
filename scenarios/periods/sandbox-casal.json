@@ -169,7 +169,9 @@
       {
         "Id": 62,
         "Name": "Lâmpada"
-      }
+      },
+      {"Id": 120, "Name": "Bebida"},
+      {"Id": 121, "Name": "Petisco"}
     ],
     "LocationType": [
       { "Id": 5, "Name": "Mercado" },
@@ -179,13 +181,17 @@
       { "Id": 6, "Name": "Supermercado" },
       { "Id": 7, "Name": "Feira" },
       { "Id": 8, "Name": "Lanchonete" },
-      { "Id": 9, "Name": "Restaurante" }
+      { "Id": 9, "Name": "Restaurante" },
+      {"Id": 310, "Name": "Loja de roupas"},
+      {"Id": 315, "Name": "Bar"}, {"Id": 316, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [
       { "Id": 1, "Name": "Mercado" },
       { "Id": 2, "Name": "Escritório" },
       { "Id": 3, "Name": "Escola" },
-      { "Id": 4, "Name": "Loja de móveis" }
+      { "Id": 4, "Name": "Loja de móveis" },
+      {"Id": 310, "Name": "Loja de roupas"},
+      {"Id": 315, "Name": "Bar"}
     ]
   },
   "Climate": {
@@ -675,7 +681,10 @@
       "Treasury": 800,
       "Stock": { "3": 30 },
       "Prices": { "3": 15 }
-    }
+    },
+    {"LocationTypeId": 310, "X": 18, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}},
+    {"LocationTypeId": 315, "X": 30, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 24, "Y": 30, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "Rentals": [
     { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },
@@ -750,7 +759,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "faith", "making"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "faith", "making", "fashion", "nightlife", "transit"],
   "Furnishings": {
     "default": [
       "table",

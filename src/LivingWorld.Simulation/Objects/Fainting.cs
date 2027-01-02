@@ -97,7 +97,7 @@ public static class Fainting
     {
         Players.HighSpeed.Collapse(world, ctx, npc); // #1361: apagou correndo: o embalo o leva
         if (!npc.IsAlive) return;
-        Drop(world, ctx, npc, now);
+        Drop(world, ctx, npc, now, resumesPurchase: true); // #1534: quem desmaia de fome a cada hora na banca recomeçava a compra do zero e nunca comia
         var rng = ctx.OneShot($"faint-down-{npc.Id.Value}-{now}");
         long until = now + (faint.DownMin + (long)(rng.NextDouble() * (faint.DownMaxMin - faint.DownMin + 1))) * 60_000L;
         until = Math.Min(until, now + faint.DownMaxMin * 60_000L);
@@ -121,14 +121,14 @@ public static class Fainting
     }
 
     /// <summary>O corpo larga o que fazia onde está (o uso, a conversa, o "ir até", a ação do motor); a fila fica para depois.</summary>
-    internal static void Drop(WorldState world, TickContext ctx, Npc npc, long now)
+    internal static void Drop(WorldState world, TickContext ctx, Npc npc, long now, bool resumesPurchase = false)
     {
         if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
         if (npc.BodyTask is { Action: PlayerGo.Action }) PlayerGo.Stop(world, npc);
         if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
         if (npc.BodyTask is not null) PlayerTasks.Interrupt(world, ctx, npc);
         if (npc.CurrentAction == ActionType.Work) CareerWork.ClosePlain(world, npc, now);
-        if (npc.CurrentAction is { } action && action != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, now);
+        if (npc.CurrentAction is { } action && action != ActionType.Idle && !(action == ActionType.Buy && resumesPurchase)) npc.SetCurrentActionAtMs(ActionType.Idle, now);
         if (npc.ControllerId is not null && npc.ControlledAction is not null and not ActionType.Idle) npc.SetControlledAction(ActionType.Idle);
         if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now, Cmps = null, Lean = 0 });
     }

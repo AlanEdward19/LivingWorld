@@ -9,12 +9,15 @@ namespace LivingWorld.Simulation.Careers;
 /// e quem quer emprego procura (jornal, computador). Pessoa de casa de carreira ganha as contas da casa na contratação.</summary>
 public static class CareerSeeding
 {
-    public static Result<Unit> Seed(WorldState world, JsonObject root)
+    /// <summary>Quem mora de aluguel e as moradias para alugar (#1366), antes dos empregos.</summary>
+    public static Result<Unit> SeedHomes(WorldState world, JsonObject root)
     {
         var rented = SeedTenancies(world, root);
-        if (!rented.IsSuccess) return rented;
-        var toLet = Phones.RentalSeeding.Seed(world, root); // #1366: as moradias para alugar
-        if (!toLet.IsSuccess) return toLet;
+        return rented.IsSuccess ? Phones.RentalSeeding.Seed(world, root) : rented;
+    }
+
+    public static Result<Unit> Seed(WorldState world, JsonObject root)
+    {
         var owned = SeedOwners(world, root);
         if (!owned.IsSuccess) return owned;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);

@@ -46,7 +46,8 @@ public class Groceries298Tests
         var run = Couple(body: false, 7, seed, edit);
         var world = run.World;
         var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
-        long till0 = market.Treasury.Amount, stock0 = market.Stock.GetValueOrDefault(Food);
+        var shops = world.Workplaces.Where(w => w.Id == market.Id || Fashion.Rules(world)?.StoreOf(w.LocationType.Id) is not null).ToList(); // #1534: a roupa que o mercado vendia agora sai também da loja de roupa
+        long till0 = shops.Sum(s => s.Treasury.Amount), stock0 = market.Stock.GetValueOrDefault(Food);
         var empty = world.Households.ToDictionary(h => h.Id.Value, _ => 0L);
         long minFood = long.MaxValue, minClothes = long.MaxValue, minMedicine = long.MaxValue;
         var pensioned = new HashSet<long>();
@@ -66,9 +67,10 @@ public class Groceries298Tests
 
             foreach (var h in w.Households) // #360: o arroz e feijão do aperto (o básico seco) também é comida em casa
                 if (h.Members.Any(m => w.FindNpc(m) is { IsAlive: true }) && h.Stock.GetValueOrDefault(Food) + h.Stock.GetValueOrDefault(new ResourceType(3)) + h.Stock.GetValueOrDefault(Basic) == 0) empty[h.Id.Value]++;
-            if (market.Treasury.Amount > till) rose++;
-            else if (market.Treasury.Amount < till) fell++;
-            till = market.Treasury.Amount;
+            long tills = shops.Sum(s => s.Treasury.Amount);
+            if (tills > till) rose++;
+            else if (tills < till) fell++;
+            till = tills;
             minFood = Math.Min(minFood, market.Stock.GetValueOrDefault(Food));
             minClothes = Math.Min(minClothes, market.Stock.GetValueOrDefault(Clothes));
             minMedicine = Math.Min(minMedicine, market.Stock.GetValueOrDefault(Medicine));

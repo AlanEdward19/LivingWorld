@@ -8,6 +8,7 @@ const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 const PowerSynth := preload("res://Scenes/power/power_synth.gd")
+const BusStops := preload("res://Scenes/render/bus_stops.gd") ## #1367
 
 const LOOK_M := 2.5 ## #1418: até onde, da frente do carro, quem dirige olha se há gente (m)
 const ROOM_M := 0.35 ## ... e a folga para cada lado (m)
@@ -36,10 +37,13 @@ var _ending: Dictionary = {} ## casa -> o carro ainda na ida que o motor já deu
 var _last_now := INF
 static var _crash_sound: AudioStreamWAV
 var _shown: Dictionary = {} ## casa -> o carro como a ida em curso o desenha
+var bus: BusStops ## #1367: as placas das paradas e quem vai sentado no ônibus (o world_view a põe no mundo)
 
 
 ## Os carros do motor mudaram (saiu, voltou, entrou na cena): refaz só o que mudou.
 func rebuild(cars: Dictionary, now: float) -> void:
+	if bus != null:
+		bus.sync(BusStops.all)
 	for id in _drawn.keys():
 		if not cars.has(id):
 			_stand(id)
@@ -109,6 +113,7 @@ func rebuild(cars: Dictionary, now: float) -> void:
 func step(cars: Dictionary, now: float, delta: float) -> void:
 	var passed := maxf(now - _last_now, 0.0) if _last_now != INF else 0.0 # horas de mundo desde o último quadro
 	_last_now = now
+	var buses := [] # #1367
 	for id in _trips:
 		var car: Dictionary = _ending.get(id, cars.get(id, {}))
 		if car.is_empty() or not _drawn.has(id):
@@ -127,6 +132,8 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			car = cars.get(id, car)
 			spot = CarBook.at(car, now)
 		_put(node, spot)
+		if not spot.away and not car.trip.get("riders", []).is_empty():
+			buses.append({"node": node, "seats": BusStops.seats_of(VehicleModels.model_of(car.look)), "riders": car.trip.riders})
 		var who = people.get(car.trip.driver) if spot.moving else null
 		if who == null and not spot.away and int(car.trip.get("driver", -1)) >= 0 and _under(node, _seated.get(id)):
 			continue # #1418: parou, e o motor ainda não disse onde ele desceu: de pé agora, atravessaria a lataria até a porta
@@ -140,6 +147,8 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 				who.sit_in(VehicleRider.spot(node, ride), node.rotation.y + PI / 2.0, -node.rotation.z, ride)
 				continue
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
+	if bus != null:
+		bus.seat(buses, people)
 
 
 ## #1433: bateu agora, à vista: o som ali e um pedaço da lataria que salta e cai.

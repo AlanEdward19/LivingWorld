@@ -60,7 +60,7 @@ internal static class CivicDuty
     private const int Routes = 3;
 
     private static CellCoord? Choose(WorldState world, PatrolRules rules, Npc npc) => world.WatchRoundOf(npc.City, rules.StrideCells).Next(npc.CurrentLocation,
-        back: world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1, skip: (int)(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes));
+        back: world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1, skip: (int)(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes), day: world.CurrentDate.TotalHours / world.Calendar.HoursPerDay);
 
     /// <summary>O guarda de turno à vista de <paramref name="where"/> (fora o autor e a vítima), o mais perto; empate, o primeiro do posto.</summary>
     internal static Npc? GuardInSight(WorldState world, PatrolRules rules, CityId city, CellCoord where, long offender, long victim)
@@ -110,6 +110,10 @@ internal static class CivicDuty
         bool resting = npc.CurrentAction == ActionType.Idle && !finished, arrived = npc.CurrentAction == ActionType.Travel && finished;
         return world.FineTime && (resting || arrived) || NextStop(world, rules, npc) is null ? ActionType.Idle : ActionType.Travel;
     }
+
+    /// <summary>#1534: está no largo à espera da corte que a chamou? O hábito da casa (o café da manhã) não a tira de lá: a corte a chamaria de volta assim que chegasse, e ela passava a manhã indo e vindo sem comer.</summary>
+    internal static bool InCourt(WorldState world, Npc npc, long now) =>
+        Rules(world) is { } rules && Called(world, rules, npc, now) && world.FindActiveCity(npc.City) is { } city && npc.CurrentLocation == city.Location;
 
     /// <summary>Para onde o dever o leva; nulo para quem viaja por outro motivo.</summary>
     internal static CellCoord? Destination(WorldState world, Npc npc)

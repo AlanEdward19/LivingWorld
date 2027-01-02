@@ -74,7 +74,7 @@ public class Playtest15Tests
     [InlineData(281UL)]
     public void The_couple_eats_breakfast_and_dinner_at_the_usual_hours_and_not_in_the_middle_of_the_night(ulong seed)
     {
-        var diary = Diary(Couple(body: false, startHour: 5, seed: seed), 72); // #318: com o desejo do abraço (o abraço na cama da hora de dormir termina em sono); #280: a semente 277 acordava descansada às 03:00 e o ioiô Dormir/Parado até as 06:00 levava a um lanche; agora ela dormita deitada (DayPlan.wake)
+        var diary = Diary(Couple(body: false, startHour: 5, seed: seed, edit: r => SandboxFixtures.WithoutNewShops(r)), 72); // sem a loja de roupa e o bar (#1534, #1281): o passeio muda a semana e um jantar às 17:25 caía fora da faixa; #318: com o desejo do abraço (o abraço na cama da hora de dormir termina em sono); #280: a semente 277 acordava descansada às 03:00 e o ioiô Dormir/Parado até as 06:00 levava a um lanche; agora ela dormita deitada (DayPlan.wake)
         foreach (long day in new[] { 1L, 2L })
         {
             var today = diary.Where(e => e.Ms / (24L * WorldMillis.PerHour) == day).ToList();

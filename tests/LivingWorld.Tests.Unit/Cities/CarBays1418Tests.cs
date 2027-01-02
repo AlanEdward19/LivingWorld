@@ -294,17 +294,18 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
     {
         var world = World("campina-do-poente");
         var homes = DailyCar.InCity(world, world.ActiveCities().First().Id).Select(c => world.FindBuilding(new(c.Home))!).ToList();
+        var other = homes.Skip(1).First(h => CarGround.BodyOf(world, h) is { Half: > 1.2 }); // um carro: a moto, uma célula ao lado, cabe sem encostar
         int moved = 0;
         foreach (var work in world.Workplaces.Where(w => w.Building is not null))
         {
             var park = HomeFreight.ShopFront(world, work).Park;
             if (DailyCar.BayAt(world, homes[0], work) != park) continue;
-            homes[1].Edit = new HomeEdit { Car = new CarSpot(park.X + 1, park.Y + 1) };
-            var left = DailyCar.InCity(world, homes[1].City).Single(c => c.Home == homes[1].Id.Value);
+            other.Edit = new HomeEdit { Car = new CarSpot(park.X + 1, park.Y + 1) };
+            var left = DailyCar.InCity(world, other.City).Single(c => c.Home == other.Id.Value);
             var at = DailyCar.BayAt(world, homes[0], work);
             Assert.NotEqual(park, at);
             if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X, SizeOf(world, homes[0].Id.Value)), CarAt(left.Cell, left.HeadX, SizeOf(world, left.Home))));
-            homes[1].Edit = null;
+            other.Edit = null;
             moved++;
         }
         Assert.True(moved > 0);
@@ -522,7 +523,7 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Assert.True(round > 0, "nenhuma ida precisou dar a volta: nada foi medido");
     }
 
-    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com parede mexida, sim.</summary>
+    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele, nem por um móvel trocado de lugar (#1367). Com a planta aumentada, sim.</summary>
     [Fact]
     public void The_first_trip_of_a_car_does_not_make_every_bay_again()
     {
@@ -534,6 +535,12 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Building.TouchLayoutVersion(); // alguma obra em algum mundo: hora de conferir os prédios
         Assert.Same(lot, CarBays.Of(world));
 
+        homes[0].Edit!.Touch(); // um móvel: de fora a casa é a mesma
+        Building.TouchLayoutVersion();
+        Assert.Same(lot, CarBays.Of(world));
+
+        var ground = BuildingLayoutCache.Of(homes[0]).GroundCells;
+        homes[0].Edit!.Cells.Add(new CellCoord(ground.Max(c => c.X) + 1, ground.Min(c => c.Y)));
         homes[0].Edit!.Touch();
         Building.TouchLayoutVersion();
         Assert.NotSame(lot, CarBays.Of(world));

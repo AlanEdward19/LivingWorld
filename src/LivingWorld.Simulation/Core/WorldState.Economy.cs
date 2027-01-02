@@ -38,7 +38,9 @@ public sealed partial class WorldState
 
     public void AddWorkplace(Workplace workplace)
     {
-        _workplaces.Add(workplace);
+        int at = _workplaces.Count;
+        while (at > 0 && _workplaces[at - 1].Id.Value > workplace.Id.Value) at--; // #1534: o que o cenário ergue por último entra na posição que tem na lista dele
+        _workplaces.Insert(at, workplace);
         _workplaceById[workplace.Id] = workplace;
     }
 

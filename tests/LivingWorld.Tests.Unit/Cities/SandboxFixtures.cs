@@ -299,6 +299,42 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>O mundo sem a loja de roupa (#1534) e o bar (#1281): chão das medidas de antes deles.</summary>
+    public static JsonObject WithoutNewShops(JsonObject root) => WithoutPlacesFrom(root, 310);
+
+    /// <summary>#1534: sem o catálogo de roupas em peças (e as lojas e o bar, que dependem dos cargos dele).</summary>
+    public static JsonObject WithoutFashion(JsonObject root)
+    {
+        var catalogs = WithoutNewShops(root)["CatalogExtends"]!.AsArray();
+        foreach (var node in catalogs.Where(n => n!.ToString() == "fashion").ToList()) catalogs.Remove(node);
+        return root;
+    }
+
+    /// <summary>#1367: sem a garagem de ônibus (o último lugar da lista): sem ela não há vaga de motorista fora do mapa nem ônibus.</summary>
+    public static JsonObject WithoutBus(JsonObject root) => WithoutPlacesFrom(root, 316);
+
+    private static JsonObject WithoutPlacesFrom(JsonObject root, int type)
+    {
+        var places = root["Workplaces"]!.AsArray();
+        bool[] goes = [.. places.Select(w => w!["LocationTypeId"]!.GetValue<int>() >= type)];
+        foreach (var shop in places.Where((_, i) => goes[i]).ToList()) places.Remove(shop);
+        var starts = root["CareerStart"] as JsonArray ?? [];
+        foreach (var start in starts.Where(s => s!["Employer"] is not null).ToList())
+        {
+            int at = start!["Employer"]!.GetValue<int>();
+            if (goes[at]) starts.Remove(start); // quem trabalha neles procura emprego, como antes
+            else start["Employer"] = at - goes.Take(at).Count(g => g); // o emprego aponta o lugar pela posição na lista
+        }
+
+        foreach (var owner in root["Owners"] as JsonArray ?? []) // #1504: o dono também aponta o lugar pela posição
+        {
+            int at = owner!["Workplace"]!.GetValue<int>();
+            owner["Workplace"] = at - goes.Take(at).Count(g => g);
+        }
+
+        return root;
+    }
+
     /// <summary>#305: o sandbox sem a fé e sem o dom (o catálogo <c>faith</c> e os <c>Powers</c> das famílias): o mundo de antes, controle das medidas desta issue e chão das que são de outra coisa.</summary>
     public static JsonObject WithoutFaith(JsonObject root)
     {

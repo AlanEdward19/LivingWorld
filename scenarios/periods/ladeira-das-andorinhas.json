@@ -77,7 +77,9 @@
       {"Id": 40, "Name": "Madeira"},
       {"Id": 60, "Name": "Remédio"},
       {"Id": 61, "Name": "Peça de reposição"},
-      {"Id": 62, "Name": "Lâmpada"}
+      {"Id": 62, "Name": "Lâmpada"},
+      {"Id": 120, "Name": "Bebida"},
+      {"Id": 121, "Name": "Petisco"}
     ],
     "LocationType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -94,7 +96,10 @@
       {"Id": 13, "Name": "Conselho de Dentro"},
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
-      {"Id": 16, "Name": "Casa Calada"}
+      {"Id": 16, "Name": "Casa Calada"},
+      {"Id": 310, "Name": "Roupas da Ladeira"},
+      {"Id": 312, "Name": "Brechó da Vovó"},
+      {"Id": 315, "Name": "Bar da Ladeira"}, {"Id": 316, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -107,7 +112,10 @@
       {"Id": 13, "Name": "Conselho de Dentro"},
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
-      {"Id": 16, "Name": "Casa Calada"}
+      {"Id": 16, "Name": "Casa Calada"},
+      {"Id": 310, "Name": "Roupas da Ladeira"},
+      {"Id": 312, "Name": "Brechó da Vovó"},
+      {"Id": 315, "Name": "Bar da Ladeira"}
     ]
   },
   "Climate": {
@@ -1727,7 +1735,11 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 37, "Y": 27, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 35, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
+    {"LocationTypeId": 310, "X": 29, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 312, "X": 37, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 315, "X": 21, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 32, "Y": 35, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1771,11 +1783,11 @@
     {"Member": "Pilar", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Bento", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Rosália", "Career": "vendas", "Level": 0, "Employer": 3},
-    {"Member": "Dimas", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Edgar", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Dimas", "Career": "bar", "Level": 0, "Employer": 10},
+    {"Member": "Edgar", "Career": "onibus", "Level": 0, "Employer": 11},
     {"Member": "Tainá", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Genaro", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Isidoro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Genaro", "Career": "moda", "Level": 0, "Employer": 8},
+    {"Member": "Isidoro", "Career": "onibus-tarde", "Level": 0, "Employer": 11},
     {"Member": "Xênia", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [
@@ -1826,7 +1838,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "fashion", "nightlife", "transit"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": [

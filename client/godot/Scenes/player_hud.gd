@@ -43,6 +43,7 @@ signal speed_changed(speed: int) ## #260: o motor aceitou a velocidade (0 pausa,
 signal both_away_changed(on: bool, text: String) ## #267: todos da casa estão no trabalho: o app mostra a cena clara ("Os dois estão fora — Rafael volta às 17:40") com a opção de pular
 signal buy_requested() ## #264: B pede o modo comprar e construir (o app sobe a câmera sobre a casa)
 signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras, baixas)
+signal fashion_wanted(offer: Dictionary) ## #1534: abre a loja de roupas ou o guarda-roupa com a oferta do motor
 signal passage_wanted(means: Dictionary) ## #1167: concentrou-se num poder ou objeto que atravessa {id, name, jump, cross}: o app abre a régua dele
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
@@ -1695,8 +1696,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "trip": "foi passear de carro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "trip": "Passeando de carro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "trip": "foi passear de carro", "town": "foi ao centro de ônibus", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "trip": "Passeando de carro", "town": "No centro, de ônibus", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
@@ -3249,6 +3250,9 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
+		if kind == "fashion" and offer.get("fashion") is Dictionary: # #1534: a loja e o guarda-roupa abrem a tela deles
+			entries.append({"text": "%s ▸" % title if String(offer.fashion.get("place", "")) == "home" else "Ver as roupas · %s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "fashion_open", "resource": -1, "offer": offer})
+			continue
 		if kind == LIFT_KIND: # #1369: um item só; os andares vão na lista ao lado
 			entries.append({"text": "Elevador ▸", "kind": kind, "id": int(offer.id), "verb": "lift_menu", "resource": -1, "floors": (offer.get("resources", []) as Array).map(func(item) -> int: return int(item.resourceId))})
 			continue
@@ -3429,6 +3433,10 @@ func interact(entry: Dictionary) -> void:
 		else:
 			walls_cycled.emit()
 		return
+	if String(entry.get("verb", "")) == "fashion_open": # #1534
+		close_menu()
+		fashion_wanted.emit(entry.offer)
+		return
 	if LifeMenu.opens(entry): # #955
 		if frame != null:
 			frame.show_menu(LifeMenu.entries(entry))
@@ -3573,6 +3581,26 @@ func interact(entry: Dictionary) -> void:
 			held_warning.emit(errand_refusal(String(entry.verb), error))
 			return
 		warning.emit(BodyBusy.human_error(error) if error != "" else "O motor recusou (erro %d)." % response.status)
+
+
+## #1534: um verbo da loja ou do guarda-roupa; devolve {ok, note, offer}: a frase do motor e a oferta relida ({} se saiu de perto).
+func fashion_act(id: int, verb: String) -> Dictionary:
+	if not is_active or _busy:
+		return {}
+	_busy = true
+	var response: Dictionary = await api.player_interact(player_id, "fashion", id, verb, -1, -1)
+	var reach: Dictionary = await api.player_reach(player_id)
+	_busy = false
+	if not is_active:
+		return {}
+	_body_clock = BODY_EVERY # o dinheiro e a roupa mudam na hora
+	if reach.ok and reach.body is Dictionary:
+		offers = reach.body.get("offers", [])
+	var body: Dictionary = response.body if response.body is Dictionary else {}
+	if response.ok:
+		acted.emit(verb)
+	var note := String(body.get("note", "")) if response.ok else String(body.get("error", ""))
+	return {"ok": response.ok, "note": note if response.ok else BodyBusy.human_error(note), "offer": preload("res://Scenes/fashion_panel.gd").offer_in(offers)}
 
 
 ## #630: a pose da resposta põe o corpo noutro prédio (ou na rua) ou noutro andar. Antes só a pose do andar (WASD) dizia isso: o "Entrar"

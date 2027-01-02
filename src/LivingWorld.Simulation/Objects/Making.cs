@@ -39,6 +39,19 @@ public static class Making
         return minutes > 0.5 ? minutes : 0;
     }
 
+    private sealed record Rides(HomeCatalog Catalog, int[] At);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, Rides> Ridden = new();
+
+    /// <summary>Quais móveis da casa são veículos: achados uma vez por mobília (quem trabalha longe pergunta isso várias vezes por hora).</summary>
+    private static int[] RidesOf(IReadOnlyList<HomePiece> pieces, HomeCatalog catalog)
+    {
+        if (Ridden.TryGetValue(pieces, out var known) && ReferenceEquals(known.Catalog, catalog)) return known.At;
+        int[] at = [.. Enumerable.Range(0, pieces.Count).Where(i => pieces[i].Spot is not null && catalog.Item(pieces[i].Id)?.Ride is not null)];
+        Ridden.AddOrUpdate(pieces, new Rides(catalog, at));
+        return at;
+    }
+
     /// <summary>O veículo da casa que está em casa, o mais rápido; nulo se não tem ou se outra pessoa o levou.</summary>
     private static (Building Home, int Piece, HomeItem Item)? RideAtHome(WorldState world, Npc npc, long nowMs)
     {
@@ -46,9 +59,9 @@ public static class Making
         (Building, int, HomeItem)? best = null;
         double fastest = 0;
         var pieces = HomeFurniture.Of(home, catalog);
-        for (int i = 0; i < pieces.Count; i++)
+        foreach (int i in RidesOf(pieces, homeCatalog))
         {
-            if (pieces[i].Spot is null || homeCatalog.Item(pieces[i].Id) is not { Ride: { } ride } item || ride.Mps <= fastest) continue;
+            if (homeCatalog.Item(pieces[i].Id) is not { Ride: { } ride } item || ride.Mps <= fastest) continue;
             if (ledger.Out.Exists(o => o.Building == home.Id.Value && o.Piece == i && o.BackMs > nowMs)) continue;
             (best, fastest) = ((home, i, item), ride.Mps);
         }

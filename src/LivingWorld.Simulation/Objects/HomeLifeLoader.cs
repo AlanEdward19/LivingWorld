@@ -40,6 +40,7 @@ public static class HomeLifeLoader
         var pending = new List<JsonObject>();
         var fragments = new List<(string Block, JsonObject Piece)>();
         var extraUses = new List<JsonObject>();
+        var wear = new List<JsonObject>();
         foreach (var node in names)
         {
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
@@ -48,6 +49,7 @@ public static class HomeLifeLoader
             Extraordinary.Culture.ExtraordinaryScenarioLoader.AddCatalog(root, catalog); // #305: o dom vem com a fé
             if (catalog["ObjectUses"] is JsonObject objectUses) extraUses.Add(objectUses); // #305: rezar é um uso da cadeira que já existe
             if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
+            if (catalog["Clothes"] is JsonObject part && part["fragment"] is not null) wear.Add(part); // #1534: a moda completa o bloco da roupa
             foreach (var block in FragmentBlocks)
                 if (catalog[block] is JsonObject piece && piece["fragment"] is not null) fragments.Add((block, piece)); // #428: o desgaste e o conserto da máquina de lavar vêm com ela
         }
@@ -55,8 +57,39 @@ public static class HomeLifeLoader
         root.Remove("CatalogExtends");
         foreach (var billUses in pending) AddBillUses(root, billUses);
         foreach (var (block, piece) in fragments) AddItems(root, block, piece);
+        foreach (var piece in wear) AddFashion(root, piece);
         foreach (var uses in extraUses) AddObjectUses(root, uses);
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#1534: as entregas (<c>supply</c>) de outro catálogo entram nas do mundo, pelo lugar e pelo recurso; sem as compras no mundo, nada.</summary>
+    private static void AddSupply(JsonObject root, JsonObject piece)
+    {
+        if (root["Shopping"]?["supply"] is not JsonArray have || piece["supply"] is not JsonArray extra) return;
+        foreach (var item in extra)
+            if (item is JsonObject o && have.All(h => h?["locationType"]?.ToString() != o["locationType"]?.ToString() || h?["resource"]?.ToString() != o["resource"]?.ToString())) have.Add(o.DeepClone());
+    }
+
+    /// <summary>#1534: o pedaço do bloco da roupa de outro catálogo entra no que o mundo tem: a moda (<c>fashion</c>: as chaves que faltam; as peças se juntam pelo id) e os ofícios com uniforme
+    /// (<c>moments.careers</c>). O que o mundo declara vence; sem o bloco, nada.</summary>
+    private static void AddFashion(JsonObject root, JsonObject piece)
+    {
+        if (root["Clothes"] is not JsonObject clothes) return;
+        if (piece["fashion"] is JsonObject fashion)
+        {
+            if (clothes["fashion"] is not JsonObject own) clothes["fashion"] = fashion.DeepClone();
+            else
+            {
+                MergeById(own, fashion, "pieces");
+                foreach (var (key, value) in fashion) if (!own.ContainsKey(key)) own[key] = value?.DeepClone();
+            }
+        }
+
+        if (piece["moments"]?["careers"] is JsonObject careers && clothes["moments"] is JsonObject moments)
+        {
+            var own = moments["careers"] as JsonObject ?? (JsonObject)(moments["careers"] = new JsonObject());
+            foreach (var (key, value) in careers) if (!own.ContainsKey(key)) own[key] = value?.DeepClone();
+        }
     }
 
     /// <summary>#428: os blocos que um catálogo pode só completar (<c>"fragment": true</c>): os itens dele entram no bloco do cenário, depois de todos os catálogos.</summary>
@@ -146,10 +179,11 @@ public static class HomeLifeLoader
         if (catalog["DayPlan"] is JsonObject dayPlan && dayPlan["fragment"] is null && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
         if (catalog["DayPlan"] is JsonObject piece && piece["fragment"] is not null && root["DayPlan"] is JsonObject plan) MergePlanFragment(plan, piece); // #316: o catálogo que só acrescenta metas ao plano (a máquina de lavar)
         if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
-        if (catalog["Clothes"] is { } clothes && root["Clothes"] is null) root["Clothes"] = clothes.DeepClone(); // #316: a roupa como estado
+        if (catalog["Clothes"] is { } clothes && clothes["fragment"] is null && root["Clothes"] is null) root["Clothes"] = clothes.DeepClone(); // #316: a roupa como estado
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
-        if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
+        if (catalog["Shopping"]?["fragment"] is not null) AddSupply(root, catalog["Shopping"]!.AsObject()); // #1534: quem abastece as lojas de outro catálogo
+        else if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
         else if (catalog["Shopping"]?["groceries"] is JsonObject baseGroceries && root["Shopping"] is JsonObject part && part["fragment"] is not null) // #694: o período muda uma regra da compra e herda as outras
         {
             var changed = part["groceries"] as JsonObject;
@@ -163,6 +197,7 @@ public static class HomeLifeLoader
         if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
         if (catalog["Making"] is { } making && root["Making"] is null) root["Making"] = making.DeepClone(); // #304: a invenção no sandbox
         if (catalog["Phone"] is { } phone && root["Phone"] is null) root["Phone"] = phone.DeepClone(); // #1366: o celular
+        if (catalog["Transit"] is { } transit && root["Transit"] is null) root["Transit"] = transit.DeepClone(); // #1367: o ônibus
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)

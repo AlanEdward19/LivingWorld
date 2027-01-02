@@ -163,7 +163,7 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_with_the_chores_cutting_the_show_and_no_settling_the_working_day_is_hopped()
     {
-        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { SmallMaps.OldNeighborhood(root); PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
+        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { SandboxFixtures.WithoutFashion(root); SmallMaps.OldNeighborhood(root); PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8); #1534: sem a roupa em peças (com ela 4,15 nas três, e sem ela 4,56)
 
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }

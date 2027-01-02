@@ -59,6 +59,10 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? OddStrike { get; init; }
 
+    /// <summary>#1534 (só em <c>fashion</c>): a arara da loja, as peças soltas e as roupas do guarda-roupa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Objects.FashionPanel? Fashion { get; init; }
+
     /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LifeOfferView? Proposal { get; init; }
@@ -182,6 +186,8 @@ public static partial class PlayerInteractions
         GuildOffers(world, npc, at, offers); // #813
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
+        if (Objects.FashionShop.PanelFor(world, npc, inside, inside is { } shop ? StoreName(world, shop) : "") is { } racks && Objects.FashionShop.VerbsOf(racks.Panel) is { Count: > 0 } wears) // #1534
+            offers.Add(Offer(Objects.FashionShop.Kind, racks.Id, racks.Panel.Place == "home" ? "Guarda-roupa" : racks.Panel.Name, wears, at) with { Fashion = racks.Panel });
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
@@ -206,6 +212,10 @@ public static partial class PlayerInteractions
 
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
+
+    /// <summary>#1534: o nome da loja: o do tipo de lugar no cenário.</summary>
+    private static string StoreName(WorldState world, BuildingId building) =>
+        world.Workplaces.FirstOrDefault(w => w.Building == building) is { } w ? CareerWork.CatalogOf(world)?.PlaceOf(w.LocationType.Id)?.Name ?? "" : "";
 
     /// <summary>#1451: a cama que a casa não tem.</summary>
     private const string FloorBed = "Chão";
@@ -309,6 +319,8 @@ public static partial class PlayerInteractions
             (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
             ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            (Objects.FashionShop.Kind, _) => Objects.FashionShop.Apply(world, ctx, npc, id, verb) is var dressed && dressed.Error is { } not // #1534
+                ? Fail($"{PlayerCommands.Conflict} roupa: {not}") : Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 1, dressed.Value, "done", dressed.Note)),
             (EateryKind, _) => Objects.MealsOut.EatHere(world, npc, world.FindWorkplace(new WorkplaceId(id))!, world.CurrentDate.TotalMilliseconds) is { } paid
                 ? Done(offer, verb, 1, paid) : Fail("interact: não há refeição à venda agora"),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),

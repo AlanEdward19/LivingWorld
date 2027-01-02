@@ -142,7 +142,7 @@ public class Playtest17Tests
     [Fact]
     public void A_neighbour_who_applies_by_himself_goes_the_same_way_as_the_player_so_he_is_hired_only_inside_the_office_hours_and_after_the_trip()
     {
-        var run = Couple(body: false, 7, 275);
+        var run = Couple(body: false, 7, 275, root => SandboxFixtures.WithoutBus(root)); // #1367: a garagem fica fora do mapa e não tem porta a que chegar
         run.World.Careers!.RemoveJob(run.Marina.Id.Value);
         var rules = CareerWork.CatalogOf(run.World)!.Rules;
         long searchedAt = 0, hiredAt = 0;

@@ -40,7 +40,7 @@ internal readonly struct ParkedCars
     /// <summary>Os carros parados agora, para quem anda no térreo; nenhum barra quem está num deles. <paramref name="many"/>: vão perguntar por muitas células (a máscara, uma busca).</summary>
     internal static ParkedCars Of(WorldState world, Npc npc, bool many = false)
     {
-        if (DailyCar.RulesOf(world) is null || BuildingGroundIndex.Current(world) is not { } cover) return default;
+        if (DailyCar.RulesOf(world) is null || BuildingGroundIndex.CurrentShape(world) is not { } cover) return default;
         var lot = LotOf(world, Lots.GetValue(cover, static _ => new Holder()));
         return new(world, npc, lot.Spots, lot.Away, many);
     }

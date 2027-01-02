@@ -23,6 +23,20 @@ internal static class CarWalk
         public readonly HashSet<CellCoord> Cells = cells;
         public readonly List<(Building Home, CellCoord At, (int X, int Y) Axis)> Cars = cars;
         public readonly ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> Walks = new();
+        private (long Stamp, List<Building> Homes)? _loose;
+
+        /// <summary>#1367 (custo): os prédios cujo carro pode não estar na vaga que as buscas já contam: o que saiu, o deixado noutro ponto e o de quem não tem vaga só sua. Valem até algum carro ou prédio mudar.</summary>
+        public List<Building> Loose(WorldState world)
+        {
+            if (_loose is { } known && known.Stamp == world.BuildingsStamp) return known.Homes;
+            var (homes, first) = (new List<Building>(), new Dictionary<CellCoord, int>());
+            foreach (var bay in Lot.Of.Values) first[bay.At] = first.GetValueOrDefault(bay.At) + 1;
+            foreach (var building in world.Buildings)
+                if (building.Position is not null && (building.Edit is { } edit && (edit.Trip is not null || edit.Car is not null)
+                    || !Lot.Of.TryGetValue(building.Id.Value, out var bay) || first[bay.At] > 1 || Lot.BayAt(bay.At) < 0)) homes.Add(building);
+            _loose = (world.BuildingsStamp, homes);
+            return homes;
+        }
 
         private readonly Dictionary<long, bool> _leaves = []; // #1426: a mesma casa pergunta dezenas de vezes no mesmo instante (cada loja, cada hora de acordar)
         private (long Ms, long Homes, long Residents) _asked;

@@ -167,6 +167,8 @@ public static class ScenarioLoaderV2
         world.UseCrime(definition.Crime);
         world.UseFire(rules.Fire); // #210
         world.UseEmergencies(rules.Emergencies); // #1369
+        world.UseTransit(rules.Transit); // #1367
+        world.UseNeighborhoods(rules.Neighborhoods); // #1367
         world.UseRailways(rules.Railways); // #1505
         world.UsePress(rules.Press); // #1566
         world.UseBrain(rules.Brain);
@@ -287,8 +289,11 @@ public static class ScenarioLoaderV2
             if (!building.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(building.Error!);
             raised[workplace] = building.Value!;
         }
+        long firstWorkplace = world.NextWorkplaceId;
+        var late = new List<InitialWorkplace>(); // #1534: erguidos depois das casas
         foreach (var workplace in definition.Economy.Workplaces)
         {
+            if (workplace.Late && !stopAfterWorkplaces) { late.Add(workplace with { Id = world.NextWorkplaceIdAndAdvance() }); continue; }
             var placed = WorkplacePlacer.Place(world, workplace, raised.GetValueOrDefault(workplace));
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
@@ -374,7 +379,7 @@ public static class ScenarioLoaderV2
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
             {
                 var npc = world.Npcs.FirstOrDefault(n => n.Id.Value >= firstId && n.Name == member.Name);
-                var workplace = world.Workplaces.Skip(member.Workplace!.Value).FirstOrDefault();
+                var workplace = world.FindWorkplace(new WorkplaceId(firstWorkplace + member.Workplace!.Value));
                 if (npc is null || workplace is null)
                     return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds: Workplace {member.Workplace} não existe em Workplaces[]");
                 if (definition.Economy.Workplaces[member.Workplace.Value].NoBuilding)
@@ -383,8 +388,15 @@ public static class ScenarioLoaderV2
             }
         }
 
-        var careersSeeded = LivingWorld.Simulation.Careers.CareerSeeding.Seed(world, System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject()); // #263: quem já começa numa carreira
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        if (LivingWorld.Simulation.Careers.CareerSeeding.SeedHomes(world, root) is { IsSuccess: false } homes) return Result<(WorldState, WorldClock)>.Fail(homes.Error!); // #1366: as moradias para alugar
+        foreach (var workplace in late) // as casas já escolheram o lote delas
+            if (WorkplacePlacer.Place(world, workplace) is { IsSuccess: false } refused) return Result<(WorldState, WorldClock)>.Fail(refused.Error!);
+
+        world.TagPricesByNeighborhood(); // #1367
+        var careersSeeded = LivingWorld.Simulation.Careers.CareerSeeding.Seed(world, root); // #263: quem já começa numa carreira
         if (!careersSeeded.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(careersSeeded.Error!);
+        LivingWorld.Simulation.Objects.Fashion.DressAll(world); // #1534: a roupa de partida, pela renda de cada casa
 
         progress?.Invoke(ScenarioLoadStages.Economy);
         if (world.EconomyRules.Enabled && (population.InitialPopulation > 0 || authoredResult.Value!.Count > 0))

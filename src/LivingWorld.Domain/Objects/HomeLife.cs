@@ -176,12 +176,13 @@ public sealed record UseEffect(string Need, double PerHour);
 public sealed record UseConsume(int Resource, long Quantity);
 
 /// <summary>#1371: o uso aberto a quem está no lugar, mesmo sem morar nem trabalhar ali (a mesa do salão da escola, o barril da taverna). Num local de trabalho, o que o uso gasta sai do estoque do lugar, e não
-/// da despensa de quem usa: <c>Keep</c> é quanto cada peça pede que o lugar tenha guardado (comprado dia a dia na cidade), <c>Price</c> o que se paga ali por vez e <c>Below</c> a necessidade abaixo da qual o
-/// morador chamado ao lugar se serve. Em casa, a mesma peça gasta a despensa.</summary>
+/// da despensa de quem usa: <c>Keep</c> é quanto cada peça pede que o lugar tenha guardado (comprado dia a dia na cidade), <c>Price</c> o que se paga ali por vez (o uso sem gasto pode ser só pago: a mesa de sinuca) e <c>Below</c> a necessidade abaixo da qual o
+/// morador chamado ao lugar se serve. <c>MinAge</c> (#1281): a idade de quem pode pedir (a bebida do bar). Em casa, a mesma peça gasta a despensa.</summary>
 public sealed record PlaceUse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Keep = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Price = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Below = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Below = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int MinAge = 0);
 
 /// <summary>#255: um uso de objeto, tudo em dado: o que a pessoa faz (<c>Name</c>), quanto leva (<c>DurationMin</c> de mundo; com
 /// <c>UntilFull</c>, até a necessidade citada encher, no máximo isso), o que entrega (<c>Effects</c>), o que gasta (<c>Consumes</c>), a pose do

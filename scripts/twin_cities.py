@@ -778,6 +778,32 @@ MUSEUM = {
 }
 
 
+# #1534, #1281, #1541: fachadas que são loja de verdade, com a mesma planta, e a garagem do ônibus: (cidade, tipo da fachada, x, y) -> (tipo, vagas, caixa, estoque, quem já trabalha lá)
+REAL_SHOPS = [
+    (0, 117, 533, 255, 310, 4, 300000, {"47": 90}, {"Beatriz": "moda", "Diana": "moda"}), (0, 117, 693, 281, 311, 3, 400000, {"47": 60}, {"Elisa": "butique"}),
+    (0, 117, 553, 255, 312, 2, 90000, {"47": 70}, {"Lino": "brecho"}), (0, 117, 693, 313, 313, 2, 160000, {"47": 40}, {"Raul": "calcados"}),
+    (0, 117, 693, 339, 314, 2, 200000, {"47": 40}, {"Danilo": "esportes"}), (0, 119, 606, 367, 315, 3, 200000, {"120": 70, "121": 30}, {"Bruno": "bar", "Orlando": "bar"}),
+    (1, 117, 871, 339, 310, 2, 90000, {"47": 90}, {"Cecília": "moda"}), (1, 113, 880, 298, 312, 1, 40000, {"47": 70}, {"Filomena": "brecho"}),
+    (1, 119, 879, 339, 315, 3, 200000, {"120": 70, "121": 30}, {"Fábio": "bar", "Igor": "bar"}),
+]
+GARAGES = [(0, {"Aldo": "onibus", "Flávio": "onibus-tarde"}), (1, {"Ubirajara": "onibus", "Xavier": "onibus-tarde"})]
+
+
+def open_real_shops(d, first_city):
+    def add(place, staff):
+        d["Workplaces"].append(place)
+        d["CareerStart"] += [{"Member": who, "Career": career, "Level": 0, "Employer": len(d["Workplaces"]) - 1} for who, career in staff.items()]
+
+    for city, front, x, y, kind, jobs, cash, stock, staff in REAL_SHOPS:
+        house = next(b for b in d["Buildings"] if (b["CityIndex"], b["BuildingTypeId"], b["X"], b["Y"]) == (city + first_city, front, x, y))
+        d["Buildings"].remove(house)
+        back = 0 if house["Orientation"] == 180 else d["Rooms"]["shapes"][str(front)]["depth"] - 6  # a loja é mais rasa que a fachada: encosta na mesma calçada
+        add({"LocationTypeId": kind, "X": x, "Y": y + back, "Orientation": house["Orientation"], "Late": True, "MaxVacancies": jobs, "Treasury": cash, "Stock": stock, "Prices": {}}, staff)
+    for city, staff in GARAGES:
+        home = d["Cities"][city + first_city]
+        add({"LocationTypeId": 316, "NoBuilding": True, "OffMap": True, "X": home["X"], "Y": home["Y"], "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}, staff)
+
+
 def put_in_the_world(d):
     clear(d)
     assert len(d["Cells"]["Rows"]) == OLD and len(unfold(d["Cells"]["Rows"][0])) == d["Width"]
@@ -854,6 +880,7 @@ def put_in_the_world(d):
     for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (149, 60, (0, 150)), (33, 30, (0, 150))):
         jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     d["CareerStart"] += [c | {"Career": own(c["Career"]), "Employer": c["Employer"] + first_job} for c in careers]
+    open_real_shops(d, first_city)
     for k in (5, 27, 28):
         d["MarketLocationTypeIds"].append(NUMBER[k])
         d["Recipes"][str(NUMBER[k])] = d["Recipes"]["5"]

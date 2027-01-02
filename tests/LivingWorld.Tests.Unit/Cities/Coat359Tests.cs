@@ -148,6 +148,7 @@ public class Coat359Tests
             var (world, rafael) = (run.World, run.Rafael);
             var rules = Wardrobe.Rules(world)!;
             SetCoat(world, rafael, GarmentPlace.Worn, 1.2);
+            rafael.SetWardrobe(rafael.Wardrobe! with { Items = [.. rafael.Wardrobe!.Items.Select(g => g with { Parts = null })] }); // só a sujeira: o estilo da roupa na entrevista (#1534) se mede no FashionTests
             double factor = Wardrobe.InterviewFactor(world, rafael, world.CurrentDate.TotalMilliseconds);
             Assert.Equal(outer ? 1 : 1 - rules.Effects.DirtyInterview, factor, 6);
         }

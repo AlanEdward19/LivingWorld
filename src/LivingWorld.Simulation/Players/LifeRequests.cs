@@ -75,6 +75,7 @@ internal static class LifeRequests
         Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
         Railways.RailTrips.ForSelf(world, npc, uses); // #1505
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
+        Transit.TransitRides.ForSelf(world, npc, uses); // #1367
         if (LifeOffers.OpenOf(world, npc, LifeOfferActs.Racket) is not null) Add(ReportRacket, "Denunciar à guarda quem cobra proteção"); // #1504
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
@@ -149,6 +150,7 @@ internal static class LifeRequests
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
         if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
+        if (head == Transit.TransitRides.Verb) return Transit.TransitRides.Board(world, ctx, npc, arg); // #1367
         if (head == Railways.RailTrips.Verb) return Railways.RailTrips.Board(world, ctx, npc, arg); // #1505
         switch (head)
         {

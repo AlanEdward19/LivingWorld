@@ -175,7 +175,7 @@ public class Wardrobe316Tests
         {
             var state = rafael.Wardrobe!;
             var worn = state.WornGarment!;
-            var items = state.Items.Select(g => g.Id == worn.Id ? g with { WornMs = (long)(hours * WorldMillis.PerHour), Condition = condition } : g).ToList();
+            var items = state.Items.Select(g => g.Id == worn.Id ? g with { WornMs = (long)(hours * WorldMillis.PerHour), Condition = condition, Parts = null } : g).ToList(); // só a sujeira e o desgaste: o estilo (#1534) se mede no FashionTests
             rafael.SetWardrobe(state with { Items = items, WornSinceMs = now });
             Wardrobe.Sweat(world, rafael, now);
         }

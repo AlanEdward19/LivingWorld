@@ -65,7 +65,9 @@
       {"Id": 40, "Name": "Madeira"},
       {"Id": 60, "Name": "Remédio"},
       {"Id": 61, "Name": "Peça de reposição"},
-      {"Id": 62, "Name": "Lâmpada"}
+      {"Id": 62, "Name": "Lâmpada"},
+      {"Id": 120, "Name": "Bebida"},
+      {"Id": 121, "Name": "Petisco"}
     ],
     "LocationType": [
       {"Id": 5, "Name": "Mercado do Varal"},
@@ -76,9 +78,12 @@
       {"Id": 7, "Name": "Feira da Ladeira"},
       {"Id": 8, "Name": "Lanchonete do Beiral"},
       {"Id": 9, "Name": "Peixaria da Orla"},
-      {"Id": 30, "Name": "Quartel da Ladeira"}
+      {"Id": 30, "Name": "Quartel da Ladeira"},
+      {"Id": 310, "Name": "Roupas da Ladeira"},
+      {"Id": 312, "Name": "Brechó Segunda Volta"},
+      {"Id": 315, "Name": "Bar da Laje"}, {"Id": 316, "Name": "Garagem de ônibus"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Ladeira"}]
+    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Ladeira"}, {"Id": 310, "Name": "Roupas da Ladeira"}, {"Id": 312, "Name": "Brechó Segunda Volta"}, {"Id": 315, "Name": "Bar da Laje"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1692,7 +1697,11 @@
     {"LocationTypeId": 7, "NoBuilding": true, "X": 28, "Y": 41, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 23, "Y": 33, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 23, "Y": 43, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
-    {"LocationTypeId": 30, "X": 24, "Y": 56, "Orientation": 180, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 30, "X": 24, "Y": 56, "Orientation": 180, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 310, "X": 39, "Y": 9, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 312, "X": 50, "Y": 46, "Orientation": 0, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 315, "X": 18, "Y": 14, "Orientation": 0, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 316, "NoBuilding": true, "OffMap": true, "X": 28, "Y": 41, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1732,16 +1741,16 @@
     {"Member": "Bárbara", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Josué", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Caio", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Ofélia", "Career": "caixa", "Level": 0, "Employer": 0},
+    {"Member": "Ofélia", "Career": "moda", "Level": 0, "Employer": 9},
     {"Member": "Anita", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Urbano", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Eliane", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Graça", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Graça", "Career": "onibus", "Level": 0, "Employer": 12},
     {"Member": "Tadeu", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Marina", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Felipe", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Joice", "Career": "vendas", "Level": 0, "Employer": 3},
-    {"Member": "Gonçalo", "Career": "escritorio", "Level": 0, "Employer": 1}
+    {"Member": "Gonçalo", "Career": "onibus-tarde", "Level": 0, "Employer": 12}
   ],
   "Cities": [{"Name": "Altos do Varal", "X": 28, "Y": 38, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
   "AbsorptionRingCells": 10,
@@ -1782,7 +1791,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion", "nightlife", "transit"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

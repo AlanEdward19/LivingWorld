@@ -199,13 +199,7 @@ internal static class Doors
         if (start is null || goal is null || ReferenceEquals(start, goal)) return [];
         var list = rooms.Floors[floor].Rooms;
         int key = floor * 65536 + IndexOf(list, start) * 256 + IndexOf(list, goal);
-        lock (rooms.DoorPaths)
-        {
-            if (rooms.DoorPaths.TryGetValue(key, out var cached)) return cached;
-            var found = Search(rooms, floor, start, goal);
-            rooms.DoorPaths[key] = found;
-            return found;
-        }
+        return rooms.DoorPaths.TryGetValue(key, out var cached) ? cached : rooms.DoorPaths[key] = Search(rooms, floor, start, goal);
     }
 
     private static int IndexOf(IReadOnlyList<Room> rooms, Room room)

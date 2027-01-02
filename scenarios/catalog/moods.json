@@ -45,6 +45,7 @@
    { "id": "shabby-clothes", "name": "Roupa surrada", "emotion": "sad", "weight": -1, "trigger": { "kind": "state", "clothes": "condition", "below": 25 } },
    { "id": "new-clothes", "name": "Roupa nova", "emotion": "happy", "weight": 1, "trigger": { "kind": "state", "clothes": "condition", "above": 95 } },
    { "id": "chilly", "name": "Com frio", "emotion": "tense", "weight": -1, "trigger": { "kind": "state", "clothes": "chill", "above": 2 } },
+   { "id": "sweltering", "name": "Com calor nessa roupa", "emotion": "tense", "weight": -1, "trigger": { "kind": "state", "clothes": "heat", "above": 2 } },
    { "id": "relieved", "name": "Aliviado", "nameFemale": "Aliviada", "emotion": "happy", "weight": 1, "durationMin": 90, "trigger": { "kind": "use", "use": "toilet" } },
    { "id": "desperate", "name": "Apertado", "nameFemale": "Apertada", "emotion": "tense", "weight": -2, "trigger": { "kind": "state", "need": "bladder", "below": 20 } },
    { "id": "rested", "name": "Bem descansado", "nameFemale": "Bem descansada", "emotion": "happy", "weight": 2, "durationMin": 240, "trigger": { "kind": "action", "action": "Sleep" }, "effects": { "useRate": 1.15 } },

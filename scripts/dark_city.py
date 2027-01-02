@@ -10,6 +10,7 @@ import random
 import sys
 
 import dark_people as people
+import dark_shops as shops
 import twin_cities as twin
 from twin_cities import BASE, OLD, ROOT, fold, span, unfold
 
@@ -636,12 +637,14 @@ def put_in_the_world(d):
     d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
     d["Presentation"]["highways"] += highways
+    shops.put_in_the_world(d, first_city, KINDS, SLUGS)
 
 
 def main():
     before = BASE.read_text(encoding="utf-8")
     world = json.loads(before)
     clear(world)
+    shops.clear(world)
     twin.put_in_the_world(world)
     put_in_the_world(world)
     done = twin.write(before, world)

@@ -158,9 +158,9 @@ public static class ObservableProjector
         var outer = state.OverGarment is { } over ? LayerOf(rules, state, over, world.CurrentDate.TotalMilliseconds, previous?.Outer) : null; // #361: o agasalho por cima, nos mesmos degraus
         int dirt = OutfitStepOf(Math.Min(999, LivingWorld.Simulation.Objects.Wardrobe.Dirt(rules, state, worn, world.CurrentDate.TotalMilliseconds) * 100));
         int condition = OutfitStepOf(worn.Condition);
-        if (previous is not null && previous.Kind == worn.Kind && previous.Dirt == dirt && previous.Condition == condition && ReferenceEquals(previous.Outer, outer)) return previous;
+        if (previous is not null && previous.Kind == worn.Kind && previous.Dirt == dirt && previous.Condition == condition && ReferenceEquals(previous.Outer, outer) && SameParts(rules, worn, previous.Parts)) return previous;
         var kind = rules.Find(worn.Kind);
-        return new LivingWorld.Simulation.Objects.OutfitView(worn.Kind, kind?.Name ?? worn.Kind, kind?.Color, dirt, condition, outer);
+        return new LivingWorld.Simulation.Objects.OutfitView(worn.Kind, kind?.Name ?? worn.Kind, kind?.Color, dirt, condition, outer, LivingWorld.Simulation.Objects.Fashion.View(rules.Fashion, worn));
     }
 
     /// <summary>#361: a peça de cima em degraus, reaproveitando a anterior quando nada mudou.</summary>
@@ -168,9 +168,19 @@ public static class ObservableProjector
     {
         int dirt = OutfitStepOf(Math.Min(999, LivingWorld.Simulation.Objects.Wardrobe.Dirt(rules, state, g, nowMs) * 100));
         int condition = OutfitStepOf(g.Condition);
-        if (previous is not null && previous.Kind == g.Kind && previous.Dirt == dirt && previous.Condition == condition) return previous;
+        if (previous is not null && previous.Kind == g.Kind && previous.Dirt == dirt && previous.Condition == condition && SameParts(rules, g, previous.Parts)) return previous;
         var kind = rules.Find(g.Kind);
-        return new LivingWorld.Simulation.Objects.OutfitView(g.Kind, kind?.Name ?? g.Kind, kind?.Color, dirt, condition);
+        return new LivingWorld.Simulation.Objects.OutfitView(g.Kind, kind?.Name ?? g.Kind, kind?.Color, dirt, condition, Parts: LivingWorld.Simulation.Objects.Fashion.View(rules.Fashion, g));
+    }
+
+    /// <summary>#1534: as peças são as mesmas da última leitura? Sem alocar: a mesma roupa no corpo não refaz o registro.</summary>
+    private static bool SameParts(LivingWorld.Domain.Objects.ClothesRules rules, LivingWorld.Domain.Objects.Garment g, IReadOnlyList<LivingWorld.Simulation.Objects.PartView>? seen)
+    {
+        if (rules.Fashion is not { } fashion || g.Parts is not { Count: > 0 } parts) return seen is null;
+        if (seen is null || seen.Count != parts.Count) return false;
+        for (int i = 0; i < parts.Count; i++)
+            if (seen[i].Color != parts[i].Color || seen[i].Print != parts[i].Print || fashion.Find(parts[i].Piece) is not { } piece || seen[i].Name != piece.Name) return false;
+        return true;
     }
 
     private const int OutfitStep = 10;
@@ -411,7 +421,7 @@ public static class ObservableProjector
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits)
-                { BurntPm = burnt, Use = use, Fabric = fabric, Look = look };
+                { BurntPm = burnt, Neighborhood = building.Position is { } lot ? world.Neighborhoods?.At(lot)?.Name : null, Use = use, Fabric = fabric, Look = look };
         }
 
         return result;

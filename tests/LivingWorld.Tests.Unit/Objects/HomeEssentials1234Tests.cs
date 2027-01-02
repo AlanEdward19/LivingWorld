@@ -42,6 +42,29 @@ public class HomeEssentials1234Tests
         Assert.True(traded, "sem a regra, alguma casa desta semente fica sem a pia");
     }
 
+    /// <summary>#1534: um objeto novo no catálogo (um invento) não muda a arrumação de quem não o tem, e a medida de uma peça que a casa tem a refaz: o mesmo que planejar do zero.</summary>
+    [Fact]
+    public void A_piece_the_house_does_not_have_keeps_its_plan_and_a_changed_one_redoes_it()
+    {
+        var catalog = World().ObjectCatalog!;
+        var bigger = catalog.Objects.Select(o => o.Id == "sink" ? o with { Footprint = [3, 1] } : o).ToList();
+        var invented = catalog with { Objects = [.. catalog.Objects, catalog.Find("sink")! with { Id = "pia-nova" }] };
+        bool moved = false;
+        foreach (var house in World().Buildings.Where(b => b.BuildingTypeId == -1))
+        {
+            var first = HomeFurniture.Of(house, catalog);
+            Assert.Equal(first, HomeFurniture.Of(house, invented));
+            var redone = HomeFurniture.Of(house, catalog with { Objects = bigger });
+            var fresh = World().Buildings.First(b => b.Id == house.Id);
+            Assert.Equal(HomeFurniture.Of(fresh, catalog with { Objects = bigger }), redone);
+            moved |= !first.SequenceEqual(redone);
+        }
+
+        Assert.True(moved, "a pia de três células tinha de mudar alguma casa");
+
+        static LivingWorld.Simulation.Core.WorldState World() => ScenarioLoaderV2.LoadWorld(SandboxFixtures.Parse().ToJsonString()).Value.World;
+    }
+
     /// <summary>A troca em si, com uma planta de mentira de dois lugares: a mesa cede ao vaso; e o cômodo de reserva, quando há, evita a troca.</summary>
     [Fact]
     public void Something_nobody_needs_gives_way_and_a_spare_room_avoids_the_trade()
@@ -50,19 +73,19 @@ public class HomeEssentials1234Tests
         string[] ids = ["table", "shower", "toilet"];
         FurnitureSpot?[] now = [At(0), At(1), null];
 
-        var traded = HomeEssentials.Yield(catalog, ids, now, null, (order, _, _) => [At(0), At(1), null]);
+        var traded = HomeEssentials.Yield(catalog, ids, now, null, (order, _, _, _) => [At(0), At(1), null]);
         Assert.Null(traded[0]);
         Assert.NotNull(traded[1]);
         Assert.NotNull(traded[2]);
 
         string[] withSink = ["table", "shower", "sink"];
-        var moved = HomeEssentials.Yield(catalog, withSink, now, null, (order, _, rooms) => [At(0), At(1), rooms is null ? null : At(2)]);
+        var moved = HomeEssentials.Yield(catalog, withSink, now, null, (order, _, rooms, _) => [At(0), At(1), rooms is null ? null : At(2)]);
         Assert.DoesNotContain(null, moved);
         Assert.Equal(now[..2], moved.Take(2));
 
         // o vaso que não cabe de jeito nenhum não impede a pia de tentar
         string[] both = ["table", "toilet", "sink"];
-        var half = HomeEssentials.Yield(catalog, both, [At(0), null, null], null, (order, _, rooms) => [.. order.Select((id, i) => id == "toilet" || id == "sink" && rooms is null ? null : At(i))]);
+        var half = HomeEssentials.Yield(catalog, both, [At(0), null, null], null, (order, _, rooms, _) => [.. order.Select((id, i) => id == "toilet" || id == "sink" && rooms is null ? null : At(i))]);
         Assert.Null(half[1]);
         Assert.NotNull(half[2]);
 

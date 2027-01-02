@@ -149,7 +149,7 @@ public sealed class ScopeProjectionFrame
         && cell.Y >= bounds.Origin.Y - reach && cell.Y < bounds.Origin.Y + bounds.Height + reach;
 
     /// <summary>#263: quem está no turno de trabalho (fora do mapa) não é desenhado; #788: na barraca da feira, sim; #296: a pé até o carro ou ao volante na rota, também.</summary>
-    private bool InSight(Npc npc) => npc.IsAlive && (World.Careers is null || !LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc));
+    private bool InSight(Npc npc) => npc.IsAlive && (World.Careers is null || !LivingWorld.Simulation.Objects.FairGround.OutOfSight(World, npc) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc) || LivingWorld.Simulation.Transit.TransitRides.OnMap(World, npc));
 
     private ScopedNpc ScopedOf(Npc npc)
     {
@@ -158,7 +158,7 @@ public sealed class ScopeProjectionFrame
         var bounds = BoundsOf(npc.City);
         // #468: quem está numa barraca da feira está no largo, ainda que o motor o tenha posto na saída do mapa, além do limite da cidade
         bool insideCity = bounds is { } known && (NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City
-            || LivingWorld.Simulation.Objects.FairGround.StallOf(World, npc) is not null || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc)); // #1418: ao volante, até a borda do mapa
+            || LivingWorld.Simulation.Objects.FairGround.StallOf(World, npc) is not null || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc) || LivingWorld.Simulation.Transit.TransitRides.OnMap(World, npc)); // #1418: ao volante, até a borda do mapa
         return new ScopedNpc(npc, relocation, bounds is not null, insideCity);
     }
 

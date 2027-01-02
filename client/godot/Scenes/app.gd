@@ -1524,6 +1524,33 @@ func open_creator() -> void:
 	await creator.open()
 
 
+var fashion_panel ## #1534: a loja de roupas e o guarda-roupa; nasce na primeira vez que se abre
+
+
+func open_fashion(offer: Dictionary) -> void:
+	if fashion_panel == null:
+		fashion_panel = load("res://Scenes/fashion_panel.gd").new()
+		wide_ui.add_child(fashion_panel)
+		router.floating[fashion_panel] = true
+		fashion_panel.closed.connect(func(): router.closed(fashion_panel))
+		fashion_panel.wanted.connect(_on_fashion_wanted)
+		modal.watch(fashion_panel)
+	router.opened(fashion_panel)
+	fashion_panel.open(offer, player_actor())
+
+
+func _on_fashion_wanted(id: int, verb: String) -> void:
+	var done: Dictionary = await player_hud.fashion_act(id, verb)
+	if done.is_empty() or not fashion_panel.is_open:
+		return
+	if done.offer.is_empty() or verb.begins_with("wear:") and done.ok: # vai ao guarda-roupa se trocar: o corpo precisa da tela
+		fashion_panel.close()
+		toasts.push(done.note)
+		return
+	fashion_panel.fill(done.offer)
+	fashion_panel.say(done.note, not done.ok)
+
+
 var power_gift ## #1368: a janela de dar e tirar poder; nasce na primeira vez que se abre
 
 

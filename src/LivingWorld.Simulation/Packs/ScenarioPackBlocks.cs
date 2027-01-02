@@ -75,6 +75,8 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
+        .. Group(WorldRulesScenarioLoader.LoadNeighborhoods, "Neighborhoods"), // #1367
+        .. Group(WorldRulesScenarioLoader.LoadTransit, "Transit"), // #1367: linha de ônibus nova soma por Id
         .. Group(Organizations.OrganizationScenarioBlock.Read, Organizations.OrganizationScenarioBlock.BlockName), // #1504: tipo de grupo novo soma por Id; grupo já formado entra no fim
         .. Group(WorldRulesScenarioLoader.LoadPress, "Press"), // #1566: jornal novo soma por Id
         .. Group(WorldRulesScenarioLoader.LoadRailways, "Railways"), // #1505: linha de trem nova soma por Id

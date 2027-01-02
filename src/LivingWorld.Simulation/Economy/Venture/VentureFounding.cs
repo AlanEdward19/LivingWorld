@@ -197,7 +197,7 @@ internal static class VentureFounding
         if (capital.Partners.Count > 0) JoinPartners(world, shop, capital, needed);
         shop.SetClosed(false);
         shop.SetPayrollFailed(false);
-        foreach (var (resource, price) in plan.Prices.OrderBy(p => p.Key.Id)) shop.SetPrice(resource, price);
+        foreach (var (resource, price) in plan.Prices.OrderBy(p => p.Key.Id)) shop.SetPrice(resource, world.LocalPrice(shop.Location, price));
         if (owner.Employer != shop.Id) Employ(world, ctx, shop, trade, owner);
         Pledge(world, ctx, capital, shop);
         string origin = OriginOf(capital, inherited);
@@ -252,7 +252,7 @@ internal static class VentureFounding
         shop.CreditTreasury(new Money(workingCapital));
         shop.SetClosed(false);
         shop.SetPayrollFailed(false);
-        foreach (var (resource, p) in plan.Prices.OrderBy(x => x.Key.Id)) shop.SetPrice(resource, p);
+        foreach (var (resource, p) in plan.Prices.OrderBy(x => x.Key.Id)) shop.SetPrice(resource, world.LocalPrice(shop.Location, p));
         Employ(world, ctx, shop, trade, founder);
         Pledge(world, ctx, capital, shop);
         string partners = capital.Partners.Count == 0 ? "-" : string.Join(',', capital.Partners.Select(p => $"{p.Npc.Id.Value}:{p.Amount}"));

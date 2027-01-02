@@ -1,0 +1,39 @@
+{
+  "_comment": "#1367/#1541: o ônibus da cidade: a linha, a garagem (tipo de lugar 316, fora do mapa), os motoristas da manhã e da tarde e o passeio ao centro. O mapa só precisa de um Workplace do tipo 316 com NoBuilding e OffMap; trajeto e paradas saem das ruas dele. docs/domain/transit.md",
+  "Transit": {
+    "WalkCells": 90,
+    "PatienceMin": 8,
+    "EarlyMin": 2,
+    "WaitMin": 25,
+    "ParkPrice": 15,
+    "TimeWorth": 0.5,
+    "MinAge": 12,
+    "Lines": [
+      {"Id": "centro", "Name": "Ônibus 12", "Toward": "Centro", "EmployerType": 316, "Vehicle": "bus", "Color": "d9822b", "Price": 4, "FromHour": 6, "FromMin": 5, "EveryMin": 60, "ToHour": 21, "RideMin": 12, "AwayMin": 30,
+       "StopEveryCells": 24, "ReachCells": 160, "DwellSec": 15, "Breakdown": 0.01, "Crowd": 0.3, "Rush": 0.6, "RushHours": [7, 8, 17, 18], "FareShare": 0.3}
+    ]
+  },
+  "Careers": {
+    "fragment": true,
+    "careers": [
+      {"id": "onibus", "name": "Ônibus (manhã)", "employerType": 316, "commuteMin": 15, "posts": 1, "skillId": 17, "skillName": "Direção", "awayMood": {"fun": 0.3, "social": 0.5}, "search": {"baseChance": 0.6, "perSkill": 0.01},
+       "performance": {"needs": {"sleep": 2.0, "hunger": 1.0, "hygiene": 0.5, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
+       "levels": [
+         {"id": "motorista", "like": "plainShift", "title": "Motorista de ônibus", "wagePerHour": 11, "startHour": 6, "hours": 8, "days": [1, 2, 3, 4, 5], "promoteAt": 101, "promoteAfter": 5, "demoteBelow": 30, "demoteAfter": 4}]},
+      {"id": "onibus-tarde", "name": "Ônibus (tarde)", "employerType": 316, "commuteMin": 15, "posts": 1, "skillId": 17, "skillName": "Direção", "awayMood": {"fun": 0.3, "social": 0.5}, "search": {"baseChance": 0.6, "perSkill": 0.01},
+       "performance": {"needs": {"sleep": 2.0, "hunger": 1.0, "hygiene": 0.5, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
+       "levels": [
+         {"id": "motorista-tarde", "like": "plainShift", "title": "Motorista de ônibus (tarde)", "wagePerHour": 12, "startHour": 14, "hours": 8, "days": [2, 3, 4, 5, 6], "promoteAt": 101, "promoteAfter": 5, "demoteBelow": 30, "demoteAfter": 4}]}
+    ],
+    "places": [{"locationType": 316, "name": "Garagem de ônibus", "openHour": 5, "closeHour": 23, "days": [0, 1, 2, 3, 4, 5, 6]}]
+  },
+  "DayPlan": {
+    "fragment": true,
+    "pastimes": {"items": [
+      {"id": "centro-onibus", "kind": "outing", "afterSession": true, "name": "passear no centro de ônibus", "weight": 1, "need": "fun", "perDeficit": 0.15, "oncePerDay": true,
+       "taste": {"traits": {"openness": 4, "extroversion": 3, "conscientiousness": -1}},
+       "when": [{"kind": "need", "id": "sleep", "above": 45}],
+       "outing": {"place": "town", "walkMin": 15, "stayMin": [60, 150], "minAge": 14, "daylight": true, "dry": true, "effects": [{"need": "fun", "perHour": 14}, {"need": "social", "perHour": 6}, {"need": "hunger", "perHour": 3}]}}
+    ]}
+  }
+}

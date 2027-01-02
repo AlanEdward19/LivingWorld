@@ -47,6 +47,7 @@ internal static class PavingDecision
             if (ground.PavingAt(i) == GroundSurface.None || ground.ConditionAt(i) >= rules.RepairBelowPm) continue;
             if (rules.Crossing is not null && BridgeDecision.OnWater(StreetRoutes.StateOf(world), ground, i)) continue; // #184: a ponte tem o conserto dela
             if (!bounds.Contains(ground.CellOf(i))) continue;
+            if (world.Neighborhoods is { } areas && ground.ConditionAt(i) >= rules.RepairBelowPm * areas.UpkeepAt(ground.CellOf(i))) continue; // #1367: no bairro esquecido, o conserto demora
             cells.Add(i);
         }
         if (cells.Count == 0) return;

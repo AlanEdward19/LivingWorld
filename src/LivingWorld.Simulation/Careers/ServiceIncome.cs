@@ -113,7 +113,7 @@ public static class ServiceIncome
         return null;
     }
 
-    private static void Transfer(WorldState world, TickContext ctx, City city, Workplace to, long coins)
+    internal static void Transfer(WorldState world, TickContext ctx, City city, Workplace to, long coins)
     {
         if (coins <= 0 || !city.TryDebitTreasury(new Money(coins)).IsSuccess) return;
         to.CreditTreasury(new Money(coins));

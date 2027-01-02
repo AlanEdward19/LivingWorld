@@ -663,8 +663,15 @@ public sealed partial class CareerLedger
 
     public CareerJob? JobOf(long npc)
     {
-        foreach (var job in Jobs)
+        int low = 0, high = Jobs.Count - 1; // em ordem de pessoa (AddJob): procura-se pelo meio
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            var job = Jobs[middle];
             if (job.Npc == npc) return job;
+            if (job.Npc < npc) low = middle + 1; else high = middle - 1;
+        }
+
         return null;
     }
 
@@ -706,8 +713,15 @@ public sealed partial class CareerLedger
 
     public JobSearched? SearchOf(long npc)
     {
-        foreach (var s in Searches)
-            if (s.Npc == npc) return s;
+        int low = 0, high = Searches.Count - 1; // em ordem de pessoa (AddSearch)
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            var search = Searches[middle];
+            if (search.Npc == npc) return search;
+            if (search.Npc < npc) low = middle + 1; else high = middle - 1;
+        }
+
         return null;
     }
 

@@ -6,16 +6,30 @@ Duas cidades grandes de hoje abrem no menu já com gente morando e trabalhando: 
 ## O que há em cada uma
 
 - Mais de 150 moradores com nome, cara, idade, família e jeito próprios, em 62 famílias: casal, mãe sozinha, avó com filho, irmãos, gente só.
-- Moradia de quatro tipos: prédios de três andares pela cidade, a **área rica** (o prédio caro e uma casa grande vaga), o **subúrbio** (casas
-  vagas) e a **periferia** (cortiços e uma casa vaga). O aluguel ocupado vai de 120 a 720 por período; a casa vaga mais cara pede 900. Os melhores
-  cargos do começo ficam mais com quem mora bem. As casas próprias são iguais e o motor escolhe o lote delas: não formam bairro.
+- Quatro bairros no mapa. No **centro**, prédios de três andares. A leste, a **área rica** (casas de dois andares em terreno largo e o prédio caro)
+  e o **bairro médio** (casas térreas, quatro por quadra). Perto da beira, a **periferia**: cortiços e casas apertadas. São 28 casas próprias com
+  lote escrito no mapa (`AuthoredHouseholds[].Home`), e sobra lote na cidade velha. O aluguel ocupado vai de 120 a 720 por período; a casa vaga
+  mais cara pede 900. Os melhores cargos do começo ficam mais com quem mora bem.
+- A cidade não cuida igual de todos: veja **Bairros** abaixo.
 - Os crimes contra a pessoa vêm ligados, como nos outros mundos. A violência sexual (`SexualViolence`) e o sequestro de quem quer alguém que não o
   quer (`Kidnapping.PossessionMinVictimAgeYears`) são só entre maiores de 18 anos. Nada é descrito: o motor guarda só o fato e as consequências.
 - Cada pessoa tem a sua cama, e só o casal divide a dele, também no prédio com várias famílias (`FamilyBeds`).
-- Dois mercados, supermercado, lanchonete, restaurante, feira, dois escritórios, escola, hospital, delegacia, loja de móveis e salão de beleza,
+- Dois mercados, supermercado, lanchonete, restaurante, feira, dois escritórios, escola, hospital, delegacia, loja de móveis, salão de beleza, cinco lojas de roupa ([moda](fashion.md)) e um bar,
   todos com prédio, mobília, vagas e gente na folha, menos a feira, que é só a banca na praça.
+- Uma linha de ônibus que atravessa a cidade e leva ao centro, fora do mapa, onde alguns moradores trabalham ([ônibus](transit.md)).
 - Parque, lago ou mar, ruas calçadas, moradia vaga para alugar pelo celular ([celular e aluguel](phone-and-renting.md)).
 - Crime, furto, incêndio, doença, casamento, separação e nascimento ligados.
+
+## Bairros (`Neighborhoods`, vale em qualquer mundo ou pacote)
+
+`{ "Areas": [{ "Name", "X", "Y", "Width", "Depth", "Patrol"?, "Prices"?, "Upkeep"? }] }`. Onde dois se cruzam vale o primeiro; o bairro que não cabe
+num retângulo repete o nome. Sem o bloco, nada muda. A ficha do prédio diz o bairro dele.
+
+| Campo | O que faz | Rico | Médio | Pobre |
+|---|---|---|---|---|
+| `Patrol` (0 a 1) | de cada dez paradas da ronda, quantas acontecem ali; com menos ronda, o medo de ser pego cai e o furto tenta mais | 1 | 0,7 | 0,3 |
+| `Prices` (0,25 a 4) | o preço no mercado, no bar, no restaurante e na loja de roupa dali | 1,3 | 1 | 0,9 |
+| `Upkeep` (0 a 1) | quanto a rua se gasta até a cidade consertar | 1 | 0,9 | 0,5 |
 
 ## Peças novas de dado (valem em qualquer mundo ou pacote)
 
@@ -41,4 +55,4 @@ A moeda só muda de dono. O caixa da cidade paga a escola, a polícia, a parte p
 
 ## O que falta
 
-Transporte público, bairros de casas próprias no mapa, bar e lojas de roupa; preço e crime por bairro como regra própria (hoje a diferença sai do aluguel, do cargo e da casa).
+A loja de móveis cobra o mesmo em qualquer bairro. A escola, o hospital e o ônibus atendem todos por igual.

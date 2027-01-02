@@ -369,10 +369,15 @@ public class CarsInTheWay1418Tests
         long now = Now(world), walk = 40 * Minute;
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => HomeLife.HomeOf(world, n) is not null && DailyCar.GoMs(world, n, walk, 0, 30, now) is not null);
         var home = HomeLife.HomeOf(world, npc)!;
-        var other = world.FindBuilding(new(DailyCar.InCity(world, city.Id).First(c => c.Home != home.Id.Value).Home))!;
-        var park = HomeFreight.FrontOf(world, other)!.Value.Park;
-        (other.Edit ??= new HomeEdit()).Car = new CarSpot(park.X + 3, park.Y + 3);
-        world.CarsStray = null;
+        foreach (var other in DailyCar.InCity(world, city.Id).Where(c => c.Home != home.Id.Value).Select(c => world.FindBuilding(new(c.Home))!)) // o primeiro com chão a três células da vaga
+        {
+            var park = HomeFreight.FrontOf(world, other)!.Value.Park;
+            (other.Edit ??= new HomeEdit()).Car = new CarSpot(park.X + 3, park.Y + 3);
+            world.CarsStray = null;
+            if (CarWalk.AnyStray(world)) break;
+            other.Edit.Car = null;
+        }
+
         Assert.True(CarWalk.AnyStray(world), "nenhum carro ficou largado: nada foi medido");
 
         var first = DailyCar.GoMs(world, npc, walk, 0, 30, now);

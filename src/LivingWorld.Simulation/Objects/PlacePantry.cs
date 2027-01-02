@@ -27,11 +27,11 @@ internal static class PlacePantry
     {
         if (node is null) return Result<PlaceUse?>.Ok(null);
         if (node is not JsonObject block) return Fail("precisa ser um objeto");
-        if (block.Select(f => f.Key).FirstOrDefault(k => k is not ("keep" or "price" or "below")) is { } odd) return Fail($"{odd}: campo desconhecido");
-        if (!Whole("keep", 10_000, out int keep) || !Whole("price", 1_000_000, out int price) || !Whole("below", 100, out int below)) return Fail("keep, price e below são inteiros (até 10000, 1000000 e 100)");
-        if (!spends && (keep > 0 || price > 0 || below > 0)) return Fail("keep, price e below só valem num uso com consumes (o que o lugar serve)");
+        if (block.Select(f => f.Key).FirstOrDefault(k => k is not ("keep" or "price" or "below" or "minAge")) is { } odd) return Fail($"{odd}: campo desconhecido");
+        if (!Whole("keep", 10_000, out int keep) || !Whole("price", 1_000_000, out int price) || !Whole("below", 100, out int below) || !Whole("minAge", 120, out int age)) return Fail("keep, price, below e minAge são inteiros (até 10000, 1000000, 100 e 120)");
+        if (!spends && (keep > 0 || below > 0)) return Fail("keep e below só valem num uso com consumes (o que o lugar serve)");
         if (spends && other) return Fail("o lugar serve um uso com tempo próprio, sem produces, action nem remedy");
-        return Result<PlaceUse?>.Ok(new PlaceUse(keep, price, below));
+        return Result<PlaceUse?>.Ok(new PlaceUse(keep, price, below, age));
 
         Result<PlaceUse?> Fail(string why) => Result<PlaceUse?>.Fail($"{path}.place: {why}");
         bool Whole(string field, int most, out int value)
@@ -42,7 +42,7 @@ internal static class PlacePantry
     }
 
     private static HashSet<string> Pieces(ObjectCatalog catalog, bool served) => served
-        ? Serving.GetValue(catalog, static c => [.. c.Objects.Where(o => o.Uses?.Any(u => u is { Place: not null, Consumes.Count: > 0 }) == true).Select(o => o.Id)])
+        ? Serving.GetValue(catalog, static c => [.. c.Objects.Where(o => o.Uses?.Any(u => Serves(u)) == true).Select(o => o.Id)])
         : Shared.GetValue(catalog, static c => [.. c.Objects.Where(o => o.Uses?.Any(u => u.Place is not null) == true).Select(o => o.Id)]);
 
     // --- quem usa ---
@@ -53,7 +53,10 @@ internal static class PlacePantry
 
     /// <summary>O lugar que paga este uso com o próprio estoque; nulo se ele é de despensa de casa (ou não gasta nada).</summary>
     internal static Workplace? Of(WorldState world, Building? building, ObjectUseDef use) =>
-        use is { Place: not null, Consumes.Count: > 0 } && building is not null && world.EconomyRules.Enabled ? Shop(world, building) : null;
+        Serves(use) && building is not null && world.EconomyRules.Enabled ? Shop(world, building) : null;
+
+    /// <summary>O lugar entrega alguma coisa dele: o que sai do estoque, ou o que só se paga (#1281: a mesa de sinuca).</summary>
+    private static bool Serves(ObjectUseDef use) => use.Place is not null && (use.Consumes is { Count: > 0 } || use.Place.Price > 0);
 
     private static Workplace? Shop(WorldState world, Building building)
     {
@@ -62,23 +65,67 @@ internal static class PlacePantry
         return null;
     }
 
+    /// <summary>O que o lugar cobra por este uso: o preço do dado, no bairro dele (#1367).</summary>
+    private static long PriceIn(WorldState world, Workplace shop, ObjectUseDef use) => world.LocalPrice(shop.Location, use.Place!.Price);
+
     internal static string Label(WorldState world, Building building, ObjectUseDef use) =>
-        use.Place is { Price: > 0 and var price } && Of(world, building, use) is not null ? $"{use.Name} ({price} {(price == 1 ? "moeda" : "moedas")})" : use.Name;
+        use.Place is { Price: > 0 } && Of(world, building, use) is { } shop && PriceIn(world, shop, use) is var price ? $"{use.Name} ({price} {(price == 1 ? "moeda" : "moedas")})" : use.Name;
 
     /// <summary>Por que o lugar não serve agora; nulo se serve.</summary>
     internal static string? Shortage(WorldState world, Npc npc, ObjectUseDef use, Workplace shop)
     {
         if (shop.Closed) return "o lugar está fechado";
-        foreach (var c in use.Consumes!)
+        if (!OpenAt(world, shop, world.CurrentDate.TotalMilliseconds)) return "o lugar está fechado a esta hora"; // #1281
+        if (!Attended(world, shop)) return "não há ninguém para atender agora";
+        if (npc.AgeYears(world.CurrentDate) < use.Place!.MinAge) return $"só servimos a partir dos {use.Place.MinAge} anos";
+        foreach (var c in use.Consumes ?? [])
             if (shop.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity) return "acabou o que servir aqui; amanhã chega mais";
-        return npc.Wallet.Amount < use.Place!.Price ? $"faltam moedas (são {use.Place.Price})" : null;
+        return npc.Wallet.Amount < PriceIn(world, shop, use) ? $"faltam moedas (são {PriceIn(world, shop, use)})" : null;
     }
+
+    /// <summary>#1281: o lugar atende nessa hora (o horário é o de <c>Careers.places</c>; sem ele, sempre).</summary>
+    internal static bool OpenAt(WorldState world, Workplace shop, long ms) =>
+        Careers.CareerWork.CatalogOf(world) is not { } careers || Careers.CareerWork.PlaceIsOpen(world, careers, shop.LocationType.Id, ms) && (careers.PlaceOf(shop.LocationType.Id) is not { Staffed: true } || OnRota(world, shop, ms));
+
+    /// <summary>Na escala do lugar há quem trabalhe nessa hora?</summary>
+    private static bool OnRota(WorldState world, Workplace shop, long ms)
+    {
+        long day = Careers.CareerWork.DayOf(world, ms);
+        bool hired = false;
+        foreach (var job in world.Careers?.Jobs ?? [])
+            if (job.Employer == shop.Id.Value)
+            {
+                hired = true;
+                for (long d = day - 1; d <= day; d++)
+                    if (Careers.CareerWork.ShiftOn(world, job, d) is var (start, end) && start <= ms && ms < end) return true;
+            }
+
+        return !hired && OwnerServes(world, shop);
+    }
+
+    /// <summary>Quem está na escala veio mesmo? Só se sabe chegando lá: quem faltou ou ainda não chegou deixa o balcão vazio. Sem empregado nenhum, o dono atende, se o dado diz (<c>ownerServes</c>).</summary>
+    internal static bool Attended(WorldState world, Workplace shop)
+    {
+        if (Careers.CareerWork.CatalogOf(world)?.PlaceOf(shop.LocationType.Id) is not { Staffed: true }) return true;
+        long now = world.CurrentDate.TotalMilliseconds;
+        bool hired = false;
+        foreach (var job in world.Careers?.Jobs ?? [])
+            if (job.Employer == shop.Id.Value)
+            {
+                hired = true;
+                if (job.ArriveMs > 0 && job.ArriveMs <= now && now < job.WorkEndMs) return true;
+            }
+
+        return !hired && OwnerServes(world, shop);
+    }
+
+    private static bool OwnerServes(WorldState world, Workplace shop) => Careers.CareerWork.CatalogOf(world)?.PlaceOf(shop.LocationType.Id) is { OwnerServes: true };
 
     /// <summary>Serve: o estoque baixa e quem usou paga.</summary>
     internal static void Serve(WorldState world, Npc npc, ObjectUseDef use, Workplace shop)
     {
-        if (use.Place!.Price > 0 && npc.TryDebitWallet(new Money(use.Place.Price)).IsSuccess) shop.CreditTreasury(new Money(use.Place.Price));
-        foreach (var c in use.Consumes!)
+        if (PriceIn(world, shop, use) is > 0 and var price && npc.TryDebitWallet(new Money(price)).IsSuccess) shop.CreditTreasury(new Money(price));
+        foreach (var c in use.Consumes ?? [])
         {
             shop.Withdraw(new ResourceType(c.Resource), c.Quantity);
             world.RecordResourceConsumed(new ResourceType(c.Resource), c.Quantity);
@@ -109,8 +156,8 @@ internal static class PlacePantry
         {
             if (furniture[i].Spot is null || !serving.Contains(furniture[i].Id)) continue;
             foreach (var use in catalog.Find(furniture[i].Id)!.Uses!)
-                if (use.Place is { } place && place.Price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
-                    && Worth(world, npc, use, now) - (place.Price > 0 ? 100.0 * place.Price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
+                if (use.Place is not null && PriceIn(world, shop, use) is var price && price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
+                    && Worth(world, npc, use, now) - (price > 0 ? 100.0 * price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
         }
 
         foreach (var (_, piece, use) in choices.OrderByDescending(c => c.Worth).ThenBy(c => c.Piece)) // a peça ocupada, quebrada ou que enjoa: a próxima
@@ -126,7 +173,7 @@ internal static class PlacePantry
         foreach (var piece in HomeFurniture.Of(building, catalog))
             if (serving.Contains(piece.Id))
                 foreach (var use in catalog.Find(piece.Id)!.Uses!)
-                    if (use.Place is { } place && Of(world, building, use) is not null && !(place.Price >= cheapest)) cheapest = place.Price;
+                    if (use.Place is not null && PriceIn(world, shop, use) is var price && Of(world, building, use) is not null && !(price >= cheapest)) cheapest = price;
         return cheapest is not > 0 || cheapest <= Purse(world, npc, now);
     }
 

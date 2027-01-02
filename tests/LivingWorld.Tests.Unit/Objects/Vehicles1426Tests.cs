@@ -194,7 +194,9 @@ public class Vehicles1426Tests
         Assert.Equal((IReadOnlyList<string>)["car"], Haul(world).Fleet);
         Assert.All(Owned(world), Assert.Null);
         string saved = WorldSnapshot.Serialize(world);
-        Assert.DoesNotContain("\"Vehicle\":", saved);
+        var homes = System.Text.Json.Nodes.JsonNode.Parse(saved)!.AsObject();
+        homes.Remove("TransitRules"); // #1367: a linha de ônibus diz o modelo dela na regra do mundo, e não na casa
+        Assert.DoesNotContain("\"Vehicle\":", homes.ToJsonString());
         var opened = WorldSnapshot.Deserialize(saved);
         Assert.Equal(saved, WorldSnapshot.Serialize(opened)); // o jogo salvo com um carro só abre igual
         Assert.Equal((IReadOnlyList<string>)["car"], Haul(opened).Fleet);

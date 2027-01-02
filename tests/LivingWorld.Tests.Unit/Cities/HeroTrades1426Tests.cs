@@ -146,8 +146,10 @@ public sealed class HeroTrades1426Tests
     [Fact]
     public void Whoever_gets_a_haircut_pays_the_barber()
     {
-        var (world, _) = Town("noite-do-berco");
+        var (world, clock) = Town("noite-do-berco");
         var shop = Place(world, Barber);
+        Assert.False(PlacePantry.OpenAt(world, shop, Now(world))); // #1281: às sete da manhã a porta ainda está fechada
+        while (!PlacePantry.OpenAt(world, shop, Now(world))) clock.Tick(world);
         var customer = world.AliveNpcIndex.Alive.First(n => n.Name == "Teodoro");
         customer.CreditWallet(new Money(5000));
         customer.EnterBuilding(shop.Building!.Value, FloorLevel.Ground, new CellCoord(1, 1));

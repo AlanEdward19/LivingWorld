@@ -46,6 +46,10 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
   saída e o Seu Tomás ia e voltava ao largo a cada 10 min; o resto do vaivém é a #495).
 - **Um lugar do tipo `store`** (`venue`, no mapa como o largo; #1371): a taverna, ou o que o cenário tiver. O longe puxa menos; quem não conhece a rua escondida, não tem com que pagar
   ou tem aula logo mais não vai; o último adulto não deixa criança pequena só; lugar queimado não recebe ninguém. Lá, de mãos livres, a pessoa pede o uso que mais lhe falta e cabe no que passa da reserva da casa (`PlacePantry.Order`).
+  **O bar** dos mundos de hoje (#1281, `scenarios/catalog/nightlife.json`) é isso mais três dados: `minAge` na ida (menor de idade não vai) e no uso
+  (`place.minAge`: não é servido), o horário de `Careers.places` (ninguém sai para um lugar que estará fechado, e fechado ele não serve) e o uso que só
+  se paga, sem gastar estoque (a sinuca, a caixa de música). Com vários do mesmo tipo, a pessoa vai ao mais perto.
+  `staffed: true` no lugar: só atende com alguém dele no turno; sem funcionário, ninguém sai para lá nem é servido.
 - **Pela crença**: o peso do largo é multiplicado pelo costume que ela lembra (`SocialOuting.Belief`: o largo que
   achou vazio a essa hora pesa menos); a luz do dia e a chuva são o que ela vê da janela (`daylight`, `dry`).
 - Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.

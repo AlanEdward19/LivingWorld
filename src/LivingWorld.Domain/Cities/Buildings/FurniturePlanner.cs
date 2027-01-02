@@ -23,29 +23,17 @@ public static partial class FurniturePlanner
     /// <summary>#266: como o plano com cômodos, mas cada peça tem a sua pegada (<paramref name="sizes"/>, largura × profundidade em células) e o giro vale para toda ela:
     /// a pegada inteira em piso, sem célula de outra peça nem passagem de porta, sem atravessar aresta de parede, com um lado livre para usar (também depois das peças seguintes),
     /// o fundo na parede quando houver lugar assim (senão em qualquer lugar) e sempre com caminho. Primeiro as peças pedidas, na ordem dada. <paramref name="near"/> (por peça, os
-    /// índices de peças anteriores) faz a peça preferir as células coladas nelas, com a frente voltada para elas (a cadeira junto da mesa, de frente para ela).</summary>
+    /// índices de peças anteriores) faz a peça preferir as células coladas nelas, com a frente voltada para elas (a cadeira junto da mesa, de frente para ela).
+    /// <paramref name="must"/>: as peças sem as quais o plano não serve a quem pede: na primeira que fica sem lugar ele para, e as seguintes ficam sem.</summary>
     public static IReadOnlyList<FurnitureSpot?> Plan(
         BuildingLayout layout, FloorRooms? rooms, int floor, int count, long seed, IReadOnlyList<IReadOnlySet<CellCoord>?>? allowed, IReadOnlyList<(int W, int D)> sizes, IReadOnlyList<IReadOnlyList<int>?>? near = null,
-        IReadOnlyList<string?>? places = null)
+        IReadOnlyList<string?>? places = null, IReadOnlyList<bool>? must = null)
     {
         var spots = new FurnitureSpot?[Math.Max(count, 0)];
         if (count <= 0 || floor < 0 || floor >= layout.FloorLayouts.Count) return spots;
 
-        var materials = layout.FloorLayouts[floor].Cells.ToDictionary(c => c.Cell, c => c.Material);
-        var walkable = materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet();
-        var start = StartOf(materials, floor);
-        if (start is not { } from) return spots;
-
-        var walls = WallsOf(layout.FloorLayouts[floor], rooms);
-        var entry = EntryOf(materials, from, floor);
-        var doorways = DoorwaysOf(rooms, entry);
-        var floorCells = materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet();
-        var candidates = floorCells
-            .OrderBy(cell => doorways.Contains(cell) ? 1 : 0)
-            .ThenBy(cell => FacingOf(walls, cell) is null ? 1 : 0)
-            .ThenBy(cell => StableHash.Mix(seed ^ ((long)cell.X << 24) ^ ((long)cell.Y << 8) ^ floor))
-            .ThenBy(cell => cell.Y).ThenBy(cell => cell.X)
-            .ToList();
+        if (GroundOf(layout, rooms, floor, seed) is not { } ground) return spots;
+        var (from, walkable, walls, doorways, floorCells, candidates) = ground;
 
         var taken = new HashSet<CellCoord>();
         var heads = new List<FurnitureBody>();
@@ -53,6 +41,7 @@ public static partial class FurniturePlanner
         int[] facings = [0, 90, 270, 180];
         for (int i = 0; i < spots.Length; i++)
         {
+            if (i > 0 && must?[i - 1] == true && spots[i - 1] is null) return spots;
             var only = allowed is not null && i < allowed.Count ? allowed[i] : null;
             var (w, d) = sizes is not null && i < sizes.Count ? sizes[i] : (1, 1);
             if (places?[i] is { } place)
@@ -125,6 +114,35 @@ public static partial class FurniturePlanner
         }
 
         return spots;
+    }
+
+    /// <summary>O andar vazio, antes da primeira peça: de onde se entra, onde se anda, as paredes, as passagens, o piso e as células na ordem em que uma peça as tenta. Ninguém o muda.</summary>
+    private sealed record Ground(CellCoord From, HashSet<CellCoord> Walkable, HashSet<WallEdge> Walls, HashSet<CellCoord> Doorways, HashSet<CellCoord> Floor, List<CellCoord> Candidates);
+
+    /// <summary>O último andar preparado: a troca de lugar de uma peça (#1234) planeja o mesmo andar dezenas de vezes seguidas.</summary>
+    [ThreadStatic] private static (BuildingLayout Layout, FloorRooms? Rooms, int Floor, long Seed, Ground? Ground)? _last;
+
+    private static Ground? GroundOf(BuildingLayout layout, FloorRooms? rooms, int floor, long seed)
+    {
+        if (_last is { } last && ReferenceEquals(last.Layout, layout) && ReferenceEquals(last.Rooms, rooms) && last.Floor == floor && last.Seed == seed) return last.Ground;
+        var materials = layout.FloorLayouts[floor].Cells.ToDictionary(c => c.Cell, c => c.Material);
+        Ground? ground = null;
+        if (StartOf(materials, floor) is { } from)
+        {
+            var walkable = materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value)).Select(kv => kv.Key).ToHashSet();
+            var walls = WallsOf(layout.FloorLayouts[floor], rooms);
+            var doorways = DoorwaysOf(rooms, EntryOf(materials, from, floor));
+            var floorCells = materials.Where(kv => kv.Value == BuildingMaterial.Floor).Select(kv => kv.Key).ToHashSet();
+            ground = new Ground(from, walkable, walls, doorways, floorCells, floorCells
+                .OrderBy(cell => doorways.Contains(cell) ? 1 : 0)
+                .ThenBy(cell => FacingOf(walls, cell) is null ? 1 : 0)
+                .ThenBy(cell => StableHash.Mix(seed ^ ((long)cell.X << 24) ^ ((long)cell.Y << 8) ^ floor))
+                .ThenBy(cell => cell.Y).ThenBy(cell => cell.X)
+                .ToList());
+        }
+
+        _last = (layout, rooms, floor, seed, ground);
+        return ground;
     }
 
     /// <summary>A frente da peça (o lado oposto ao fundo) toca alguma das células de <paramref name="targets"/>.</summary>

@@ -61,6 +61,89 @@ internal static class CarTraffic
         return trip.HomeMs - trip.LegMs(true) > trip.OutMs + (trip.Fetch ? 0 : trip.LegMs(false)) ? trip : null;
     }
 
+    /// <summary>#1367: a viagem de hora marcada passa como está, sem encostar em nenhum carro em curso nem num largado fora de vaga?</summary>
+    internal static bool Clear(WorldState world, Building home, CarTrip trip)
+    {
+        var parked = DailyCar.Parked(world, home);
+        if (parked.Count > 0 && trip.Route.Any(parked.Contains)) return false;
+        if (Others(world, home, trip) is not { Count: > 0 } others || CourseOf(world, home, trip) is not { } mine) return true;
+        var clock = Clocks.GetValue(trip.Waits ?? (object)trip.Route, _ => new Clock(trip, mine)); // a viagem de hora marcada tem sempre as mesmas paradas
+        foreach (var (other, course) in others)
+        {
+            if (!clock.Together(trip, other, course.At.Length - 1)) continue; // parado longe, no trabalho, enquanto esta passa
+            double reach = mine.Body.Half + mine.Body.Side + course.Body.Half + course.Body.Side;
+            for (int j = 0, last = course.At.Length - 1; j <= last; j++)
+            {
+                var at = course.At[j];
+                if (at.X < mine.Left - reach || at.X > mine.Right + reach || at.Y < mine.Top - reach || at.Y > mine.Bottom + reach) continue;
+                ((long From, long To) First, (long From, long To) Second)? there = null;
+                foreach (int i in clock.Near(at.X, at.Y))
+                {
+                    var own = mine.At[i];
+                    if (i == 0 || !trip.Off && i == mine.At.Length - 1 || Math.Abs(own.X - at.X) > reach || Math.Abs(own.Y - at.Y) > reach) continue;
+                    var (first, second) = there ??= Spans(other, j, j == last);
+                    if ((clock.Meets(trip, i, first) || clock.Meets(trip, i, second)) && CarGround.Touch(own, mine.Body, at, course.Body, Pad)) return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Quando a outra viagem está no ponto <paramref name="j"/> da rota dela, na ida e na volta (a mesma conta de <see cref="Busy"/>).</summary>
+    private static ((long From, long To) First, (long From, long To) Second) Spans(CarTrip other, int j, bool last)
+    {
+        (long, long) never = (long.MaxValue, long.MinValue);
+        long step = other.CellMs;
+        if (last && !other.Off) return ((other.Fetch ? long.MinValue / 4 : other.OutMs + other.ArriveMs(j, false) - step, other.HomeMs - other.ArriveMs(j, true) + step), never);
+        return (other.Fetch ? never : (other.OutMs + other.ArriveMs(j, false) - step, other.OutMs + other.LeaveMs(j, false) + step), (other.HomeMs - other.LeaveMs(j, true) - step, other.HomeMs - other.ArriveMs(j, true) + step));
+    }
+
+    /// <summary>A que horas a viagem chega a cada ponto e sai dele, contadas da saída na ida e da chegada na volta.</summary>
+    private sealed class Clock(CarTrip trip, Course mine)
+    {
+        private readonly int _side = SideOf(mine);
+        private readonly Dictionary<(int X, int Y), int[]> _near = Squares(mine, SideOf(mine));
+
+        /// <summary>O lado, em células, de um quadrado do mapa: o dobro do maior alcance deste veículo com outro do tamanho dele. Quem está num só pode encostar no que passa nele ou nos vizinhos.</summary>
+        private static int SideOf(Course mine) => Math.Max(16, (int)Math.Ceiling(4 * (mine.Body.Half + mine.Body.Side)));
+
+        /// <summary>Os pontos do trajeto perto de (<paramref name="x"/>, <paramref name="y"/>).</summary>
+        public int[] Near(double x, double y) => _near.GetValueOrDefault(((int)Math.Floor(x / _side), (int)Math.Floor(y / _side)), []);
+
+        private static Dictionary<(int X, int Y), int[]> Squares(Course mine, int side)
+        {
+            var near = new Dictionary<(int X, int Y), List<int>>();
+            for (int i = 0; i < mine.At.Length; i++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var square = ((int)Math.Floor(mine.At[i].X / side) + dx, (int)Math.Floor(mine.At[i].Y / side) + dy);
+                        if (!near.TryGetValue(square, out var list)) near[square] = list = [];
+                        list.Add(i);
+                    }
+            return near.ToDictionary(s => s.Key, s => s.Value.ToArray());
+        }
+
+        private readonly (long In, long Out)[] _go = Of(trip, false), _back = Of(trip, true);
+
+        private static (long In, long Out)[] Of(CarTrip trip, bool back) => [.. Enumerable.Range(0, trip.Route.Count).Select(i => (trip.ArriveMs(i, back), trip.LeaveMs(i, back)))];
+
+        /// <summary>Alguma perna de <paramref name="other"/> acontece durante uma perna desta? Quem espera dentro do mapa (<c>Off</c> falso) conta o tempo todo.</summary>
+        public bool Together(CarTrip trip, CarTrip other, int last)
+        {
+            if (!other.Off) return true;
+            long step = other.CellMs;
+            return !other.Fetch && Crosses(other.OutMs - step, other.OutMs + other.LeaveMs(last, false) + step) || Crosses(other.HomeMs - other.LeaveMs(last, true) - step, other.HomeMs + step);
+            bool Crosses(long from, long to) => from <= trip.OutMs + _go[^1].Out && to >= trip.OutMs || from <= trip.HomeMs && to >= trip.HomeMs - _back[^1].Out;
+        }
+
+        public bool Meets(CarTrip trip, int i, (long From, long To) span) =>
+            span.From <= trip.OutMs + _go[i].Out && span.To >= trip.OutMs + _go[i].In || span.From <= trip.HomeMs - _back[i].In && span.To >= trip.HomeMs - _back[i].Out;
+    }
+
+    private static readonly ConditionalWeakTable<object, Clock> Clocks = new();
+
     /// <summary>As células que os outros ocupam onde esta ida cruza com eles: a volta passa longe delas.</summary>
     internal static HashSet<CellCoord> Contested(WorldState world, Building home, CarTrip trip)
     {

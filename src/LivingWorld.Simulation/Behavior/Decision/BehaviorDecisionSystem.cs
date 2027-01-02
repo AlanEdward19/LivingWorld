@@ -504,7 +504,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #255: sem nada urgente, quem ninguém conduz e está à toa em casa cuida das necessidades do catálogo (banho, vaso, TV) pelos usos dos objetos,
                 // antes de sair a passeio ou de se deitar (quem vai dormir passa no vaso)
                 // #258: o parceiro fora de casa com uma necessidade da casa urgente (bexiga, higiene) volta para ela: o destino é a cama da casa, e lá o cuidado acontece
-                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && !lesson && CareCallsHome(world, npc, nowMs))
+                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && !lesson && !(civic && LivingWorld.Simulation.Crime.CivicDuty.InCourt(world, npc, now)) && CareCallsHome(world, npc, nowMs))
                     candidate = ActionType.Sleep;
                 // #258: a casa que a pessoa mantém (luz ao escurecer, apagar ao dormir ou sair, preparar a refeição) pelos usos do catálogo
                 // #872: quem larga a ida no meio para onde está, e o que escolheu começa dali (a volta para casa é uma ida nova). Antes o corpo voltava num tick à célula de onde tinha saído
@@ -581,7 +581,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // sem nada a procurar revia: quem chegava do turno e emendava banho e TV nunca pesava a diversão baixa da volta
                 if (caredBefore && npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.Of(world) is not null && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc))
                     LivingWorld.Simulation.Objects.HomePlan.Goals(world, ctx, npc, nowMs);
-                if (!cared && !lesson && !urgent && candidate is ActionType.Idle or ActionType.Socialize && world.Careers is { Outings.Count: > 0 }) cared = LivingWorld.Simulation.Objects.PastimeOuting.Enjoy(world, ctx, npc); // #1371: na taverna que escolheu, pede o que quer
+                if (!cared && !lesson && (!urgent || candidate == ActionType.Socialize) && candidate is ActionType.Idle or ActionType.Socialize && world.Careers is { Outings.Count: > 0 }) cared = LivingWorld.Simulation.Objects.PastimeOuting.Enjoy(world, ctx, npc); // #1371: na taverna que escolheu, pede o que quer
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !lesson && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
                     cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) // #272: sem a quem chamar em casa, o vizinho; #357: só e com a companhia abaixo da linha do dado, a procura já é a decisão de ir

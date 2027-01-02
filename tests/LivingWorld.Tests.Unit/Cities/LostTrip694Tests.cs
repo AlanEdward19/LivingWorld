@@ -45,7 +45,7 @@ public class LostTrip694Tests
             var before = world.Food?.Houses.Where(h => h.Trip is { Delivery: false, Meal: null }).ToDictionary(h => h.Household, h => (h.Trip!, h.LastRunMs)) ?? [];
             clock.Run(world, 1);
             foreach (var h in world.Food!.Houses)
-                if (before.TryGetValue(h.Household, out var was) && h.Trip != was.Item1)
+                if (before.TryGetValue(h.Household, out var was) && h.Trip != was.Item1 && !(was.Item1 is { Fair: true, Carried: 0, Basic: 0 } && h.FairEmpty > 0)) // #1122: a feira sem nada não conta como compra
                 {
                     ended++;
                     if (h.LastRunMs > was.LastRunMs) kept++;

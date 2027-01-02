@@ -13,6 +13,7 @@ public static class CareerLoader
     public static void Merge(JsonObject root, JsonObject catalog)
     {
         if (catalog["Careers"] is not JsonObject baseBlock) return;
+        if (baseBlock["fragment"] is not null) { AddFragment(root, baseBlock); return; } // #1534
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
         if (!own.ContainsKey("rules") && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
         if (own["rules"] is JsonObject part && part["fragment"] is not null && baseBlock["rules"] is JsonObject whole) // #694: o período muda uma regra e herda as outras do catálogo
@@ -31,6 +32,19 @@ public static class CareerLoader
             var have = list.Select(o => o?["id"]?.ToString()).ToHashSet();
             foreach (var item in baseList)
                 if (item is JsonObject o && have.Add(o["id"]?.ToString())) list.Add(o.DeepClone());
+        }
+    }
+
+    /// <summary>#1534: o catálogo que só completa (<c>"fragment": true</c>): os ofícios que o mundo ainda não tem (pelo id), a venda para fora deles e o horário dos tipos de lugar que ele não declara. Sem carreiras no mundo, nada.</summary>
+    private static void AddFragment(JsonObject root, JsonObject piece)
+    {
+        if (root["Careers"] is not JsonObject own) return;
+        foreach (var (list, key) in new[] { ("careers", "id"), ("places", "locationType"), ("outsideSales", "career") })
+        {
+            if (list == "outsideSales" && piece[list] is JsonArray && !own.ContainsKey(list)) own[list] = new JsonArray();
+            if (own[list] is not JsonArray have || piece[list] is not JsonArray extra) continue;
+            foreach (var item in extra)
+                if (item is JsonObject o && have.All(h => h?[key]?.ToString() != o[key]?.ToString())) have.Add(o.DeepClone());
         }
     }
 
@@ -210,7 +224,11 @@ public static class CareerLoader
                 }
             }
 
-            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days));
+            bool staffed = false;
+            if (o["staffed"] is not null && (o["staffed"] is not JsonValue sv || !sv.TryGetValue(out staffed))) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.staffed: true ou false");
+            bool owner = false;
+            if (o["ownerServes"] is not null && (o["ownerServes"] is not JsonValue ov || !ov.TryGetValue(out owner))) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.ownerServes: true ou false");
+            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days) { Staffed = staffed, OwnerServes = owner });
         }
 
         return Result<IReadOnlyList<PlaceHours>?>.Ok(places);
@@ -353,6 +371,8 @@ public static class CareerLoader
         if (!Text(o["name"], out var name) || name.Length is 0 or > 32) return Result<CareerDef>.Fail($"{at}.name: texto de 1 a 32 caracteres");
         if (!Number(o["employerType"], out var type) || type < 0) return Result<CareerDef>.Fail($"{at}.employerType: id do tipo de local (LocationType) do empregador");
         if (!Number(o["commuteMin"], out var commute) || commute is < 0 or > 240) return Result<CareerDef>.Fail($"{at}.commuteMin: minutos de 0 a 240");
+        double posts = 0;
+        if (o["posts"] is not null && (!Number(o["posts"], out posts) || posts is < 1 or > 500 || posts != Math.Floor(posts))) return Result<CareerDef>.Fail($"{at}.posts: de 1 a 500 pessoas");
         int? skill = null;
         string? skillName = null;
         if (o["skillId"] is not null)
@@ -500,7 +520,7 @@ public static class CareerLoader
         }
 
         return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls,
-            workshop, outside));
+            workshop, outside, (int)posts));
     }
 
     /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira (só dela: um pacote que troque outra carreira não quebra esta). <c>"like": "plainShift"</c>

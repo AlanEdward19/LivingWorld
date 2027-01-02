@@ -414,6 +414,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.released.connect(func(): app.player_released())
 	app.player_hud.return_requested.connect(func(id: int): app.incarnate(id)) # #63: "Voltar como Ana" (o personagem próprio volta onde estava)
 	app.player_hud.switched.connect(app._on_player_switched)
+	app.player_hud.fashion_wanted.connect(app.open_fashion) # #1534
 	app.player_hud.passage_wanted.connect(func(means: Dictionary): app.multiverse.open_means(means)) # #1167
 	app.player_hud.body_away.connect(app._on_player_away) # #263: o corpo no turno de trabalho some do mapa
 	app.player_hud.set_anchors_preset(Control.PRESET_TOP_WIDE)

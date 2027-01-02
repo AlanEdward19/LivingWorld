@@ -28,7 +28,7 @@ public class Fair788Tests
     [InlineData(280)]
     public void On_saturday_the_stalls_are_in_the_square_with_who_went_and_on_sunday_there_is_nothing(ulong seed)
     {
-        var run = Couple(body: false, 7, seed, root => SandboxFixtures.WithoutFairSellers(root));
+        var run = Couple(body: false, 7, seed, root => SandboxFixtures.WithoutFashion(SandboxFixtures.WithoutFairSellers(root))); // #1534: a cena precisa de casa com a despensa baixa no sábado; em 24 sementes, ninguém vai à feira em 2 sem as lojas novas e em 3 com elas
         LivingScopeState? before = null;
         var seen = new HashSet<NpcId>();
         int open = 0;
