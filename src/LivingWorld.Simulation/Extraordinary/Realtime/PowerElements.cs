@@ -86,10 +86,12 @@ public static class PowerElements
     /// <summary>#1426: o gelo engrossa até o limite. Quem ninguém joga já começa a forçar: o tempo sai descontado do que a força dele e o próprio calor tiram, pelo mesmo preço de quem joga.</summary>
     private static void Freeze(WorldState world, TickContext ctx, Npc by, Npc struck, long addsMs)
     {
+        bool ice = struck.Combat is { IcedUntilMs: > 0 } cold && cold.IcedUntilMs == cold.HeldUntilMs;
+        if (!ice && PowerCombat.IsHeld(world, struck) && struck.Combat!.HeldBy != struck.Id.Value) return; // a corda ou a mão que já o segura não vira gelo, nem solta antes por causa dele
         long now = world.CurrentDate.TotalMilliseconds, left = Math.Max(0, (struck.Combat?.HeldUntilMs ?? 0) - now), since = IsIced(world, struck) ? struck.Combat!.IcedAtMs : now;
         if (struck.ControllerId is null)
         {
-            long melts = OwnHeat(world, ctx, struck, addsMs), effort = (long)Math.Round((addsMs - melts) / (1 + Struggles(world, struck)));
+            long melts = OwnHeat(world, ctx, struck, by, addsMs), effort = (long)Math.Round((addsMs - melts) / (1 + Struggles(world, struck)));
             if (effort < addsMs - melts) Tire(world, struck, effort);
             addsMs = effort;
         }
@@ -141,10 +143,10 @@ public static class PowerElements
         if (Has(rules.Hot, shot.Type) && IsIced(world, npc)) Melt(world, npc, (long)Math.Round(damage * rules.HoldSecondsPerDamage * 1000));
     }
 
-    /// <summary>O que o próprio calor de quem ninguém joga tira deste gelo: usa o primeiro disparo quente que estiver pronto, e paga por ele.</summary>
-    private static long OwnHeat(WorldState world, TickContext ctx, Npc npc, long addsMs)
+    /// <summary>O que o próprio calor de quem ninguém joga tira deste gelo: usa o primeiro disparo quente que estiver pronto, e paga por ele. Quem esconde o que porta não o usa à vista de outros (<see cref="PowerConduct.Shy"/>), e quem usa é visto.</summary>
+    private static long OwnHeat(WorldState world, TickContext ctx, Npc npc, Npc by, long addsMs)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 0;
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || PowerConduct.Shy(world, npc, by)) return 0;
         var rules = world.Players.ElementsNow;
         foreach (var power in PowerEffects.Powers(world, carrier))
             foreach (string effect in power.Effects)
@@ -154,6 +156,7 @@ public static class PowerElements
                     || !ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, power.Costs).IsSuccess) break;
                 if (power.Cast is { } cast && world.CarrierOf(npc.Id) is { } paid)
                     world.UpsertExtraordinaryCarrier(paid with { Runtime = PowerCasts.WithTimer(paid.Runtime ?? new PowerRuntime(), PowerCasts.TimerKey(power.Id), world.CurrentDate.TotalMilliseconds + cast.CooldownMs, world.CurrentDate.TotalMilliseconds) });
+                PowerWitness.Shown(world, ctx, npc, power);
                 return Math.Min(addsMs, (long)Math.Round(shot.Damage * rules.HoldSecondsPerDamage * 1000));
             }
         return 0;

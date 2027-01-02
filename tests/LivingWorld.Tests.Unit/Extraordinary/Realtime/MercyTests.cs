@@ -114,6 +114,51 @@ public class MercyTests
         Assert.Equal(left, Answered(a).Hero.Health);
     }
 
+    private static PowerArena Mighty(Personality temper, int strength)
+    {
+        var a = PowerArena.Of(3, Power("dom", $"\"attribute.strength:{strength}\"", mode: "Passive"), "dom", apart: 1);
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "dom");
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "dom").IsSuccess);
+        a.Other.RewritePersonality(temper);
+        a.Other.SetHealth(100);
+        a.Hero.SetHealth(100);
+        return a;
+    }
+
+    /// <summary>A mágoa que um soco de verdade deixa não faz do bondoso com força de doze um matador: o troco é de gente, no máximo dois socos comuns.</summary>
+    [Fact]
+    public void A_punch_and_its_grudge_do_not_make_the_kind_and_mighty_one_kill()
+    {
+        var a = Mighty(Of(82), 12);
+        var rules = a.World.CrimeRules!.Violence;
+        Assert.False(Violence.Fight(a.World, a.Ctx, a.Hero, a.Other, "raiva", a.Ctx.OneShot("soco")).Lethal);
+        Assert.True(a.World.Crime!.GrudgeOf(a.Other.Id.Value, a.Hero.Id.Value) is { } grudge && Violence.Intensity(rules, grudge, a.Ctx.CurrentTick, a.World.Calendar.HoursPerDay) >= rules.AssaultGrudge);
+        a.Hero.SetHealth(100);
+        var (harm, lethal) = Violence.Fight(a.World, a.Ctx, a.Other, a.Hero, "revide", a.Ctx.OneShot("revide"), defense: true);
+        Assert.False(lethal);
+        Assert.InRange(harm, 1, 2 * rules.HarmMean);
+    }
+
+    /// <summary>Saúde baixa sozinha não é luta pela vida: quem ninguém atacou ainda mede o golpe.</summary>
+    [Fact]
+    public void Being_hurt_is_not_fighting_for_life()
+    {
+        var a = Mighty(Of(85), 10);
+        a.Other.SetHealth(30);
+        Assert.InRange(Violence.Fight(a.World, a.Ctx, a.Other, a.Hero, "raiva", a.Ctx.OneShot("teste")).Harm, 1, 2 * a.World.CrimeRules!.Violence.HarmMean);
+    }
+
+    /// <summary>Quem prometeu não matar não mata nem quem já está por um fio, no soco.</summary>
+    [Fact]
+    public void Who_vowed_not_to_kill_does_not_finish_who_is_at_the_last_breath()
+    {
+        var a = Mighty(Of(15), 10);
+        DoubleLife.Begin(a.World, a.Other, HiddenLife.Vigilant, "a Sombra", spares: true);
+        a.Hero.SetHealth(1);
+        Assert.False(Violence.Fight(a.World, a.Ctx, a.Other, a.Hero, "revide", a.Ctx.OneShot("teste"), defense: true).Lethal);
+        Assert.True(a.Hero.IsAlive);
+    }
+
     /// <summary>Um soco de quem tem força de dez: o bondoso o mede, o frio não, e quem luta pela vida também não.</summary>
     [Theory]
     [InlineData(85, 100, true)]
@@ -127,6 +172,7 @@ public class MercyTests
         a.Other.RewritePersonality(Of(kindness));
         a.Other.SetHealth(own);
         a.Hero.SetHealth(100);
+        if (own <= 40) PowerCombat.NoteAttack(a.World, a.Hero, a.Other, a.World.CurrentDate.TotalMilliseconds); // foi atacado: luta pela vida
         var (harm, lethal) = Violence.Fight(a.World, a.Ctx, a.Other, a.Hero, "revide", a.Ctx.OneShot("teste"), defense: true);
         Assert.Equal(measures, !lethal && harm < 60);
     }
