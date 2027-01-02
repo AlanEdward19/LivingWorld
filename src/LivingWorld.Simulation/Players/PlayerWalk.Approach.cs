@@ -125,14 +125,14 @@ public static partial class PlayerWalk
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null, Objects.ParkedCars cars = default, IReadOnlyDictionary<CellCoord, int>? beside = null)
     {
         bool met = false, over = hops ?? floor == 0 && Escape.Hops(world, npc);
-        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, beside, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, beside, ref met) : null);
+        var path = Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, beside, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, beside, ref met) : null);
+        return path is null || floor != 0 || over ? path : ByTheBridge(world, npc, from, to, path, at, blocked, maxSteps, cars, beside) ?? path; // #1505
     }
 
     private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
         if (Far(from, to)) return FarSearch(world, npc, floor, from, to, at, blocked, maxSteps, skirt, hops, cars, beside, ref met); // #1369
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
-        bool dry = skirt && floor == 0 && !hops && !Wets(world, from) && !Wets(world, to); // #1505: a ponte fica ao lado: só entra no rio se não há caminho seco
         var own = npc.Interior?.Building;
         var (previous, queue) = (_previous ?? [], _queue ?? new()); // #296 (custo): a busca corre em cada saída de carro: as tabelas são as da busca anterior
         (_previous, _queue) = (null, null);
@@ -156,7 +156,7 @@ public static partial class PlayerWalk
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
                     if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
-                    if (dry && Wets(world, next) || skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
+                    if (skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
                         continue;

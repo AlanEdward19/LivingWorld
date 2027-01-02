@@ -20,10 +20,9 @@ public static partial class PlayerWalk
     private static int Away(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>A rota entre dois pontos distantes, no máximo um oitavo mais longa que a mais curta; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado, pelo primeiro caminho bom. Empate: a achada primeiro, sempre a mesma.</summary>
-    private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
+    private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met, bool dry = false)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
-        bool dry = skirt && floor == 0 && !hops && !Wets(world, from) && !Wets(world, to); // #1505: a ponte fica ao lado: só entra no rio se não há caminho seco
         var own = npc.Interior?.Building;
         var seen = new Dictionary<CellCoord, (CellCoord By, int Steps)> { [from] = (from, 0) };
         var open = new PriorityQueue<(CellCoord Cell, int Steps), (int Whole, int Left, int Turn)>();
@@ -67,6 +66,17 @@ public static partial class PlayerWalk
         for (var c = end; c != from; c = seen[c].By) path.Add(c);
         path.Reverse();
         return path;
+    }
+
+    private const int MostDry = 200;
+
+    /// <summary>O caminho entra no rio: há um seco, pela ponte ao lado, de até o dobro dele e mais vinte passos? Mais longe que isso ninguém vai para não molhar o pé, e a procura tem fim perto.
+    /// Quem já está na água sai por onde está, e quem vai a um lugar molhado se molha.</summary>
+    private static List<CellCoord>? ByTheBridge(WorldState world, Npc npc, CellCoord from, CellCoord to, List<CellCoord> path, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside)
+    {
+        if (path.Count is 0 or > MostDry || !path.Exists(c => Wets(world, c)) || Wets(world, from) || Wets(world, path[^1])) return null;
+        bool met = false;
+        return FarSearch(world, npc, 0, from, to, at, blocked, Math.Min(maxSteps, 2 * path.Count + 20), skirt: true, hops: false, cars, beside, ref met, dry: true);
     }
 
     /// <summary>Água sem ponte nem calçada por cima: quem pisa se molha.</summary>
