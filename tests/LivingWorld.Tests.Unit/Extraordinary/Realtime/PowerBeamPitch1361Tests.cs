@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;

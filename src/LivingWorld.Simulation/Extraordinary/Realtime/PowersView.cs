@@ -1,9 +1,9 @@
-using LivingWorld.Simulation.Extraordinary.Mechanics;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
