@@ -41,7 +41,7 @@ public sealed record TillRules
     public double AlertRisk { get; init; } = 3;
     public int AlertDays { get; init; } = 90;
     public double StreetRisk { get; init; } = 0.3;
-    public double StakeDays { get; init; } = 15;
+    public double StakeDays { get; init; } = 3;
 
     /// <summary>Os tipos de lugar que fogem à regra: o banco e a joalheria guardam mais e são mais vigiados; a delegacia é o posto da guarda.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

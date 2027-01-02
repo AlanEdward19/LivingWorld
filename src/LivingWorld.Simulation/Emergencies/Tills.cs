@@ -89,7 +89,7 @@ internal static class Tills
     /// <summary>O que quem é pego deixa para trás: a pena, em dias de salário, para qualquer um; outro tanto para quem perde um emprego e outro para quem tem família em casa.</summary>
     private static double Stake(WorldState world, TillRules rules, Npc npc)
     {
-        double day = LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world) * rules.StakeDays;
+        double day = Math.Max(CareerWork.CommonDayPay(world), LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world)) * rules.StakeDays;
         bool family = npc.Household is { } home && world.FindHousehold(home) is { Members.Count: > 1 };
         return day + (npc.Employer is not null ? day : 0) + (family ? day : 0);
     }
