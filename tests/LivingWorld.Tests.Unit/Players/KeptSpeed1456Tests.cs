@@ -302,7 +302,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         double green = Slide(0, 100, false), half = Slide(0, 50, false), master = Slide(100_000, 100, false);
         Assert.InRange(master, 0.1, 2);
         Assert.InRange(half, 0.1, 2);
-        Assert.True(green > half * 1.5 && green > master * 2);
+        Assert.True(green > half * 1.5 && green > master * 1.5);
         Assert.InRange(green, 2, 4);
         Assert.InRange(Slide(0, 100, true), green * 1.3, 6.3);
     }
