@@ -49,6 +49,10 @@ public sealed record SettlementAnchor(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CellCoord>? Dirt { get; init; }
 
+    /// <summary>#214: as ruas deste assentamento que são avenida (<c>"Kind": "Avenue"</c>): a calçada delas tem <see cref="RoadKind.Walk"/> células. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CellCoord>? Avenues { get; init; }
+
     /// <summary>#1505: os calçadões (<c>"Surface": "Stone"</c>): a praça, o cais e a galeria a céu aberto, de pedra e sem pista de carro. Nulo = nenhum.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CellCoord>? Walks { get; init; }

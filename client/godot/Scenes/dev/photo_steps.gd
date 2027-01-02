@@ -1,7 +1,7 @@
 extends RefCounted
 ## #1320: as fotos de antes e depois, a mesma cena e a mesma câmera nas duas versões (só captura, nada vai ao motor).
 ##   photosky:<hora>,<estação>,<clear|rain|fog|snow>   prende o céu e o tempo do cliente
-##   photoeye:<lake|forest|hill|street|x;y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
+##   photoeye:<lake|forest|hill|street|x/y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
 ##                                                motor em volta da cidade (o mesmo lugar para a mesma semente); photoeye:off devolve a câmera
 ##   photoeye:window[,<lado>]  dentro de casa, de frente para a janela por onde o sol entra
 ##   photoeye:room[,<ordem>]   dentro de casa, do canto do cômodo de onde se vê mais móvel e janela (0 = o melhor cômodo, 1 = o segundo)
@@ -344,8 +344,8 @@ static func _clear(houses: Dictionary, from: Vector3, to: Vector3) -> bool:
 
 
 static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
-	if kind.contains(";"):
-		return Vector2i(int(kind.get_slice(";", 0)), int(kind.get_slice(";", 1)))
+	if kind.contains("/"):
+		return Vector2i(int(kind.get_slice("/", 0)), int(kind.get_slice("/", 1)))
 	var best := center
 	var most := -INF
 	var houses: Dictionary = app.world_view._house_cells()
