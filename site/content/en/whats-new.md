@@ -43,6 +43,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 - **A blow has weight.** Whoever is hit may run, fight back, call for help or cower, and those who saw it remember.
 - **The dead are mourned.** Someone finds the body, calls the others, and carries it to the wake and then to a grave with a name. This happens while you are there to see it, not during skipped years.
 - **A talk ends when you walk away**, and the other person may mind. If you take over someone's body, you know only what you have managed to reach in their memory, and people close to them may get suspicious.
+- **People keep to their day.** In new worlds, grown-ups follow the day's plan and drop it only for a reason, such as hunger, thirst or sleep. Talking to nobody at home is much rarer. With free time at home, they may practice their trade, sew winter clothes or play with the children. The cost is small: they give up a few more trips halfway, and in small villages they spend slightly more hours short of company.
 
 ## Make your own powers
 

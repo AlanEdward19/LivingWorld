@@ -43,6 +43,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 - **Um golpe pesa.** Quem apanha pode correr, revidar, chamar ajuda ou se encolher, e quem viu se lembra.
 - **Os mortos são velados.** Alguém acha o corpo, chama os outros e o leva ao velório e depois a um túmulo com nome. Isso acontece enquanto você está ali para ver, não nos anos avançados.
 - **A conversa acaba quando você se afasta**, e a outra pessoa pode não gostar. Se você conduz o corpo de outro morador, sabe só o que já alcançou na memória dele, e quem é próximo pode desconfiar.
+- **Cada um segue o seu dia.** Nos mundos novos, os adultos seguem o plano do dia e só o largam com motivo, como fome, sede ou sono. Conversar sozinho em casa ficou bem mais raro. No tempo à toa em casa, podem treinar o ofício, costurar roupa de inverno ou brincar com as crianças. O que piora um pouco: largam mais viagens no meio do caminho e, nas vilas pequenas, passam um pouco mais de horas com pouca companhia.
 
 ## Crie os seus poderes
 
