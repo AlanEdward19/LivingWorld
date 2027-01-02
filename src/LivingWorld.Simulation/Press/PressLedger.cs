@@ -223,7 +223,8 @@ public sealed class PressLedger
     public List<PressDesk> Desks { get; set; } = [];
     public List<PressDeal> Deals { get; set; } = [];
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? NamedMs { get; set; }
+    /// <summary>Quando um nome secreto saiu pela última vez, por cidade a que a notícia chegou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SortedDictionary<string, long>? Scandals { get; set; }
 
     public List<PressProbe> Probes { get; set; } = [];
 

@@ -27,7 +27,8 @@ sai: só o traje, silêncio, pista falsa, deslize, venda ou o nome. Testemunha c
 falou, e fica a mágoa.
 
 ## Identidade secreta
-- É rara. O nome só se prova com **duas fontes independentes** que viram e sabem quem é (casas diferentes), ou com **semanas de apuração** (`ProbeDays`; cada deslize encurta), e no mundo inteiro uma por vez (`YearsBetweenNames`). A
+- É rara. O nome só se prova com **duas fontes independentes** que viram e sabem quem é (casas diferentes), ou com **semanas de apuração** (`ProbeDays`; cada deslize encurta). Depois que um nome sai, por cerca de um ano as
+  fontes das cidades a que a notícia chegou se calam mais e a apuração rende menos (`Scandals`, `Voices.Scandal`). A
   quem já se perguntou não se pergunta nem se paga de novo (`PressProbe`). Poder de cara limpa por quem tem vida dupla dá no máximo «um rosto». De menor de 18, nunca. O repórter então escolhe (`PressSecrets`), pelo temperamento, pela falta de dinheiro, pelo afeto e pelo medo:
   **publicar**, **guardar** (os dois comuns), **chantagear** ou **vender**.
 - **Chantagem:** só dinheiro, que muda de mão. A vítima paga (e pode ser cobrada de novo depois de `BlackmailAgainDays`), recusa, denuncia, confronta ou conta à família. Recusado, ele

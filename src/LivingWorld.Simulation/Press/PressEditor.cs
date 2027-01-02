@@ -68,7 +68,7 @@ internal static class PressEditor
     {
         var topic = PressWords.Default.Topics[lead.Topic];
         var story = StoryOf(world, desk, lead);
-        int seers = Math.Max(1, lead.Seers.Count(s => s.Npc >= 0) + Math.Min(20, lead.Crowd));
+        int seers = Math.Max(1, lead.Seers.Count(s => s is { Npc: >= 0, Level: not PressLevel.None }) + Math.Min(20, lead.Crowd));
         double clear = known.Level switch { PressLevel.Blur => 0.5, PressLevel.Suit => 0.8, PressLevel.Face => 0.9, PressLevel.Name => 1, _ => 0.4 }, quality = clear * Math.Min(1, 0.4 + 0.12 * seers);
         double toll = Math.Min(70, 14 * lead.Dead), score = PressWords.Default.WeightOf(rules, outlet, lead.Topic) + toll;
         if (lead.Actor >= 0 && lead.Power && !topic.Folk) score *= 0.6 + 0.4 * quality;
@@ -140,7 +140,7 @@ internal static class PressEditor
             Dead = lead.Dead,
             Count = lead.Count,
             Thing = lead.Thing,
-            Seers = lead.Seers.Count(s => s.Npc >= 0) + lead.Crowd,
+            Seers = lead.Seers.Count(s => s is { Npc: >= 0, Level: not PressLevel.None }) + lead.Crowd,
             Score = score,
             Reporter = reporter?.Id.Value ?? -1,
             Byline = reporter?.Name,

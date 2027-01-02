@@ -36,6 +36,7 @@ internal static class Gossip
         if (first is null) return;
         var place = first.CurrentLocation;
         var version = VersionOf(fact, place);
+        if (fact.Kind == WorldEventKind.NewsPublished) version = Press.PressReaders.Marked(world, fact, version); // #1566
         foreach (var id in fact.Participants)
             if (world.FindNpc(id) is { IsAlive: true } lived) Learn(world, lived, version, rules);
 
@@ -46,7 +47,7 @@ internal static class Gossip
         foreach (var other in here.Count == 1 ? here : here.OrderBy(n => n.Id.Value).ToList())
         {
             if (seen == rules.MaxWitnesses) return;
-            if (fact.Participants.Contains(other.Id)) continue;
+            if (fact.Participants.Contains(other.Id) || version.Folk && !Press.PressSystem.Folk(world, other)) continue;
             double chance = other.CurrentAction == ActionType.Sleep ? justice.SleepingSeeChance : justice.WitnessSeeChance;
             if (other.Harms is not null) chance = chance * other.Left(BodyHarm.Sight) / 100; // #1158: vê menos
             if (world.Rng.DrawFor("gossip-saw", unchecked(fact.Id.Value * 1_000_003L + other.Id.Value)) >= chance) continue;

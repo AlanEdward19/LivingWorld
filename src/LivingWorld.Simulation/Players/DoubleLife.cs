@@ -70,7 +70,7 @@ public static class DoubleLife
     {
         if (life.Public!.Contains(other.City.Value)) return true;
         if (other.Psyche?.Heard is { } heard)
-            for (int i = 0; i < heard.Count; i++) if (heard[i].What == LivingWorld.Domain.History.WorldEventKind.NewsPublished && heard[i].Who == life.Npc && heard[i].Tick >= life.PublicTick) return true;
+            for (int i = 0; i < heard.Count; i++) if (heard[i].Reveals && heard[i].Who == life.Npc) return true;
         return false;
     }
 
@@ -253,10 +253,10 @@ public static class DoubleLife
     }
 
     /// <summary>#1566: o nome saiu publicado: ali deixa de ser segredo. É uma marca por cidade, e não a lista de quem leu.</summary>
-    internal static void Publish(WorldState world, Npc npc, Guid city, long tick)
+    internal static void Publish(WorldState world, Npc npc, Guid city)
     {
         var life = LifeOf(world, npc);
-        world.SetDoubleLife(life with { Public = [.. (life.Public ?? []).Where(c => c != city).Append(city).Order()], PublicTick = life.Public is null ? tick : life.PublicTick, Knowers = life.Knowers is { } knowers ? [.. knowers.Select(k => k with { Tells = false })] : null });
+        world.SetDoubleLife(life with { Public = [.. (life.Public ?? []).Where(c => c != city).Append(city).Order()], Knowers = life.Knowers is { } knowers ? [.. knowers.Select(k => k with { Tells = false })] : null });
     }
 
     /// <summary>De quem esta pessoa soube, e quem mais sabe.</summary>

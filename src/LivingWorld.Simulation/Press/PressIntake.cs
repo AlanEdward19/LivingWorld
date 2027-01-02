@@ -40,7 +40,9 @@ internal static class PressIntake
                 Theft(world, ctx, thief, Person(world, p, 1), Long(p, 6), Long(p, 8), Long(p, 9));
                 break;
             case WorldEventKind.KidnappingEnded when Person(world, p, 0) is { } free: // só volta nos jornais quem os jornais souberam que sumiu
-                if (!world.Press!.Agenda.Remove(AwayKey(free.Id.Value), out long told) || !free.IsAlive || p[2] is not ("resgate" or "soltura" or "fuga" or "achada")) break;
+                bool missed = world.Press!.Agenda.Remove(AwayKey(free.Id.Value), out long told);
+                if (missed) world.PressChanged();
+                if (!missed || !free.IsAlive || p[2] is not ("resgate" or "soltura" or "fuga" or "achada")) break;
                 var back = HomeOf(world, free);
                 Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Nameless = told < 0, Official = true }, Nearest(world, back), back);
                 break;

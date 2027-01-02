@@ -35,7 +35,7 @@ internal static class PressTalk
         double affection = 0, trust = 0;
         if (world.Relationships.TryGetValue(new RelationshipKey(who.Id, hero.Id), out var tie)) (affection, trust) = (tie.Affection / 100, tie.Trust / 100);
         if (who.Household is { } home && home == hero.Household) affection = Math.Max(affection, 0.5);
-        double hold = w.Bond * (0.6 * Math.Max(0, affection) + 0.25 * Math.Max(0, trust) + 0.3 * p.Loyalty / 100.0) + w.Honest * (0.5 * p.Conscientiousness + 0.3 * p.Altruism) / 100.0;
+        double hold = w.Bond * (0.6 * Math.Max(0, affection) + 0.25 * Math.Max(0, trust) + 0.3 * p.Loyalty / 100.0) + w.Honest * (0.5 * p.Conscientiousness + 0.3 * p.Altruism) / 100.0 + w.Scandal * PressSecrets.Scandal(world, who.City);
         double grudge = w.Grudge * Math.Max(Hurt(world, who.Id.Value, hero.Id.Value, now), Math.Max(0, -affection));
         double envy = w.Envy * p.Ambition / 100.0 * (1 - p.Agreeableness / 100.0) * (1 - Math.Clamp(affection, 0, 1));
         double fear = w.Fear * PsycheMechanic.AffectOf(world, who, now).Fear;

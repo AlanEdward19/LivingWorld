@@ -429,23 +429,61 @@ public class Press1566Tests
     }
 
     [Fact]
-    public void The_press_of_the_whole_world_unmasks_one_and_the_next_waits_about_a_year()
+    public void After_a_name_comes_out_the_town_keeps_its_mouth_shut_for_about_a_year()
     {
         var a = Arena();
         Mask(a);
-        var rules = a.World.PressRules!;
+        var desk = Desk(a);
         var second = Apart(a, 3);
         DoubleLife.Begin(a.World, second, HiddenLife.Vigilant, "Brisa");
-        foreach (var hero in new[] { a.Hero, second })
-            foreach (int i in new[] { 0, 1 })
-            {
-                DoubleLife.Clue(a.World, a.Ctx, hero, Apart(a, i), 100, null);
-                PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, hero, names: true, Apart(a, i).Id.Value);
-            }
-        Assert.Equal(a.Hero.Id.Value, Assert.Single(a.World.Press!.Deals).Actor);
-        a.World.Press.NamedMs -= (long)a.World.Calendar.HoursPerYear * WorldMillis.PerHour;
-        PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, second, names: true, Apart(a, 0).Id.Value);
-        Assert.Equal(2, a.World.Press.Deals.Count);
+        var who = Apart(a, 0);
+        Is(who, loyal: 20, honest: 20, kind: 20, ambitious: 90, outgoing: 90, rash: 90);
+        double Chance() => PressTalk.Of(a.World, new PressVoices(), who, second, pays: false).Chance;
+        double calm = Chance();
+        PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, new PressDeal { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value }, a.Other, a.Hero, PressDeal.Guard);
+        Assert.Equal(calm, Chance()); // descobrir e guardar não assusta ninguém
+        PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, new PressDeal { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value }, a.Other, a.Hero, PressDeal.Publish);
+        Close(a, desk);
+        double hushed = Chance();
+        Assert.True(hushed < calm * 0.3, $"{calm} {hushed}");
+        string city = who.City.Value.ToString();
+        long year = (long)a.World.Calendar.HoursPerYear * WorldMillis.PerHour;
+        a.World.Press!.Scandals![city] -= year / 2;
+        Assert.InRange(Chance(), hushed * 1.01, calm * 0.99);
+        a.World.Press.Scandals[city] -= year;
+        Assert.Equal(calm, Chance());
+    }
+
+    [Fact]
+    public void A_player_who_reports_or_who_tells_is_never_stopped_by_the_scandal_and_hears_the_truth()
+    {
+        var a = Arena(player: true); // o jogador é a fonte
+        var desk = Desk(a);
+        DoubleLife.Begin(a.World, a.Other, HiddenLife.Vigilant, "Brisa");
+        desk.Stories.Add(new PressStory { Actor = a.Other.Id.Value, LastLevel = PressLevel.Suit });
+        var (reporter, eye) = (Apart(a, 0), Apart(a, 1));
+        a.World.Press!.Scandals = new(StringComparer.Ordinal) { [a.Hero.City.Value.ToString()] = a.Ctx.CurrentMs };
+        desk.Voice = reporter.Id.Value;
+        Place(a.World, reporter, new CellCoord(a.Hero.CurrentLocation.X + 1, a.Hero.CurrentLocation.Y));
+        foreach (var one in new[] { a.Hero, eye }) DoubleLife.Clue(a.World, a.Ctx, a.Other, one, 100, null);
+        PressSecrets.Clue(a.World, a.Ctx, a.World.PressRules!, Gazette, reporter, a.Other, names: true, eye.Id.Value);
+        Assert.Empty(a.World.Press.Deals);
+        var told = PlayerInteractions.Interact(a.World, a.Ctx, a.Hero, PressViews.Kind, a.Other.Id.Value, $"{PressTips.TellSecret}:{Gazette.Id}");
+        Assert.True(told.IsSuccess, told.Error);
+        Assert.Equal(reporter.Id.Value, Assert.Single(a.World.Press.Deals).Reporter);
+
+        a = Arena(player: true); // o jogador é o repórter
+        DoubleLife.Begin(a.World, a.Other, HiddenLife.Vigilant, "Brisa");
+        a.World.Press!.Scandals = new(StringComparer.Ordinal) { [a.Hero.City.Value.ToString()] = a.Ctx.CurrentMs };
+        foreach (int i in new[] { 0, 1 })
+        {
+            DoubleLife.Clue(a.World, a.Ctx, a.Other, Apart(a, i), 100, null);
+            PressSecrets.Clue(a.World, a.Ctx, a.World.PressRules!, Gazette, a.Hero, a.Other, names: true, Apart(a, i).Id.Value);
+        }
+        var deal = Assert.Single(a.World.Press.Deals);
+        Assert.Equal((a.Hero.Id.Value, PressDeal.Decide), (deal.Reporter, deal.Kind));
+        PressSecrets.Daily(a.World, a.Ctx, a.World.PressRules!, 99);
+        Assert.Equal(PressDeal.Decide, deal.Kind); // e ninguém decide por ele
     }
 
     [Fact]
@@ -583,13 +621,15 @@ public class Press1566Tests
         var a = Arena();
         Mask(a);
         var far = Guid.NewGuid();
-        DoubleLife.Publish(a.World, a.Hero, far, a.Ctx.CurrentTick);
+        DoubleLife.Publish(a.World, a.Hero, far);
         Assert.False(DoubleLife.Knows(a.World, a.Hero, a.Other)); // saiu noutra cidade, e ele não leu
+        PressReaders.Know(a.World, a.Other, new PressArticle { Topic = "office", Actor = a.Hero.Id.Value, Who = a.Hero.Name, Fact = 998, Score = 60 }, a.Ctx.CurrentTick);
+        Assert.False(DoubleLife.Knows(a.World, a.Hero, a.Other)); // outra notícia com o nome dele não revela nada
         PressReaders.Know(a.World, a.Other, new PressArticle { Topic = "identity", Actor = a.Hero.Id.Value, Who = a.Hero.Name, Fact = 999, Score = 60 }, a.Ctx.CurrentTick);
         Assert.True(DoubleLife.Knows(a.World, a.Hero, a.Other)); // leu
         var neighbour = Apart(a, 0);
         Assert.False(DoubleLife.Knows(a.World, a.Hero, neighbour));
-        DoubleLife.Publish(a.World, a.Hero, neighbour.City.Value, a.Ctx.CurrentTick);
+        DoubleLife.Publish(a.World, a.Hero, neighbour.City.Value);
         Assert.True(DoubleLife.Knows(a.World, a.Hero, neighbour)); // mora onde saiu
         Assert.Equal(2, a.World.DoubleLifeOf(a.Hero.Id.Value)!.Public!.Count);
         Assert.Empty(a.World.DoubleLifeOf(a.Hero.Id.Value)!.Knowers ?? []);
@@ -724,7 +764,7 @@ public class Press1566Tests
         Assert.True(deal is { Amount: > 0, DueMs: > 0 } && desk.Stories.Count == 1);
         for (int i = 0; i < 60; i++) a.World.Press.Probes.Add(new PressProbe { Outlet = Gazette.Id, Actor = 9000 + i, Days = i, Sources = [1, 2], Asked = [1, 2, 3] });
         for (int i = 0; i < 40; i++) a.World.Press.Agenda[$"weather|{i}"] = i;
-        a.World.Press.NamedMs = 5;
+        a.World.Press.Scandals = new(StringComparer.Ordinal) { ["a"] = 5 };
         a.World.PressChanged();
 
         var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));

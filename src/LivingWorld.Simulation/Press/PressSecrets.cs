@@ -28,6 +28,14 @@ internal static class PressSecrets
 
     private const int MaxProbes = 60, MaxAsked = 60, SlipDays = 10;
 
+    /// <summary>Quanto a apuração rende menos logo depois de um nome ter saído.</summary>
+    private const double Wary = 0.75;
+
+    /// <summary>De 1 a 0 em cerca de um ano: o susto que um nome publicado deixou nesta cidade. Quem guarda o segredo de alguém viu o que acontece, e se cala mais.</summary>
+    internal static double Scandal(WorldState world, CityId city) =>
+        world.Press?.Scandals is { } all && all.TryGetValue(city.Value.ToString(), out long ms)
+            ? Math.Clamp(1 - (world.CurrentDate.TotalMilliseconds - ms) / ((double)world.Calendar.HoursPerYear * WorldMillis.PerHour), 0, 1) : 0;
+
     private static PressProbe Probe(WorldState world, string outlet, long actor)
     {
         var press = world.Press!;
@@ -44,7 +52,7 @@ internal static class PressSecrets
     {
         if (reporter.Id == hero.Id || DoubleLife.NameOf(world, hero) is null || PressIntake.Child(world, hero)) return;
         var probe = Probe(world, outlet.Id, hero.Id.Value);
-        if (!names || !DoubleLife.SawIt(world, hero, from)) probe.Days += SlipDays;
+        if (!names || !DoubleLife.SawIt(world, hero, from)) probe.Days += Math.Max(1, (int)Math.Round(SlipDays * (1 - Wary * Scandal(world, hero.City))));
         else if (!probe.Sources.Contains(from) && !probe.Sources.Exists(s => Together(world, s, from))) probe.Sources.Add(from);
         Prove(world, ctx, rules, outlet, probe, reporter, hero, from);
     }
@@ -62,11 +70,6 @@ internal static class PressSecrets
     private static void Prove(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressProbe probe, Npc reporter, Npc hero, long from)
     {
         if (probe.Sources.Count < 2 && probe.Days < rules.ProbeDays) return;
-        var press = world.Press!;
-        long year = (long)(rules.YearsBetweenNames * world.Calendar.HoursPerYear) * WorldMillis.PerHour;
-        if (press.Exposed(hero.Id.Value) || press.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value)) return;
-        if (press.NamedMs is { } last && ctx.CurrentMs - last < year) return; // depois de um escândalo desses, todo mascarado redobra o cuidado
-        press.NamedMs = ctx.CurrentMs;
         DoubleLife.Clue(world, ctx, hero, reporter, 100, from == reporter.Id.Value ? null : from);
         Found(world, ctx, outlet.Id, reporter, hero);
     }
@@ -106,7 +109,7 @@ internal static class PressSecrets
             var draw = ctx.OneShot($"press-follow-{outlet.Id}-{story.Actor}-{day}");
             double luck = draw.NextDouble();
             var probe = world.Press!.ProbeOf(outlet.Id, story.Actor);
-            if (probe is not null && (probe.Sources.Count > 0 || probe.Days > 0) && draw.NextDouble() < 0.2 + 0.4 * reporter.Personality.Conscientiousness / 100)
+            if (probe is not null && (probe.Sources.Count > 0 || probe.Days > 0) && draw.NextDouble() < (0.2 + 0.4 * reporter.Personality.Conscientiousness / 100) * (1 - Wary * Scandal(world, hero.City)))
             {
                 probe.Days++;
                 Prove(world, ctx, rules, outlet, probe, reporter, hero, probe.Sources is [var first, ..] ? first : reporter.Id.Value);
@@ -377,8 +380,10 @@ internal static class PressSecrets
         if (article.Who is null || world.FindNpc(new NpcId(article.Actor)) is not { } hero) return;
         long tick = ctx.CurrentTick;
         var chain = Chain(DoubleLife.Knowers(world, hero), article.Reporter);
-        DoubleLife.Publish(world, hero, desk.City, tick);
-        foreach (var other in world.Press!.Desks) if (other.StoryOf(hero.Id.Value) is { } story) story.Level = story.LastLevel = PressLevel.Name;
+        DoubleLife.Publish(world, hero, desk.City);
+        var scandals = world.Press!.Scandals ??= new(StringComparer.Ordinal);
+        foreach (var city in readers.Select(r => r.City.Value).Append(desk.City).Distinct()) scandals[city.ToString()] = ctx.CurrentMs; // até onde a notícia chegou
+        foreach (var other in world.Press.Desks) if (other.StoryOf(hero.Id.Value) is { } story) story.Level = story.LastLevel = PressLevel.Name;
         world.Press.Deals.RemoveAll(d => d.Actor == hero.Id.Value && d.DueMs != 0); // não há mais o que calar
         // só reage quem leu, ou ouviu de quem leu: alguém da casa, ou um conhecido
         if (!readers.Exists(r => r.Household is { } at && at == hero.Household || DoubleLife.Acquainted(world, hero, r))) return;

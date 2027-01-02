@@ -525,7 +525,8 @@ internal static class Justice
             if (roll < sexual.ExecutionShare + sexual.BanishShare || crime.Good == "crianca") return ("banimento", 0);
         }
 
-        long owed = IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
+        long owed = crime is { Kind: CrimeKind.Extortion, Value: 0 } ? rules.AssaultFine // #1566: cobrou e não levou: a multa fixa da tentativa
+            : IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
             : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine : rules.AssaultFine;
         long paid = Math.Min(owed, convict.Wallet.Amount);
         if (paid > 0 && convict.TryDebitWallet(new Money(paid)).IsSuccess)

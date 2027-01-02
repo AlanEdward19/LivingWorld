@@ -16,6 +16,9 @@ public readonly record struct HeardFact(
     /// <summary>#1566: saiu no jornal do povo escondido: não se conta a quem é de fora.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Folk { get; init; }
 
+    /// <summary>#1566: a notícia diz quem é um mascarado: quem a soube passa a saber.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Reveals { get; init; }
+
     public Knowledge ToKnowledge() => new(Kind, Who, Place, Magnitude, When);
 }
 

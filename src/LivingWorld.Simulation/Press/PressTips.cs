@@ -69,7 +69,9 @@ internal static class PressTips
         if (hero.Id == npc.Id) PressSecrets.Own(world, ctx, rules, outlet, reporter, hero); // dito por ele mesmo, não falta prova
         else PressSecrets.Clue(world, ctx, rules, outlet, reporter, hero, names: true, npc.Id.Value);
         world.PressChanged();
-        return Result<string>.Ok(hero.Id == npc.Id ? "Amanhã todos vão saber quem é você" : "O repórter anotou. Uma fonte só não basta para publicar");
+        return Result<string>.Ok(hero.Id == npc.Id ? "O repórter vai publicar quem é você"
+            : DoubleLife.Knows(world, hero, reporter) ? "O repórter já tem como provar. Agora ele decide o que faz"
+            : DoubleLife.SawIt(world, hero, npc.Id.Value) ? "O repórter anotou. Uma fonte só não basta para publicar" : "O repórter anotou, mas quem só ouviu dizer não prova");
 
         static Result<string> No(string why) => Result<string>.Fail($"{PlayerCommands.Conflict} press: {why}");
     }
