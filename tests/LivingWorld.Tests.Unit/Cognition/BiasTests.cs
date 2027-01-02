@@ -113,13 +113,14 @@ public class BiasTests
     private sealed record Town(WorldState World, Npc Shopper, Household House, Workplace Dear, Workplace Cheap, MarketIndex Markets);
 
     /// <summary>Duas bancas que vendem a mesma comida: a mais perto cobra caro, a mais longe barato.</summary>
-    private static Town TwoStalls(PriceSource prices = PriceSource.Belief, long dear = 12, long cheap = 2)
+    private static Town TwoStalls(PriceSource prices = PriceSource.Belief, long dear = 12, long cheap = 2, ulong seed = 7, long? wage = null, CostWeights? travel = null)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
+        var economy = wage is { } monthly ? Economy with { WageByProfession = new Dictionary<int, long> { [1] = monthly } } : Economy;
         var world = new WorldState(
-            ScenarioRunner.DefaultCalendar, 7, ScenarioRunner.DefaultMap(7), ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
+            ScenarioRunner.DefaultCalendar, seed, ScenarioRunner.DefaultMap(seed, travel), ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             needs with { Psyche = needs.Psyche with { Biases = BiasRules.Default with { Prices = prices } } }, ScenarioRunner.DefaultActionCatalog,
-            ScenarioRunner.DefaultLifeStageRules, economyRules: ScenarioRunner.DefaultEconomyRules, economyCatalog: ScenarioRunner.DefaultEconomyCatalog,
+            ScenarioRunner.DefaultLifeStageRules, economyRules: economy, economyCatalog: ScenarioRunner.DefaultEconomyCatalog,
             familyRules: ScenarioRunner.DefaultFamilyRules, historyRules: HistoryRules.Disabled);
         world.CurrentDate = WorldDate.Epoch(ScenarioRunner.DefaultCalendar).AddYears(80);
         var shopper = Person(world, 1, Home);
@@ -193,6 +194,75 @@ public class BiasTests
         Assert.InRange(heard.Price, 1, 3);
         Assert.Same(t.Cheap, Goes(t));
         Assert.False(BiasMechanic.TellPrice(t.World, teller, t.Shopper, t.World.CurrentDate.TotalHours));
+    }
+
+    [Theory]
+    [InlineData(7, false, false, false)]
+    [InlineData(7, true, false, true)]
+    [InlineData(7, true, true, false)]
+    [InlineData(42, true, false, true)]
+    [InlineData(91, true, false, true)]
+    public void A_disputed_price_only_justifies_the_trip_with_trust_and_time(ulong seed, bool trustsCheap, bool hungry, bool travels)
+    {
+        var t = TwoStalls(dear: 30, cheap: 2, seed: seed);
+        long tick = t.World.CurrentDate.TotalHours;
+        var cheap = Person(t.World, 2, FarStall);
+        var dear = Person(t.World, 3, FarStall);
+        var food = new ResourceType(t.World.EconomyRules.FoodResourceId);
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        BiasMechanic.SawPrice(t.World, cheap, t.Cheap, t.Markets);
+        Assert.True(BiasMechanic.TellPrice(t.World, cheap, t.Shopper, tick));
+        Assert.Same(t.Cheap, Goes(t));
+
+        t.Cheap.SetPrice(food, 60);
+        BiasMechanic.SawPrice(t.World, dear, t.Cheap, t.Markets);
+        Assert.True(BiasMechanic.TellPrice(t.World, dear, t.Shopper, tick));
+        Assert.Equal(2, t.Shopper.Psyche!.Prices!.Count(p => p.Market == t.Cheap.Id.Value));
+        t.World.GetOrCreateRelationship(new RelationshipKey(t.Shopper.Id, cheap.Id), tick)
+            .CopyAxesFrom(Relationship.FromAxes(trustsCheap ? 100 : 0, 50, 50, 0, tick));
+        t.World.GetOrCreateRelationship(new RelationshipKey(t.Shopper.Id, dear.Id), tick)
+            .CopyAxesFrom(Relationship.FromAxes(trustsCheap ? 0 : 100, 50, 50, 0, tick));
+        if (hungry) t.Shopper.SetHunger(10, tick);
+        Assert.Same(travels ? t.Cheap : t.Dear, Goes(t));
+
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(t.World));
+        var shopper = back.FindNpc(t.Shopper.Id)!;
+        var markets = MarketIndex.BuildForTick(back);
+        Assert.Equal(travels ? t.Cheap.Id : t.Dear.Id, BiasMechanic.MarketOf(back, shopper,
+            back.FindHousehold(t.House.Id), Home, back.FindWorkplace(t.Dear.Id), markets)!.Id);
+
+        var neighbor = Person(t.World, 4, Home);
+        Assert.True(BiasMechanic.TellPrice(t.World, t.Shopper, neighbor, tick));
+        Assert.False(BiasMechanic.TellPrice(t.World, t.Shopper, neighbor, tick));
+        Assert.DoesNotContain(neighbor.Psyche!.Prices!, p => p.Market == t.Cheap.Id.Value);
+
+        t.Cheap.SetPrice(food, 90);
+        Assert.Same(travels ? t.Cheap : t.Dear, Goes(t));
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Cheap, t.Markets);
+        var observed = Assert.Single(t.Shopper.Psyche!.Prices!, p => p.Market == t.Cheap.Id.Value);
+        Assert.Equal(90, observed.Price);
+        Assert.Same(t.Dear, Goes(t));
+        Assert.True(BiasMechanic.TellPrice(t.World, t.Shopper, neighbor, tick));
+        Assert.Contains(neighbor.Psyche!.Prices!, p => p.Market == t.Cheap.Id.Value && p.Price > 60);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(10_000_000, false)]
+    public void The_same_conflict_is_worth_checking_only_when_the_trip_is_affordable(long wage, bool travels)
+    {
+        var travel = new CostWeights(1, 0, new Dictionary<int, double>());
+        var t = TwoStalls(dear: 40, cheap: 2, wage: wage, travel: travel);
+        long tick = t.World.CurrentDate.TotalHours;
+        BiasMechanic.SawPrice(t.World, t.Shopper, t.Dear, t.Markets);
+        foreach (var (person, quote) in new[] { (2, 2), (3, 60) })
+        {
+            t.Cheap.SetPrice(new ResourceType(t.World.EconomyRules.FoodResourceId), quote);
+            var teller = Person(t.World, person, FarStall);
+            BiasMechanic.SawPrice(t.World, teller, t.Cheap, t.Markets);
+            Assert.True(BiasMechanic.TellPrice(t.World, teller, t.Shopper, tick));
+        }
+        Assert.Same(travels ? t.Cheap : t.Dear, Goes(t));
     }
 
     [Fact]
