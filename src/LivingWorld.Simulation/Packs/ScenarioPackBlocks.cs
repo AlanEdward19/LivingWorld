@@ -59,7 +59,7 @@ public static class ScenarioPackBlocks
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "
             + "FoundingResourceThreshold# FoundingRouteThreshold# FoundingDefensibilityThreshold# FoundingLeadershipThreshold# OrganizationTicks# "
-            + "AbsorptionRingCells# CityLayout BuildingRecipes"),
+            + "AbsorptionRingCells# MigrationOpeningWaitDays# CityLayout BuildingRecipes"),
         .. Group(PeriodDynamicsLoader.Load, "Dynamics"),
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),

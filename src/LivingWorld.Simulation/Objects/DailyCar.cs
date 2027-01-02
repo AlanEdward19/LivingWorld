@@ -56,8 +56,13 @@ public static class DailyCar
     }
 
     /// <summary>O carro sai mesmo da vaga de <paramref name="home"/> agora, com os que alguém largou fora de vaga? A mesma busca de <see cref="Depart"/>: quem não tem por onde sair vai a pé, no tempo de quem anda.</summary>
-    private static bool Leaves(WorldState world, Npc npc, Building home) =>
-        CarBays.Leaves(world, home) && (!CarWalk.AnyStray(world) || HomeFreight.FrontOf(world, home) is { } front && GetsOut(world, npc, home, front.Park, Parked(world, home)));
+    private static bool Leaves(WorldState world, Npc npc, Building home)
+    {
+        if (!CarBays.Leaves(world, home)) return false;
+        if (!CarWalk.AnyStray(world)) return true;
+        var strays = CarWalk.StraysOf(world, CarBays.Of(world)!);
+        return strays.Leaves(world, home, out var asked) ?? strays.Keep(home, asked, HomeFreight.FrontOf(world, home) is { } front && GetsOut(world, npc, home, front.Park, Parked(world, home)));
+    }
 
     /// <summary>#1367: com os mesmos carros parados e o mesmo chão, a resposta é a de antes: quem trabalha longe pergunta isso várias vezes por hora.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CarBays.Lot, System.Collections.Concurrent.ConcurrentDictionary<long, (CellCoord Park, CarGround.Body Body, HashSet<CellCoord> Parked, bool Out)>> Known = new();

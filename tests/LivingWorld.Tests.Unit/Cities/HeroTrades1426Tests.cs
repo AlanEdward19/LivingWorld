@@ -14,7 +14,8 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1426: nos dois mundos de herói todo ofício tem quem faça e quem pague: a cozinha, a lanchonete, o supermercado, a enfermagem, a segurança pública e a barbearia.</summary>
 public sealed class HeroTrades1426Tests
 {
-    private const int Supermarket = 27, Hospital = 40, Police = 43, Restaurant = 50, Snacks = 62, Barber = 81, Twins = 175 /* #1505: daqui em diante, os lugares das cidades do velocista */, Water = 2, Meal = 3;
+    private const int Supermarket = 27, Hospital = 40, Police = 43, Restaurant = 50, Snacks = 62, Barber = 81, Twins = 175 /* #1505: daqui em diante, os lugares das cidades do velocista */, Water = 2, Meal = 3,
+        StationStore = 24, WorkersMarket = 28, ParkMarket = 29; // as lojas de Megalópolis que repõem remédio, feijão e vela
     private static readonly string Scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
     private static readonly (string Career, int Place, int Workers)[] Trades =
         [("cozinha", Restaurant, 2), ("lanchonete", Snacks, 2), ("supermercado", Supermarket, 2), ("enfermagem", Hospital, 3), ("seguranca-publica", Police, 3), ("beleza", Barber, 1)];
@@ -70,10 +71,15 @@ public sealed class HeroTrades1426Tests
     public void The_shopping_of_the_hero_worlds_only_adds_to_the_common_one()
     {
         JsonNode Shopping(string catalog) => JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "catalog", catalog + ".json")))!["Shopping"]!;
-        var ours = Shopping("hero-trades");
-        foreach (var list in new[] { ours["groceries"]!["stores"]!, ours["mealsOut"]!["places"]!, ours["supply"]! })
-            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or >= Twins).ToList()) list.AsArray().Remove(extra);
-        Assert.True(JsonNode.DeepEquals(Shopping("home-life"), ours));
+        var (common, ours) = (Shopping("home-life"), Shopping("hero-trades"));
+        int[] places = [Supermarket, Restaurant, Snacks], markets = [Supermarket, StationStore, WorkersMarket, ParkMarket, Restaurant, Snacks];
+        foreach (var (ordinary, list, expected) in new[] { (common["groceries"]!["stores"]!, ours["groceries"]!["stores"]!, places), (common["mealsOut"]!["places"]!, ours["mealsOut"]!["places"]!, places), (common["supply"]!, ours["supply"]!, markets) })
+        {
+            Assert.All(ordinary.AsArray(), line => Assert.Contains(list.AsArray(), mine => JsonNode.DeepEquals(line, mine)));
+            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is var t && (t >= Twins || expected.Contains(t))).ToList()) list.AsArray().Remove(extra);
+        }
+
+        Assert.True(JsonNode.DeepEquals(common, ours)); // tirados os lugares dos mundos de herói, sobra a lista comum, igual e na mesma ordem
     }
 
     /// <summary>Os horários das portas também são os do catálogo de carreiras, com os dos lugares novos.</summary>

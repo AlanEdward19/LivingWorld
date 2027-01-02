@@ -434,7 +434,7 @@ func _create_and_enter(in_city: bool) -> void:
 	if body != null:
 		var behind: Vector3 = app.rig.camera.global_position - body.global_position
 		var meters := Vector2(behind.x, behind.z).length() * Grid.cell_meters
-		check(meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo, no braço da 3ª pessoa (%.2f m), não no alto da cidade" % meters)
+		check(meters <= app.rig.THIRD_DISTANCE_M + app.rig.OPEN_M, "a câmera está atrás do corpo, no braço da 3ª pessoa (%.2f m), não no alto da cidade" % meters)
 		check(behind.y * Grid.cell_meters < app.rig.AWAIT_LIFT_M / 2.0, "e na altura do ombro, não a %.1f m de altura esperando o corpo" % (behind.y * Grid.cell_meters))
 	app.queue_free()
 

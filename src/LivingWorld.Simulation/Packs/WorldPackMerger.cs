@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Periods;
@@ -30,12 +31,13 @@ public static class WorldPackMerger
         if (Selection(packs) is { } wrong) return Result<PackedScenario>.Fail(wrong);
 
         JsonObject? root = null;
+        WorldMap? ground = null;
         // o cenário que já não valida sozinho falha com o erro dele, sem culpar pacote
         if (Guard(() =>
             {
                 root = JsonNode.Parse(scenarioJson) as JsonObject ?? throw new JsonException("o cenário precisa ser um objeto");
                 var extended = HomeLifeLoader.Extend(root); // os catálogos embutidos entram antes: a colisão com um item deles também aparece
-                return extended.IsSuccess ? Check(root) : extended.Error;
+                return extended.IsSuccess ? Check(root, ref ground) : extended.Error;
             }, "cenário sem pacote", report) is { } broken) return Result<PackedScenario>.Fail(WorldPack.Line(broken));
 
         var merge = new PackMerge(root!);
@@ -47,24 +49,30 @@ public static class WorldPackMerger
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
             var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
             foreach (var drawn in Map) mapless.Remove(drawn);
-            WithoutDrawings(mapless, before, pack);
-            long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
+            WithoutShapes(mapless, before);
+            var shown = mapless; // os desenhos do cartão e da tela só o bloco deles lê
+            if (pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block)) mapless = shown.DeepClone().AsObject();
+            if (mapless[Presentation.PresentationLoader.Block] is JsonObject card)
+                foreach (var drawn in Shown) card.Remove(drawn);
+            JsonObject For(string key) => registry.Find(key)!.ReadsMap ? root! : key == Presentation.PresentationLoader.Block ? shown : mapless;
+            long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length, drawings = ReferenceEquals(shown, mapless) ? length : shown.ToJsonString().Length;
             if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
             {
                 cancel.ThrowIfCancellationRequested();
                 var block = registry.Find(key)!;
-                if (!budget.Spend(block.ReadsMap ? whole : length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
-                if (Guard(() => { var valid = block.Validate(block.ReadsMap ? root : mapless); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
+                if (!budget.Spend(block.ReadsMap ? whole : key == Presentation.PresentationLoader.Block ? drawings : length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
+                if (Guard(() => { var valid = block.Validate(For(key)); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
                     return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, merge.Locate(error, key, block.Shape)));
             }
 
             // o que só aparece com o cenário inteiro (ofício citado que não existe, por exemplo)
-            if (Guard(() => Check(root!), $"cenário com o pacote {pack.Id}", report) is { } invalid) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {invalid}"));
+            if (GroundIds.Any(pack.Blocks.ContainsKey)) ground = null;
+            if (Guard(() => Check(root!, ref ground), $"cenário com o pacote {pack.Id}", report) is { } invalid) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {invalid}"));
             if (PackProbe.HasTooManyFields(pack.Blocks))
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
             string? Fields(PackProbe.Budget left) =>
-                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, registry.Find(b.Key)!.ReadsMap ? root : mapless, registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
+                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, For(b.Key), registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
             bool shared = trustScenario && registry == PackBlockRegistry.Default;
             if ((shared ? Unread(pack, Fields, before, budget, cancel) : Fields(budget)) is { } unread)
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, unread == PackProbe.Budget.Over ? unread : $"blocks.{unread}"));
@@ -75,6 +83,7 @@ public static class WorldPackMerger
 
     /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
     private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
+    private static readonly string[] GroundIds = ["TerrainIds", "BiomeIds", "ResourceIds", "CostWeights"]; // o que um pacote escreve e o leitor do mapa lê
     private static readonly string[] Shown = ["films", "fields", "highways", "stones", "plots", "houseStyles"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
@@ -101,10 +110,8 @@ public static class WorldPackMerger
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
     /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
-    private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
+    private static void WithoutShapes(JsonObject scenario, JsonObject before)
     {
-        if (!pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block) && scenario[Presentation.PresentationLoader.Block] is JsonObject shown)
-            foreach (var drawn in Shown) shown.Remove(drawn);
         if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
         var ids = known.OfType<JsonObject>().Select(o => o["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var item in objects.OfType<JsonObject>()) // o que não é ficha de móvel quem recusa é o leitor
@@ -194,9 +201,11 @@ public static class WorldPackMerger
         return null;
     }
 
-    private static string? Check(JsonObject root)
+    /// <param name="ground">O chão já lido, para não o refazer a cada pacote; sai nulo de um cenário em que o pacote pode mudar o mapa.</param>
+    private static string? Check(JsonObject root, ref WorldMap? ground)
     {
-        var valid = PeriodDefinitionValidator.Validate(root.ToJsonString());
+        var valid = PeriodDefinitionValidator.Validate(root.ToJsonString(), null, ground);
+        ground = valid.IsSuccess && root["Cells"] is not null ? valid.Value!.Map : null; // sem chão desenhado, o relevo sai do clima, que um pacote muda
         return valid.IsSuccess ? null : valid.Error;
     }
 

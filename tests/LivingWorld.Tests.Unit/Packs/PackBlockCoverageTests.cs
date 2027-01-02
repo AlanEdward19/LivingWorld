@@ -95,6 +95,7 @@ public class PackBlockCoverageTests
         ["CitiesEnabled"] = new("false", "\"CitiesEnabled\""),
         ["OrganizationTicks"] = new("2", "\"OrganizationTicks\""),
         ["AbsorptionRingCells"] = new("4"),
+        ["MigrationOpeningWaitDays"] = new("20"),
         ["CityLayout"] = new("""{"MaxStreetCells":41}""", "\"CityLayout.MaxStreetCells\""),
         ["BuildingRecipes"] = new("""{"91":{"Inputs":{"3":5},"TicksToBuild":10,"HousingCapacityProvided":2}}"""),
         ["Dynamics"] = new("""{"ProfessionBiases":[{"ProfessionId":1,"Weight":3.0}]}""", "\"Dynamics.ProfessionBiases/1\""),

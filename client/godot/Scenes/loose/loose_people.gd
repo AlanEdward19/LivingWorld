@@ -15,6 +15,8 @@ const SLACK := 10.0 ## 1/s: o que o corpo estava longe do trajeto quando a notí
 const JUMP_U := 3.0 ## mais longe que isto não é atraso: aparece no lugar
 const NEWS_S := 0.1 ## s de mundo de atraso da notícia que ainda se alcança correndo
 const LATE_MS := 400.0 ## a queda que já acabou há mais que isto não se refaz: o corpo já está no chão
+const FAST_MPS := 10.0 ## a corrida de um atleta
+const FAST_PULL := 6.0 ## o tropeço a essa velocidade joga o corpo no chão, mais forte que o peso dele
 const HOLD_MS := 700.0 ## de pé, espera a notícia do motor até isto
 
 var layer: Node3D ## onde ficam as peças que caem da mão
@@ -75,7 +77,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	state.solids = [] as Array[AABB]
 	state.done = 0.0
 	state.off = Vector3.ZERO
-	if path.how == "stagger": # #1460: só balança: o motor não manda trajeto (x e y zerados), e segui-lo levava a pessoa golpeada para a origem do mapa
+	if path.how in ["stagger", "hold"]: # #1460: só balança: o motor não manda trajeto (x e y zerados), e segui-lo levava a pessoa golpeada para a origem do mapa
 		state.off = Vector3.ZERO
 		state.waits = false
 		actor.routed = false
@@ -176,7 +178,8 @@ func _let_loose(state: Dictionary) -> void:
 	body.out = path.out
 	body.ground_of = ground_of
 	var way := Vector3(path.way.x, 0.0, path.way.y)
-	body.kick(way, minf(Grid.units(path.speed), 6.0), 0.6 / (1.0 + 1.5 * path.h)) # quem cai de cima tem mais tempo no ar: não dá a cambalhota inteira
+	var fast := _fast(path)
+	body.kick(way, minf(Grid.units(path.speed), 16.0 if fast else 6.0), 1.0 if fast else 0.6 / (1.0 + 1.5 * path.h)) # quem cai de cima tem mais tempo no ar: não dá a cambalhota inteira
 	state.body = body
 	state.waits = false
 	a.loose = body
@@ -185,10 +188,15 @@ func _let_loose(state: Dictionary) -> void:
 			state.props.append(Prop.new(piece, layer, way, Grid.units(path.speed)))
 
 
+## #1361: quem cai correndo muito já vai ao chão com o embalo todo: desliza deitado, não de pé.
+static func _fast(path: Dictionary) -> bool:
+	return path.how == "fall" and path.speed > FAST_MPS
+
+
 func _move(id: int, state: Dictionary, dt: float, now_ms: float) -> void:
 	var a = state.actor
 	var path: Dictionary = state.path
-	if path.how == "stagger":
+	if path.how in ["stagger", "hold"]:
 		_sway(state, now_ms)
 		if now_ms >= path.up:
 			forget(id)
@@ -230,7 +238,7 @@ func _move(id: int, state: Dictionary, dt: float, now_ms: float) -> void:
 	var rise: float = path.up - Body.RISE_MS
 	if now_ms < rise:
 		body.guard = 1.0 if now.kind == "air" else move_toward(body.guard, 0.0, dt * 2.0)
-		body.fall(dt, root, Grid.units(now.h), now.kind == "air", Grid.units(gravity_m))
+		body.fall(dt, root, Grid.units(now.h), now.kind == "air", Grid.units(gravity_m) * (FAST_PULL if _fast(path) else 1.0))
 	elif now_ms < path.up:
 		var first: bool = not body.rising()
 		body.rise((now_ms - rise) / Body.RISE_MS, root)

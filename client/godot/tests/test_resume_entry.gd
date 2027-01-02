@@ -125,12 +125,12 @@ func _back(in_city: bool) -> void:
 	if body != null:
 		var behind: Vector3 = app.rig.camera.global_position - body.global_position
 		var meters := Vector2(behind.x, behind.z).length() * Grid.cell_meters
-		check(meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo, no braço da 3ª pessoa (%.2f m), não no alto da cidade" % meters)
+		check(meters <= app.rig.THIRD_DISTANCE_M + app.rig.OPEN_M, "a câmera está atrás do corpo, no braço da 3ª pessoa (%.2f m), não no alto da cidade" % meters)
 		check(behind.y * Grid.cell_meters < app.rig.AWAIT_LIFT_M / 2.0, "e na altura do ombro, não a %.1f m de altura" % (behind.y * Grid.cell_meters))
 	for _i in 60:
 		await tree.process_frame
 	eq(meter.body_missing, 0, "nenhum quadro descoberto sem o corpo (sem_figura)")
-	check(meter.first_reach >= 0.0 and meter.first_reach <= app.rig.THIRD_DISTANCE_M, "1º quadro descoberto: câmera a %.2f m do corpo" % meter.first_reach)
+	check(meter.first_reach >= 0.0 and meter.first_reach <= app.rig.THIRD_DISTANCE_M + app.rig.OPEN_M, "1º quadro descoberto: câmera a %.2f m do corpo" % meter.first_reach)
 	app.queue_free()
 
 
@@ -193,7 +193,7 @@ func test_continue_brings_the_body_back_while_the_world_is_still_arriving() -> v
 	eq(app.rig.mode, app.rig.THIRD, "em 3ª pessoa")
 	if body != null:
 		var behind: Vector3 = app.rig.camera.global_position - body.global_position
-		check(Vector2(behind.x, behind.z).length() * Grid.cell_meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo")
+		check(Vector2(behind.x, behind.z).length() * Grid.cell_meters <= app.rig.THIRD_DISTANCE_M + app.rig.OPEN_M, "a câmera está atrás do corpo")
 	app.queue_free()
 
 

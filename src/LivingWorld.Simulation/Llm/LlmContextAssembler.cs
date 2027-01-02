@@ -73,7 +73,7 @@ public static class LlmContextAssembler
             affection, trust, p.Agreeableness, p.Extroversion, p.Altruism,
             relation, world.CurrentDate.Hour, world.CurrentDate.Calendar.HoursPerDay,
             Activity: npc.CurrentAction?.ToString(),
-            Mood: LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds)?.Name,
+            Mood: LivingWorld.Simulation.Objects.SocialInteractions.Said(world, npc, world.CurrentDate.TotalMilliseconds),
             Illness: IllnessOf(world, npc),
             HasHome: home is not null,
             AtHome: home is not null && home.Location == npc.CurrentLocation,

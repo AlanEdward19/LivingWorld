@@ -105,6 +105,7 @@ public static class UnionDissolution
         var household = new Household(world.NextHouseholdIdAndAdvance(), home?.Location ?? leaver.CurrentLocation, leaver.Id,
             [leaver.Id], city: leaver.City);
         world.AddHousehold(household);
+        if (LivingWorld.Simulation.Objects.Groceries.NeedsDwelling(world)) household.Evict(ctx.CurrentTick, onItsOwn: mode == UnionEndMode.Abandonment && alone); // #1426: sem parente que abra a porta, sai sem teto
 
         if (mode == UnionEndMode.Abandonment && alone && world.CityRules.Enabled)
         {

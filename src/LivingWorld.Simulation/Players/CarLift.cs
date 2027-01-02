@@ -99,6 +99,7 @@ public static class CarLift
             var edit = home.Edit ??= new HomeEdit();
             edit.Trip = null; // o que alguém deixou parado na rua: a ida acabou
             edit.Car = new CarSpot(from.X, from.Y, By: npc.Id.Value);
+            world.CarsStray = null; // #1426: nas mãos de alguém, já não está largado na rua
             HomeFreight.Touched(world, home);
             Showed(world, ctx, npc);
             Next(ctx, npc);
@@ -164,6 +165,7 @@ public static class CarLift
     private static void Rest(WorldState world, TickContext ctx, Npc npc, Building home, CellCoord at, double mps, double ux, double uy)
     {
         home.Edit!.Car = HomeFreight.FrontOf(world, home)?.Park == at ? null : CarBays.SpotAt(world, home, at);
+        world.CarsStray = null;
         HomeFreight.Touched(world, home);
         Noise.Outside(world, ctx, home, at, npc.Id.Value, Noise.EventCar, world.CurrentDate.TotalMilliseconds);
         if (mps <= 0 || CarKg(world) is not { } kg) return;
