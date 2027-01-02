@@ -64,15 +64,15 @@ Dez anos de `noite-do-berco`, bolsa das cidades em milhões (abre com 4,04) e em
 
 Mortes de fome e sede em dez anos: 7 → 0 na 6944 e 0 → 0 na 301. A soma de toda a moeda é a mesma no primeiro e no último dia.
 
-Três anos de `campina-do-poente`, bolsa em milhões no fim de cada ano (sementes 6944 e 301):
+Cinco anos de `campina-do-poente`, bolsa em milhões no fim de cada ano (sementes 6944 e 301):
 
-| Cidade | abre | ano 1 | ano 2 | ano 3 |
-|---|---|---|---|---|
-| Megalópolis | 4,00 | 3,85 e 3,85 | 3,73 e 3,70 | 3,63 e 3,62 |
-| Centrolândia | 4,00 | 3,49 e 3,49 | 3,18 e 3,18 | 2,99 e 3,10 |
-| Pedra-Chave | 4,00 | 3,43 e 3,43 | 2,99 e 3,00 | 2,76 e 2,78 |
+| Cidade | abre | ano 1 | ano 2 | ano 3 | ano 4 | ano 5 |
+|---|---|---|---|---|---|---|
+| Megalópolis | 4,00 | 3,85 e 3,85 | 3,73 e 3,70 | 3,63 e 3,62 | 3,53 e 3,53 | 3,46 e 3,45 |
+| Centrolândia | 4,00 | 3,49 e 3,49 | 3,18 e 3,18 | 2,99 e 3,10 | 2,80 e 2,97 | 2,81 e 2,87 |
+| Pedra-Chave | 4,00 | 3,43 e 3,43 | 2,99 e 3,00 | 2,76 e 2,78 | 2,56 e 2,67 | 2,39 e 2,48 |
 
-Empregos: 164 no ano 1, 164 e 163 no ano 3. A queda freia porque o aperto cresce com a distância até a reserva. A ajuda a quem passa fome não chega à casa que
+Empregos: 164 no ano 1, 160 no ano 5. Casas pobres: de 28% e 30% para 6% e 10%. A queda freia porque o aperto cresce com a distância até a reserva. A ajuda a quem passa fome não chega à casa que
 ainda tem um pão por boca (regra antiga, de todos os mundos).
 
 ## Limites
