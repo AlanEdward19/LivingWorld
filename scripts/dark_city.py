@@ -602,6 +602,7 @@ def put_in_the_world(d):
     lost = [f for f in d["Presentation"]["fields"] if f["y"] >= OLD and any(c in hit for c in span(f["x"], f["y"], f["width"], f["depth"]))]
     d["Presentation"]["fields"] = [f for f in d["Presentation"]["fields"] if f not in lost] + fields
     d["Presentation"]["plots"] += plots
+    d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]]  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
     d["Presentation"]["highways"] += highways
 

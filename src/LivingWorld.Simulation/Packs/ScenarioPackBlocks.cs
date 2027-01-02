@@ -75,6 +75,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
+        .. Group(Organizations.OrganizationScenarioBlock.Read, Organizations.OrganizationScenarioBlock.BlockName), // #1504: tipo de grupo novo soma por Id; grupo já formado entra no fim
         .. Group(WorldRulesScenarioLoader.LoadRailways, "Railways"), // #1505: linha de trem nova soma por Id
         .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: true, Value: { } economy } ? WildlifeScenarioLoader.Load(json, economy) // #1427: bicho e planta por pacote
             : Result<WildlifeScenario?>.Fail(EconomyScenarioLoader.Load(json).Error!), "Wildlife"),
@@ -124,6 +125,7 @@ public static class ScenarioPackBlocks
         PowerMakerPack.Key => new PackShape(Sets: ["PowerMaker.Sources"]),
         "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
         "Wildlife" => new PackShape(Keys: Map(("Wildlife.Species", "Species"), ("Wildlife.Life", "Species"), ("Wildlife.Plants", "Id")), Append: ["Wildlife.Looks"]),
+        "Organizations" => new PackShape(Keys: Map(("Organizations.Types", "Id")), Append: ["Organizations.Founded"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Marriage" => new PackShape(Keys: Map(("Marriage.Cultures", "Culture"))),

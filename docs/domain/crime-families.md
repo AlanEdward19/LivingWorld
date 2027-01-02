@@ -2,7 +2,7 @@
 
 Uma família do crime é uma [organização](organizations.md) com o bloco `Racket`. Sem o bloco, nada aqui acontece e o mundo é o de antes, com o mesmo hash.
 
-Código: `RacketRules.cs` e `Rackets.cs`. Serve a qualquer mundo, pelo cenário ou pelo criador.
+Código: `RacketRules.cs` e `Rackets.cs`. Serve a qualquer mundo, pelo dado do cenário. Ainda não há tela para isso no criador.
 
 ## Ligar
 

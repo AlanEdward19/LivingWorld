@@ -21,6 +21,17 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
 
     private Npc Who(string name) => seen.World.Npcs.Single(n => n.Name == name);
 
+    /// <summary>A quadra, a praça e o pátio ficam fora da área que a gente da cidade ocupa, e nem assim o mato nasce neles.</summary>
+    [Fact]
+    public void No_wild_tree_grows_in_a_court_a_square_or_a_yard()
+    {
+        var areas = seen.World.StreetRules.ClearAreas!;
+        Assert.NotEmpty(areas);
+        foreach (var a in areas)
+            for (int y = a[1]; y < a[1] + a[3]; y++)
+                for (int x = a[0]; x < a[0] + a[2]; x++) Assert.Null(LivingWorld.Simulation.Players.PlayerNature.TreeAt(seen.World, new CellCoord(x, y)));
+    }
+
     [Fact]
     public void One_drives_from_any_hero_city_to_the_dark_one_and_to_its_sister()
     {
