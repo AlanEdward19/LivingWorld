@@ -944,6 +944,8 @@
 "Conta Claude desligada": "Claude account off",
 "Conta Claude ligada": "Claude account connected",
 "Conta Claude ligada neste servidor": "Claude account connected on this server",
+"Inclui %d de imposto sobre a poupança da casa: o cofre da cidade está abaixo da reserva.": "Includes %d of tax on the household's savings: the city treasury is below its reserve.",
+"Inclui %s de imposto sobre a poupança da casa: o cofre da cidade está abaixo da reserva.": "Includes %s of tax on the household's savings: the city treasury is below its reserve.",
 "Conta desligada: os moradores conversam pelas regras do mundo.": "Account off: residents talk by the world's rules.",
 "Conta ligada.": "Account connected.",
 "Conta ligada. ": "Account connected. ",
