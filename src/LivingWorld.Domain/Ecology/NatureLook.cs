@@ -36,9 +36,23 @@ public sealed record SpeciesHabitat
     /// <summary>Parte das horas acordadas que a ave passa no ar.</summary>
     public double FlyingShare { get; init; } = 0.5;
 
+    /// <summary>#1371: os pedaços do mapa de onde a espécie não sai (a reserva das feras); nulo = o mapa todo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HabitatArea>? Areas { get; init; }
+
+    /// <summary>A célula está num dos <see cref="Areas"/>, ou a espécie anda no mapa todo.</summary>
+    public bool Allows(int x, int y)
+    {
+        if (Areas is null) return true;
+        for (int i = 0; i < Areas.Count; i++)
+            if (Areas[i].Contains(x, y)) return true;
+        return false;
+    }
+
     internal string? Problem()
     {
         if (!Enum.IsDefined(Medium)) return "Medium: Land, Air ou Water";
+        if (Areas is { } areas && (areas.Count is 0 or > 16 || areas.Any(a => a is null || a.X < 0 || a.Y < 0 || a.Width < 1 || a.Height < 1))) return "Areas: de 1 a 16 pedaços, com canto >= 0 e lado >= 1";
         if (Terrains is null) return "Terrains: lista de terrenos";
         if (MaxSeaDistanceM is { } far && !(far >= 0 && double.IsFinite(far))) return "MaxSeaDistanceM: deve ser >= 0";
         if (MinSeaDistanceM is { } near && !(near >= 0 && double.IsFinite(near))) return "MinSeaDistanceM: deve ser >= 0";
@@ -46,6 +60,12 @@ public sealed record SpeciesHabitat
         if (HomeRangeCells is < 0 or > 60) return "HomeRangeCells: deve ficar em 0..60";
         return FlyingShare is >= 0 and <= 1 ? null : "FlyingShare: deve ficar em 0..1";
     }
+}
+
+/// <summary>#1371: um retângulo de células em que a espécie vive.</summary>
+public sealed record HabitatArea(int X, int Y, int Width, int Height)
+{
+    public bool Contains(int x, int y) => x >= X && y >= Y && x < X + Width && y < Y + Height;
 }
 
 /// <summary>#1427: a aparência da espécie como dado. O cliente monta a malha com estas medidas: bicho novo não pede código. Medidas em metros;

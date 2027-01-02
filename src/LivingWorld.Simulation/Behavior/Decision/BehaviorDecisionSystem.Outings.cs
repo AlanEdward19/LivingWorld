@@ -175,17 +175,18 @@ public sealed partial class BehaviorDecisionSystem
         var feast = LivingWorld.Simulation.Behavior.Needs.SocialDays.Now(world, npc); // #149: o que o dia do calendário soma a cada destino; a festa tira de casa
         int toSquare = feast.Square > 0 ? maxCells * FeastReach : maxCells;
         // #147 (custo): em casa e no largo a resposta sai antes de procurar os outros lugares, que ela não olha
-        if (stays && (home is { IsHomeless: false } && here == home.Location && !feast.Out || world.FindCity(npc.City) is { } mine && here == mine.Location && Near(here, anchor, toSquare))) return null;
+        if (stays && (home is { IsHomeless: false } && here == home.Location && !feast.Out || LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) is { } mine && here == mine && Near(here, anchor, toSquare))) return null;
 
         Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[7];
         int count = 0;
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home + (LivingWorld.Simulation.Cities.Houses.OpenHouses.Keeps(world, npc) ? rules.OpenHouses!.KeeperHomeWeight : 0)); // #186: quem mantém mesa aberta fica para atender
 
-        if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, toSquare))
-            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Square) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
+        var square = LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc);
+        if (square is { } open && Near(open, anchor, toSquare))
+            options[count++] = (LeisureKind.Square, open, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Square) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, open, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, open, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
 
         if (marketIndex.NearestFrom(anchor) is { } market && Near(market.Location, anchor, maxCells) // #495: a casa vazia também (fora da visão do tick)
-            && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
+            && market.Location != square)
             options[count++] = (LeisureKind.Market, market.Location, ((evening ? 3 : 6 + lonely / 4) + feast.Market) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, market.Location, now));
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
