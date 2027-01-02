@@ -522,7 +522,7 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Assert.True(round > 0, "nenhuma ida precisou dar a volta: nada foi medido");
     }
 
-    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com parede mexida, sim.</summary>
+    /// <summary>#1418: a casa que usa o carro pela primeira vez ganha um registro de mudanças vazio, e isso não é obra: as vagas da cidade não se refazem por ele. Com um prédio a menos de pé, sim.</summary>
     [Fact]
     public void The_first_trip_of_a_car_does_not_make_every_bay_again()
     {
@@ -534,8 +534,11 @@ public class CarBays1418Tests(CarBays1418Tests.Seen seen) : IClassFixture<CarBay
         Building.TouchLayoutVersion(); // alguma obra em algum mundo: hora de conferir os prédios
         Assert.Same(lot, CarBays.Of(world));
 
-        homes[0].Edit!.Touch();
+        homes[0].Edit!.Touch(); // #1585: a parede mexida por dentro também não: por fora a casa é a mesma
         Building.TouchLayoutVersion();
+        Assert.Same(lot, CarBays.Of(world));
+
+        homes[0].Complete(world.CurrentDate.TotalHours + 10); // em obra, a casa não está de pé
         Assert.NotSame(lot, CarBays.Of(world));
     }
 
