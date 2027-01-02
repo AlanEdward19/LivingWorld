@@ -43,7 +43,7 @@ internal static class Holdups
         EmergencyScene scene;
         if (kind == EmergencyScene.Robbery)
         {
-            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble()) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
+            if (Tills.Choose(world, rules, npc, ctx.OneShot($"emergency-till-{id}").NextDouble(), Tills.Busy(world, npc)) is not { } shop || shop.Building is not { } housed || world.FindBuilding(housed) is not { } building || PlayerGround.DoorOf(building) is not { } door) return;
             to = door.Door;
             scene = new EmergencyScene(id, kind, npc.Id.Value, to.X, to.Y, now, 0, cause) { Building = building.Id.Value, Held = [] };
         }

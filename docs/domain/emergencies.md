@@ -29,7 +29,7 @@ O tesouro de um negócio é tudo o que ele tem, e quase tudo está no banco. Um 
 
 - quem vende no balcão (tem preço à mostra) junta o movimento de `CounterDays` dias (4); a fábrica, o escritório e o serviço público, `BackDays` (0,1). O dia se mede
   pela folha do lugar: casa com mais gente gira mais. Nunca passa do que o negócio tem;
-- a gaveta levada enche de novo um dia de movimento por dia;
+- a gaveta levada enche de novo um dia de movimento por dia, e por `AlertDays` dias (90) o dono leva o dinheiro ao banco mais vezes: metade no começo;
 - `Types[]` (`LocationType`, `Days`, `Coins`, `Risk`, `Guard`) diz quem foge à regra: o banco ou a joalheria guardam `Coins` a mais e são mais vigiados; a delegacia não
   guarda nada e é o posto da guarda. Um golpe grande só existe onde o dado põe um cofre.
 
@@ -37,11 +37,13 @@ Quem rouba por dívida ou por ofício pesa o que imagina levar contra o risco e 
 
 - **Risco**: cada pessoa que trabalha ali (`StaffRisk`), a vigilância (`Risk`), um posto da guarda a até `GuardCells` (`GuardRisk`) e o alerta de quem foi roubado há pouco
   (`AlertRisk`, que some em `AlertDays`). Risco 1 é ser pego metade das vezes.
-- **A perder**: `StakeDays` dias de salário para quem tem emprego, e outro tanto para quem tem família em casa.
+- **A perder**: a pena vale `StakeDays` dias de salário (15) para qualquer um, outro tanto para quem tem emprego e outro para quem tem família em casa. Por isso
+  a loja roubada há pouco, de gaveta vazia e alerta, fica uns meses sem compensar.
 - **O caixa ou a rua**: um sorteio entre o melhor caixa e a rua à noite (sete décimos do bolso mediano da cidade, com `StreetRisk`), na proporção do que sobra de cada um. Se
-  nada compensa, hoje ele não rouba. Entre os caixas, outro sorteio igual; abaixo de `RobberyTill` não vale, nem o negócio dele, nem o lugar onde trabalha.
+  nada compensa, hoje ele não rouba. Entre os caixas com gente dentro naquela hora, outro sorteio igual; abaixo de `RobberyTill` não vale, nem o negócio dele, nem o lugar onde trabalha.
 
-Nos mundos de herói, `StreetRisk` é 1: quase metade dos assaltos de rua lá acaba com alguém acudindo. Quem rouba por fome ou falta de dinheiro segue só na rua.
+Nos mundos de herói, `StreetRisk` é 1: quase metade dos assaltos de rua lá acaba com alguém acudindo. Quem rouba por fome ou falta de dinheiro segue só na rua. `RobberyPerYear`
+lá é 30: com 80, três de cada quatro saídas davam em porta fechada; agora ele vê da rua quem está aberto, e a mesma conta de crimes pede menos saídas.
 
 ## A cena
 

@@ -28,7 +28,7 @@ public sealed record FlightLine(string Id, string Name, IReadOnlyList<int> From,
 
 /// <summary>#1426: a gaveta e o risco. <c>CounterDays</c> e <c>BackDays</c>: quantos dias de folha ficam no prédio de quem vende no balcão e de quem não vende; o resto está no banco. O risco soma
 /// <c>StaffRisk</c> por pessoa que trabalha ali, <c>GuardRisk</c> se há um posto da guarda a até <c>GuardCells</c>, e <c>AlertRisk</c> para quem acabou de ser roubado, sumindo em <c>AlertDays</c>;
-/// <c>StreetRisk</c> é o de alguém só na rua, à noite. Risco 1 = pego metade das vezes. <c>StakeDays</c>: os dias de salário que perde, se for pego, quem tem emprego, e outro tanto quem tem família.</summary>
+/// <c>StreetRisk</c> é o de alguém só na rua, à noite. Risco 1 = pego metade das vezes. <c>StakeDays</c>: quanto a pena vale, em dias de salário, para quem for pego; outro tanto para quem tem emprego e outro para quem tem família.</summary>
 public sealed record TillRules
 {
     public static TillRules Default { get; } = new();
@@ -39,9 +39,9 @@ public sealed record TillRules
     public double GuardRisk { get; init; } = 1;
     public int GuardCells { get; init; } = 40;
     public double AlertRisk { get; init; } = 3;
-    public int AlertDays { get; init; } = 60;
+    public int AlertDays { get; init; } = 90;
     public double StreetRisk { get; init; } = 0.3;
-    public double StakeDays { get; init; } = 30;
+    public double StakeDays { get; init; } = 15;
 
     /// <summary>Os tipos de lugar que fogem à regra: o banco e a joalheria guardam mais e são mais vigiados; a delegacia é o posto da guarda.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
