@@ -42,7 +42,7 @@ An origin, a gift, a weakness, a town that has to live with it. The four worlds 
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
-| <sub><b>Ember Z.</b> Caio charges energy and earns four forms.</sub> | <sub><b>Nuno 12.</b> Twelve bodies: his grandfather's watch lends him each one for three minutes.</sub> |
+| <sub><b>Ember Z.</b> Caio charges energy and earns four forms.</sub> | <sub><b>Nuno 10.</b> Ten bodies: his grandfather's watch lends him each one for three minutes.</sub> |
 | <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
 | <sub><b>The Incredible Web Girl.</b> Lívia has a light body, a strong thread, and a shiver before danger.</sub> | <sub><b>League of Supers.</b> Elias came from another planet: raised by a family here, built for another gravity.</sub> |
 | <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |

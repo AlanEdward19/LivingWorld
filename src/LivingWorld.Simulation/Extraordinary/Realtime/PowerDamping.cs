@@ -20,7 +20,7 @@ internal static class PowerDamping
         {
             "attribute.fertility" or "attribute.strength" or "attribute.reaction-speed" or "skill.learn-rate" or "movement.speed-multiplier" or "movement.flight" => Shape.Multiplier,
             "combat.strike" or ProjectileMechanic.Key or BeamMechanic.Key or BurstMechanic.Key or GrabMechanic.Key or "attribute.perception" or "energy.restore" => Shape.LastWhole,
-            ResistMechanic.Key or DangerSenseMechanic.Key or SeeThroughMechanic.Key => Shape.Last,
+            ResistMechanic.Key or CombatWeakMechanic.Key or DangerSenseMechanic.Key or SeeThroughMechanic.Key => Shape.Last,
             LeapMechanic.Key or GlideMechanic.Key or TetherMechanic.Key or SprintMechanic.Key or ClimbMechanic.Key => Shape.First,
             _ => null,
         };

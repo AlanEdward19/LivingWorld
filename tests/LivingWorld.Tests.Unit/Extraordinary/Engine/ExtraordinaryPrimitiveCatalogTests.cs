@@ -174,7 +174,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
         "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.glide:3:14", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "time.focus:12:4", "movement.trail:rastro",
-        "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
+        "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30", "combat.weak:frio:120",
         "combat.danger-sense:15", "perception.see-through:20", "body.native:3:0.5",
     ];
 
@@ -244,6 +244,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
         ["combat.grab"] = ("combat.grab:20:3000", "combat.grab:20"),
         ["combat.resist"] = ("combat.resist:fogo:50", "combat.resist:fogo:150"),
+        ["combat.weak"] = ("combat.weak:fogo:50", "combat.weak:fogo:1500"),
         ["combat.danger-sense"] = ("combat.danger-sense:15", "combat.danger-sense:0"),
         ["perception.see-through"] = ("perception.see-through:20", "perception.see-through:0"),
         ["body.native"] = ("body.native:3:0.5", "body.native:3"),

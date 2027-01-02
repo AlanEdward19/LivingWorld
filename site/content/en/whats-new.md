@@ -7,7 +7,7 @@ This page describes version 0.2.0. The [download page](https://github.com/AlanEd
 ## Two ways to start
 
 - **Free world.** Pick a place, from a village of 40 people to a great metropolis, then watch it or play anyone in it.
-- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds. In **Ember Z**, Caio stores energy in his body. In **Nuno 12**, a watch holds twelve bodies. In **The Incredible Web Girl**, Lívia swings on a thread. In **League of Supers**, Elias came from another planet, and in **League of Supers: the origin**, Alzira finds a baby in a ship that fell from the sky and raises them. The sixth is the school of magic.
+- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds. In **Ember Z**, Caio stores energy in his body. In **Nuno 10**, a watch holds ten bodies. In **The Incredible Web Girl**, Lívia swings on a thread. In **League of Supers**, Elias came from another planet, and in **League of Supers: the origin**, Alzira finds a baby in a ship that fell from the sky and raises them. The sixth is the school of magic.
 
 ## The hidden school of magic
 

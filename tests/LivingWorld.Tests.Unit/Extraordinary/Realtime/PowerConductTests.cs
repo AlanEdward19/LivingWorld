@@ -67,6 +67,19 @@ public class PowerConductTests
             && e.Payload.EndsWith("|0|-1", StringComparison.Ordinal)); // em defesa: sem caso na justiça
     }
 
+    /// <summary>#1370: a fraqueza de uma forma conta contra ela: quem briga não a assume por isso, e entre duas fica com a que protege.</summary>
+    [Theory]
+    [InlineData("\"combat.weak:luz:80\", \"combat.weak:som:80\"", "\"combat.weak:frio:80\"", null)]
+    [InlineData("\"combat.weak:luz:80\", \"combat.weak:som:80\", \"combat.resist:impact:10\"", "\"combat.resist:impact:10\"", "dura")]
+    public void A_weakness_is_no_reason_to_take_a_form(string soft, string firm, string? taken)
+    {
+        string forms = $"\"Forms\": [ {{ \"Id\": \"mole\", \"Effects\": [{soft}] }}, {{ \"Id\": \"dura\", \"Effects\": [{firm}] }} ]";
+        var a = Of(3, Power("raio", "\"combat.beam:luz:40:20\"", extra: Seen + ", " + forms), "raio", apart: 1, player: false);
+        a.Fast(0);
+        PowerConduct.Answer(a.World, a.Ctx, a.Hero, a.Other);
+        Assert.Equal(taken, a.World.CarrierOf(a.Hero.Id)!.Runtime?.FormId);
+    }
+
     // --- #1426: quem porta conta com o que porta ---
 
     /// <summary>#1460, #1426: encurralado, sem ter para onde correr: quem não tem nada se encolhe; quem tem com que se defender revida.</summary>
