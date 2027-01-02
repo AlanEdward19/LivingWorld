@@ -232,6 +232,12 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 	for glowing in [false, true]:
 		await layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY], [Transform3D(Basis(), Vector3(20, 0, 2)), Color.RED]], glowing)
 	var whole := func(child: MultiMeshInstance3D) -> bool: return child.material_override is StandardMaterial3D and (child.get_node_or_null("Opened") == null or not child.get_node("Opened").visible)
+	# sem placa o Godot não guarda a transformação da peça (`get_instance_transform` devolve sempre a identidade): a prova é a conta que o bloco grava; com placa, também o gravado
+	var drawn := func(child: MultiMeshInstance3D, i: int) -> bool:
+		var at: Transform3D = Avenue.in_block(child.get_meta("home"), child.get_meta("opened", PackedInt32Array()), i)
+		if DisplayServer.get_name() != "headless":
+			check(child.multimesh.get_instance_transform(i).is_equal_approx(at), "o bloco desenha a conta")
+		return at.basis.x.length() > 0.999
 	var eye := Camera3D.new()
 	tree.root.add_child(eye)
 	eye.make_current()
@@ -248,13 +254,13 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 		var apart: MultiMeshInstance3D = child.get_node("Opened")
 		check(apart.visible and apart.material_override is ShaderMaterial and apart.material_override.shader.code.contains(Avenue.Veil.CUT), "o poste diante do olho se abre")
 		eq(apart.multimesh.instance_count, 1, "só ele: o outro, a 18, não")
-		check(child.multimesh.get_instance_transform(0).basis.x.length() < 0.001, "e não fica desenhado duas vezes")
-		check(child.multimesh.get_instance_transform(1).basis.x.length() > 0.999, "o de longe segue no bloco")
+		check(not drawn.call(child, 0), "e não fica desenhado duas vezes")
+		check(drawn.call(child, 1), "o de longe segue no bloco")
 	eye.position = Vector3(300, 2, 0)
 	layer._veil_near()
 	check(layer.get_children().all(whole), "o olho foi embora: fechado")
 	for child: MultiMeshInstance3D in layer.get_children():
-		check(child.multimesh.get_instance_transform(0).basis.x.length() > 0.999, "e de volta ao bloco")
+		check(drawn.call(child, 0), "e de volta ao bloco")
 	eq(seen, 2, "o aceso e o apagado")
 	Avenue.Veil.tell(0.0)
 	eye.free()

@@ -503,6 +503,11 @@ static func _pieces_at(node: MultiMeshInstance3D, from: Vector2, to: Vector2) ->
 	return out
 
 
+## Como a peça `i` fica no bloco: no lugar dela, ou encolhida a nada enquanto está em `picked` (desenhada à parte). Pura.
+static func in_block(home: Array, picked: PackedInt32Array, i: int) -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3.ZERO), home[i].origin) if picked.has(i) else home[i]
+
+
 ## Tira do bloco as peças `picked` (e devolve as de antes) e as desenha à parte, com o material que se abre.
 func _open_pieces(node: MultiMeshInstance3D, picked: PackedInt32Array) -> void:
 	var before: PackedInt32Array = node.get_meta("opened", PackedInt32Array())
@@ -513,7 +518,7 @@ func _open_pieces(node: MultiMeshInstance3D, picked: PackedInt32Array) -> void:
 	var home: Array = node.get_meta("home")
 	for i in before:
 		if not picked.has(i):
-			block.set_instance_transform(i, home[i])
+			block.set_instance_transform(i, in_block(home, picked, i))
 	var apart: MultiMeshInstance3D = node.get_node_or_null("Opened")
 	if apart == null:
 		apart = MultiMeshInstance3D.new()
@@ -532,7 +537,7 @@ func _open_pieces(node: MultiMeshInstance3D, picked: PackedInt32Array) -> void:
 		apart.multimesh.set_instance_transform(k, home[i])
 		apart.multimesh.set_instance_color(k, block.get_instance_color(i))
 		if not before.has(i):
-			block.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), home[i].origin))
+			block.set_instance_transform(i, in_block(home, picked, i))
 
 
 static func _street_paint(glowing: bool, near: bool) -> Material:
