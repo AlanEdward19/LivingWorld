@@ -266,8 +266,7 @@ internal static class BiasMechanic
             }
             if (price.From == hearer.Id.Value || news?.SeenTick >= price.SeenTick) continue;
             var heardAt = SeenAt(hearer, price.Market);
-            if (heardAt > price.SeenTick) continue;
-            if (heardAt == price.SeenTick && (price.From != Knowledge.Nobody || !CouldDispute(hearer, price, teller.Id.Value, rules))) continue;
+            if (heardAt >= price.SeenTick && (price.From != Knowledge.Nobody || !CouldDispute(world, hearer, price, teller.Id.Value, rules))) continue;
             news = price;
         }
         if (news is not { } told) return false;
@@ -275,7 +274,7 @@ internal static class BiasMechanic
             unchecked((teller.Id.Value * 1_000_003L + hearer.Id.Value) * 1_000_003L + tick)) - 1);
         var heard = told with { Price = Math.Max(1, (long)Math.Round(told.Price * (1 + error))), From = teller.Id.Value };
         var dispute = told.From == Knowledge.Nobody ? DisputedVersion(world, hearer, heard, rules) : null;
-        if (dispute is null && SeenAt(hearer, heard.Market) == heard.SeenTick) return false;
+        if (dispute is null && SeenAt(hearer, heard.Market) >= heard.SeenTick) return false;
         Learn(hearer, rules, heard, dispute);
         return true;
     }
@@ -284,7 +283,7 @@ internal static class BiasMechanic
     private static bool Disagrees(long a, long b, BiasRules rules) =>
         Math.Abs((double)a - b) > Math.Max(1, 2 * rules.HeardPriceError * Math.Max(a, b));
 
-    private static bool CouldDispute(Npc hearer, in KnownPrice told, long teller, BiasRules rules)
+    private static bool CouldDispute(WorldState world, Npc hearer, in KnownPrice told, long teller, BiasRules rules)
     {
         if (hearer.Psyche?.Prices is not { } known) return false;
         int quotes = 0;
@@ -294,7 +293,7 @@ internal static class BiasMechanic
             var price = known[i];
             if (price.Market != told.Market) continue;
             if (++quotes > 1 || price.From == Knowledge.Nobody || price.From == teller) return false;
-            disagrees = Disagrees(price.Price, told.Price, rules);
+            disagrees = WithinDay(world, price, told) && Disagrees(price.Price, told.Price, rules);
         }
         return disagrees && rules.PriceCapacity >= 2;
     }
@@ -306,11 +305,14 @@ internal static class BiasMechanic
         {
             var previous = known[i];
             if (previous.Market != heard.Market || previous.From == heard.From || previous.From == Knowledge.Nobody) continue;
-            if (heard.SeenTick - previous.SeenTick < world.Calendar.HoursPerDay && Disagrees(previous.Price, heard.Price, rules))
+            if (WithinDay(world, previous, heard) && Disagrees(previous.Price, heard.Price, rules))
                 return previous;
         }
         return null;
     }
+
+    private static bool WithinDay(WorldState world, in KnownPrice a, in KnownPrice b) =>
+        Math.Abs(a.SeenTick - b.SeenTick) < world.Calendar.HoursPerDay;
 
     private static long? SeenAt(Npc npc, long market)
     {
@@ -325,7 +327,11 @@ internal static class BiasMechanic
         var kept = new List<KnownPrice>(rules.PriceCapacity + 1);
         if (psyche.Prices is { } had)
             for (int i = 0; i < had.Count; i++) if (had[i].Market != price.Market) kept.Add(had[i]);
-        if (dispute is { } earlier) kept.Add(earlier);
+        if (dispute is { } earlier)
+        {
+            if (earlier.SeenTick > price.SeenTick) (earlier, price) = (price, earlier);
+            kept.Add(earlier);
+        }
         kept.Add(price);
         while (kept.Count > rules.PriceCapacity)
         {

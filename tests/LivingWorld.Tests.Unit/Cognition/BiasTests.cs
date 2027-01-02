@@ -265,6 +265,29 @@ public class BiasTests
         Assert.Same(travels ? t.Cheap : t.Dear, Goes(t));
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(24, false)]
+    public void A_delayed_report_can_only_create_a_dispute_while_the_quotes_are_comparable(int hours, bool conflicts)
+    {
+        var t = TwoStalls();
+        var old = Person(t.World, 2, FarStall);
+        var recent = Person(t.World, 3, FarStall);
+        BiasMechanic.SawPrice(t.World, old, t.Cheap, t.Markets);
+        t.World.CurrentDate = t.World.CurrentDate.AddHours(hours);
+        t.Cheap.SetPrice(new ResourceType(t.World.EconomyRules.FoodResourceId), 60);
+        BiasMechanic.SawPrice(t.World, recent, t.Cheap, t.Markets);
+        long tick = t.World.CurrentDate.TotalHours;
+        Assert.True(BiasMechanic.TellPrice(t.World, recent, t.Shopper, tick));
+        Assert.Equal(conflicts, BiasMechanic.TellPrice(t.World, old, t.Shopper, tick));
+        Assert.False(BiasMechanic.TellPrice(t.World, old, t.Shopper, tick));
+        var sources = t.Shopper.Psyche!.Prices!.Select(p => (p.From, p.SeenTick));
+        var expected = conflicts
+            ? new[] { (old.Id.Value, tick - hours), (recent.Id.Value, tick) }
+            : new[] { (recent.Id.Value, tick) };
+        Assert.Equal(expected, sources);
+    }
+
     [Fact]
     public void Hunger_that_hurts_goes_to_the_nearest_stall()
     {

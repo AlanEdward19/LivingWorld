@@ -27,7 +27,7 @@ a viagem vantajosa. A observação resolve esse desacordo sobre o preço atual.
 A escolha usa o fluxo de provisões existente e a comunicação usa o de conversas.
 
 A comparação de custo cobre uma vila padrão de 1.000 NPCs e três pares
-contra `81d8cc2c9`. As medianas foram 1,022 e 1,010 µs por NPC por tick,
+contra `81d8cc2c9`. As medianas foram 1,068 e 1,004 µs por NPC por tick,
 ambas com 34.052 bytes alocados por tick. Os seis hashes e tamanhos dos
 snapshots coincidiram. O custo de uma cidade com desacordos frequentes
 depende da frequência de conversas e disputas, além da densidade de mercados.
