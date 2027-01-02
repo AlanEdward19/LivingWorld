@@ -27,6 +27,9 @@ encomenda, então sempre havia "vaga": 0 emigrantes em 20 × 100 anos. Agora a v
 (`EmploymentSystem.WorkplaceThatHires`: ofício dela, folha paga, a encomenda ou a terra pedem a mão); a mesma pergunta
 escolhe a cidade de destino.
 
+Nos mundos de hoje, onde o filho crescido mora com os pais, a casa que o sustenta também segura (#1426, `EmigrationSystem.Kept`): tem moradia, não passa aperto, alguém trabalha, e ele é leal ou
+quer bem aos seus. Antes o jovem sem emprego sumia do mundo à razão de um em cada quatro por ano, com casa e família. Quem quer viver noutro lugar (`Move`) parte igual.
+
 ## A ceifa é da vila toda
 Antes só ceifavam os empregados no campo na passada diária e a janela de 40 dias deixava 22–26% em pé. Com a lavoura madura
 a fazenda toma todo adulto do ofício sem trabalho (`AgricultureRules.WholeVillageReaps`), cada um ceifa

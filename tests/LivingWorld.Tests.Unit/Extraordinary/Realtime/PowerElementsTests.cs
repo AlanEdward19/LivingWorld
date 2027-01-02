@@ -196,6 +196,18 @@ public class PowerElementsTests
         Assert.False(PowerCombat.IsHeld(common.World, common.Other));
     }
 
+    /// <summary>#1426: a mão ou a corda que já segura alguém não vira gelo, e o frio não a solta antes da hora.</summary>
+    [Fact]
+    public void Cold_does_not_turn_a_hand_or_a_rope_into_ice()
+    {
+        var a = Scene(Chill, "gelada", apart: 3);
+        a.Fast(0);
+        PowerCombat.Seize(a.World, a.Ctx, a.Hero, a.Other, 60_000);
+        PowerElements.Body(a.World, a.Ctx, a.Hero, a.Other, Ray, 29, "gelada");
+        Assert.Equal(60_000, Left(a, a.Other));
+        Assert.False(PowerElements.IsIced(a.World, a.Other));
+    }
+
     /// <summary>#1426: a tela recebe quanto falta, e o número encurta com o esforço.</summary>
     [Fact]
     public void The_screen_is_told_how_long_the_ice_still_holds()
