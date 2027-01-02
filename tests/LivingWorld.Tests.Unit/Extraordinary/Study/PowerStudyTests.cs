@@ -64,6 +64,7 @@ public partial class PowerStudyTests
             Folk = world.Npcs.First(n => n.Household != Hero.Household && Has(n, "mao-vazia") && n.AgeYears(world.CurrentDate) is > 30 and < 60);
             Outsider = world.Npcs.First(n => n.Household != Hero.Household && world.CarrierOf(n.Id) is null && n.AgeYears(world.CurrentDate) is > 25 and < 60
                 && world.FindHousehold(n.Household!.Value)!.Members.All(m => world.CarrierOf(m) is null));
+            Place(world, Hero, world.FindHousehold(Hero.Household!.Value)!.Location); // a cena é na rua da cidade, não na vila escondida, aonde ele pode ter ido passear
             Start = OpenRun(world, Hero, 7);
         }
 

@@ -23,7 +23,7 @@ public sealed class StudySystem : ISimulationSystem
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Hourly;
 
-    private const int CallHour = 0, OutfitHour = 9, ChoresHour = 20;
+    private const int CallHour = 0, OutfitHour = 9, ChoresHour = 20, HurtHealth = 45;
 
     public void Tick(WorldState world, TickContext ctx)
     {
@@ -34,6 +34,12 @@ public sealed class StudySystem : ISimulationSystem
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
         if (StudyFoundations.Hourly(world, ctx, rules, folk, hour)) rules = StudyPeople.Rules(world)!;
         StudyLessons.Teach(world, ctx, rules);
+        if (rules.Society?.Trades is { } posts) StudyTradesLife.Hourly(world, posts, hour);
+        if (rules.Society?.Journey is { } journey)
+        {
+            StudyJourneys.Teach(world, ctx, rules, journey, folk, hour);
+            if (hour == CallHour) StudyJourneys.Daily(world, ctx, rules, journey, folk);
+        }
         StudySocietyLife.Hourly(world, ctx, rules, folk, hour);
         if (hour == CallHour) StudyHeirs.Prune(world);
         bool opening = !book.Opened && book.Rosters.Count == 0; // o save antigo já tem turma
@@ -49,10 +55,20 @@ public sealed class StudySystem : ISimulationSystem
         StudySecrets.Hourly(world, ctx, rules, folk);
         if (hour == OutfitHour)
         {
+            if (rules.Society?.Trades is { } trades) StudyTradesLife.Daily(world, ctx, rules, trades, folk);
             StudyKits.Daily(world, ctx, rules);
             StudyBrews.Daily(world, ctx, rules, folk);
         }
+        Flee(world, ctx, folk);
         if (hour == ChoresHour) Chores(world, ctx, rules, folk);
+    }
+
+    /// <summary>Quem está ferido longe de casa, e sabe fazer uma chave andante, volta por ela com quem está junto.</summary>
+    private static void Flee(WorldState world, TickContext ctx, List<Npc> folk)
+    {
+        foreach (var npc in folk)
+            if (npc.ControllerId is null && npc.Health < HurtHealth && npc.CurrentAction is not ActionType.Sleep && StudyWaykeysLife.HomeRefusal(world, npc) is null && SpellCasting.Ready(world, ctx, npc, SpellWaykeyMechanic.Key) is { } power)
+                PowerCommands.Use(world, ctx, npc, power, null, null);
     }
 
     /// <summary>À noite, em casa e sem ninguém de fora olhando: acende a luz e conserta a casa com a varinha, como faria com a mão.</summary>

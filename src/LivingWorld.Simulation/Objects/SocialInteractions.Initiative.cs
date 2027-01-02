@@ -121,7 +121,7 @@ public static partial class SocialInteractions
         // quadrado da população). Quem está na rua está no térreo: de um andar de cima ninguém ali está ao alcance; e com um dos dois em cômodo ou no posto, InReach exige o mesmo prédio
         bool sameBuilding = npc.Interior is not null || npc.CurrentAction == ActionType.Work || mode == Mode.OnShift;
         bool street = PlayerGround.FloorOf(npc) == 0;
-        LivingWorld.Domain.Geography.CellCoord? square = mode == Mode.Waiting && places is not null ? world.FindCity(npc.City)?.Location : null;
+        LivingWorld.Domain.Geography.CellCoord? square = mode == Mode.Waiting && places is not null ? LivingWorld.Simulation.Extraordinary.Study.StudySquare.Of(world, npc) : null;
         for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); street && by <= byEnd; by++)
             for (int bx = AliveNpcIndex.BlockOf(at.X - 3), bxEnd = AliveNpcIndex.BlockOf(at.X + 3); bx <= bxEnd; bx++)
             {

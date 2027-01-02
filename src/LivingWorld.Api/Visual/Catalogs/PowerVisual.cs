@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Study;
 
 namespace LivingWorld.Api.Visual.Catalogs;
 
@@ -49,7 +50,9 @@ public sealed record PowerVisual(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
     double Charge, int Energy, int EnergyMax, ValueList<PowerCastVisual> Casts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerAirVisual? Air = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerWeakVisual? Weak = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerWeakVisual? Weak = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudyGarb? Garb = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Veiled = false)
 {
     /// <summary>Nulo para quem não porta poder. Só lê; quem não porta custa uma busca na lista de portadores.</summary>
     public static PowerVisual? Of(WorldState world, NpcId npcId)
@@ -63,9 +66,9 @@ public sealed record PowerVisual(
             .Select(c => new PowerCastVisual(c.EffectId, c.StartMs, c.DurationMs, c.TargetNpcId,
                 c.TargetX is { } x && c.TargetY is { } y ? new CellCoord(x, y) : null, c.Strike?.ReleaseMs, c.Strike?.HitMs,
                 c.Strike is { } hit ? new PowerHitVisual(hit.X / 1000.0, hit.Y / 1000.0, hit.H / 1000.0) : null)).ToList();
-        return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId ?? LivingWorld.Simulation.Extraordinary.Study.StudyKits.LookOf(world, npc),
+        return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId ?? StudyKits.LookOf(world, npc),
             max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
-            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(world, carrier));
+            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(world, carrier), StudyRobes.Of(world, npc), StudyVeil.Covers(world, npc));
     }
 
     /// <summary>#1505: a bordo do trem: só a altura do trilho; onde o trem está o cliente sabe pelo relógio.</summary>

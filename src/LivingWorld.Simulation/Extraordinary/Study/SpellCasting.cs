@@ -18,7 +18,7 @@ internal static class SpellCasting
     internal static string? Refusal(WorldState world, Npc npc, string powerId)
     {
         if (StudyPeople.Rules(world) is not { } rules || rules.Spell(powerId) is not { Conduit.Length: > 0 } spell) return null;
-        if (!PowerArtifacts.Bears(world, npc.Id, spell.Conduit)) return $"{PlayerCommands.Conflict} powerId: sem {spell.Conduit}, o feitiço não sai";
+        if (!StudyLegends.Conducts(world, npc.Id, spell.Conduit)) return $"{PlayerCommands.Conflict} powerId: sem {spell.Conduit}, o feitiço não sai";
         long now = world.CurrentDate.TotalMilliseconds;
         var page = StudyPeople.Of(world, npc.Id);
         if (page?.DisarmedUntilMs > now) return $"{PlayerCommands.Conflict} powerId: {spell.Conduit} caiu da mão (faltam {Seconds(page.DisarmedUntilMs - now)} s)";
@@ -98,6 +98,7 @@ internal static class SpellCasting
     {
         if (world.PowerStudy is null || StudyPeople.Rules(world) is not { } rules || !StudyPeople.Folk(world, rules, npc)) return false;
         if (npc.Health > 40 && StudySecrets.Outsiders(world, rules, npc).Count > 0) return false;
+        if (StudyLegends.Vanish(world, ctx, npc)) return true;
         bool rival = SpellActs.Armed(world, target);
         long now = world.CurrentDate.TotalMilliseconds;
         if ((rival || npc.Health < 60) && !(StudyPeople.Of(world, npc.Id)?.WardUntilMs > now) && Cast(SpellWardMechanic.Key, null)) return true;
