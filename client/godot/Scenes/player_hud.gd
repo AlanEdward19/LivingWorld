@@ -64,7 +64,8 @@ signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o c
 signal pause_noticed() ## #942: o motor recusou por pausa e a tela ainda não sabia: o app relê o relógio
 signal mind_requested() ## #207: abrir a mente da pessoa possuída
 signal unclaimed(button: InputEventJoypadButton) ## #1308: o gatilho do controle que não era do corpo
-signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
+signal jumped(air_s: float) ## #222: o corpo pulou e deve ficar `air_s` segundos reais no ar (o app anima o salto)
+signal jump_told(air_s: float) ## #1361: o que o motor disse desse pulo; 0 = não deixou
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
 const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
@@ -143,11 +144,15 @@ var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende ago
 var run_kept := 0.0 ## #1456: parado, a velocidade (m/s) que ele segura
 var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
 var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
+var stop_m := 0.0 ## #1361: metros que o corpo desliza se soltar agora, como o motor disse
+var coast := SpeedCoast.new()
+var facing := Vector2.INF ## #1361: para onde o corpo olha: o rumo pedido; ZERO = como está (a correção não o vira); INF = para onde ele se move
 var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
 var snares_heard := Callable() ## #1361: `(armadilhas à vista)`: o que alguém armou no chão contra quem corre
 var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder)
 var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o corpo não tem um
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
+const SpeedCoast := preload("res://Scenes/speed/speed_coast.gd")
 const PadPlay := preload("res://Scenes/pad_play.gd")
 const WheelTurn := preload("res://Scenes/wheel_turn.gd")
 const Hotbar := preload("res://Scenes/hotbar.gd")
@@ -1934,7 +1939,11 @@ func glide(direction: Vector2, delta: float) -> void:
 			return
 		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO and speed_cells > 0.0 # parado contra a parede é já
 		_pace_cells = lerpf(_pace_cells, speed_cells, 1.0 - exp(-PACE_EASE * delta)) if eases else speed_cells
+		if coast.glide(self, direction, delta):
+			_tell_engine(direction, run.on, delta)
+			return
 		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, _pace_cells, delta)
+		facing = direction if direction != Vector2.ZERO else (Vector2.INF if body.carried() else Vector2.ZERO)
 		_note_frame(before, body.pos, delta, direction)
 		if body.pos != fine:
 			fine = body.pos
@@ -2331,16 +2340,23 @@ func jump() -> void:
 		return
 	_jumping = true
 	_walk_clock = WALK_SEND # #1441: o rumo de quem já empurrava a cerca vai logo atrás do pulo: o tempo no ar é curto
+	var early := _air_s > 0.0 and not clock_stopped() # #1361: o corpo sai do chão já; a resposta acerta a altura, ou o devolve ao chão. Recusado uma vez, espera por ela
+	if early:
+		jumped.emit(_air_s)
 	var response: Dictionary = await api.player_jump(player_id)
 	_jumping = false
 	if not is_active:
 		return
+	if not response.ok:
+		_air_s = 0.0
+		if early:
+			jump_told.emit(0.0)
 	if response.ok and response.body is Dictionary:
-		var scale := _time_scale()
-		var air := float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001)
-		jumped.emit(air)
+		var air := float(response.body.get("airMs", 0)) / 1000.0 / maxf(clock_pace(), 0.001) # #1361: o pulo é do relógio do corpo: o mundo devagar não o segura no alto
+		_air_s = air
+		(jump_told if early else jumped).emit(air)
 		_fetch_ground() # #1441: no ar ele passa por cima da cerca; no chão, volta a valer
-		get_tree().create_timer(air + VAULT_S / maxf(scale, 0.001)).timeout.connect(_fetch_ground)
+		get_tree().create_timer(air + VAULT_S / maxf(clock_pace(), 0.001)).timeout.connect(_fetch_ground)
 	elif response.status == 404:
 		_lost_control()
 	else:
@@ -2349,11 +2365,12 @@ func jump() -> void:
 
 ## #1441: encostado numa cerca ele salta parado e as mãos o seguram no alto até passar (s reais); 0 = salto comum.
 func vault_hold(yards) -> float:
-	return 0.2 / maxf(_time_scale(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
+	return 0.2 / maxf(clock_pace(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
 
 
 const VAULT_S := 0.35 ## o motor segura o corpo por cima da cerca um pouco além do voo (`PlayerJump.VaultMs`): a grade só se relê depois
 var _jumping := false
+var _air_s := 0.5 ## #1361: quanto durou o último pulo deste corpo (s reais): é o que a tela desenha até o motor responder
 var _interrupting := false
 
 ## #241: a ação que ocupa o corpo, como o motor diz (`busy` da pose). A barra, o gesto em laço e o bloqueio do WASD saem daqui.
@@ -2682,6 +2699,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_held = String(pose.runHeldBy) if pose.get("runHeldBy") != null else ""
 		run_grip = float(pose.runGrip) if pose.get("runGrip") != null else 1.0
 		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
+		stop_m = float(pose.stopM) if pose.get("stopM") != null else 0.0
 		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
 		run_kept = float(pose.get("speedMps", 0.0)) if run_ceiling > 0.0 and pose.get("running") != true else 0.0
 		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
@@ -2708,7 +2726,9 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		if on_ground:
 			# #248: o motor anda o corpo sozinho pelo rumo mantido; a pose dele (mais o que ele ainda não viu, reaplicado com as mesmas regras de
 			# chão) diz onde ele está agora, e o corpo converge aí. Resposta de outro comando (não de andar) só vale se o corpo está parado.
-			if from_walk:
+			if coast.active():
+				pass # #1361: freando: para onde o motor também para; a pose de quando ele ouviu puxaria o corpo para trás
+			elif from_walk:
 				var before_pos := body.pos
 				body.reconcile_to(_engine_now(server, int(pose.get("seq", 0)), now))
 				if body.pos != before_pos:

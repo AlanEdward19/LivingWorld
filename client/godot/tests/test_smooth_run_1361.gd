@@ -1,0 +1,196 @@
+extends "res://tests/test_base.gd"
+## #1361: a corrida lisa com o corpo de criança: o pulo no relógio de quem joga, o quadro que trava sem virar salto, a freada de frente e em linha reta e o pé que não patina.
+
+const PlayerHud := preload("res://Scenes/player_hud.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+const Sync := preload("res://tests/test_walk_sync.gd")
+const Flow := preload("res://tests/test_speed_flow_1361.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+const DT := 1.0 / 60.0
+const SCALE := 0.07
+const TOP := 260.0
+
+
+func _child() -> Node3D:
+	var actor := NpcActor.new()
+	actor.setup(401, Vector2i(20, 20), 5, ActionLabels.new())
+	actor.apply_observable({"sex": "Male", "age": 7, "stage": "Child", "profession_id": 1, "profession_name": "", "height_cm": 120.0})
+	actor.set_detail(true)
+	actor.set_self(true)
+	actor.driven = true
+	actor.running = true
+	return actor
+
+
+func _hud() -> Node:
+	var hud := PlayerHud.new()
+	hud.set_process(false)
+	hud.player_id = "p"
+	hud.is_active = true
+	hud.api = Sync.FakeApi.new()
+	hud.time_view = {"speed": 1, "walkMaxSpeed": 10}
+	hud.body.ground = Flow.OpenGround.new()
+	hud.ground = hud.body.ground
+	hud.fine = Vector2(20.5, 20.5)
+	hud.body.place(hud.fine)
+	return hud
+
+
+func _pose(at: Vector2, mps: float, seq: int, stop := 2.0) -> Dictionary:
+	return {"fx": at.x, "fy": at.y, "speedMps": mps, "cellMeters": 1.5, "floor": 0, "seq": seq, "running": mps > 0.0, "worldScale": SCALE, "runCeiling": 1.0, "stopM": stop}
+
+
+func test_the_jump_is_in_the_players_clock_and_leaves_the_ground_in_the_frame_of_the_key() -> void:
+	var seen: Array = []
+	for scale: float in [1.0, 0.07, 0.015]:
+		var hud := _hud()
+		hud.world_scale = scale
+		var actor := _child()
+		actor.world_rate = scale / 3600.0
+		var air := 0.0
+		# o motor diz 440 ms de voo: o que a tela faz deles
+		air = 0.44 / hud.clock_pace() if hud.has_signal("jump_told") else 0.44 / hud._time_scale()
+		if hud.has_signal("jump_told"):
+			actor.play_jump(0.5, 0.0, hud.clock_pace())
+			actor.animate(DT)
+			check(actor._body.position.y > 0.0, "já no primeiro quadro ele sobe")
+			actor.retime_jump(air, hud.clock_pace())
+		else:
+			actor.play_jump(air)
+		var high := 0.0
+		var lasted := 0.0
+		for i in 60 * 8:
+			actor.animate(DT)
+			if actor._clock < actor._jump_from + actor._jump_air:
+				lasted = actor._clock - actor._jump_from
+				var t: float = lasted / actor._jump_air
+				high = maxf(high, 4.0 * actor._jump_rise * t * (1.0 - t) * actor.scale.y / Grid.units(1.0))
+		print("pulo com o mundo a %.1f%%: %.2f s no ar, %.2f m" % [scale * 100.0, lasted, high])
+		seen.append([lasted, high])
+		actor.free()
+		hud.free()
+	for one in seen:
+		check(absf(one[0] - 0.44) < 0.03, "dura o mesmo na tela (%.2f s)" % one[0])
+		check(absf(one[1] - 9.81 * 0.44 * 0.44 / 8.0) < 0.02, "e sobe o mesmo (%.2f m)" % one[1])
+
+
+## Corre no topo, um quadro trava 300 ms e o motor andou tudo; quanto o corpo avança em cada quadro dali.
+func test_a_stuck_frame_is_not_a_leap() -> void:
+	var hud := _hud()
+	var now := [0]
+	hud.clock = func(): return now[0]
+	var at := Vector2(20.5, 20.5)
+	var cells := TOP * SCALE / 1.5
+	hud.speed_cells = cells
+	var steps: Array = []
+	for i in 180:
+		var dt := 0.3 if i == 60 else DT
+		now[0] += int(round(dt * 1000.0))
+		at.x += cells * dt
+		if i % 3 == 0:
+			hud.apply_pose(_pose(at, TOP, 0), true)
+		var before: float = hud.fine.x
+		hud.glide(Vector2.RIGHT, dt)
+		steps.append((hud.fine.x - before) * 1.5)
+	var usual := TOP * SCALE * DT
+	var worst: float = steps.slice(58).max()
+	print("quadro de 300 ms: o passo de sempre %.2f m, o maior depois dele %.2f m, o menor %.2f m; no fim a %.2f m do motor" % [usual, worst, steps.slice(61).min(), absf(hud.fine.x - at.x) * 1.5])
+	check(worst < usual * 3.2, "nenhum quadro salta (%.2f m)" % worst)
+	check(steps.slice(61).max() < usual * 1.35, "nem depois dele (%.2f m)" % steps.slice(61).max())
+	check(steps.min() >= 0.0, "nem volta")
+	hud.free()
+
+
+func _brake(stop: float, mps: float) -> void:
+	var hud := _hud()
+	var now := [0]
+	hud.clock = func(): return now[0]
+	var actor := _child()
+	hud.glided.connect(func(p: Vector2):
+		if "facing" in hud:
+			actor.set_fine(p, hud.facing)
+		else:
+			actor.set_fine(p))
+	hud.run.full = true
+	hud.run.on = true
+	var way := Vector2(1.0, 0.35).normalized()
+	var at: Vector2 = hud.fine
+	var cells := mps * SCALE / 1.5
+	hud.speed_cells = cells
+	var turned := 0.0
+	var aside := 0.0
+	var back := 0.0
+	for i in 90:
+		now[0] += 17
+		at += way * cells * DT
+		if i % 3 == 0: # a pose do motor nunca cai certinha em cima do corpo
+			hud.apply_pose(_pose(at + way.orthogonal() * 0.05 * (1.0 if i % 2 == 0 else -1.0), mps, 0, stop), true)
+		var before: Vector2 = hud.fine
+		hud.glide(way, DT)
+		actor.advance(DT)
+		if i > 20:
+			turned = maxf(turned, absf(rad_to_deg(angle_difference(actor.rotation.y, atan2(way.x, way.y)))))
+			back = maxf(back, -(hud.fine - before).dot(way) * 1.5)
+			aside = maxf(aside, absf((hud.fine - before).dot(way.orthogonal())) * 1.5)
+	var from: Vector2 = hud.fine
+	var braked := 0.0
+	var steps: Array = []
+	for i in 60:
+		now[0] += 17
+		if i == 2: # o motor ouviu: a pose de onde ele começa a frear
+			hud.apply_pose(_pose(from + way.orthogonal() * 0.06, 0.0, 0, 0.0), true)
+		var before: Vector2 = hud.fine
+		hud.glide(Vector2.ZERO, DT)
+		actor.advance(DT)
+		steps.append((hud.fine - before).dot(way) * 1.5)
+		braked = maxf(braked, absf(rad_to_deg(angle_difference(actor.rotation.y, atan2(way.x, way.y)))))
+	var slid: Vector2 = (hud.fine - from) * 1.5
+	print("a %.0f m/s na tela: na reta o corpo desvia %.1f graus, %.3f m de lado e %.3f m para trás num quadro; soltou: vira %.1f graus e para em %.2f m (o motor diz %.2f)" % [mps * SCALE, turned, aside, back, braked, slid.dot(way), stop])
+	check(turned <= 2.0, "na reta o corpo olha para onde corre (%.1f graus)" % turned)
+	check(back <= 0.0, "sem recuo")
+	check(braked <= 2.0, "freia de frente (%.1f graus)" % braked)
+	check(absf(slid.dot(way) - stop) < 0.12, "para onde o motor para (%.2f de %.2f m)" % [slid.dot(way), stop])
+	for i in range(1, steps.size()):
+		check(steps[i] <= steps[i - 1] + 0.005, "a freada só diminui")
+	actor.free()
+	hud.free()
+
+
+func test_he_runs_straight_and_brakes_facing_ahead() -> void:
+	_brake(2.9, TOP)
+	_brake(1.1, TOP)
+	_brake(0.5, TOP * 0.3)
+
+
+## O pé de apoio anda com o chão: quanto ele desliza, em fração do que o corpo anda.
+func test_the_childs_foot_does_not_skate() -> void:
+	for mps: float in [2.0, 4.0, 7.0, 12.0, 18.0]:
+		var actor := _child()
+		var at := Vector2(20.5, 20.5)
+		var rush := clampf((mps - 3.0) / 9.0, 0.0, 1.0)
+		var slid := 0.0
+		var gone := 0.0
+		var last := {}
+		for i in 240:
+			at.x += mps / 1.5 * DT
+			actor.set_fine(at)
+			actor._rig.rush = rush
+			actor.advance(DT)
+			if i < 90:
+				continue
+			for side in 2:
+				var u := fposmod(actor._rig.phase / TAU + (0.0 if side == 0 else 0.5), 1.0)
+				var foot: float = actor.position.x + preload("res://Scenes/body_pose.gd").foot_path(u, actor._rig._stride, actor._rig._lift, actor._rig._duty).x * actor.scale.x
+				if u < actor._rig._duty and last.has(side) and u > last[side][1]:
+					slid += absf(foot - last[side][0])
+					gone += Grid.units(mps) * DT
+				last[side] = [foot, u]
+				if u >= actor._rig._duty:
+					last.erase(side)
+		var share := slid / maxf(gone, 0.001)
+		print("criança a %.0f m/s: o pé de apoio desliza %.0f%% do que o corpo anda (%.1f passadas por segundo)" % [mps, share * 100.0, minf(99.0, actor._rig.speed / actor.scale.x * actor._rig._duty / maxf(actor._rig._stride, 0.001))])
+		if mps <= 12.0:
+			check(share < 0.1, "a %.0f m/s o pé não patina (%.0f%%)" % [mps, share * 100.0])
+		actor.free()

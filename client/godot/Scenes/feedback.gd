@@ -311,6 +311,18 @@ func on_jumped(air_s: float) -> void:
 	_land_air.append(air_s)
 
 
+## #1361: o que o motor disse do pulo que já começou; 0 = não deixou: não há pouso.
+func on_jump_told(air_s: float) -> void:
+	if _lands.is_empty():
+		return
+	if air_s <= 0.0:
+		_lands.pop_back()
+		_land_air.pop_back()
+		return
+	_lands[-1] = maxf(_lands[-1] + air_s - _land_air[-1], 0.05)
+	_land_air[-1] = air_s
+
+
 func _land(air_s: float) -> void:
 	var at := _body_pos()
 	play("land", at)

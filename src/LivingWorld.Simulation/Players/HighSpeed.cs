@@ -170,7 +170,7 @@ public static partial class HighSpeed
     internal static double Ramped(WorldState world, Npc npc, FinePose pose, double mps, long elapsedMs)
     {
         double run = world.Players.RunMaxMps;
-        if (world.Players.Fast is not { RampS: > 0 } || pose.Hold is not null && pose.Run && mps >= (pose.Cmps ?? 0) / 100.0 && LiftedPeople.GentleOf(world, npc) is null && Keeps(world, npc)) return mps; // #1456: no tempo dele a arrancada é a de uma pessoa: já se vê correr
+        if (world.Players.Fast is not { RampS: > 0 } || pose.Hold is not null && pose.Run && (mps >= (pose.Cmps ?? 0) / 100.0 || Nearing(world, npc) is null) && LiftedPeople.GentleOf(world, npc) is null && Keeps(world, npc)) return mps; // #1456: no tempo dele a arrancada é a de uma pessoa: já se vê correr, e o esforço menor também vale na hora
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
         double eased = Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
@@ -207,10 +207,10 @@ public static partial class HighSpeed
     private static double BrakeOf(WorldState world, Npc npc, double mps)
     {
         var fast = world.Players.Fast!;
-        double stop = Keeps(world, npc) ? Math.Min(fast.StopM, KeptStopM) : fast.StopM;
-        double brake = stop > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * stop)) : fast.BrakeG;
+        bool kept = Keeps(world, npc);
+        double brake = kept ? KeptBrake(world, npc, mps) : fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
         if (LiftedPeople.GentleOf(world, npc) is { } stands) brake = Math.Min(brake, stands); // #1361
-        return brake * Grip(world, npc);
+        return kept ? brake : brake * Grip(world, npc);
     }
 
     /// <summary>#1361: o quanto o pé agarra no chão agora (0 a 1, 1 = firme): o terreno e, fora de casa, a lama, a neve e o gelo do dia. A rua calçada segura na lama.</summary>

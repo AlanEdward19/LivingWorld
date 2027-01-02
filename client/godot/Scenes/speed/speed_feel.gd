@@ -16,6 +16,7 @@ const SnareMarks := preload("res://Scenes/speed/snare_marks.gd")
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
 const FAR_MPS := 240.0 ## a câmera acaba de abrir
+const EASE_IN := 40.0 ## 1/s: o mundo já está devagar no quadro em que o poder acende
 const EASE := 7.0 ## 1/s: a escala da tela alcança a do motor sem salto
 const REST_S := 1.0
 const LOOK_S := 0.15
@@ -189,7 +190,7 @@ func step(delta: float) -> void:
 	_due = clampf(_due - STEP_S, -STEP_S, STEP_S * 0.5) # a sobra conta para a próxima vez: a 90 ou a 100 quadros também dá 75
 	delta = _held
 	_held = 0.0
-	share = lerpf(share, target, 1.0 - exp(-EASE * delta))
+	share = lerpf(share, target, 1.0 - exp(-(EASE_IN if target < share else EASE) * delta))
 	if absf(share - target) < 0.004:
 		share = target
 	NpcActor.world_share = share

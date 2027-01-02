@@ -384,6 +384,8 @@ static func arm_wave(u: float, duty: float) -> float:
 	return cos(PI * u / duty) if u < duty else -cos(PI * (u - duty) / (1.0 - duty))
 
 
+const FASTEST_LEGS := 14.0 ## unidades/s
+const MOST_CYCLES := 8.0 ## por segundo: daí em diante a perna é borrão, e mais que isto parecia girar para trás
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
 func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
@@ -392,8 +394,8 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
-			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, 6.0 if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
-		speed = Pose.approach(speed, v if moving else 0.0, 8.0, dt)
+			v = minf(Vector2(a.position.x - _last.x, a.position.z - _last.z).length() / dt, FASTEST_LEGS if a.running else 3.0) # #1164: quem corre muito mexe as pernas mais depressa; #592: no plano: o corpo que sobe o degrau não alonga o passo com o pé já no chão
+		speed = Pose.approach(speed, v if moving else 0.0, 24.0 if a.running else 8.0, dt) # #1361: a perna não chega atrasada à arrancada
 		gait = Pose.approach(gait, 1.0 if moving else 0.0, 10.0 if moving else 7.0, dt)
 		run = Pose.approach(run, 1.0 if (moving and a.running) else 0.0, 5.0, dt)
 	_last = a.position
@@ -410,7 +412,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		_lift = lerpf(0.05, 0.11, run)
 		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * (1.0 + 0.8 * _open) * maxf(dt, 0.0), TAU * 64.0) # #1361: passada aberta e também mais rápida
+		phase = fmod(phase + TAU * minf(speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001), MOST_CYCLES) * maxf(dt, 0.0), TAU * 64.0) # #1361: o pé no chão anda com o chão: mais depressa que ele, patinava
 	else:
 		gait = 0.0
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)

@@ -1764,7 +1764,9 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
-func set_fine(at: Vector2) -> void:
+const SLIDES := 0.6 ## rad
+## `facing`: o rumo que quem joga pede (células); ZERO = fica virado como está; INF = para onde anda. #1361: a correção do motor o punha de lado ao frear.
+func set_fine(at: Vector2, facing := Vector2.INF) -> void:
 	if routed:
 		return
 	var plane := _on_plane()
@@ -1773,7 +1775,11 @@ func set_fine(at: Vector2) -> void:
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
 	_leave_aside()
 	if heading.length() > 0.001:
-		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 0.35)
+		var way := Vector2(heading.x, heading.z)
+		if facing != Vector2.INF and (facing == Vector2.ZERO or absf(way.angle_to(facing)) < SLIDES): # mais torto que isso, desliza por uma parede: olha para onde vai
+			way = facing
+		if way != Vector2.ZERO:
+			rotation.y = lerp_angle(rotation.y, atan2(way.x, way.y), 0.35)
 		# #222: só marca "andando" (a pose de passo) sem interpolar de volta da posição anterior: antes o _from velho puxava o
 		# corpo para trás a cada quadro e o passo saía em trancos
 		_from = to
@@ -2622,13 +2628,25 @@ func set_combat_reaction(kind: String) -> void:
 
 ## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
 ## `hold_s`: o quanto as mãos na cerca o seguram no alto além do voo.
-func play_jump(air_s: float, hold_s := 0.0) -> void:
-	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+## `pace`: quantos segundos do relógio do corpo passam por segundo real (2×, 3×).
+func play_jump(air_s: float, hold_s := 0.0, pace := NAN) -> void:
+	var fell := air_s * (pace if not is_nan(pace) else (world_rate * 3600.0 if world_rate > 0.0 else 1.0))
 	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
 	_jump_at = position
 	_jump_hold = hold_s
 	_jump_air = maxf(0.15, air_s) + hold_s
+
+
+## #1361: o motor respondeu ao pulo que a tela já começou: outra altura e outra duração, da mesma saída; 0 = não deixou, e o corpo volta ao chão.
+func retime_jump(air_s: float, pace := 1.0) -> void:
+	if _jump_from < 0.0 or _clock >= _jump_from + _jump_air:
+		return
+	var from := _jump_from
+	var at := _jump_at
+	play_jump(air_s if air_s > 0.0 else minf(_jump_air, maxf(2.0 * (_clock - from), 0.15)), _jump_hold if air_s > 0.0 else 0.0, pace)
+	_jump_from = from
+	_jump_at = at
 
 
 ## #224: gesto curto por cima da pose (o verbo que o motor aceitou: pegar, dar, beber, comer, empurrar a porta, subir, conversar,

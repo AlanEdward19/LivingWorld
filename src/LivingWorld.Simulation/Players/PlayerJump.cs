@@ -26,7 +26,7 @@ public static class PlayerJump
         double seconds = world.Players.JumpAirMs / 1000.0, grown = Gravity * seconds * seconds / 8;
         bool body = world.BodyRules.Enabled && npc.Weight > 0 && npc.Height > 0;
         double strength = body ? Math.Clamp(npc.MuscleMass / npc.Weight / FitMuscleShare, 0.65, 1.3) : 1, size = body ? Math.Clamp(npc.Height / GrownM, 0.5, 1.15) : 1; // o músculo pelo peso que ele move
-        double sprung = npc.Fine is { Run: true } pose and not { HeadingX: 0, HeadingY: 0 } ? 1.25 * Math.Clamp(Math.Sqrt(pose.Cmps is null ? 1 : HighSpeed.MpsOf(world, npc) / world.Players.RunMaxMps), 1, 3) : 1; // em supervelocidade, até o triplo
+        double sprung = npc.Fine is { Run: true } pose and not { HeadingX: 0, HeadingY: 0 } ? 1.25 * Math.Clamp(Math.Sqrt(pose.Cmps is null ? 1 : HighSpeed.SeenMps(world, npc, HighSpeed.MpsOf(world, npc)) / world.Players.RunMaxMps), 1, 3) : 1; // em supervelocidade, até o triplo; com o mundo devagar conta a velocidade que ele vê
         return grown * strength * size * sprung * Able(world, npc);
     }
 
@@ -41,11 +41,14 @@ public static class PlayerJump
     /// <summary>A altura (m) do que ele passa por cima num pulo agora: o que sobe mais as pernas encolhidas, que pesam para quem está cansado, ferido ou carregado.</summary>
     public static double ReachM(WorldState world, Npc npc) => RiseM(world, npc) + TuckShare * npc.Height * Able(world, npc);
 
-    /// <summary>Tempo no ar (ms) que o corpo teria agora (ver <see cref="Refusal"/> para quando nem pula).</summary>
+    /// <summary>Tempo no ar (ms do relógio do corpo) que ele teria agora (ver <see cref="Refusal"/> para quando nem pula).</summary>
     public static int AirMs(WorldState world, Npc npc) => (int)Math.Round(2000 * Math.Sqrt(2 * RiseM(world, npc) / Gravity));
 
+    /// <summary>#1361: quanto o mundo anda enquanto o corpo vive estes milésimos: quem tem o mundo devagar sobe e cai no tempo dele, e não no do mundo.</summary>
+    private static long InWorld(WorldState world, int bodyMs) => Math.Max(1, (long)Math.Ceiling(bodyMs * HighSpeed.ScalePercent(world) / 100));
+
     /// <summary>#1441: está no meio de um pulo que passa por cima de uma cerca de quintal?</summary>
-    internal static bool Clears(WorldState world, Npc npc) => npc.JumpUntilMs + VaultMs > world.CurrentDate.TotalMilliseconds && npc.JumpUntilMs > 0 && ReachM(world, npc) >= FenceM;
+    internal static bool Clears(WorldState world, Npc npc) => npc.JumpUntilMs + InWorld(world, VaultMs) > world.CurrentDate.TotalMilliseconds && npc.JumpUntilMs > 0 && ReachM(world, npc) >= FenceM;
 
     /// <summary>Pularia uma cerca de quintal agora?</summary>
     internal static bool Clearable(WorldState world, Npc npc) => ReachM(world, npc) >= FenceM && Refusal(world, npc) is null;
@@ -71,13 +74,13 @@ public static class PlayerJump
         return null;
     }
 
-    /// <summary>O corpo pula: gasta sono, fica no ar por <see cref="AirMs"/> e devolve esse tempo.</summary>
+    /// <summary>O corpo pula: gasta sono, fica no ar por <see cref="AirMs"/> e devolve esse tempo, no relógio dele.</summary>
     public static Result<int> Jump(WorldState world, Npc npc)
     {
         if (Refusal(world, npc) is { } refused) return Result<int>.Fail(refused);
         long now = world.CurrentDate.TotalMilliseconds;
         int air = AirMs(world, npc);
-        npc.Jump(now + air, world.Players.JumpSleepCost, now);
+        npc.Jump(now + InWorld(world, air), world.Players.JumpSleepCost, now);
         return Result<int>.Ok(air);
     }
 }

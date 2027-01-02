@@ -273,6 +273,8 @@ func _sway(state: Dictionary, now_ms: float) -> void:
 	var path: Dictionary = state.path
 	var k := clampf((now_ms - path.start) / maxf(path.up - path.start, 1.0), 0.0, 1.0)
 	var lean := minf(path.speed * 0.16, 0.42) * sin(PI * sqrt(k))
+	if path.cause == "freada": # #1361: quem freia de propósito se joga para trás, sem balançar
+		lean *= -0.5
 	state.actor.sway = Vector3(path.way.y, 0.0, -path.way.x) * lean
 
 

@@ -1973,7 +1973,7 @@ func _on_player_fine(at: Vector2) -> void:
 			node.cell = Vector2i(floori(at.x), floori(at.y))
 			return # #1505: no trem, quem o põe no lugar é o vagão: a posição do motor, mais espaçada, parecia um pulo e o escondia a cada meio segundo
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
-		node.set_fine(at)
+		node.set_fine(at, player_hud.facing)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
@@ -2172,7 +2172,13 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground), player_hud.clock_pace())
+
+
+func _on_jump_told(air_s: float) -> void:
+	var node = player_actor()
+	if node != null:
+		node.retime_jump(air_s, player_hud.clock_pace())
 
 
 func _on_player_struck(_target: int) -> void:

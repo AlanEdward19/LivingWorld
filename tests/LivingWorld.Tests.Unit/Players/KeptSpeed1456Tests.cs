@@ -43,10 +43,10 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         for (int i = 0; i < 40; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
         double still = HighSpeed.ScalePercent(a.World);
         output.WriteLine($"parado: {still:0.0}%, segura {HighSpeed.KeptMps(a.World, a.Hero):0} m/s, fôlego {PowerBreath.Share(a.World, a.Hero):0.000}");
-        Assert.InRange(still, 0.5, 5);
+        Assert.InRange(still, 0.5, 8);
         Assert.InRange(PowerBreath.Share(a.World, a.Hero)!.Value, 0.5, 0.9999);
         Play(a.World, a.Clock, a.Service, 0, 0, true, 30);
-        Assert.InRange(HighSpeed.ScalePercent(a.World), still * 2, 20); // a roda para baixo devolve parte do tempo
+        Assert.Equal(still, HighSpeed.ScalePercent(a.World), 1); // a roda muda só a velocidade dele
         Play(a.World, a.Clock, a.Service, 0, 0, false, null);
         Assert.Equal(100, HighSpeed.ScalePercent(a.World));
         Assert.Null(a.Hero.Fine!.Hold);
@@ -60,7 +60,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Raise(a, new CellCoord(start.X + 4, start.Y - 8), 3, 3, 1);
         for (int i = 0; i < 10; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
         double slow = HighSpeed.ScalePercent(a.World);
-        Assert.InRange(slow, 0.5, 5);
+        Assert.InRange(slow, 0.5, 8);
         for (int i = 0; i < 40; i++)
         {
             Play(a.World, a.Clock, a.Service, 1000, 0, true, 100, push: true);
@@ -124,7 +124,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.Equal(100, HighSpeed.ScalePercent(world));
         Assert.Null(hero.Fine!.Hold);
         Play(world, a.Clock, a.Service, 0, 0, true, 100);
-        Assert.InRange(HighSpeed.ScalePercent(world), 0.5, 5); // a tecla ainda apertada volta a valer
+        Assert.InRange(HighSpeed.ScalePercent(world), 0.5, 8); // a tecla ainda apertada volta a valer
     }
 
     /// <summary>A notícia de quem joga parou de chegar (a janela fechou, o jogo foi salvo na freada): o mundo não fica devagar por minutos de tela.</summary>
@@ -145,24 +145,96 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.Null(a.Hero.Fine!.Hold);
     }
 
-    [Fact]
-    public void Near_houses_he_sees_himself_run_a_bit_faster_than_anyone_and_the_wheel_only_slows_the_world()
+    /// <summary>O dono: o mundo sempre no mais devagar que o velocista consegue, e a roda é só o quanto ele anda. Vale entre as casas e no campo.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_world_is_always_as_slow_as_he_can_make_it_and_the_wheel_is_only_his_own_speed(bool town)
     {
         var (a, start) = SeenInTime1441Tests.Arena();
-        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
-        double last = 101;
+        if (town) Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        double top = PowerMobility.SprintOf(a.World, a.Hero)!.Value.Mps, slowest = HighSpeed.ScaleAt(a.World, a.Hero, top), last = 0;
         foreach (int pace in new[] { 10, 30, 60, 100 })
         {
             Place(a.World, a.Hero, start);
             a.Hero.SetFine(new FinePose(start.X * 1000L + 500, start.Y * 1000L + 500, 0, 0, a.World.CurrentDate.TotalMilliseconds));
-            for (int i = 0; i < 30; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, pace);
-            double seen = Seen(a.World, a.Hero), scale = HighSpeed.ScalePercent(a.World);
-            output.WriteLine($"ritmo {pace}: {HighSpeed.MpsOf(a.World, a.Hero):0} m/s, mundo a {scale:0.0}%, na tela {seen:0.0} m/s");
-            Assert.InRange(seen, 2, a.World.Players.RunMaxMps * 1.02);
-            Assert.True(seen > Math.Min(a.World.Players.RunMaxMps, PlayerWalk.PersonMps(a.World, a.Hero)) * 1.2, $"{seen:0.0}"); // o dono pediu: um pouco mais rápido
-            Assert.True(scale < last);
-            last = scale;
+            for (int i = 0; i < 12; i++)
+            {
+                Play(a.World, a.Clock, a.Service, i < 2 ? 0 : 1000, 0, true, pace);
+                Assert.Equal(slowest, HighSpeed.ScalePercent(a.World), 3);
+            }
+            double mps = HighSpeed.MpsOf(a.World, a.Hero), seen = Seen(a.World, a.Hero);
+            output.WriteLine($"ritmo {pace}: {mps:0} m/s, mundo a {slowest:0.0}%, na tela {seen:0.0} m/s");
+            Assert.InRange(seen, Math.Max(1.2, last * 1.3), 25);
+            if (pace == 10) Assert.InRange(seen, 1.2, 4); // dá para virar na porta
+            if (pace == 100) Assert.InRange(mps, top * 0.98, top * 1.01);
+            last = seen;
         }
+    }
+
+    /// <summary>O esforço vale na hora, para mais e para menos.</summary>
+    [Fact]
+    public void A_click_of_the_wheel_counts_in_the_next_step()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        for (int i = 0; i < 4; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        double fast = HighSpeed.MpsOf(a.World, a.Hero);
+        for (int i = 0; i < 2; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 20);
+        double slow = HighSpeed.MpsOf(a.World, a.Hero);
+        Assert.InRange(slow, fast * 0.15, fast * 0.3);
+        for (int i = 0; i < 2; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), fast * 0.98, fast * 1.02);
+    }
+
+    /// <summary>O pulo é do relógio do corpo: com o mundo quase parado dura na tela o mesmo que no tempo de todos, e sobe o mesmo.</summary>
+    [Fact]
+    public void A_jump_lasts_the_same_for_him_with_the_world_slow()
+    {
+        var (a, _) = SeenInTime1441Tests.Arena();
+        (int Air, double Real, double Rise) Jump(bool slow)
+        {
+            for (int i = 0; i < 3; i++) Play(a.World, a.Clock, a.Service, 0, 0, slow, slow ? 100 : null);
+            double rise = PlayerJump.RiseM(a.World, a.Hero);
+            long from = a.World.CurrentDate.TotalMilliseconds;
+            int air = a.Service.Jump(a.World, "alan").Value;
+            return (air, (a.Hero.JumpUntilMs - from) * 100 / HighSpeed.ScalePercent(a.World), rise);
+        }
+        var usual = Jump(false);
+        while (a.World.CurrentDate.TotalMilliseconds <= a.Hero.JumpUntilMs) Play(a.World, a.Clock, a.Service, 0, 0, false, null);
+        var slow = Jump(true);
+        output.WriteLine($"normal {usual}, devagar {slow}");
+        Assert.Equal(usual.Air, slow.Air);
+        Assert.Equal(usual.Rise, slow.Rise, 3);
+        Assert.InRange(slow.Real / usual.Real, 0.95, 1.05);
+    }
+
+    /// <summary>A parada depende de quanto ele domina o poder, do esforço e do chão, e nunca parece um salto.</summary>
+    [Fact]
+    public void How_far_he_slides_depends_on_mastery_effort_and_ground()
+    {
+        double Slide(int mastery, int pace, bool ice)
+        {
+            var (a, start) = SeenInTime1441Tests.Arena();
+            var carrier = a.World.CarrierOf(a.Hero.Id)!;
+            PowerEnergy.Commit(a.World, a.Hero, carrier with { Runtime = PowerEnergy.Settled(a.World, carrier) with { MasteryMilli = mastery } });
+            if (ice) a.World.SetGroundMarks([new(1, ElementMark.Ice, start.X * 1000L + 500, start.Y * 1000L + 500, 9000, long.MaxValue)]);
+            for (int i = 0; i < 4; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, pace);
+            double said = HighSpeed.StopMeters(a.World, a.Hero)!.Value, x = PlayerCombat.Where(a.World, a.Hero).X, y = PlayerCombat.Where(a.World, a.Hero).Y;
+            for (int i = 0; i < 60; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, pace);
+            var at = PlayerCombat.Where(a.World, a.Hero);
+            double slid = (at.X - x) * a.World.Players.CellM;
+            output.WriteLine($"domínio {mastery / 1000}, esforço {pace}, {(ice ? "escorregadio" : "seco")}: {slid:0.00} m (disse {said:0.00})");
+            Assert.InRange(slid, said - 0.15, said + 0.15);
+            Assert.Equal(y, at.Y, 2);
+            return slid;
+        }
+        double green = Slide(0, 100, false), half = Slide(0, 50, false), master = Slide(100_000, 100, false);
+        Assert.InRange(master, 0.1, 2);
+        Assert.InRange(half, 0.1, 2);
+        Assert.True(green > half * 1.5 && green > master * 2);
+        Assert.InRange(green, 2, 4);
+        Assert.InRange(Slide(0, 100, true), green * 1.3, 6.3);
     }
 
     [Fact]
