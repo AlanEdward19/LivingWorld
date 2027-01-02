@@ -88,7 +88,7 @@ func test_the_blackmail_is_a_choice_with_every_way_out_the_engine_gives() -> voi
 	await view.open()
 	check(_text_of(view).contains("Bruno sabe quem você é e quer 100 moedas para calar."), _text_of(view))
 	for verb in deal.verbs:
-		check(view.find_child("deal_" + verb, true, false) != null, verb)
+		check(view.find_child("deal_" + verb, true, false) != null and view.find_child("deal_" + verb, true, false).focus_mode == Control.FOCUS_ALL, verb + ": o controle chega a ele")
 	view.find_child("deal_report", true, false).pressed.emit()
 	check(await wait_until(func() -> bool: return "press:report:9" in _verbs(made[1])), "o verbo vai ao motor")
 	view.queue_free()

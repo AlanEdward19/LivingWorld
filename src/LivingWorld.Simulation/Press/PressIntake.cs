@@ -318,6 +318,7 @@ internal static class PressIntake
         if (topics[more.Topic].Weight > topics[had.Topic].Weight) (had.Topic, had.Thing, had.Count, had.X, had.Y) = (more.Topic, more.Thing, more.Count, more.X, more.Y);
         if (had.Actor < 0) had.Actor = more.Actor;
         if (had.Victim < 0) (had.Victim, had.Child) = (more.Victim, more.Child);
+        had.Nameless |= more.Nameless;
         had.Power |= more.Power;
         had.Masked |= more.Masked;
         had.Official |= more.Official;
