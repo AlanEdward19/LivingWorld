@@ -24,6 +24,10 @@ public sealed record WeatherRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Atmosphere.PlanetSite? Site { get; init; }
 
+    /// <summary>#1504: os pedaços do mapa com tempo próprio. Nulo = o mesmo clima no mapa inteiro (e some do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WeatherPlace>? Places { get; init; }
+
     /// <summary>O planeta declarado ou o padrão.</summary>
     public PlanetRules PlanetOrDefault() => Planet ?? PlanetRules.Default;
 
