@@ -742,12 +742,12 @@ func _exit_tree() -> void:
 		sky_watch.close()
 
 
-## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
-## nas malhas se a lista mudou. Nada por quadro além de somar o relógio.
+## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só vem e só
+## reaplica nas malhas se a lista mudou (#1597). Nada por quadro além de somar o relógio.
 const TREES_EVERY := 5.0
 var _trees_clock := 0.0
 var _trees_pending := false
-var _trees_json := ""
+var _trees_tag := "" ## #1597: a marca da lista que está desenhada
 
 
 func refresh_trees() -> void:
@@ -755,16 +755,13 @@ func refresh_trees() -> void:
 		return
 	_trees_pending = true
 	_trees_clock = 0.0
-	var response: Dictionary = await api.world_trees()
+	var response: Dictionary = await api.world_trees(_trees_tag)
 	_trees_pending = false
 	if not response.ok or not (response.body is Dictionary):
 		return
 	var list: Array = response.body.get("trees", [])
 	var clear: Array = response.body.get("clear", []) if response.body.get("clear") is Array else []
-	var json := JSON.stringify([list, clear])
-	if json == _trees_json:
-		return
-	_trees_json = json
+	_trees_tag = response.etag
 	world_view.terrain.apply_clear(clear) # #258: o motor diz onde não há árvore (quintal limpo, rua e calçada)
 	world_view.terrain.apply_trees(list)
 
