@@ -236,15 +236,23 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>#234: levanta a guarda (esquiva ou bloqueio) por uma janela curta; a recusa (409) não muda o mundo nem entra no registro.</summary>
-    public Result<Unit> Guard(WorldState world, string playerId, CombatGuard guard)
+    /// <param name="hold">#1446, só no bloqueio: verdadeiro = quem joga segura o botão (ergue ou renova); falso = soltou; nulo = a janela curta de sempre.</param>
+    public Result<Unit> Guard(WorldState world, string playerId, CombatGuard guard, bool? hold = null)
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+        if (hold == false)
+        {
+            if (PlayerCombat.LowerBlock(world, npc))
+                Record(world, playerId, PlayerCommandKind.Block, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Block, Held: false));
+            return Result<Unit>.Ok(Unit.Value);
+        }
         bool held = guard == CombatGuard.Block && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.CanBlockHeld(world, npc); // #1426: preso e de pé, ainda apara
         if ((AwayRefusal(world, npc, held ? null : ActionType.Travel) ?? (held ? PlayerBody.Refusal(world, npc, ActionType.Travel) : null)) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
-        var result = PlayerCommands.Guard(world, npc.Id, playerId, guard);
-        if (result.IsSuccess) Record(world, playerId, guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block, npc.Id.Value);
+        var kind = guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block;
+        var result = PlayerCommands.Guard(world, npc.Id, playerId, guard, held: hold == true);
+        if (result.IsSuccess) Record(world, playerId, kind, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, kind, Held: hold));
         return result;
     }
 
@@ -524,7 +532,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,
-                PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block).IsSuccess,
+                PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block, record.Held).IsSuccess,
                 PlayerCommandKind.Sample => service.Sample(world, record.PlayerId, new CityId(record.CityId!.Value),
                     record.Filter ?? CharacterFilter.None, record.Count ?? CharacterCreation.DefaultCount, record.SampleNumber).IsSuccess,
                 PlayerCommandKind.Create => service.Create(world, record.PlayerId, new CityId(record.CityId!.Value),

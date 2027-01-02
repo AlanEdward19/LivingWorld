@@ -70,6 +70,10 @@ Campo **opcional** (omitido sem briga, sem custo no delta): `retaliate`, `flee`,
 `ReactionUntilMs` não passou (`ObservableProjector.CombatOf`, só leitura, sem RNG). Mudar a reação muda o observável.
 
 ## Cliente Godot (`client/godot`)
+- **Guarda segurada** (#1446): `{"command":"block","held":true}` ergue e renova sem recarga (prazo de 4 s, o cliente renova na metade); `held:false` baixa
+  na hora, com um quarto da recarga. Exausto, o corpo não a segura. Sem `held`, a janela curta de sempre.
+- **Posição de combate** (#1446, tecla Q, `combat_stance.gd`): só do cliente; armado, o clique golpeia (sem ninguém na mira, só o gesto). Brigar arma sozinho, e
+  essa baixa com 15 s de calma; janela, sono e tarefa desarmam.
 - **Comandos**: `player_dodge`/`player_block` (ws, como `walk`). O botão direito segura a guarda (renova
   quando o motor deixa) e o clique com ela erguida golpeia; na briga, basta clicar em quem está nela (#1361); **Ctrl** com direção esquiva (#1308).
 - **Estado**: `Scenes/combat_view.gd` guarda só o que o motor disse (recarga, guarda, alcance, último golpe recebido, sem repetir).

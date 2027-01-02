@@ -152,9 +152,41 @@ public static class PlayerCombat
             GuardFromMs = now,
             GuardUntilMs = now + window,
             GuardReadyAtMs = now + (long)Math.Ceiling(rules.GuardCooldownMs / HighSpeed.Hands(world, body)),
+            GuardHeld = false,
         });
         HighSpeed.PayHands(world, null, body, body.Combat!.GuardReadyAtMs - now); // #1361
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    internal const int HeldGuardMs = 4000; // sem outro sinal de quem joga (a conexão caiu), a guarda segurada cai
+    private const int LoweredShare = 4; // baixou e quer erguer de novo: um quarto da recarga da guarda curta
+
+    /// <summary>#1446: o bloqueio de quem segura o botão. Erguido, cada sinal só estende o prazo: não há buraco nem recarga. O corpo exausto não o sustenta.</summary>
+    public static Result<Unit> HoldBlock(WorldState world, Npc body)
+    {
+        var rules = world.Players;
+        if (!rules.CombatOn) return Result<Unit>.Fail($"{PlayerCommands.Conflict} block: combate com tempo desligado no cenário");
+        long now = Now(world);
+        if (body.SleepNeed.ValueAtMs(now) < rules.JumpMinSleep)
+            return Result<Unit>.Fail($"{PlayerCommands.Conflict} block: {body.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("exausto", "exausta", body.Sex)} demais para segurar a guarda");
+        var had = body.Combat ?? new CombatState();
+        bool up = had.GuardHeld && had.Guard == CombatGuard.Block && now <= had.GuardUntilMs;
+        if (!had.GuardHeld && had.GuardReadyAtMs > now)
+            return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture,
+                $"{PlayerCommands.Conflict} block: a guarda ainda se recupera (faltam {had.GuardReadyAtMs - now} ms)"));
+        body.SetCombat(had with { Guard = CombatGuard.Block, GuardHeld = true, GuardFromMs = up ? had.GuardFromMs : now, GuardUntilMs = now + HeldGuardMs, GuardReadyAtMs = 0 });
+        if (!up) HighSpeed.PayHands(world, null, body, (long)Math.Ceiling(rules.GuardCooldownMs / HighSpeed.Hands(world, body))); // #1361
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#1446: soltou o botão: a guarda baixa na hora, e a recarga (curta, no tempo de quem joga: com o mundo devagar ela encolhe junto) só vale até erguer de
+    /// novo. Falso = não havia guarda segurada.</summary>
+    internal static bool LowerBlock(WorldState world, Npc body)
+    {
+        if (body.Combat is not { GuardHeld: true } had) return false;
+        double wait = world.Players.GuardCooldownMs / (double)LoweredShare * HighSpeed.ScalePercent(world) / 100;
+        body.SetCombat(had with { Guard = CombatGuard.None, GuardHeld = false, GuardFromMs = 0, GuardUntilMs = 0, GuardReadyAtMs = Now(world) + (long)Math.Ceiling(wait) });
+        return true;
     }
 
     internal static void NoteIncoming(Npc who, CombatOutcome outcome, int damage, long by, long atMs) =>

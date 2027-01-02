@@ -225,6 +225,94 @@ func test_guard_with_right_button_and_dodge_with_ctrl_or_double_tap() -> void:
 	hud.queue_free()
 
 
+## #1446: segurando, o motor recebe o botão apertado e só de tempos em tempos outro sinal; soltou, a guarda baixa no quadro seguinte.
+func test_a_held_guard_is_renewed_without_a_gap_and_falls_on_release() -> void:
+	var transport := _transport()
+	var up := CALM.duplicate()
+	up["guard"] = "Block"
+	up["guardMs"] = 4000
+	transport.on("POST /players/p-1/block", {"status": 200, "body": _pose(up)})
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	hud.set_process(false)
+	var sent := func() -> Array: return transport.bodies.get("POST /players/p-1/block", []).map(func(b): return b.get("held"))
+	var defended: Array = []
+	hud.defended.connect(func(kind: String): defended.append(kind))
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	hud.combat_input(right)
+	await tree.process_frame
+	for i in 30:
+		hud._hold_guard()
+	await tree.process_frame
+	eq(sent.call(), [true], "um pedido, e não um por quadro")
+	hud._guard_renew_at = 0
+	hud._hold_guard()
+	await tree.process_frame
+	eq([sent.call(), defended, hud.combat.guarding(Time.get_ticks_msec())], [[true, true], ["Block"], true], "renova calada, sem baixar")
+	transport.on("POST /players/p-1/block", {"status": 200, "body": _pose(CALM)})
+	right.pressed = false
+	hud.combat_input(right)
+	hud._hold_guard()
+	await tree.process_frame
+	hud._hold_guard()
+	eq([sent.call(), hud.combat.guarding(Time.get_ticks_msec())], [[true, true, false], false], "soltou: baixou")
+	transport.on("POST /players/p-1/block", {"status": 409, "body": {"error": "conflict: block: a guarda ainda se recupera (faltam 90 ms)"}})
+	var said: Array = []
+	hud.warning.connect(func(text: String): said.append(text))
+	hud.guard_told = true
+	right.pressed = true
+	hud.combat_input(right)
+	await tree.process_frame
+	eq([hud._block_held, said], [true, []], "a recarga curta não solta o botão nem avisa: ela sobe sozinha")
+	transport.on("POST /players/p-1/block", {"status": 409, "body": {"error": "conflict: block: Ana está exausta demais para segurar a guarda"}})
+	hud.combat._guard_ready_at = 0
+	hud._hold_guard()
+	await tree.process_frame
+	for i in 10:
+		hud._hold_guard()
+	eq([hud._guard_up, said], [false, ["Ana está exausta demais para segurar a guarda"]], "exausta: a guarda cai e avisa uma vez, sem insistir")
+	hud.queue_free()
+
+
+## #1446: o Q arma a posição de combate: o clique golpeia sem segurar a guarda.
+func test_the_fighting_stance_is_a_toggle_and_a_fight_raises_it_for_a_while() -> void:
+	var hud := _hud(_transport())
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	hud.set_process(false)
+	var shown: Array = []
+	var swings: Array = []
+	hud.guard_changed.connect(func(kind: String): shown.append(kind))
+	hud.struck.connect(func(id: int): swings.append(id))
+	var q := InputEventKey.new()
+	q.keycode = KEY_Q
+	q.pressed = true
+	eq(hud.click_strikes(9), false, "desarmado o clique não bate em ninguém")
+	eq(hud.combat_input(q), true, "o Q é da posição de combate")
+	hud._hold_guard()
+	eq([hud.click_strikes(9), shown], [true, ["Stance"]], "armado: o clique bate e os punhos sobem")
+	hud.swing()
+	hud.swing()
+	eq(swings, [-1], "sem ninguém na mira o braço vai no ar, um golpe por vez")
+	hud.stance.tick(Time.get_ticks_msec() + 60000, false)
+	eq(hud.stance.armed, true, "quem armou foi o jogador: não baixa com o tempo")
+	hud.combat_input(q)
+	hud._hold_guard()
+	eq([hud.stance.armed, shown], [false, ["Stance", ""]], "outro toque desarma")
+	hud.stance.fight(1000)
+	hud.stance.tick(15000, false)
+	eq(hud.stance.armed, true, "apanhou: arma sozinho")
+	hud.stance.tick(16000, false)
+	eq(hud.stance.armed, false, "15 s de calma: baixa")
+	hud.stance.toggle()
+	hud.stance.tick(0, true)
+	eq(hud.stance.armed, false, "janela, sono ou tarefa desarmam")
+	hud.queue_free()
+
+
 func test_damage_numbers_only_for_a_confirmed_hit_with_real_damage() -> void:
 	var fb := Feedback.new()
 	tree.root.add_child(fb)

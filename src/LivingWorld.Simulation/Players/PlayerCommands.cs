@@ -294,12 +294,12 @@ public static class PlayerCommands
     }
 
     /// <summary>#234: o corpo levanta a guarda (esquiva ou bloqueio) por uma janela curta. Recusa não muda o mundo.</summary>
-    public static Result<Unit> Guard(WorldState world, NpcId npcId, string playerId, CombatGuard guard)
+    public static Result<Unit> Guard(WorldState world, NpcId npcId, string playerId, CombatGuard guard, bool held = false)
     {
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (PossessedByPower(world, npc) is { } taken) return taken;
-        return PlayerCombat.Guard(world, npc, guard);
+        return held ? PlayerCombat.HoldBlock(world, npc) : PlayerCombat.Guard(world, npc, guard);
     }
 
     /// <summary>#271: a sessão do jogador morreu (o hospedeiro ficou sem sinal dele pelo prazo do cenário): o corpo volta à vontade do motor, na casa e no

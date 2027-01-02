@@ -273,7 +273,7 @@ public sealed partial class PlayerCommandGateway(
                 PlayerCommandKind.Strike => Map(players.Strike(world, playerId, new NpcId(command.NpcId ?? -1)),
                     hit => StrikeView(world, playerId, hit)),
                 PlayerCommandKind.Dodge => Map(players.Guard(world, playerId, CombatGuard.Dodge), _ => PoseOf(world, playerId)),
-                PlayerCommandKind.Block => Map(players.Guard(world, playerId, CombatGuard.Block), _ => PoseOf(world, playerId)),
+                PlayerCommandKind.Block => Map(players.Guard(world, playerId, CombatGuard.Block, command.Held), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Persuade => Map(players.Persuade(world, playerId), told => told is null ? new { playerId } : (object)new { playerId, told }), // #209: o que a pessoa lembrou ao ceder
                 PlayerCommandKind.Act => Map(players.Act(world, playerId, command.Action, command.PowerId),
                     _ => new { playerId, Action = command.Action?.ToString() }),
