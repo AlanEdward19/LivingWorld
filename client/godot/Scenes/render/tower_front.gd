@@ -59,6 +59,7 @@ static func night(glow: float) -> void:
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
 	Urban.night(glow)
+	Urban.Gazette.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)
 	if _globe != null:
@@ -113,6 +114,8 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var tiers: Array = [[1.0, 1.0]] # [largura, até que parte da altura]
 	if kind in ["press", "stone"]:
 		tiers = [[1.0, 0.34], [0.84, 0.7], [0.68, 1.0]]
+	elif kind == "gazette":
+		tiers = Urban.Gazette.TIERS
 	elif kind == "corp":
 		tiers = [[1.0, 0.16], [0.86, 0.72], [0.72, 1.0]]
 	elif floors >= 14 and kind in ["", "block", "hotel", "clock"]:
@@ -134,6 +137,9 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
 		from = to
 	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
+	if kind == "gazette":
+		Urban.Gazette.crown(root, info, middle, wide, foot, height, door_out, String(urban.get("name", "")), skin, _flat)
+		return
 	if floors >= 3 and Urban.District.has_gargoyles(info):
 		Urban.District.perch(root, middle, top, height, trim)
 	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))
