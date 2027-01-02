@@ -59,7 +59,7 @@ public static class ScenarioPackBlocks
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "
             + "FoundingResourceThreshold# FoundingRouteThreshold# FoundingDefensibilityThreshold# FoundingLeadershipThreshold# OrganizationTicks# "
-            + "AbsorptionRingCells# CityLayout BuildingRecipes"),
+            + "AbsorptionRingCells# MigrationOpeningWaitDays# CityLayout BuildingRecipes"),
         .. Group(PeriodDynamicsLoader.Load, "Dynamics"),
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
@@ -75,6 +75,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
+        .. Group(WorldRulesScenarioLoader.LoadPress, "Press"), // #1566: jornal novo soma por Id
         .. Group(WorldRulesScenarioLoader.LoadRailways, "Railways"), // #1505: linha de trem nova soma por Id
         .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: true, Value: { } economy } ? WildlifeScenarioLoader.Load(json, economy) // #1427: bicho e planta por pacote
             : Result<WildlifeScenario?>.Fail(EconomyScenarioLoader.Load(json).Error!), "Wildlife"),

@@ -192,6 +192,7 @@ public static class LiftedPeople
         var outcome = Crime.Justice.OnCrime(world, ctx, Crime.CrimeKind.Kidnapping, npc, held, held.Id.Value, npc.CurrentLocation, 0, category, motive, caught: false,
             ctx.OneShot($"arms-taken-{held.Id.Value}-{since}"), victimKnows: true);
         ctx.LogEvent(WorldEventKind.Kidnapped, $"{npc.Id.Value}|{held.Id.Value}|{motive}|{category}|0|{outcome.Seers}|{outcome.CaseId}", ImpactSystem.SystemName);
+        if (world.Press is not null && outcome.Seers > 0) LivingWorld.Simulation.Press.PressIntake.Taken(world, ctx, held, motive, npc.CurrentLocation); // #1566
         Crime.Violence.AddGrudge(world, held.Id.Value, npc.Id.Value, "sequestro", world.CrimeRules.Violence.AssaultGrudge, ctx.CurrentTick);
         if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, held, LifeEventKind.Kidnapped, npc.Id.Value, ctx.CurrentTick, place: npc.CurrentLocation);
     }

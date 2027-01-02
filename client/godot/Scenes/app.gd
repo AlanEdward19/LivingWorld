@@ -142,6 +142,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var press_button ## #1566: o botão do jornal (Scenes/press/press_button.gd)
 var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
@@ -1968,6 +1969,9 @@ func _on_player_fine(at: Vector2) -> void:
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
 			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
 			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
+		if preload("res://Scenes/render/rail_layer.gd").carries(world_view, player_hud.npc_id):
+			node.cell = Vector2i(floori(at.x), floori(at.y))
+			return # #1505: no trem, quem o põe no lugar é o vagão: a posição do motor, mais espaçada, parecia um pulo e o escondia a cada meio segundo
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
@@ -2714,7 +2718,7 @@ func _near_buildings() -> Array:
 		if box.size == Vector3.ZERO:
 			continue
 		var center := box.get_center()
-		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
+		var reach: float = (rig.third_distance() + Grid.units(rig.OPEN_M)) * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
 			continue
 		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira

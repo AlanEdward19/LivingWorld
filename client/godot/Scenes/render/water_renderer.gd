@@ -234,6 +234,22 @@ var _lake_known := false ## a caixa só é medida quando a água "Alta" pergunta
 var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
 
 
+## #1505: a célula é de um trecho pequeno (fonte), e não de lago ou rio? A mesma conta do `split`, só até passar do tamanho.
+static func in_spring(rivers: Dictionary, from: Vector2i) -> bool:
+	var piece: Array[Vector2i] = [from]
+	var k := 0
+	while k < piece.size():
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var next := piece[k] + Vector2i(dx, dy)
+				if rivers.has(next) and next not in piece:
+					piece.append(next)
+					if piece.size() > SPRING_MAX:
+						return false
+		k += 1
+	return true
+
+
 ## #537: separa a água do motor em trechos ligados (8 vizinhas): {bodies: lago e rio, springs: trechos de até `SPRING_MAX` células}.
 ## Determinístico: só depende das células.
 static func split(rivers: Dictionary) -> Dictionary:

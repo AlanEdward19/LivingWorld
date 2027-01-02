@@ -203,6 +203,25 @@ public static class MealsOut
         return true;
     }
 
+    /// <summary>#1505: o lugar de comer deste balcão que serve agora: aberto, com refeição e a um preço que esta carteira paga. Nulo se não é um, ou se não serve.</summary>
+    internal static (MealPlace Place, long Price)? ServesNow(WorldState world, Npc npc, Workplace store)
+    {
+        if (RulesOf(world) is not { } m || store.Closed || m.Places.FirstOrDefault(p => p.LocationType == store.LocationType.Id) is not { } place || !Groceries.HasStallNow(world, store)) return null;
+        var meal = new ResourceType(m.Resource);
+        long price = store.Prices.GetValueOrDefault(meal);
+        if (price <= 0 || price > npc.Wallet.Amount || store.Stock.GetValueOrDefault(meal) < 1) return null;
+        return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, world.CurrentDate.TotalMilliseconds) ? null : (place, price);
+    }
+
+    /// <summary>#1505: quem já está no balcão come ali mesmo: a mesma conta de quem sai de casa para comer. Devolve o que custou, ou nulo.</summary>
+    internal static long? EatHere(WorldState world, Npc npc, Workplace store, long nowMs)
+    {
+        if (ServesNow(world, npc, store) is not var (place, _) || Pay(world, npc, store, RulesOf(world)!.Resource, 1) is not { } coins) return null;
+        foreach (var gain in place.Gains) HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+        Fed(world, npc, place, nowMs);
+        return coins;
+    }
+
     /// <summary>Quem ficou em casa com fome e ganha uma refeição na volta.</summary>
     private static List<(bool Child, double Level, long Id)> HungryAtHome(WorldState world, GroceryRules g, MealsOutRules m, Npc npc, Household household, long nowMs)
     {

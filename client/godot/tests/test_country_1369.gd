@@ -11,6 +11,7 @@ const Urban := preload("res://Scenes/render/urban_front.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 
 func after() -> void:
@@ -275,3 +276,64 @@ func test_the_highway_is_redrawn_only_when_a_new_street_meets_it() -> void:
 	check(not layer.meet(roads))
 	check(not layer.meet({}), "a vista que passa a trazer só uma cidade não fecha a que já se viu")
 	layer.free()
+
+
+class Town extends Node3D:
+	class Store extends RefCounted:
+		var terrain := {}
+		var rivers := {}
+		var climate := {}
+		var roads := {}
+	class Ground extends RefCounted:
+		var drawn_roads := {}
+	var store := Store.new()
+	var ground := Ground.new()
+	var homes := {}
+	func _house_cells() -> Dictionary:
+		return homes
+
+
+## #1505: quem constrói sobre o talhão tira as plantas dali, sem o campo nascer inteiro de novo.
+func test_a_house_or_a_street_over_a_field_clears_its_plants() -> void:
+	var town := Town.new()
+	for x in 60:
+		for y in 30:
+			town.store.terrain[Vector2i(x, y)] = 2
+	var layer = Fields.new()
+	layer.view = town
+	layer.sow(Fields.parse({"fields": [{"crop": "corn", "x": 0, "y": 0, "width": 48, "depth": 24, "soil": 2}]}))
+	while not layer._todo.is_empty():
+		layer._process(0.0)
+	eq(layer._grown.size(), 2)
+	var left: Array = layer._grown.filter(func(g): return g[0][1].position.x == 0)[0]
+	var right: Array = layer._grown.filter(func(g): return g[0][1].position.x == 24)[0]
+	eq(left[1].size(), 576)
+	town.homes = {Vector2i(5, 5): 1, Vector2i(6, 5): 1}
+	town.ground.drawn_roads = {Vector2i(5, 9): {}}
+	layer._looked_ms = -99999
+	for i in 50:
+		layer._process(0.0)
+	var after: Array = layer._grown.filter(func(g): return g[0][1].position.x == 0)[0]
+	eq(after[1].size(), 573, "duas células de casa e uma de rua")
+	check(left[2].all(func(node): return node.is_queued_for_deletion()), "as plantas de antes saem")
+	check(not right[2].any(func(node): return node.is_queued_for_deletion()), "o pedaço em que ninguém construiu fica")
+	layer.free()
+	town.free()
+
+
+## #1505: entre contar as células e pôr a primeira fita no chão a rodovia ainda não está pronta.
+func test_the_highway_is_not_ready_before_its_first_ribbon() -> void:
+	var before: bool = FrameCost.unbounded_slices
+	FrameCost.unbounded_slices = false
+	var layer = Highway.new()
+	layer.ways = Highway.parse({"highways": [WAY]})
+	check(layer.drawing(), "ainda sem fita")
+	layer._drawn = true
+	check(not layer.drawing())
+	layer.free()
+	FrameCost.unbounded_slices = before
+
+
+func test_eating_at_the_counter_shows_its_price() -> void:
+	var entries: Array = preload("res://Scenes/player_hud.gd").menu_entries([{"kind": "eatery", "id": 7, "label": "Café", "verbs": ["eat"], "resources": [], "uses": [{"id": "eat", "name": "Comer aqui (12 moedas)"}]}])
+	eq(entries.map(func(e): return [e.text, e.verb, e.id]), [["Comer aqui (12 moedas)", "eat", 7]])

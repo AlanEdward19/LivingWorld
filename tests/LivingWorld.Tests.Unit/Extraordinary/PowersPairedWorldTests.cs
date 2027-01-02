@@ -134,6 +134,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["spell.move"] = ("", "Combat,CurrentLocation"), // #1371: empurra, e quem é empurrado sabe por quem
         ["spell.torment"] = ("", "Combat,CurrentLocation,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
         ["spell.compel"] = ("Wallet", "Combat,Wallet"),
+        ["spell.waykey"] = ("CurrentLocation", ""), // leva quem usa para casa; o par, que não é de casa nem amigo, fica
         ["bond.share:health"] = ("", "Health"),
         ["bond.share:hunger"] = ("", "HungerNeed"),
         ["bond.share:sleep"] = ("", "SleepNeed"),
@@ -314,6 +315,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix == "spell.disarm") // #1371: nesta vila ninguém lança com uma peça na mão; o desarme de fato é de PowerStudyTests
             {
                 if (used || error?.Contains("não tem na mão", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem está de mãos vazias: {(used ? "foi usado" : error)}");
+                continue;
+            }
+            if (Catalog[i].Prefix == SpellEchoMechanic.Key) // #1371: só responde quem a pessoa perdeu, e quem usa não perdeu ninguém; o alívio de fato é de PowerLegendsTests
+            {
+                if (used || error?.Contains("não perdeu ninguém", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem não perdeu ninguém: {(used ? "foi usado" : error)}");
                 continue;
             }
             if (!used) { wrong.Add($"{token}: {error}"); continue; }

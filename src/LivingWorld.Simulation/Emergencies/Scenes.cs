@@ -84,6 +84,7 @@ internal static class Scenes
     {
         var (x, y, _) = scene.At(now);
         world.SetEmergencies(world.Emergencies!.Close(scene, new EmergencyEnd(scene.Id, scene.Kind, now, (int)x, (int)y, text, good)));
+        if (world.Press is not null) LivingWorld.Simulation.Press.PressIntake.Ended(world, ctx, scene, good, now, lived); // #1566: antes de soltar: a cena ainda está de pé
         Release(world, scene.Who);
         foreach (long id in scene.Held ?? []) Release(world, id);
         Release(world, scene.Helper);

@@ -187,6 +187,14 @@
               "string"
             ]
           },
+          "families": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
           "fare": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -196,6 +204,14 @@
             ]
           },
           "maxEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxFamilies": {
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -279,7 +295,9 @@
           "maxFare",
           "every",
           "minEvery",
-          "maxEvery"
+          "maxEvery",
+          "families",
+          "maxFamilies"
         ],
         "type": "object"
       },
@@ -6674,6 +6692,32 @@
         ]
       }
     },
+    "/extraordinary/pictures": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/extraordinary/presentation": {
       "get": {
         "parameters": [
@@ -9015,6 +9059,28 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/{playerId}/press": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

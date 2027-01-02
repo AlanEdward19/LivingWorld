@@ -137,6 +137,8 @@ public static partial class PlayerInteractions
                 if (goods.Any(g => g.Quantity > 0)) verbs.Add("buy");
                 if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && stall.Prices.GetValueOrDefault(new ResourceType(hands.ResourceId)) > 0) verbs.Add("sell");
                 if (CanSteal(world, npc) && Outsider(npc, stall) && goods.Any(g => g.Quantity > 0)) verbs.Add("steal");
+                if (Objects.MealsOut.ServesNow(world, npc, stall) is var (_, meal)) // #1505: comer ali, e não só levar para casa; vem primeiro: é o que se espera de um balcão que serve
+                    offers.Add(Offer(EateryKind, stall.Id.Value, Objects.Groceries.SignOf(world, stall), ["eat"], counter) with { Uses = [new OfferUse("eat", $"Comer aqui ({meal} moedas)", 0, null, false)] });
                 if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, counter, goods));
             }
 
@@ -184,6 +186,7 @@ public static partial class PlayerInteractions
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
         DoubleLife.Offers(world, npc, at, inside, household, offers); // #1369
+        Press.PressViews.Offers(world, npc, at, offers); // #1566
         Emergencies.EmergencyOffers.Offers(world, npc, offers); // #1369
         CarLift.Offers(world, npc, at, inside, offers); // #1369
         PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
@@ -258,6 +261,11 @@ public static partial class PlayerInteractions
             var helped = Emergencies.EmergencyOffers.Apply(world, ctx, npc, id, verb);
             return helped.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", helped.Value)) : Fail(helped.Error!);
         }
+        if (kind == Press.PressViews.Kind) // #1566: ler, cobrir uma pauta, responder a uma chantagem
+        {
+            var told = Press.PressViews.Apply(world, ctx, npc, id, verb);
+            return told.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", told.Value)) : Fail(told.Error!);
+        }
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == Phones.PhoneWork.Kind) return PhoneInteract(world, ctx, npc, id, verb); // #1366
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
@@ -301,6 +309,8 @@ public static partial class PlayerInteractions
             (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
             ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            (EateryKind, _) => Objects.MealsOut.EatHere(world, npc, world.FindWorkplace(new WorkplaceId(id))!, world.CurrentDate.TotalMilliseconds) is { } paid
+                ? Done(offer, verb, 1, paid) : Fail("interact: não há refeição à venda agora"),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
@@ -509,6 +519,9 @@ public static partial class PlayerInteractions
     internal static bool OwnedHome(WorldState world, BuildingId dwelling) =>
         world.FindBuilding(dwelling) is { } building
         && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null);
+
+    /// <summary>#1505: o balcão onde se come na hora.</summary>
+    internal const string EateryKind = "eatery";
 
     private static InteractionOffer Offer(string kind, long id, string label, IReadOnlyList<string> verbs, CellCoord at,
         IReadOnlyList<InteractionResource>? resources = null, double? reachCells = null) =>

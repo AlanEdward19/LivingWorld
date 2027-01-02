@@ -57,11 +57,12 @@ public static class PowerCombat
     internal static void Alert(WorldState world, Npc npc, Npc attacker, long impactMs)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        if (!npc.IsAlive || IsHeld(world, npc) || npc.Combat is { } had && (had.GuardReadyAtMs > now || had.Guard != CombatGuard.None && had.GuardUntilMs >= impactMs)
+        bool held = IsHeld(world, npc);
+        if (!npc.IsAlive || held && !CanBlockHeld(world, npc) || npc.Combat is { } had && (had.GuardReadyAtMs > now || had.Guard != CombatGuard.None && had.GuardUntilMs >= impactMs)
             || !Senses(world, npc, attacker)) return;
         npc.SetCombat((npc.Combat ?? new CombatState()) with
         {
-            Guard = CombatGuard.Dodge,
+            Guard = held ? CombatGuard.Block : CombatGuard.Dodge, // #1426: preso, não sai do lugar: apara
             GuardFromMs = now,
             GuardUntilMs = impactMs + SenseMarginMs,
             GuardReadyAtMs = impactMs + world.Players.GuardCooldownMs,
@@ -162,19 +163,25 @@ public static class PowerCombat
         double dealt = outcome == CombatOutcome.Dodged ? 0
             : damage * guard * Passes(world, victim, type) * (measured ? 1 : ExtraordinaryInvocationEngine.ResolveVulnerabilityFactor(world, victim, type, powerId));
         int harm = measured ? (int)Math.Round(dealt) : CombatMechanic.ApplyBodyToDamage(world, victim, (int)Math.Round(dealt));
+        harm = Mercy.Checked(world, attacker, victim, harm); // #1426
         if (harm <= 0)
         {
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
+        long? stake = Study.StudyLegends.AtStake(world, victim); // #1371: lida antes, que o morto já não a porta
         Wound(world, ctx, attacker, victim, harm, defending, atMs, measured, goes);
-        if (!victim.IsAlive) return harm;
+        if (!victim.IsAlive)
+        {
+            Study.StudyLegends.Won(world, ctx, attacker, victim, stake);
+            return harm;
+        }
         PowerWeakness.Struck(world, ctx, victim, type, powerId); // #1155
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
-        if (impact is not null) Impacts.Struck(world, ctx, attacker, victim, harm, impact, defending, from); // #1191
+        if (impact is not null) Impacts.Struck(world, ctx, attacker, victim, harm, impact, defending, from, element: impact == Impacts.Shot ? type : null); // #1191
         if (!victim.IsAlive) return harm;
         if (attacker.IsAlive && world.Players.CombatOn && world.CrimeOn && !IsHeld(world, victim) && (victim.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeWillOn(world, victim)))
-            PlayerCombat.React(world, ctx, victim, attacker, atMs);
+            PlayerCombat.React(world, ctx, victim, attacker, atMs, answers: !defending); // #1426: levou o troco, a briga não recomeça sozinha, como no soco
         return harm;
     }
 
@@ -215,6 +222,9 @@ public static class PowerCombat
     public static bool IsHeld(WorldState world, Npc npc) =>
         npc.Combat is { HeldUntilMs: > 0 } c && c.HeldUntilMs > world.CurrentDate.TotalMilliseconds
         && world.FindNpc(new LivingWorld.Domain.Shared.NpcId(c.HeldBy)) is { IsAlive: true };
+
+    /// <summary>#1426: preso por outro (gelo, mão ou corda) e ainda de pé: não esquiva nem anda, mas levanta os braços.</summary>
+    internal static bool CanBlockHeld(WorldState world, Npc npc) => IsHeld(world, npc) && npc.Combat is { Thrown: null } c && c.HeldBy != npc.Id.Value;
 
     internal static string? GrabRefusal(WorldState world, Npc npc, Npc target, PowerGrab grab)
     {

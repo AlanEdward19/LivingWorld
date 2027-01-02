@@ -12,7 +12,6 @@ const WALL := 2.0
 const STRENGTH := 0.42
 const GROUND_Y := 0.05 ## acima da calçada
 const WALL_OUT_M := 0.07 ## fora da parede e das peças finas dela
-const BULB_Y := 0.9
 
 var posts ## LampPosts
 var in_city := false: ## no mapa-múndi não há prédio desenhado
@@ -108,7 +107,7 @@ func _patch() -> ArrayMesh:
 	var ahead := GROUND * 0.2 # o meio da mancha fica à frente do poste
 	var back := -behind()
 	var cut := (back - ahead + half) / GROUND # onde a parede corta o disco (0 = a borda de trás)
-	var low := BULB_Y - WALL / 2.0
+	var low := LampPosts.bulb_y() - WALL / 2.0
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for quad: Array in [

@@ -114,13 +114,14 @@ public static class PowerGeneticsMechanic
     public static double FertilityMultiplier(WorldState world, Npc npc) => Product(world, npc, static g => g.FertilityMultiplier);
     public static double HazardMultiplier(WorldState world, Npc npc) => Product(world, npc, static g => g.HazardMultiplier);
 
-    /// <summary>Produto do efeito de cada poder que a pessoa tem. Sem poderes no mundo, ou sem poder, exatamente 1.</summary>
+    /// <summary>Produto do efeito de cada poder que a pessoa traz no corpo. Sem poderes no mundo, ou sem poder, exatamente 1.</summary>
     private static double Product(WorldState world, Npc npc, Func<PowerGenetics, double> effect)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { PowerIds.Count: > 0 } carrier) return 1.0;
         var rules = PowerInheritanceRules.Resolve(world.Extraordinary.InheritanceRules);
         double m = 1.0;
-        foreach (string id in carrier.PowerIds) m *= effect(rules.For(id));
+        foreach (string id in carrier.PowerIds)
+            if (world.Extraordinary.Study?.Spell(id) is null || rules.PerPower?.ContainsKey(id) == true) m *= effect(rules.For(id)); // #1371: o que se aprende no estudo não pesa no corpo, a não ser que o dado do poder diga
         return m;
     }
 

@@ -1,4 +1,9 @@
 {
+  "Press": {
+    "Outlets": [
+      {"Id": "folha", "Name": "A Andorinha Noturna", "Style": "folk", "Folk": true, "Voice": true, "Channels": ["paper"], "Hour": 7, "Slots": 4, "PerStaff": 4, "Readers": 0.7, "Sensation": 0.5, "VoicePay": 0, "TipPay": 0}
+    ]
+  },
   "Packs": ["varinha-e-vassoura"],
   "Arcana": {"Names": "own"},
   "Fire": {

@@ -29,12 +29,23 @@ const FACES := [
 	[Color("788892"), Color("35607e"), 1.0, 0.0, 1.0, 0.0], [Color("9ba0a0"), Color("26404f"), 1.0, 1.0, 1.5, 0.0],
 ]
 
+## #214: o térreo do comércio em metros de verdade. O andar do motor tem 3 m; o prédio de comércio ou público de `LOFTY` andares para cima (o de moradia e o de outra época, não) desenha o térreo `LIFT_M` mais alto e tira
+## isso dos três andares seguintes (2,7 m cada), de modo que do quarto andar ao topo nada muda. Altura, planta e colisão seguem as do motor.
+const LOFTY := 4
+const LIFT_M := 0.9
+const LIFTED := 3 ## andares que cedem a altura (o shader `tower.gdshader` faz a mesma conta)
+const SIGN_LOW_M := 2.95 ## a borda de baixo do letreiro: acima da vitrine, em cima da laje do primeiro andar ou na platibanda
+const LOW_SIGN_M := Vector2(2.72, 3.12) ## a loja de um andar: o letreiro acaba quase no telhado, porque por ali se anda (#953)
+const SIGN_DROP := 0.45 ## quanto do térreo mais alto o letreiro acompanha
+const SILL := 0.26 ## onde começa a janela do andar, em partes dele (o shader `tower.gdshader`)
+const AWNING_OUT_M := 1.0 ## o toldo fica dentro da calçada de 1,5 m, antes do tronco da árvore
+const AWNING_LEAN := 0.32
 const DARK := 12 ## a fachada negra da corporação
 const GLASS: Array[int] = [2, 5, 9, 11, 13, 14, 1]
 ## o reboco das casas e dos prédios baixos da cidade: sem ele, o dado de parede do motor dava a cidade inteira cinza
 const PLASTER := [Color("c9a98a"), Color("d8cdb8"), Color("a9b8b4"), Color("c98f73"), Color("b8a7a0"), Color("dcc48f"), Color("8fa3ab"), Color("b5bfa0")]
 
-static var _vitrine: ShaderMaterial
+static var _vitrines := {} ## o que há atrás do vidro (`vitrine.gdshader`) -> material
 static var roads: Dictionary = {} ## as ruas do escopo desenhado (`building_renderer.rebuild`)
 
 
@@ -81,12 +92,28 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 	return 2 if luck == DARK else luck
 
 
-static func vitrine() -> ShaderMaterial:
-	if _vitrine == null:
-		_vitrine = ShaderMaterial.new()
-		_vitrine.set_meta("own_paint", true)
-		_vitrine.shader = preload("res://shaders/world/vitrine.gdshader")
-	return _vitrine
+## O vidro do térreo: a loja mostra mercadoria; o teatro e o cinema, os cartazes; o banco, o hotel, o jornal e a estação, o saguão.
+static func vitrine(form := {}) -> ShaderMaterial:
+	var urban: Dictionary = form.get("urban", {})
+	var said := String(urban.get("name", "")).to_lower()
+	var inside := 0 if String(urban.get("kind", "shop")) == "shop" else (1 if "teatro" in said or "cinema" in said else 2)
+	if not _vitrines.has(inside):
+		var made := ShaderMaterial.new()
+		made.set_meta("own_paint", true)
+		made.shader = preload("res://shaders/world/vitrine.gdshader")
+		made.set_shader_parameter("inside", inside)
+		made.set_shader_parameter("glow", _night)
+		_vitrines[inside] = made
+	return _vitrines[inside]
+
+
+static var _night := 0.0
+
+
+static func night(glow: float) -> void:
+	_night = glow
+	for inside in _vitrines:
+		(_vitrines[inside] as ShaderMaterial).set_shader_parameter("glow", glow)
 
 
 ## A parede do térreo: a da fachada de cima; na casa da cidade, um reboco sorteado; longe de avenida, a de sempre.
@@ -100,12 +127,36 @@ static func sells(form: Dictionary) -> bool:
 	return String(form.get("urban", {}).get("kind", "")) in ["shop", "hotel", "marquee", "press", "bank"]
 
 
+## A altura do térreo desenhado (unidades).
+static func ground(floors: int, kind: String) -> float:
+	return Grid.floor_height() + (Grid.units(LIFT_M) if lofty(floors, kind) else 0.0)
+
+
+static func lofty(floors: int, kind: String) -> bool:
+	return floors >= LOFTY and kind not in ["", "block", "home"]
+
+
+## A borda de baixo do letreiro (unidades): a vitrine e o toldo ficam abaixo dela.
+static func sign_low(floors: int, kind: String) -> float:
+	return Grid.units(LOW_SIGN_M.x) if floors == 1 else Grid.units(SIGN_LOW_M) + (ground(floors, kind) - Grid.floor_height()) * SIGN_DROP
+
+
+## A altura do letreiro (unidades): até logo abaixo do peitoril do primeiro andar, para não tapar janela.
+static func sign_high(floors: int, kind: String) -> float:
+	var wanted := 0.46 if kind != "marquee" else 0.7
+	if floors == 1:
+		return Grid.units(LOW_SIGN_M.y - LOW_SIGN_M.x)
+	var above := (Grid.floor_height() * (LIFTED + 1) - ground(floors, kind)) / LIFTED if lofty(floors, kind) else Grid.floor_height()
+	return minf(wanted, ground(floors, kind) + above * SILL - 0.05 - sign_low(floors, kind))
+
+
 ## O letreiro corrido e o toldo, na fachada da porta e nas outras que dão para a avenida. `box` = a planta (células).
-static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2i, span: Vector2i, door: Vector3, out: Vector3) -> void:
+static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2i, span: Vector2i, door: Vector3, out: Vector3, floors := 1) -> void:
 	var urban: Dictionary = form.get("urban", {})
 	if urban.is_empty() or not door.is_finite():
 		return
-	var floor_y := Grid.floor_height()
+	var floor_y := ground(floors, String(urban.kind))
+	var low := sign_low(floors, String(urban.kind))
 	var along := Vector3(absf(out.z), 0, absf(out.x))
 	var wide := float(span.x if out.x == 0.0 else span.y)
 	var middle := Vector3(corner.x + span.x / 2.0, 0, corner.y + span.y / 2.0)
@@ -113,18 +164,19 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 	var flat := func(color: Color) -> Material: return renderer._shared_flat(color)
 	if urban.sign != "" and urban.kind not in ["civic", "bank"]:
 		var board := Color(String(urban.sign))
-		var high := 0.46 if urban.kind != "marquee" else 0.7
-		var y := floor_y - high / 2.0 - 0.04
+		var high := sign_high(floors, String(urban.kind))
+		var y := low + high / 2.0
 		renderer._box(root, along * wide * 0.94 + out.abs() * 0.1 + Vector3(0, high, 0), front + out * 0.09 + Vector3(0, y, 0), flat.call(board), 0, "Trim")
 		renderer._box(root, along * wide * 0.96 + out.abs() * 0.12 + Vector3(0, 0.04, 0), front + out * 0.09 + Vector3(0, y - high / 2.0, 0), flat.call(board.lightened(0.45)), 0, "Trim")
 		root.add_child(_letters(String(urban.name).to_upper(), wide * 0.86, high * 0.62, front + out * 0.155 + Vector3(0, y, 0), out))
 	if urban.awning != "":
 		var cloth := Color(String(urban.awning))
+		var reach := Grid.units(AWNING_OUT_M)
 		var stripes := maxi(int(wide / 0.5), 2)
 		for i in stripes:
-			var strip: MeshInstance3D = renderer._box(root, Vector3(wide * 0.9 / stripes, 0.035, 0.75), front + out * 0.42 + along * (float(i) + 0.5 - stripes / 2.0) * wide * 0.9 / stripes
-				+ Vector3(0, floor_y - 0.68, 0), flat.call(cloth if i % 2 == 0 else Color("efe9dc")), 0, "Trim")
-			strip.rotation = Vector3(0.32, atan2(out.x, out.z), 0)
+			var strip: MeshInstance3D = renderer._box(root, Vector3(wide * 0.9 / stripes, 0.035, reach / cos(AWNING_LEAN)), front + out * reach / 2.0 + along * (float(i) + 0.5 - stripes / 2.0) * wide * 0.9 / stripes
+				+ Vector3(0, low - 0.04 - reach / 2.0 * tan(AWNING_LEAN), 0), flat.call(cloth if i % 2 == 0 else Color("efe9dc")), 0, "Trim")
+			strip.rotation = Vector3(AWNING_LEAN, atan2(out.x, out.z), 0)
 	match String(urban.kind):
 		"civic", "bank":
 			var stone: Material = flat.call(Color("d9d2c2"))
@@ -142,16 +194,16 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 			for step in 2:
 				renderer._box(root, along * wide * 0.92 + out.abs() * (0.95 - step * 0.2) + Vector3(0, 0.04, 0), front + out * (0.48 - step * 0.1) + Vector3(0, 0.04 + step * 0.04, 0), stone, 0, "Trim")
 		"marquee": # a marquise com a fileira de lâmpadas
-			renderer._box(root, along * wide * 0.7 + out.abs() * 1.0 + Vector3(0, 0.16, 0), front + out * 0.55 + Vector3(0, floor_y - 0.86, 0), flat.call(Color("2a2a2e")), 0, "Trim")
+			renderer._box(root, along * wide * 0.7 + out.abs() * 0.72 + Vector3(0, 0.16, 0), front + out * 0.36 + Vector3(0, low - 0.09, 0), flat.call(Color("2a2a2e")), 0, "Trim")
 			for i in int(wide * 1.4):
-				renderer._box(root, Vector3(0.07, 0.07, 0.07), front + out * 1.07 + along * ((float(i) + 0.5) / int(wide * 1.4) - 0.5) * wide * 0.68 + Vector3(0, floor_y - 0.86, 0), renderer.window_material, 0, "Window")
+				renderer._box(root, Vector3(0.07, 0.07, 0.07), front + out * 0.74 + along * ((float(i) + 0.5) / int(wide * 1.4) - 0.5) * wide * 0.68 + Vector3(0, low - 0.09, 0), renderer.window_material, 0, "Window")
 		"garage": # os portões de enrolar
 			var gates := maxi(int(wide / 3.2), 1)
 			for i in gates:
 				var at := front + along * ((float(i) + 0.5) / gates - 0.5) * wide
 				if absf((at - door).dot(along)) < 1.35:
 					continue
-				for slat in 7:
+				for slat in 9: # 2,6 m: entra uma caminhonete
 					renderer._box(root, along * 2.1 + out.abs() * (0.05 + 0.02 * (slat % 2)) + Vector3(0, 0.19, 0), at + out * 0.03 + Vector3(0, 0.12 + slat * 0.19, 0), flat.call(Color("9aa1a4") if slat % 2 == 0 else Color("868e92")), 0, "Trim")
 
 

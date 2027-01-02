@@ -150,6 +150,21 @@ func test_who_staggers_without_a_path_does_not_leave_for_the_corner_of_the_map()
 	scene.free_all()
 
 
+## #1426: o gelo também vem sem trajeto: o corpo fica onde está, de pé, até o motor o soltar.
+func test_who_is_held_by_the_ice_stays_where_he_is() -> void:
+	var scene := _scene()
+	var actor := scene.add(1, Vector2(4.5, 4.5))
+	var at: Vector3 = actor.position
+	scene.people.observe(1, actor, Path.parse({"how": "hold", "cause": "gelo", "startMs": scene.clock, "landMs": scene.clock + 400.0, "upMs": scene.clock + 400.0, "legs": []}), scene.clock)
+	var far := 0.0
+	for i in 60:
+		scene.frame()
+		far = maxf(far, actor.position.distance_to(at))
+	check(far < 0.01 and actor.loose == null and not actor.routed, "ficou onde estava, de pé")
+	check(not scene.people.busy(), "e acabou")
+	scene.free_all()
+
+
 func test_eight_loose_bodies_fit_in_the_frame_and_the_ninth_waits() -> void:
 	var scene := _scene()
 	for i in 10:
@@ -196,3 +211,21 @@ func test_light_things_near_the_shock_shake_and_return_exactly() -> void:
 	eq(far.transform, Transform3D(Basis(), Vector3(9, 0, 0)), "longe, nada")
 	near.free()
 	far.free()
+
+
+## #1361: quem apaga correndo desliza deitado, e não de pé, também num jogo lento (quadro comprido).
+func test_who_faints_running_slides_lying_down_from_the_start() -> void:
+	for frame: float in [FRAME, 0.25]:
+		var scene := _scene()
+		var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 1.57)
+		for i in 20:
+			scene.frame()
+		var path := scene.hit(1, Vector2(1, 0), 60.0, {"how": "fall", "out": true, "slide": 54.0})
+		var began := scene.clock
+		var down := -1.0
+		while down < 0.0 and scene.clock < path.land:
+			scene.frame(frame)
+			if actor._head.global_position.y - actor.position.y < 0.45 * actor.scale.y:
+				down = scene.clock - began
+		check(down >= 0.0 and down <= maxf(450.0, frame * 1000.0 * 2.0), "deitou em %d ms de %d ms de deslize, a %.2f s por quadro" % [down, path.land - began, frame])
+		scene.free_all()

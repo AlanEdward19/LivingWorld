@@ -9,7 +9,7 @@ tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [pod
 | `bairro-das-horas` | `doze-vidas` | Nuno tem um relógio com dez corpos de três minutos e um a ler de outra pessoa | caçadores, furto do relógio, gente assustada |
 | `altos-do-varal` | `fio-e-telhado` | Lívia: corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem trabalha perto; prender gente dá má fama |
 | `campina-do-poente` | `filho-do-poente` | Elias: força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
-| `campina-do-poente` | `noite-do-raio` | Beto: corre a 340 m/s, lança raio, atravessa parede; o rival, o aprendiz e oito ferramentas do bando | o frio o trava; ferramenta tomada, poder perdido |
+| `campina-do-poente` | `noite-do-raio` | Beto: corre a 340 m/s, lança raio, atravessa parede; o rival, o aprendiz, o veterano e oito ferramentas do bando | o frio o trava; ferramenta tomada, poder perdido |
 | `noite-do-berco` | `filho-do-poente` + `noite-do-berco` | Alzira ou Firmino, sem filhos: na primeira noite cai um bebê do céu | quem o acha o cria; a força acorda dos 4 aos 16 anos |
 
 O pacote não leva mapa nem gente; o período leva: 64 × 64 células de 1,5 m, 67 ou 68 moradores em 21 ou 22 famílias, um largo de 11 × 11

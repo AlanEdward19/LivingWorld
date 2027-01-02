@@ -13,10 +13,10 @@ public sealed record AuthoredPerson(
     IReadOnlyList<string>? Powers = null, AuthoredPersona? Persona = null, IReadOnlyList<string>? Holds = null);
 
 /// <summary>#1505: o lado (<c>vigilant</c> ou <c>outlaw</c>) e o nome do mascarado; sem nome, o povo lhe dá um.</summary>
-public sealed record AuthoredPersona(string Side, string? Name);
+public sealed record AuthoredPersona(string Side, string? Name, bool Spares = false);
 
 /// <summary>#1369: onde fica a casa da família: a célula do canto, para que lado a porta dá e, se o autor quiser, o tamanho dela (nulo = o da casa inicial do cenário).</summary>
-public sealed record AuthoredHome(Geography.CellCoord At, int Orientation, Cities.Buildings.BuildingShape? Shape = null);
+public sealed record AuthoredHome(Geography.CellCoord At, int Orientation, Cities.Buildings.BuildingShape? Shape = null, bool OrAnyLot = false);
 
 /// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial. <c>Plan</c> (#46) é a casa que o autor desenhou; nulo = a do tipo. <c>Rental</c> (#1367) é o nome da moradia
 /// de <c>Rentals</c> em que ela já mora de aluguel (várias famílias no mesmo prédio, até as vagas dele); nulo = a casa é dela.
