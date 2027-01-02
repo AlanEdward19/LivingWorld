@@ -39,6 +39,27 @@ public sealed class FarWays1369Tests
         Assert.Equal(way, Way(world, npc, from, to));
     }
 
+    /// <summary>#1505: de uma margem à outra vai-se pela ponte, e não por dentro do rio ao lado dela; quem já está na água sai, e o lugar que só se alcança molhado continua alcançável.</summary>
+    [Fact]
+    public void Across_the_river_one_takes_the_bridge()
+    {
+        var (world, npc) = OnFoot();
+        bool Wet(CellCoord c) => world.Map.TryGetCell(c, out var ground) && ground.HasWater && world.Ground!.PavingAt(c.Y * world.Map.Width + c.X) == LivingWorld.Simulation.Cities.Streets.GroundSurface.None;
+        var river = Enumerable.Range(100, 300).Select(y => new CellCoord(0, y)).SelectMany(r => Enumerable.Range(700, 130).Select(x => new CellCoord(x, r.Y))).Where(Wet).ToList();
+        Assert.NotEmpty(river);
+        foreach (int y in new[] { 250, 280, 310, 340 })
+        {
+            var row = river.Where(c => c.Y == y).ToList();
+            if (row.Count == 0) continue;
+            var (west, east) = (new CellCoord(row.Min(c => c.X) - 4, y), new CellCoord(row.Max(c => c.X) + 4, y));
+            if (PlayerGround.At(world, west) is not null || PlayerGround.At(world, east) is not null) continue;
+            var way = Way(world, npc, west, east)!;
+            Assert.DoesNotContain(way, Wet);
+            Assert.NotNull(Way(world, npc, row[row.Count / 2], east));
+            Assert.Equal(row[row.Count / 2], Way(world, npc, west, row[row.Count / 2])![^1]);
+        }
+    }
+
     [Fact]
     public void To_a_place_with_no_way_in_the_long_search_says_no()
     {

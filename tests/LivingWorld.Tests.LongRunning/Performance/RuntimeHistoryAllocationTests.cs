@@ -12,7 +12,7 @@ public class RuntimeHistoryAllocationTests(ITestOutputHelper output)
     private const int Ticks = 720;
 
     /// <summary>O medido em 31/12/2026, 1,092 (36,99 contra 40,39 bytes por pessoa-hora), mais os 2% de folga de alocação do projeto. Só desce.</summary>
-    private const double Ceiling = 1.114;
+    private const double Ceiling = 1.081;
 
     private sealed record Month(double BytesPerNpcTick, double PauseMicrosPerNpcTick, int Collections);
 

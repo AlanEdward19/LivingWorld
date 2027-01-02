@@ -159,17 +159,20 @@ static func spread_offsets(ids: Array) -> Dictionary:
 func spring_bank(cell: Vector2i) -> Variant:
 	if store == null:
 		return null
+	if not store.rivers.has(cell):
+		return null
 	var key: int = int(store.terrain_rev) * 1000003 + store.rivers.size()
 	if key != _springs_key:
 		_springs_key = key
 		_springs = {}
-		var springs: Dictionary = Water.split(store.rivers).springs
-		for at: Vector2i in springs:
+	if not _springs.has(cell): # #1505: só o trecho desta célula; separar a água do mapa inteiro parava a cidade grande por meio segundo
+		_springs[cell] = null
+		if Water.in_spring(store.rivers, cell):
 			for side in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
-				if not store.rivers.has(at + side):
-					_springs[at] = side
+				if not store.rivers.has(cell + side):
+					_springs[cell] = side
 					break
-	return _springs.get(cell)
+	return _springs[cell]
 
 
 ## #637: na fonte, um ao lado do outro na beira seca (a `PERSONAL` entre vizinhos), de frente para a água; a ordem é a dos ids.
