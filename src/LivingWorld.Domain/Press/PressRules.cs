@@ -79,6 +79,9 @@ public sealed record PressRules
     /// <summary>Quantos dias bons de apuração, sem uma segunda fonte, levam ao nome de um mascarado o repórter que já tem um fio.</summary>
     public int ProbeDays { get; init; } = 120;
 
+    /// <summary>No mundo inteiro, quantos anos entre um mascarado descoberto pela imprensa e o seguinte.</summary>
+    public double YearsBetweenNames { get; init; } = 1;
+
     /// <summary>Quantas vezes por ano, em média, um repórter que sabe de um segredo volta a cobrar de quem já pagou.</summary>
     public int BlackmailAgainDays { get; init; } = 30;
     public int AnswerDays { get; init; } = 2;
@@ -92,7 +95,7 @@ public sealed record PressRules
     {
         if (Keep is < 1 or > 400) return "Press.Keep: de 1 a 400";
         if (LeadDays is < 1 or > 30) return "Press.LeadDays: de 1 a 30";
-        if (WalkCells < 0 || AnswerDays < 1 || BlackmailAgainDays < 1) return "Press: WalkCells não pode ser negativo; AnswerDays e BlackmailAgainDays começam em 1";
+        if (WalkCells < 0 || AnswerDays < 1 || BlackmailAgainDays < 1 || YearsBetweenNames < 0 || ProbeDays < 1) return "Press: WalkCells não pode ser negativo; AnswerDays e BlackmailAgainDays começam em 1";
         if (Outlets.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() != Outlets.Count) return "Press.Outlets: Id repetido";
         foreach (var o in Outlets)
         {

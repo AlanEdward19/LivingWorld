@@ -13,6 +13,7 @@ internal static class PressAgenda
 
     internal static void Daily(WorldState world, TickContext ctx, long day)
     {
+        PressIntake.Missed(world, ctx);
         var done = new HashSet<Guid>();
         foreach (var desk in world.Press!.Desks)
             if (done.Add(desk.City) && world.FindCity(new LivingWorld.Domain.Shared.CityId(desk.City)) is { } city)
@@ -51,12 +52,12 @@ internal static class PressAgenda
     {
         if (!Due(world, city, "jobs", day, JobsDays)) return;
         int free = 0;
+        var taken = new Dictionary<long, int>();
+        foreach (var job in world.Careers?.Jobs ?? []) taken[job.Employer] = taken.GetValueOrDefault(job.Employer) + 1;
         foreach (var shop in world.Workplaces)
             if (!shop.Closed && shop.City == city.Id)
             {
-                int used = shop.Employees.Count;
-                if (world.Careers is { } careers) used = Math.Max(used, careers.Jobs.Count(j => j.Employer == shop.Id.Value));
-                free += Math.Max(0, shop.MaxVacancies - used);
+                free += Math.Max(0, shop.MaxVacancies - Math.Max(shop.Employees.Count, taken.GetValueOrDefault(shop.Id.Value)));
             }
         if (free > 0) Put(world, ctx, city, "jobs", free, null);
     }

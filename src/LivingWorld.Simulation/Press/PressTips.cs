@@ -80,7 +80,7 @@ internal static class PressTips
     /// <summary>De quem é o segredo, se esta pessoa o sabe e o jornal se interessa: já falou do mascarado, e ainda não o ouviu dela.</summary>
     private static Npc? Secret(WorldState world, Npc npc, PressOutlet outlet, PressDesk desk, long id)
     {
-        if (outlet.Folk || world.DoubleLifeOf(id) is not { Public: false } || desk.StoryOf(id) is null || world.FindNpc(new NpcId(id)) is not { IsAlive: true } hero || PressIntake.Child(world, hero)) return null;
+        if (outlet.Folk || world.DoubleLifeOf(id) is not { Public: null } || desk.StoryOf(id) is null || world.FindNpc(new NpcId(id)) is not { IsAlive: true } hero || PressIntake.Child(world, hero)) return null;
         return (hero.Id == npc.Id || DoubleLife.Knows(world, hero, npc)) && world.Press!.ProbeOf(outlet.Id, id)?.Asked.Contains(npc.Id.Value) != true ? hero : null;
     }
 

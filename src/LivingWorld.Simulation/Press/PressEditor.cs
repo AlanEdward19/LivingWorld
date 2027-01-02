@@ -43,6 +43,12 @@ internal static class PressEditor
         var edition = new PressEdition { No = ++desk.No, Ms = now };
         desk.Editions.Add(edition);
         foreach (var (lead, known, score) in picked) edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
+        foreach (var a in edition.Articles) // a capa que fica na memória, e o nome de um mascarado, são fatos desde que a edição sai
+            if (a == edition.Articles[0] && a.Score >= rules.Memorable || a is { Topic: "identity", Who: not null })
+            {
+                ctx.LogEvent(WorldEventKind.NewsPublished, Payload(desk, a), PressSystem.SystemName);
+                if (world.Facts is [.., { Kind: WorldEventKind.NewsPublished } fact]) a.Fact = fact.Id.Value;
+            }
         if (desk.Editions.Count > rules.Keep) desk.Editions.RemoveRange(0, desk.Editions.Count - rules.Keep);
         // quem lê o faz ao longo da manhã, já acordado
         ctx.ScheduleEventAtMs(now + PressReaders.LaterMs, PressSystem.SystemName, $"{PressSystem.Reading}|{outlet.Id}|{edition.No}");

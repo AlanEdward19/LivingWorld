@@ -191,7 +191,7 @@ public static class PressViews
         bought.Add(new PressBought(npc.Id.Value, outlet.Id, edition.No));
         bought.RemoveAll(b => press.DeskOf(b.Outlet) is not { Editions: [var oldest, ..] } || b.No < oldest.No);
         long tick = ctx.CurrentTick;
-        PressReaders.Know(world, npc, edition.Articles[0], tick);
+        PressReaders.Know(world, npc, edition.Articles[0], tick, outlet.Folk);
         if (edition.Articles[0].Fact >= 0 && PressReaders.Felt(edition.Articles[0]) is { } mood) PsycheMechanic.Feel(world, npc, tick, mood);
         foreach (var a in edition.Articles)
             if (a.Topic == "identity" && a.Who is not null && a.Actor != npc.Id.Value && world.FindNpc(new NpcId(a.Actor)) is { } hero && !DoubleLife.Knows(world, hero, npc)) DoubleLife.Learn(world, ctx, hero, npc, $"leu em {outlet.Name}", keep: true);

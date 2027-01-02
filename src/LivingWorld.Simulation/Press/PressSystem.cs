@@ -19,6 +19,7 @@ public sealed class PressSystem : ISimulationSystem
 {
     public const string SystemName = "press";
     internal const string Edition = "edition", Trip = "trip", There = "there", Back = "back", Reading = "reading";
+    private const int NoticeKeep = 60;
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
@@ -167,8 +168,8 @@ public sealed class PressSystem : ISimulationSystem
 
     internal static void Tell(WorldState world, TickContext ctx, Npc npc, string text, string? verb = null)
     {
-        if (npc.ControllerId is null || CareerWork.CatalogOf(world) is not { } careers) return;
-        CareerWork.Notify(world, world.CareersLedger(), careers, ctx.CurrentMs, npc, SystemName, text, 0, verb);
+        if (npc.ControllerId is null) return;
+        world.CareersLedger().Notify(ctx.CurrentMs, npc.Id.Value, npc.Household?.Value ?? 0, SystemName, text, 0, verb, CareerWork.CatalogOf(world)?.Rules.NoticeKeep ?? NoticeKeep);
         world.CareersChanged();
     }
 }

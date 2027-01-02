@@ -133,7 +133,7 @@ internal static class Gossip
         for (int i = 0; i < known.Count; i++)
         {
             var fact = known[i];
-            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || fact.What == WorldEventKind.NewsPublished && Press.PressReaders.Hushed(world, fact.Fact, hearer) || Knows(hearer, fact.Fact)
+            if (fact.Hops >= oral.ReachHops || fact.From == hearer.Id.Value || fact.Who == hearer.Id.Value || fact.Whom == hearer.Id.Value || fact.Folk && !Press.PressSystem.Folk(world, hearer) || Knows(hearer, fact.Fact)
                 || fact.What == WorldEventKind.PowerWeakened && fact.Who == teller.Id.Value) continue; // #1155: ninguém conta a própria fraqueza
             double score = InterestOf(world, teller, hearer, fact, tick, rules);
             if (score > bestScore) { bestScore = score; best = i; }

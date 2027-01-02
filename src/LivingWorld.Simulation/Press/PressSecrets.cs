@@ -62,6 +62,11 @@ internal static class PressSecrets
     private static void Prove(WorldState world, TickContext ctx, PressRules rules, PressOutlet outlet, PressProbe probe, Npc reporter, Npc hero, long from)
     {
         if (probe.Sources.Count < 2 && probe.Days < rules.ProbeDays) return;
+        var press = world.Press!;
+        long year = (long)(rules.YearsBetweenNames * world.Calendar.HoursPerYear) * WorldMillis.PerHour;
+        if (press.Exposed(hero.Id.Value) || press.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value)) return;
+        if (press.NamedMs is { } last && ctx.CurrentMs - last < year) return; // depois de um escândalo desses, todo mascarado redobra o cuidado
+        press.NamedMs = ctx.CurrentMs;
         DoubleLife.Clue(world, ctx, hero, reporter, 100, from == reporter.Id.Value ? null : from);
         Found(world, ctx, outlet.Id, reporter, hero);
     }
@@ -81,7 +86,7 @@ internal static class PressSecrets
         var press = world.Press!;
         if (press.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value) || press.Exposed(hero.Id.Value) || PressIntake.Child(world, hero)) return; // já decidiu, ou já não é segredo
         press.Deals.Add(new PressDeal { Id = press.NextId++, Outlet = outlet, Reporter = reporter.Id.Value, Actor = hero.Id.Value, DueMs = ctx.CurrentMs + (reporter.ControllerId is null ? 1 : 3) * DayMs(world) });
-        if (press.Deals.Count > PressLedger.MaxDeals) press.Deals.RemoveAt(Math.Max(0, press.Deals.FindIndex(d => d.DueMs == 0)));
+        if (press.Deals.Count > PressLedger.MaxDeals && press.Deals.FindIndex(d => d.DueMs == 0) is >= 0 and var done) press.Deals.RemoveAt(done); // uma decisão pendente não se apaga
         PressSystem.Tell(world, ctx, reporter, $"Você descobriu quem é {DoubleLife.NameOf(world, hero)}: {hero.Name}. Publicar, guardar, cobrar ou vender? Decida em 3 dias.");
     }
 
@@ -93,9 +98,11 @@ internal static class PressSecrets
         foreach (var story in desk.Stories)
         {
             if (story.LastLevel is not (PressLevel.Suit or PressLevel.Face) || story.Ms < old || world.FindNpc(new NpcId(story.Actor)) is not { IsAlive: true } hero || PressIntake.Child(world, hero) || DoubleLife.NameOf(world, hero) is null) continue;
-            foreach (var npc in staff) // o que o colega sabe, a redação ouve uma vez
-                if (npc.Id != hero.Id && !(npc.Household is { } home && home == hero.Household) && DoubleLife.Knows(world, hero, npc) && Asks(world, outlet.Id, hero, npc)) Clue(world, ctx, rules, outlet, npc, hero, names: true, npc.Id.Value);
             if (staff.Find(n => n.Id.Value == story.Reporter) is not { } reporter || reporter.Id == hero.Id || world.Press!.Deals.Exists(d => d.Reporter == reporter.Id.Value && d.Actor == hero.Id.Value)) continue;
+            if (!(reporter.Household is { } own && own == hero.Household) && DoubleLife.Knows(world, hero, reporter) && Asks(world, outlet.Id, hero, reporter)) Clue(world, ctx, rules, outlet, reporter, hero, names: true, reporter.Id.Value); // sabe por si: uma fonte
+            foreach (var mate in staff) // o colega que sabe só conta se quiser, como qualquer um
+                if (mate.Id != hero.Id && mate.Id != reporter.Id && mate.ControllerId is null && DoubleLife.Knows(world, hero, mate) && world.Press!.ProbeOf(outlet.Id, story.Actor)?.Asked.Contains(mate.Id.Value) != true)
+                    PressTalk.Ask(world, ctx, rules, outlet, null, reporter, mate, hero);
             var draw = ctx.OneShot($"press-follow-{outlet.Id}-{story.Actor}-{day}");
             double luck = draw.NextDouble();
             var probe = world.Press!.ProbeOf(outlet.Id, story.Actor);
@@ -105,11 +112,11 @@ internal static class PressSecrets
                 Prove(world, ctx, rules, outlet, probe, reporter, hero, probe.Sources is [var first, ..] ? first : reporter.Id.Value);
             }
             if (luck >= 0.1) continue;
-            // não sabe a quem perguntar: bate à porta de quem conhece a pessoa ou estava lá, e a maioria não tem nada a dizer
+            // não sabe a quem perguntar: bate à porta de quem estava lá e dos seus próprios conhecidos (os da pessoa, só se já tem um rosto), e a maioria não tem nada a dizer
             var seen = new HashSet<long>(world.Press!.Leads.Where(l => l.Actor == story.Actor).SelectMany(l => l.Seers).Select(s => s.Npc));
             var doors = new List<Npc>();
             foreach (var npc in world.AliveNpcIndex.LivingIn(new CityId(desk.City)))
-                if (npc.Id != hero.Id && npc.Id != reporter.Id && npc.ControllerId is null && !PressIntake.Child(world, npc) && probe?.Asked.Contains(npc.Id.Value) != true && (seen.Contains(npc.Id.Value) || DoubleLife.Acquainted(world, hero, npc))) doors.Add(npc);
+                if (npc.Id != hero.Id && npc.Id != reporter.Id && npc.ControllerId is null && !PressIntake.Child(world, npc) && probe?.Asked.Contains(npc.Id.Value) != true && (seen.Contains(npc.Id.Value) || DoubleLife.Acquainted(world, story.LastLevel == PressLevel.Face ? hero : npc, story.LastLevel == PressLevel.Face ? npc : reporter))) doors.Add(npc);
             if (doors.Count == 0) continue;
             var who = doors[(int)(draw.NextDouble() * doors.Count)];
             if (DoubleLife.Knows(world, hero, who)) PressTalk.Ask(world, ctx, rules, outlet, null, reporter, who, hero);
@@ -245,12 +252,13 @@ internal static class PressSecrets
                 else if (deal.Paid < MostCharges && rng.NextDouble() < 0.6) deal.DueMs = ctx.CurrentMs + (long)(rules.BlackmailAgainDays * (0.7 + 0.6 * rng.NextDouble())) * DayMs(world);
                 break;
             case Report:
-                Justice.Denounce(world, ctx, CrimeKind.Extortion, reporter, hero, deal.Sum > 0 ? deal.Sum : amount, rng); // o que já se pagou; sem isso, o que se pediu
+                Justice.Denounce(world, ctx, CrimeKind.Extortion, reporter, hero, deal.Sum, rng); // vale o que já se pagou
                 if (reporter.ControllerId is not null) Wait(world, ctx, deal);
                 else if (!world.IsHeld(reporter.Id) && reporter.IsAlive && rng.NextDouble() < 0.5) Print(world, ctx, rules, deal, reporter, hero); // não tem mais nada a perder
                 break;
             case Confront when rng.NextDouble() < Math.Min(0.9, Helpers.Nerve(world, hero, reporter) + 0.25 * reporter.Personality.RiskAversion / 100):
-                deal.Kind = PressDeal.Guard; // teve medo
+                if (reporter.ControllerId is null) deal.Kind = PressDeal.Guard; // teve medo
+                else Wait(world, ctx, deal);
                 PsycheMechanic.Feel(world, reporter, tick, new LifeEventImpact(50, Fear: 0.4));
                 Violence.AddGrudge(world, reporter.Id.Value, hero.Id.Value, "ofensa", 30, tick);
                 break;
@@ -369,7 +377,7 @@ internal static class PressSecrets
         if (article.Who is null || world.FindNpc(new NpcId(article.Actor)) is not { } hero) return;
         long tick = ctx.CurrentTick;
         var chain = Chain(DoubleLife.Knowers(world, hero), article.Reporter);
-        DoubleLife.Publish(world, hero);
+        DoubleLife.Publish(world, hero, desk.City, tick);
         foreach (var other in world.Press!.Desks) if (other.StoryOf(hero.Id.Value) is { } story) story.Level = story.LastLevel = PressLevel.Name;
         world.Press.Deals.RemoveAll(d => d.Actor == hero.Id.Value && d.DueMs != 0); // não há mais o que calar
         // só reage quem leu, ou ouviu de quem leu: alguém da casa, ou um conhecido

@@ -37,15 +37,12 @@ internal static class PressIntake
                 Put(world, ctx, new PressLead { Topic = "murder", Victim = dead.Id.Value, Child = Child(world, dead), Official = true, Dead = 1 }, Nearest(world, dead.CurrentLocation), dead.CurrentLocation);
                 break;
             case WorldEventKind.TheftCommitted when p[7] == "levou" && Person(world, p, 0) is { } thief:
-                Theft(world, ctx, thief, Person(world, p, 1), Long(p, 6), Long(p, 9));
+                Theft(world, ctx, thief, Person(world, p, 1), Long(p, 6), Long(p, 8), Long(p, 9));
                 break;
-            case WorldEventKind.Kidnapped when Person(world, p, 1) is { } taken:
-                bool seen = Long(p, 5) > 0;
-                if (!seen && !Missed(world, taken)) break; // ninguém viu e ninguém deu falta
-                Put(world, ctx, new PressLead { Topic = seen ? "kidnap" : "missing", Victim = taken.Id.Value, Child = p[3] == "crianca" || Child(world, taken), Nameless = p[2] == "posse", Official = true }, taken.City, taken.CurrentLocation);
-                break;
-            case WorldEventKind.KidnappingEnded when p[2] is "resgate" or "soltura" or "fuga" or "achada" && Person(world, p, 0) is { IsAlive: true } free:
-                Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Official = true }, free.City, free.CurrentLocation);
+            case WorldEventKind.KidnappingEnded when Person(world, p, 0) is { } free: // só volta nos jornais quem os jornais souberam que sumiu
+                if (!world.Press!.Agenda.Remove(AwayKey(free.Id.Value), out long told) || !free.IsAlive || p[2] is not ("resgate" or "soltura" or "fuga" or "achada")) break;
+                var back = HomeOf(world, free);
+                Put(world, ctx, new PressLead { Topic = "kidnap-end", Victim = free.Id.Value, Child = Child(world, free), Nameless = told < 0, Official = true }, Nearest(world, back), back);
                 break;
             case WorldEventKind.Verdict when p[4] == "culpado" && Person(world, p, 0) is { } convict: // a vítima nunca sai
                 Put(world, ctx, new PressLead { Topic = "verdict", Actor = convict.Id.Value, Thing = p[3], Official = true }, convict.City, convict.CurrentLocation, named: true);
@@ -122,10 +119,34 @@ internal static class PressIntake
         }
     }
 
-    /// <summary>Alguém da casa dá falta.</summary>
-    private static bool Missed(WorldState world, Npc npc) => npc.Household is { } home && world.FindHousehold(home)?.Members.Any(m => m != npc.Id && world.FindNpc(m) is { IsAlive: true } kin && !Child(world, kin) && !world.IsHeld(m)) == true;
+    /// <summary>A marca de quem já se sabe que sumiu: a hora; negativa quando o nome não pode sair.</summary>
+    private static string AwayKey(long victim) => string.Create(CultureInfo.InvariantCulture, $"away|{victim}");
 
-    private static bool Listens(WorldEventKind kind) => kind is WorldEventKind.Assault or WorldEventKind.Homicide or WorldEventKind.TheftCommitted or WorldEventKind.Kidnapped
+    private static CellCoord HomeOf(WorldState world, Npc npc) => (npc.Household is { } home ? world.FindHousehold(home)?.Location : null) ?? world.FindCity(npc.City)?.Location ?? default;
+
+    /// <summary>Alguém viu uma pessoa ser levada à força, e de onde. O cativeiro o jornal não sabe.</summary>
+    internal static void Taken(WorldState world, TickContext ctx, Npc victim, string motive, CellCoord from) => Away(world, ctx, victim, "kidnap", motive, from);
+
+    private static void Away(WorldState world, TickContext ctx, Npc victim, string topic, string motive, CellCoord at)
+    {
+        bool nameless = motive == "posse";
+        if (world.Crime?.CaptivityOf(victim.Id.Value) is not null) world.Press!.Agenda[AwayKey(victim.Id.Value)] = nameless ? -1 - ctx.CurrentTick : ctx.CurrentTick;
+        Put(world, ctx, new PressLead { Topic = topic, Victim = victim.Id.Value, Child = Child(world, victim), Nameless = nameless, Official = true }, Nearest(world, at), at);
+    }
+
+    /// <summary>Ninguém viu, mas quem mora com a pessoa dá falta depois de umas horas sem ela aparecer.</summary>
+    internal static void Missed(WorldState world, TickContext ctx)
+    {
+        if (world.Crime?.Captives is not { } captives) return;
+        foreach (var held in captives)
+            if (ctx.CurrentTick - held.StartTick >= MissedHours && !world.Press!.Agenda.ContainsKey(AwayKey(held.Victim)) && world.FindNpc(new NpcId(held.Victim)) is { IsAlive: true, Household: { } home } gone
+                && world.FindHousehold(home)?.Members.Any(m => m != gone.Id && world.FindNpc(m) is { IsAlive: true } kin && !Child(world, kin) && !world.IsHeld(m)) == true)
+                Away(world, ctx, gone, "missing", held.Motive, HomeOf(world, gone));
+    }
+
+    private const int MissedHours = 6;
+
+    private static bool Listens(WorldEventKind kind) => kind is WorldEventKind.Assault or WorldEventKind.Homicide or WorldEventKind.TheftCommitted
         or WorldEventKind.KidnappingEnded or WorldEventKind.Verdict or WorldEventKind.Executed or WorldEventKind.FireOut or WorldEventKind.AsteroidImpact or WorldEventKind.GridFailure
         or WorldEventKind.GalePassed or WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.BuildingWrecked or WorldEventKind.OfficeTaken
         or WorldEventKind.VentureFounded or WorldEventKind.DesignPrototyped or WorldEventKind.Marriage or WorldEventKind.Birth or WorldEventKind.OldAge or WorldEventKind.Disease
@@ -135,16 +156,16 @@ internal static class PressIntake
     private static string House(WorldState world, string id) =>
         world.Extraordinary.Study?.Society?.Schools.SelectMany(s => s.Houses).FirstOrDefault(h => h.Id == id)?.Name ?? id;
 
-    /// <summary>O furto só tem autor se alguém o aponta: quem sabe do caso e quem ele acusa (que pode não ser quem foi). A vítima que não viu dá queixa do que sumiu, e de mais nada.</summary>
-    private static void Theft(WorldState world, TickContext ctx, Npc thief, Npc? victim, long value, long caseId)
+    /// <summary>O furto só tem autor se alguém o aponta: quem sabe do caso e quem ele acusa (que pode não ser quem foi). Sem testemunha, a desconfiança da vítima não é testemunho. A vítima que não viu dá queixa do que sumiu, e de mais nada.</summary>
+    private static void Theft(WorldState world, TickContext ctx, Npc thief, Npc? victim, long value, long seers, long caseId)
     {
         var at = PlayerGround.PoseOf(world, thief);
         var told = world.Crime?.Cases.Find(c => c.Id == caseId);
-        var accused = told is { Accused: >= 0 } ? world.FindNpc(new NpcId(told.Accused)) : null;
+        var accused = told is { Accused: >= 0 } && (seers > 0 || told.Witnesses > 0) ? world.FindNpc(new NpcId(told.Accused)) : null;
         var lead = new PressLead { Topic = "theft", Actor = accused?.Id.Value ?? -1, Victim = victim?.Id.Value ?? -1, Child = victim is not null && Child(world, victim), Official = value >= 200, Count = value };
         if (accused is not null)
             foreach (var knower in told!.Knowers)
-                if (knower.Accused == accused.Id.Value && lead.Seers.Count < MaxSeers && world.FindNpc(new NpcId(knower.Npc)) is { } who && who.Id != accused.Id) lead.Seers.Add(new PressSeer(knower.Npc, Recognized(world, who, accused)));
+                if (knower.Accused == accused.Id.Value && lead.Seers.Count < MaxSeers && world.FindNpc(new NpcId(knower.Npc)) is { } who && who.Id != accused.Id) lead.Seers.Add(new PressSeer(knower.Npc, LevelOf(world, who, accused)));
         if (victim is { IsAlive: true } && !lead.Seers.Exists(s => s.Npc == victim.Id.Value)) lead.Seers.Add(new PressSeer(victim.Id.Value, PressLevel.None));
         if (lead.Actor >= 0 && lead.Seers.TrueForAll(s => s.Level == PressLevel.None)) lead.Actor = -1;
         Put(world, ctx, lead, Nearest(world, at), at);

@@ -13,6 +13,9 @@ public readonly record struct HeardFact(
     /// <summary>#1155: o que enfraquece <see cref="Who"/>, no relato de uma fraqueza; também pode ter chegado errado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? About { get; init; }
 
+    /// <summary>#1566: saiu no jornal do povo escondido: não se conta a quem é de fora.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Folk { get; init; }
+
     public Knowledge ToKnowledge() => new(Kind, Who, Place, Magnitude, When);
 }
 

@@ -63,7 +63,16 @@ public static class DoubleLife
     private static bool AtHome(Npc other, Npc npc) => other.Household is { } home && npc.Household == home;
 
     /// <summary>Sabe quem ele é: viu, soube, ou mora com ele.</summary>
-    public static bool Knows(WorldState world, Npc npc, Npc other) => AtHome(other, npc) || world.DoubleLifeOf(npc.Id.Value) is { } life && (life.Public || Of(world, npc, other.Id.Value) is { Percent: >= 100 });
+    public static bool Knows(WorldState world, Npc npc, Npc other) => AtHome(other, npc) || world.DoubleLifeOf(npc.Id.Value) is { } life && (life.Public is not null && Read(life, other) || Of(world, npc, other.Id.Value) is { Percent: >= 100 });
+
+    /// <summary>#1566: mora onde o jornal o disse, ou leu ou ouviu a notícia de fora.</summary>
+    private static bool Read(HiddenLife life, Npc other)
+    {
+        if (life.Public!.Contains(other.City.Value)) return true;
+        if (other.Psyche?.Heard is { } heard)
+            for (int i = 0; i < heard.Count; i++) if (heard[i].What == LivingWorld.Domain.History.WorldEventKind.NewsPublished && heard[i].Who == life.Npc && heard[i].Tick >= life.PublicTick) return true;
+        return false;
+    }
 
     private static SecretKnower? Of(WorldState world, Npc npc, long id)
     {
@@ -243,11 +252,11 @@ public static class DoubleLife
         return percent >= 100;
     }
 
-    /// <summary>#1566: o nome saiu publicado: deixa de ser segredo, e não há mais o que contar. É uma marca, e não a lista de quem leu.</summary>
-    internal static void Publish(WorldState world, Npc npc)
+    /// <summary>#1566: o nome saiu publicado: ali deixa de ser segredo. É uma marca por cidade, e não a lista de quem leu.</summary>
+    internal static void Publish(WorldState world, Npc npc, Guid city, long tick)
     {
         var life = LifeOf(world, npc);
-        world.SetDoubleLife(life with { Public = true, Knowers = life.Knowers is { } knowers ? [.. knowers.Select(k => k with { Tells = false })] : null });
+        world.SetDoubleLife(life with { Public = [.. (life.Public ?? []).Where(c => c != city).Append(city).Order()], PublicTick = life.Public is null ? tick : life.PublicTick, Knowers = life.Knowers is { } knowers ? [.. knowers.Select(k => k with { Tells = false })] : null });
     }
 
     /// <summary>De quem esta pessoa soube, e quem mais sabe.</summary>

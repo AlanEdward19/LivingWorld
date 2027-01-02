@@ -7,7 +7,7 @@ O que acontece de relevante vira matéria em qualquer mundo com imprensa. O moto
 1. **Fato.** `PressIntake` ouve o registro de eventos (crime, sentença, incêndio, casamento, posse…), o fim das emergências (#1369), o poder à mostra e a corrida.
    Todo dia, `PressAgenda` acrescenta o que não depende de crime: tempo, vagas, contas da cidade, preço da comida e festa do calendário. A cidade da matéria é a do **lugar do fato**.
 2. **Quem percebeu o quê.** Cada pessoa que estava olhando (`PowerWitness.Watching`) dá um de cinco níveis: nada, **vulto** (rápido demais para o olho), **traje** (mascarado), **rosto**
-   (não o conhece) ou **nome** (conhece, leu ou ouviu falar). O furto só tem autor se alguém o aponta; a vítima ausente só sabe o que sumiu. Levado sem ninguém ver é «desaparecido». O que ela **conta** é outra coisa (abaixo). Sem testemunha e sem fonte oficial (polícia, hospital, prefeitura) não há pista.
+   (não o conhece) ou **nome** (conhece, leu ou ouviu falar). O furto só tem autor se alguém o aponta; a vítima ausente só sabe o que sumiu. Levado sem ninguém ver é «desaparecido», horas depois, se alguém da casa dá falta; o cativeiro o jornal não sabe. O que ela **conta** é outra coisa (abaixo). Sem testemunha e sem fonte oficial (polícia, hospital, prefeitura) não há pista.
 3. **A redação fica sabendo.** Na virada do dia, um sorteio por pista e jornal: mais testemunhas e caso mais grave chegam antes. Pista velha caduca (`LeadDays`).
 4. **Repórter vai.** Quem está no posto sai a pé, entrevista e volta (`BodyTask` «press»; conta como turno). Longe demais ou noutra cidade, apura de longe. Quem um jogador conduz
    recebe a pauta como aviso e apura indo ao lugar.
@@ -27,14 +27,14 @@ sai: só o traje, silêncio, pista falsa, deslize, venda ou o nome. Testemunha c
 falou, e fica a mágoa.
 
 ## Identidade secreta
-- É rara. O nome só se prova com **duas fontes independentes** que viram e sabem quem é (casas diferentes), ou com **semanas de apuração** (`ProbeDays`; cada deslize encurta). A
+- É rara. O nome só se prova com **duas fontes independentes** que viram e sabem quem é (casas diferentes), ou com **semanas de apuração** (`ProbeDays`; cada deslize encurta), e no mundo inteiro uma por vez (`YearsBetweenNames`). A
   quem já se perguntou não se pergunta nem se paga de novo (`PressProbe`). Poder de cara limpa por quem tem vida dupla dá no máximo «um rosto». De menor de 18, nunca. O repórter então escolhe (`PressSecrets`), pelo temperamento, pela falta de dinheiro, pelo afeto e pelo medo:
   **publicar**, **guardar** (os dois comuns), **chantagear** ou **vender**.
 - **Chantagem:** só dinheiro, que muda de mão. A vítima paga (e pode ser cobrada de novo depois de `BlackmailAgainDays`), recusa, denuncia, confronta ou conta à família. Recusado, ele
   publica, vende ou desiste. É crime (`Extortion`) e corre pela justiça de sempre.
 - **Venda:** só a quem ele conhece ou ouviu falar, que ganha com isso e tem o dinheiro: inimigo, gente do crime, jornal rival. O comprador passa a saber e age pelas regras dele.
-- Cada passagem guarda de quem veio (`SecretKnower.From`): é por aí que se acha quem vazou. Publicada, vira marca (`HiddenLife.Public`): deixa de ser segredo para todos,
-  e só quem leu sente e comenta.
+- Cada passagem guarda de quem veio (`SecretKnower.From`): é por aí que se acha quem vazou. Publicada, vira marca por cidade (`HiddenLife.Public`): sabe quem mora onde saiu, e, de fora,
+  quem leu ou ouviu.
 
 ## Quem troca de roupa
 Onde há jornal, o mascarado que o motor conduz procura um canto para se trocar: quem é cuidadoso quase nunca é flagrado. Visto depois de cara limpa, é notícia como qualquer pessoa, e o

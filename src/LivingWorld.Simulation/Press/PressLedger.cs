@@ -223,6 +223,8 @@ public sealed class PressLedger
     public List<PressDesk> Desks { get; set; } = [];
     public List<PressDeal> Deals { get; set; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? NamedMs { get; set; }
+
     public List<PressProbe> Probes { get; set; } = [];
 
     /// <summary>Quando um assunto da pauta de rotina (o tempo, as vagas, as contas) saiu pela última vez, por cidade: o dia.</summary>

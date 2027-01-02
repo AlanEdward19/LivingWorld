@@ -24,18 +24,14 @@ internal static class PressReaders
     {
         var cover = edition.Articles[0];
         bool memorable = cover.Score >= rules.Memorable;
-        if (memorable)
-        {
-            ctx.LogEvent(WorldEventKind.NewsPublished, PressEditor.Payload(desk, cover), PressSystem.SystemName);
-            if (world.Facts is [.., { Kind: WorldEventKind.NewsPublished } fact]) cover.Fact = fact.Id.Value;
-        }
         var identity = edition.Articles.Find(a => a.Topic == "identity" && a.Who is not null);
         var readers = Read(world, ctx, outlet, desk, edition);
         var tick = ctx.CurrentTick;
         var feels = memorable ? Felt(cover) : null;
         foreach (var npc in readers)
         {
-            if (cover.Fact >= 0) Know(world, npc, cover, tick);
+            Know(world, npc, cover, tick, outlet.Folk);
+            if (identity is not null && identity != cover) Know(world, npc, identity, tick, outlet.Folk);
             if (feels is { } mood) PsycheMechanic.Feel(world, npc, tick, mood);
         }
         edition.Readers = readers.Count;
@@ -98,21 +94,12 @@ internal static class PressReaders
     }
 
     /// <summary>Passa a saber do que a capa conta, na versão do jornal: sem nome, se o jornal não o disse. O lugar do crime vira perigo.</summary>
-    internal static void Know(WorldState world, Npc npc, PressArticle a, long tick)
+    internal static void Know(WorldState world, Npc npc, PressArticle a, long tick, bool folk = false)
     {
         if (a.Fact < 0 || !Gossip.On(world, out var rules)) return;
         bool danger = a.Topic is "holdup" or "robbery" or "murder" or "kidnap";
         Gossip.Learn(world, npc, new HeardFact(a.Fact, WorldEventKind.NewsPublished, danger ? KnowledgeKind.Danger : KnowledgeKind.None, a.Who is null ? Knowledge.Nobody : a.Actor,
-            a.Whom is null ? Knowledge.Nobody : a.Victim, WorldMillis.ToHourFloor(a.Ms), Math.Clamp(a.Score, 0, 100), Hops: 1, From: Knowledge.Nobody, tick, danger ? new CellCoord(a.X, a.Y) : null), rules);
-    }
-
-    /// <summary>Uma notícia do jornal do povo escondido não se conta a quem é de fora.</summary>
-    internal static bool Hushed(WorldState world, long fact, Npc hearer)
-    {
-        if (world.Press is not { } press || world.PressRules is not { } rules) return false;
-        foreach (var outlet in rules.Outlets)
-            if (outlet.Folk && press.DeskOf(outlet.Id) is { } desk && desk.Editions.Exists(e => e.Articles.Exists(a => a.Fact == fact))) return !PressSystem.Folk(world, hearer);
-        return false;
+            a.Whom is null ? Knowledge.Nobody : a.Victim, WorldMillis.ToHourFloor(a.Ms), Math.Clamp(a.Score, 0, 100), Hops: 1, From: Knowledge.Nobody, tick, danger ? new CellCoord(a.X, a.Y) : null) { Folk = folk }, rules);
     }
 
     internal static LifeEventImpact? Felt(PressArticle a) => PressEditor.Rescue(a.Topic) || a.Topic is "kidnap-end" or "cup" or "match" ? new LifeEventImpact(20, Joy: 0.06)

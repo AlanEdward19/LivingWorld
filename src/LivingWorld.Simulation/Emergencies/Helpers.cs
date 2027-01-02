@@ -54,7 +54,7 @@ internal static class Helpers
     /// <summary>#1566: quem escolheu viver fora da lei não acode um estranho num assalto; só quem ele quer bem.</summary>
     private static bool Unmoved(WorldState world, Npc npc, EmergencyScene scene)
     {
-        if (world.DoubleLives is null || world.DoubleLifeOf(npc.Id.Value) is not { Side: HiddenLife.Outlaw }) return false;
+        if (world.Press is null || world.DoubleLives is null || world.DoubleLifeOf(npc.Id.Value) is not { Side: HiddenLife.Outlaw }) return false;
         foreach (long id in scene.Held ?? [])
             if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, new NpcId(id)), out var tie) && tie.Affection >= 20) return false;
         return true;
