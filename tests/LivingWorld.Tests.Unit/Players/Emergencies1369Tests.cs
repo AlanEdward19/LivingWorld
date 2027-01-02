@@ -408,6 +408,25 @@ public class Emergencies1369Tests
         Assert.Equal(robs, a.World.Emergencies!.Ends.Count > 0);
     }
 
+    /// <summary>Ninguém anda com a poupança no bolso: o assalto leva uns dias de ganho, um pouco mais de quem é rico, e nunca mais do que a pessoa tem.</summary>
+    [Fact]
+    public void A_holdup_takes_what_a_person_carries_and_not_their_savings()
+    {
+        var (a, _, victim, _) = Street();
+        var rules = new EmergencyRules { Tills = new TillRules { PocketDays = 5 } };
+        void Has(long coins) { victim.TryDebitWallet(victim.Wallet); victim.CreditWallet(new Money(coins)); }
+
+        Has(2);
+        Assert.InRange(Tills.Carried(a.World, rules, victim), 1, 2);
+        Has(1_000);
+        Assert.Equal(700, Tills.Carried(a.World, new EmergencyRules(), victim)); // sem o dado, como antes
+        Has(100);
+        long common = Tills.Carried(a.World, rules, victim);
+        Assert.InRange(common, 1, 50);
+        Has(1_000_000);
+        Assert.Equal(2 * common, Tills.Carried(a.World, rules, victim));
+    }
+
     /// <summary>A loja que impediu um assalto fica em alerta com a gaveta cheia; se já a tinham levado antes, a gaveta continua enchendo desde aquele dia.</summary>
     [Fact]
     public void A_shop_that_foiled_a_robbery_is_on_alert_and_keeps_its_till()
@@ -431,6 +450,7 @@ public class Emergencies1369Tests
     [Theory]
     [InlineData("""{"CounterDays": -1}""")]
     [InlineData("""{"StreetRisk": -1}""")]
+    [InlineData("""{"PocketDays": -1}""")]
     [InlineData("""{"Types": [{"LocationType": 5, "Coins": -3}]}""")]
     [InlineData("""{"Types": [{"LocationType": 5}, {"LocationType": 5}]}""")]
     public void The_till_data_is_checked(string tills) => Assert.False(WorldRulesScenarioLoader.LoadEmergencies("{\"Emergencies\": {\"Tills\": " + tills + "}}").IsSuccess);

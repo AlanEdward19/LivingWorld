@@ -153,7 +153,7 @@ internal static class Holdups
             }
             else if (victim is not null)
             {
-                coin = Math.Max(1, victim.Wallet.Amount * 7 / 10);
+                coin = Tills.Carried(world, rules, victim); // #1426: o que ela leva consigo, não a poupança
                 if (!victim.TryDebitWallet(new Money(coin)).IsSuccess) coin = 0;
                 if (coin > 0) PsycheMechanic.Experience(world, victim, LifeEventKind.Robbed, npc.Id.Value, ctx.CurrentTick);
             }
