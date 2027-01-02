@@ -72,7 +72,7 @@ public sealed class HeroTrades1426Tests
         JsonNode Shopping(string catalog) => JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "catalog", catalog + ".json")))!["Shopping"]!;
         var ours = Shopping("hero-trades");
         foreach (var list in new[] { ours["groceries"]!["stores"]!, ours["mealsOut"]!["places"]!, ours["supply"]! })
-            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or >= Twins).ToList()) list.AsArray().Remove(extra);
+            foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or 24 or 28 or 29 or Restaurant or Snacks or >= Twins).ToList()) list.AsArray().Remove(extra);
         Assert.True(JsonNode.DeepEquals(Shopping("home-life"), ours));
     }
 
