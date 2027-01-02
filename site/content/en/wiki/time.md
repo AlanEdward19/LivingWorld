@@ -1,6 +1,6 @@
 title: Time and other universes
 nav: Time and universes
-desc: Going back does not rewrite the past. It opens a new line from that day on, and the one you left stays as it was.
+desc: You can go back and save someone. You will also leave behind a world where they are still dead.
 ---
 ## Turning it on
 
@@ -31,6 +31,8 @@ You arrive as a new body, connected to whoever you are in that line. At home you
 ## When universes collide
 
 Too many crossings, a death or a power can bring two universes together. The other world appears through cracks in the sky, part of a town overlaps, and people have some days to stop it. If they fail, one world may merge into the other or end.
+
+![Glowing cracks split the night sky over a snowy village, with another city hanging upside down in them](media:colliding-universes.webp "That city is not from this world. They have days to stop it.")
 
 ## What comes next
 

@@ -902,6 +902,9 @@ func set_reach_hint(from: Array) -> void:
 var _hint_offer: Dictionary = {}
 const HINT_SLACK := 0.2 ## células: o motor lê a posição dele, até uma latência atrás da prevista aqui
 const REACH_MOVE := 0.25 ## células andadas desde a última leitura para pedir outra
+const REACH_REST_S := 0.25 ## parado há isto, um passo menor que `REACH_MOVE` também pede: quem para logo ao chegar ficava sem a dica
+var _reach_rest := Vector2.INF ## onde o corpo está parado, e há quantos segundos
+var _reach_rested := 0.0
 const REACH_HINT_NEAR_EVERY := 0.5 ## com uma dica de alcance na tela a leitura se renova mais depressa
 
 
@@ -921,6 +924,9 @@ func hint_out_of_reach() -> bool:
 ## uma dica de alcance na tela). A leitura que falha não deixa a dica velha: sem resposta do motor, a tela não afirma nada.
 func _refresh_reach_hint(delta: float) -> void:
 	reach_clock += delta
+	_reach_rested = _reach_rested + delta if fine.distance_to(_reach_rest) < 0.01 else 0.0
+	if _reach_rested == 0.0:
+		_reach_rest = fine
 	if rpg and not _hint_from.is_empty() and not _busy and _look_turned():
 		set_reach_hint(_hint_from) # #243: a câmera girou: o alvo do E é o que está sob a mira agora, sem nova leitura do motor
 	elif rpg and not _busy and target_screen.is_valid() and reach_clock >= 0.1:
@@ -933,7 +939,8 @@ func _refresh_reach_hint(delta: float) -> void:
 		reach_clock = REACH_HINT_EVERY
 	var every := REACH_HINT_NEAR_EVERY if _hint_offer.has("reachCells") else REACH_HINT_EVERY
 	var rising := _aloft and reach_hint.text != "" # #1368: subindo, a mesma célula deixa de alcançar
-	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or (fine.distance_to(_reach_at) < REACH_MOVE and not rising):
+	var walked := fine.distance_to(_reach_at) # parado onde já leu, nunca pede de novo
+	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or (walked < REACH_MOVE and not rising and not (walked > 0.02 and _reach_rested >= REACH_REST_S)):
 		return
 	reach_clock = 0.0
 	_reach_at = fine

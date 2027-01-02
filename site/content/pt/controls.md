@@ -27,17 +27,17 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | Tecla | O que faz |
 |---|---|
 | WASD, mouse | Anda e olha |
-| Segurar Shift | Corre |
+| Segurar Shift; Shift e roda | Corre; escolhe o esforço |
 | Espaço | Pula, ou para o que está fazendo |
 | E; segurar E | Usa o que está na mira; tudo o que dá para fazer ali, com comprar e paredes em casa |
-| 1 a 9, ou a roda | Escolhe na barra de atalhos; o mesmo número guarda |
+| 1 a 9 | Escolhe na barra de atalhos; o mesmo número guarda |
 | Clique | Usa o que está na sua mão: um poder, uma forma ou uma coisa |
 | M | Mapa |
 | T | Celular, nos mundos que têm |
 | B, dentro da sua casa | Construir e mobiliar, nos mundos com loja de móveis |
 | Tab | Você: mochila, minha história, carreira, vida e ficha, numa janela só |
 | C; segurar C | Primeira ou terceira pessoa; troca de ombro |
-| Alt e roda; apertar a roda | Zoom; solta o cursor |
+| Roda; apertar a roda | Zoom; solta o cursor |
 | F1; F2 a F7 | Pausa; velocidades, quando você está sozinho no mundo |
 | Esc | Fecha a janela da frente, ou abre o menu |
 
@@ -62,7 +62,9 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 | Segurar F | Concentra energia, se o poder tiver isso; em supervelocidade no ritmo máximo, força além do limite |
 | Espaço duas vezes | Levanta voo, para quem sabe voar |
 | Segurar Espaço, segurar Ctrl | Sobe e desce no voo; chegar ao chão é pousar |
-| Shift duas vezes, segurando a segunda | Supervelocidade, até soltar o Shift; a roda muda o ritmo |
+| Shift duas vezes, segurando a segunda | Supervelocidade, até soltar o Shift; Shift e roda muda o ritmo |
+
+![Um corredor de vermelho deixa um rastro de raios numa avenida vazia](media:speedster.webp "Shift duas vezes, e segure. O difícil é parar.")
 
 ## No controle
 

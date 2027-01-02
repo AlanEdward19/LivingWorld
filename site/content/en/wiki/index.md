@@ -1,6 +1,6 @@
 title: Wiki
 nav: Wiki
-desc: How the world works, one subject at a time. Start with people, since everything else grows out of what they do.
+desc: Why did she marry him? Why is bread so expensive? Who set that house on fire? Here, every one of those questions has an answer you can go and find.
 ---
 - [People](page:wiki/people): bodies, needs, temperament, trades and decisions
 - [Economy and towns](page:wiki/economy): harvests, prices, ownership and why towns appear
@@ -10,7 +10,7 @@ desc: How the world works, one subject at a time. Start with people, since every
 - [Powers](page:wiki/powers): one model for magic, mutation, relics and technology
 - [Engine and AI](page:wiki/engine): why the same seed gives the same world
 
-![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street in the game.")
+![A plain white porch on a snowy evening, with crooked towers and a clock rising right behind it](media:hidden-street.webp "Half the town walks past this street and never sees it.")
 
 ## Three ideas behind everything
 

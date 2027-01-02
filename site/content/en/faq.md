@@ -32,7 +32,7 @@ Not as a finished feature. The world runs on a server that a separate client can
 - [More ways through time](https://github.com/AlanEdward19/LivingWorld/issues/1168): a machine you build, or a rift that opens in the world.
 - [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/333) that change across the ages: politics, religion and technology.
 
-![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "Already in the game: two universes collide, seen from the street. More is on the way.")
+![Glowing cracks split the night sky over a snowy village, with another city hanging upside down in them](media:colliding-universes.webp "Already in the game: two universes collide, and this village sees it first.")
 
 ## How can I help?
 

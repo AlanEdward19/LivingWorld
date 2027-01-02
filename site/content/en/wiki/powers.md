@@ -1,6 +1,6 @@
 title: Powers
 nav: Powers
-desc: Magic, mutation, relics and alien technology all follow one model. A power changes a rule that already exists, and it may have a price.
+desc: A gift does not make anyone special here. It changes one rule, may ask for something in return, and the neighbors are watching.
 ---
 ## Optional in every world
 
@@ -30,7 +30,7 @@ These are in **Career mode**, and you start in the person's body. Most powers ar
 | League of Supers: the origin | A mother with no powers and a child who will have them | The gifts wake one by one, from age 4 to 16 |
 | The hidden school of magic | One of four people with the gift | Half the town must not find out |
 
-![A young woman shooting a white thread across a paved square](media:world-threads.webp "The Incredible Web Girl.")
+![A young woman hangs from a white thread beside a three-storey house](media:world-threads.webp "The thread holds. Will the wall?")
 
 ## Give one to anyone
 

@@ -1,12 +1,14 @@
 title: Memory and history
 nav: Memory and history
-desc: The engine knows what really happened. The people in the world only know what they saw, heard or were told.
+desc: The engine knows what really happened. Nobody in the world does. They only know what they saw, heard or were told.
 ---
 ## What people remember
 
 Most of a day is forgotten. What passes a threshold of importance stays: a rescue, a betrayal, a year of hunger. A memory has a place, the people involved and a strength that fades.
 
 Old memories turn into something simpler. After several bad experiences with nobles, a person may forget each episode and keep only the belief that nobles are selfish. That belief still shapes what they do.
+
+![A headstone and a fresh grave at dusk, with villagers standing by the houses behind](media:grave.webp "The name is on the stone. Who still remembers the voice?")
 
 ## How a fact becomes a legend
 
@@ -20,6 +22,8 @@ Old memories turn into something simpler. After several bad experiences with nob
 | Myth | A whole culture | Keeps almost nothing of the fact |
 
 Each retelling can bend the story in a specific way. The deed moves to someone more famous, two hundred dead become two thousand, or two distant events become one. Two towns may believe incompatible versions of the same battle, and that is how it is meant to work.
+
+![A newspaper on a phone: a man crosses town at an impossible speed, and someone wants 120 coins to keep quiet](media:newspaper-en.webp "Three people saw him run. Someone has worked out who he is. Pay, refuse, or confront him?")
 
 ## Reading it in the game
 

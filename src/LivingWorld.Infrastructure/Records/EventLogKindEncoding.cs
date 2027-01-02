@@ -4,10 +4,14 @@ namespace LivingWorld.Infrastructure.Records;
 
 /// <summary>Interning aditivo de <see cref="EventLogRecord.Kind"/> na fronteira de persistência.
 /// Primeira ocorrência de um kind permanece literal (compatível com linhas
-/// pré-interning); repetições gravam <c>i:{id}</c>.</summary>
+/// pré-interning); repetições gravam <c>i:{id}</c>. Um evento de tick anterior ao último gravado entra no meio do log: o tipo dele
+/// vai por extenso atrás de <see cref="LatePrefix"/> e fica fora da contagem, para não deslocar o índice dos que já estão lá.</summary>
 public static class EventLogKindEncoding
 {
     public const string InternedPrefix = "i:";
+    public const string LatePrefix = "=";
+
+    public static string EncodeLate(string kind) => LatePrefix + kind;
 
     public static string Encode(string kind, StringInternPool pool)
     {
@@ -27,6 +31,7 @@ public static class EventLogKindEncoding
         if (stored.StartsWith(InternedPrefix, StringComparison.Ordinal)
             && int.TryParse(stored.AsSpan(InternedPrefix.Length), out int id))
             return pool.Resolve(id);
+        if (stored.StartsWith(LatePrefix, StringComparison.Ordinal)) return stored[LatePrefix.Length..];
 
         pool.Intern(stored);
         return stored;

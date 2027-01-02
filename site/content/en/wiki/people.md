@@ -1,6 +1,6 @@
 title: People
 nav: People
-desc: Each person has a body, needs, a temperament, a family, a trade and a memory. What they do next comes out of all of that.
+desc: Nobody here was written. Each person has a body, a temper, a family, a trade and a memory, and what they do next comes out of all of that.
 ---
 ## Body
 
@@ -10,7 +10,7 @@ A weak person works less and walks slower. Illness spreads through contact and e
 
 Face, build, hair and beard come from the person's own seed. Nobody draws them by hand.
 
-![A red-haired person and a white-haired person, both in straw hats, between wooden houses](media:people-close-2.webp "Everyone has a face and a build of their own.")
+![Two women with tools in front of a timber-framed house while neighbors talk in a row behind them](media:village-day.webp "Same village, same morning. Each of them is heading for a different evening.")
 
 ## Temperament
 
@@ -34,7 +34,7 @@ Nobody is born with a profession. A child learns from the adults at home, and a 
 
 Trust, attraction and shared history lead to courtship and marriage. Children inherit genes from both parents and habits from whoever actually raises them. Surnames carry reputation, good or bad, across generations.
 
-![A woman in green, an old man leaning on a tool and a white-haired woman in front of a stone house](media:people-close.webp "Neighbors in front of a stone house.")
+![A house with the roof cut away at night: one bedroom lit, one kitchen lit, a family inside](media:home-night.webp "Half past seven. One light in the bedroom, one in the kitchen. What is being said in there?")
 
 ## More
 
