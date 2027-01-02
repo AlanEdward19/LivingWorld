@@ -13,7 +13,9 @@ const PAINT := preload("res://shaders/world/avenue.gdshader")
 const Y := 0.026
 const BROAD := 8 ## mais larga que isto nos dois rumos, a célula é um cruzamento
 const APRON := 2 ## células de chão livre depois da calçada que também são cimento, no meio da quadra
-const NEAR := 8.0 ## só o mobiliário a esta distância do olho leva o material que se abre: recortar ponto a ponto custa à placa mesmo inteiro
+const OPEN_BALL := 2.6 ## o que `arm_veil.gd` abre: em volta do olho...
+const OPEN_TUBE := 1.15 ## ... e no caminho até o corpo
+const OPEN_SLACK := 1.5 ## quanto o olho e o corpo andam dentro do passo de uma unidade sem nova escolha
 const FAR := 90.0 ## o mobiliário some a esta distância
 const KIND := {"": 0, "a": 1, "c": 2, "+": 3}
 
@@ -25,7 +27,8 @@ var _spans := -1
 var _highways := 0
 var _paint: ShaderMaterial
 var _floor: MeshInstance3D
-var _eye := Vector3i.MIN ## onde o olho estava na última escolha de material (em passos de 2)
+var _eye := Vector3i.MIN ## onde o olho estava na última escolha das peças que se abrem
+var _end := Vector3i.MIN ## e onde o caminho dele até o corpo acabava
 
 
 func _init() -> void:
@@ -461,19 +464,72 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 			(plates.red if on else boxes).append([_facing(head + Vector3(0, 0.19 - i * 0.19, 0) + face * 0.075, face, Vector3(0.13, 0.13, 0.02)), tone if on else tone.darkened(0.75)])
 
 
-## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`). Só os blocos perto do olho: o resto
-## fica no material de sempre, que não recorta.
+## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`). Só a peça que está ali sai do bloco e vai para
+## o material que recorta: recortar ponto a ponto tira da placa a rejeição antecipada, mesmo onde nada se abre, e o bloco inteiro pagava por um poste.
 func _veil_near() -> void:
-	var camera := get_viewport().get_camera_3d() if Veil.told() > 0.0 else null
-	var eye := Vector3i((camera.global_position / 2.0).floor()) if camera != null else Vector3i.MAX
-	if eye == _eye:
+	var arm := Veil.told()
+	var camera := get_viewport().get_camera_3d() if arm > 0.0 else null
+	var from := camera.global_position if camera != null else Vector3.ZERO
+	var to := from - camera.global_basis.z * arm if camera != null else Vector3.ZERO
+	var eye := Vector3i(from.floor()) if camera != null else Vector3i.MAX
+	var end := Vector3i(to.floor())
+	if eye == _eye and end == _end:
 		return
 	_eye = eye
+	_end = end
 	for child in get_children():
-		if child.has_meta("glowing"):
-			var flat := Vector2(child.position.x, child.position.z)
-			var near := camera != null and Rect2(flat, Vector2.ZERO).grow(16.0 + NEAR).has_point(Vector2(camera.global_position.x, camera.global_position.z))
-			child.material_override = _street_paint(child.get_meta("glowing"), near)
+		if child.has_meta("spots"):
+			_open_pieces(child, _pieces_at(child, Vector2(from.x, from.z), Vector2(to.x, to.z)) if camera != null else PackedInt32Array())
+
+
+## As peças do bloco, vistas de cima, na esfera do olho ou no caminho até o corpo.
+static func _pieces_at(node: MultiMeshInstance3D, from: Vector2, to: Vector2) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var middle := Vector2(node.position.x, node.position.z)
+	var wide: float = 16.0 + OPEN_BALL + OPEN_SLACK + float(node.get_meta("reach"))
+	if not (Rect2(middle, Vector2.ZERO).grow(wide).has_point(from) or Rect2(middle, Vector2.ZERO).grow(wide).has_point(to)):
+		return out
+	var spots: PackedVector3Array = node.get_meta("spots") # x, z e raio, no bloco
+	from -= middle
+	to -= middle
+	for i in spots.size():
+		var at := Vector2(spots[i].x, spots[i].y)
+		var grown := spots[i].z + OPEN_SLACK
+		if at.distance_to(from) < OPEN_BALL + grown or at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to)) < OPEN_TUBE + grown:
+			out.append(i)
+	return out
+
+
+## Tira do bloco as peças `picked` (e devolve as de antes) e as desenha à parte, com o material que se abre.
+func _open_pieces(node: MultiMeshInstance3D, picked: PackedInt32Array) -> void:
+	var before: PackedInt32Array = node.get_meta("opened", PackedInt32Array())
+	if before == picked:
+		return
+	node.set_meta("opened", picked)
+	var block := node.multimesh
+	var home: Array = node.get_meta("home")
+	for i in before:
+		if not picked.has(i):
+			block.set_instance_transform(i, home[i])
+	var apart: MultiMeshInstance3D = node.get_node_or_null("Opened")
+	if apart == null:
+		apart = MultiMeshInstance3D.new()
+		apart.name = "Opened"
+		apart.multimesh = MultiMesh.new()
+		apart.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		apart.multimesh.use_colors = true
+		apart.multimesh.mesh = block.mesh
+		apart.material_override = _street_paint(node.get_meta("glowing"), true)
+		apart.cast_shadow = node.cast_shadow
+		node.add_child(apart)
+	apart.visible = not picked.is_empty()
+	apart.multimesh.instance_count = picked.size()
+	for k in picked.size():
+		var i := picked[k]
+		apart.multimesh.set_instance_transform(k, home[i])
+		apart.multimesh.set_instance_color(k, block.get_instance_color(i))
+		if not before.has(i):
+			block.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), home[i].origin))
 
 
 static func _street_paint(glowing: bool, near: bool) -> Material:
@@ -505,6 +561,7 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		var key := Vector2i((Vector2(piece[0].origin.x, piece[0].origin.z) / 32.0).floor())
 		(chunks.get_or_add(key, []) as Array).append(piece)
 	var material := _street_paint(glowing, false)
+	var bounds := mesh.get_aabb()
 	for key in chunks:
 		await _breathe()
 		var multi := MultiMesh.new()
@@ -513,9 +570,17 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		multi.mesh = mesh
 		multi.instance_count = chunks[key].size()
 		var middle := Vector3((key.x + 0.5) * 32.0, 0, (key.y + 0.5) * 32.0)
+		var spots := PackedVector3Array()
+		var home: Array = []
+		var reach := 0.0
 		for i in chunks[key].size():
 			var at: Transform3D = chunks[key][i][0]
 			at.origin -= middle
+			var box: AABB = at * bounds
+			var round := Vector2(box.size.x, box.size.z).length() / 2.0
+			spots.append(Vector3(box.get_center().x, box.get_center().z, round))
+			home.append(at)
+			reach = maxf(reach, round)
 			multi.set_instance_transform(i, at)
 			multi.set_instance_color(i, chunks[key][i][1])
 		var node := MultiMeshInstance3D.new()
@@ -523,6 +588,9 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 		node.multimesh = multi
 		node.material_override = material
 		node.set_meta("glowing", glowing)
+		node.set_meta("spots", spots)
+		node.set_meta("home", home)
+		node.set_meta("reach", reach)
 		node.position = middle
 		node.visibility_range_end = FAR if label != "Crowns" else FAR * 2.0
 		if label not in ["Crowns", "Trunks"]:
