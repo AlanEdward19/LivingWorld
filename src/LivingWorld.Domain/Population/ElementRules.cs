@@ -24,9 +24,18 @@ public sealed record ElementRules
     /// <summary>#1426: o que se diz de quem levou um disparo de cada tipo, e a cor dele na tela. O tipo sem dado fica com «Foi atingido».</summary>
     public IReadOnlyDictionary<string, ElementLook> Looks { get; init; } = new Dictionary<string, ElementLook>
     {
-        ["frio"] = new("Levou gelo", "9fe3ff"), ["gelo"] = new("Levou gelo", "9fe3ff"), ["fogo"] = new("Levou fogo", "ff8a3c"), ["calor"] = new("Levou calor", "ff6a3c"),
-        ["choque"] = new("Levou um choque", "8fb4ff"), ["faisca"] = new("Levou um choque", "8fb4ff"), ["luz"] = new("Levou luz", "fff1b0"), ["sombra"] = new("Levou sombra", "9a7bd0"),
-        ["agua"] = new("Levou água", "5fb0e8"), ["vento"] = new("Levou vento", "d5e6ea"), ["acido"] = new("Levou ácido", "b6e04a"), ["som"] = new("Levou um estrondo", "d7b6ff"),
+        ["frio"] = new("Levou gelo", "9fe3ff"),
+        ["gelo"] = new("Levou gelo", "9fe3ff"),
+        ["fogo"] = new("Levou fogo", "ff8a3c"),
+        ["calor"] = new("Levou calor", "ff6a3c"),
+        ["choque"] = new("Levou um choque", "8fb4ff"),
+        ["faisca"] = new("Levou um choque", "8fb4ff"),
+        ["luz"] = new("Levou luz", "fff1b0"),
+        ["sombra"] = new("Levou sombra", "9a7bd0"),
+        ["agua"] = new("Levou água", "5fb0e8"),
+        ["vento"] = new("Levou vento", "d5e6ea"),
+        ["acido"] = new("Levou ácido", "b6e04a"),
+        ["som"] = new("Levou um estrondo", "d7b6ff"),
     };
 
     /// <summary>Quanto (milésimos do calor) cada ponto de dano de frio tira de um fogo, e quanto da lavoura atingida morre.</summary>
