@@ -633,6 +633,10 @@ def put_in_the_world(d):
     lost = [f for f in d["Presentation"]["fields"] if f["y"] >= OLD and any(c in hit for c in span(f["x"], f["y"], f["width"], f["depth"]))]
     d["Presentation"]["fields"] = [f for f in d["Presentation"]["fields"] if f not in lost] + fields
     d["Presentation"]["plots"] += plots
+    if "Press" in d:  # #1566: cada cidade da noite tem o seu jornal: o de Goteira é sério e mal pago, o de Blefaven vive de escândalo
+        d["Press"]["Outlets"] = [o for o in d["Press"]["Outlets"] if o["Id"] not in ("gazeta-goteira", "diario-blefe")] + [
+            {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80},
+            {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110}]
     d["CityLayout"]["Streets"]["ClearAreas"] = [[p["x"], p["y"], p["width"], p["depth"]] for p in d["Presentation"]["plots"]] + no_wild()  # o mato não nasce na quadra
     d["Presentation"]["districts"] = DISTRICTS
     d["Presentation"]["highways"] += highways

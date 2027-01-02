@@ -38,7 +38,7 @@ no chão e brilha quando acorda; `Form` diz o desenho (`boot`, `kettle`, `umbrel
 
 ## Fotos que se mexem (`Gallery`, `StudyPictures`)
 Tudo que seria foto parada é um filme curto da **própria pessoa**: a do jornal, a do cartaz de procurado e a da moldura.
-- **Jornal:** cada notícia guarda de quem é. Abre ao escolher «ler o jornal» na roda «Sua vida».
+- **Jornal:** cada notícia guarda de quem é. Abre ao escolher «ler o jornal» na roda «Sua vida». A folha traz as notícias do povo; as edições guardadas, com a foto de quem é citado, são as do [jornal do mundo](press.md).
 - **Mural:** ao lado da porta dos lugares de `Walls`. Mostra quem o conselho acusa e ainda não prendeu, e quem chefia o círculo, sempre de costas: ninguém sabe o rosto. O que sobra é a capa do jornal.
 - **Moldura:** o grão-mestre e os mais velhos das escolas (`Portraits`), no móvel `arcana-portrait`.
 

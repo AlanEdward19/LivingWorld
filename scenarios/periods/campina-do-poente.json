@@ -1,4 +1,13 @@
 {
+  "Press": {
+    "Outlets": [
+      {"Id": "diario", "Name": "Diário de Megalópolis", "Career": "redacao", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 0.7, "Price": 2, "Readers": 0.5, "AwayReaders": 0.12, "Sensation": 0.35, "TipPay": 60},
+      {"Id": "gazeta", "Name": "Gazeta de Miudópolis", "City": "Miudópolis", "Voice": true, "Channels": ["paper"], "Hour": 7, "Slots": 3, "PerStaff": 3, "Price": 1, "Readers": 0.6, "Sensation": 0.3, "TipPay": 0},
+      {"Id": "ja", "Name": "Centrolândia Já", "Career": "redacao-margens", "Channels": ["tv", "computer", "phone"], "Hour": 7, "Slots": 4, "PerStaff": 1, "Readers": 0.5, "AwayReaders": 0.08, "Sensation": 0.75, "TipPay": 120},
+      {"Id": "gazeta-goteira", "Name": "Gazeta de Goteira", "Career": "gazeta-goteira", "Channels": ["paper", "tv", "computer", "phone"], "Hour": 6, "Slots": 5, "PerStaff": 1, "Price": 2, "Readers": 0.5, "AwayReaders": 0.1, "Sensation": 0.45, "TipPay": 80},
+      {"Id": "diario-blefe", "Name": "Diário do Blefe", "Career": "diario-blefaven", "Channels": ["paper", "phone"], "Hour": 7, "Slots": 3, "PerStaff": 1, "Price": 1, "Readers": 0.5, "AwayReaders": 0.06, "Sensation": 0.7, "TipPay": 110}
+    ]
+  },
   "Home": {
     "haul": {
       "fleet": ["sedan", "compact", "wagon", "pickup", "van", "truck", "bus", "motorcycle", "scooter", "bicycle", "cart"],

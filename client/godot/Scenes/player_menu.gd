@@ -32,7 +32,7 @@ func open() -> void:
 		app.player_hud.toggle_tab()
 
 
-const ON_TOP := ["phone", "switch", "free_will", "search_memory", "mind", "admin_names", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
+const ON_TOP := ["phone", "press", "switch", "free_will", "search_memory", "mind", "admin_names", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
 
 
 func actions() -> Array:
@@ -79,6 +79,8 @@ func entries() -> Array:
 		{"id": "map", "text": "Mapa", "key": PlayPrefs.code("map"), "run": func(): app.map_window.toggle()},
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
 		LINE]
+	if app.get("press_button") != null and app.press_button.press.exists:
+		out.push_front(_item("press", "Jornal", "press", func(): app.press_button.press.toggle()))
 	if app.phone_button != null and app.phone_button.phone.exists:
 		out.push_front(_item("phone", "Celular", "phone", func(): app.phone_button.phone.toggle()))
 	if frame.is_inside():

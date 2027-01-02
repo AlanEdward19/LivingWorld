@@ -55,6 +55,7 @@ internal static class HeardFactText
             or WorldEventKind.PresumedDead => "uma morte",
         WorldEventKind.SonicBoom => "um estrondo que fez tremer as janelas",
         WorldEventKind.SnareSet => "alguém que armou o chão para derrubar outra pessoa",
+        WorldEventKind.NewsPublished => "uma notícia do jornal",
         WorldEventKind.RunnerSeen => "alguém que corre como ninguém corre",
         _ => null,
     };
