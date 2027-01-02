@@ -4,6 +4,10 @@ extends "res://tests/test_base.gd"
 const Book := preload("res://Scenes/film/film_book.gd")
 const FilmSet := preload("res://Scenes/film/film_set.gd")
 const FilmStage := preload("res://Scenes/film/film_stage.gd")
+const Wire := preload("res://Scenes/film/film_wire.gd")
+const Fx := preload("res://tests/fixtures.gd")
+const App := preload("res://Scenes/app.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
 const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json", "packs/noite-do-raio/pack.json", "packs/noite-de-goteira/pack.json"]
 
 
@@ -187,3 +191,53 @@ func test_the_line_breaks_in_two_near_a_full_stop_and_gives_time_to_read() -> vo
 				check(two.split("\n").size() <= 2 and FilmStage._widest(two, font, FilmStage.TEXT_SIZE) <= FilmStage.LINE_MAX, "duas linhas: %s" % said)
 				var read: float = shot.seconds - FilmStage.wait_of(said, shot.seconds) - FilmStage.SOFT_S
 				check(read >= said.length() / FilmStage.LETTERS_S, "%s: %.1f s para ler" % [said, read])
+
+
+func _world() -> Dictionary:
+	var env := Fx.snapshot(0, {"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")
+	env.scope.kind = 0
+	return env
+
+
+## O dono viu a abertura travada com o mundo andando por baixo: no filme o mundo espera e o 3D da cidade fica parado e sem desenho; depois, tudo como antes.
+func test_the_world_waits_behind_the_film_and_comes_back() -> void:
+	var films := {"films": [{"id": "a", "shots": [{}]}]}
+	for end in ["acaba", "pula", "trava", "some", "cai"]:
+		var transport := FakeTransport.new()
+		transport.on("GET /extraordinary/presentation", {"status": 200, "body": films})
+		transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
+		transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 0, "tickDeltaMs": 3600000, "year": 0}})
+		var app := App.new()
+		tree.root.add_child(app)
+		await app.start(transport, false)
+		var view: Viewport = app.get_viewport()
+		Wire.open(app, true)
+		for frame in 30:
+			if app.has_node("Film"):
+				break
+			await tree.process_frame
+		var stage = app.get_node("Film")
+		check(app.popup_hold.reasons.has("film"), "%s: o relógio espera" % end)
+		check(view.disable_3d, "%s: a cidade não é desenhada" % end)
+		check(not app.world_view.can_process() and stage.can_process(), "%s: nem atualizada, e o filme anda" % end)
+		if end == "acaba":
+			stage.time = 99.0
+			stage._process(0.016)
+		elif end == "pula":
+			stage.finish()
+		elif end == "trava": # erro num plano: o tempo do filme não anda mais
+			stage.set_process(false)
+			for _i in 20:
+				app.get_node("FilmQuiet")._process(1.0)
+		elif end == "some": # o filme caiu sem avisar que acabou
+			stage.free()
+			for _i in 20:
+				app.get_node("FilmQuiet")._process(1.0)
+		else: # o jogo sai (ou erra) no meio do filme
+			app.remove_child(app.get_node("FilmQuiet"))
+		await tree.process_frame
+		check(not app.popup_hold.reasons.has("film"), "%s: o relógio volta a andar" % end)
+		check(not view.disable_3d and app.world_view.can_process(), "%s: a cidade volta" % end)
+		app.queue_free()
+		await tree.process_frame
