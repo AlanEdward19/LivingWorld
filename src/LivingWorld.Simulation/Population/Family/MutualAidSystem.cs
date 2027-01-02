@@ -139,7 +139,7 @@ public sealed class MutualAidSystem : ISimulationSystem
 
     /// <summary>#1426: as cidades de mercado ao alcance de quem faz as compras da casa (<c>AidMarketReachHours</c>; sem a regra, qualquer distância), fora a dela: a que completa a esmola é a mais próxima cuja
     /// <paramref name="quota"/> de hoje cobre <paramref name="need"/>; se nenhuma cobre, a de maior cota. Um povoado recém-fundado, sem tesouro, continua assim na órbita da vila de onde saiu.</summary>
-    private static LivingWorld.Domain.Cities.City? NeighbourGiver(WorldState world, Household household, long need, Func<LivingWorld.Domain.Cities.City, long> quota)
+    internal static LivingWorld.Domain.Cities.City? NeighbourGiver(WorldState world, Household household, long need, Func<LivingWorld.Domain.Cities.City, long> quota)
     {
         var near = new SortedDictionary<Guid, (long Distance, long Market, CellCoord At, LivingWorld.Domain.Cities.City City)>();
         foreach (var market in world.Workplaces)

@@ -19,7 +19,7 @@ public static class CareerSeeding
         if (!owned.IsSuccess) return owned;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);
         if (node is not JsonArray list) return Result<Unit>.Fail("CareerStart: precisa ser uma lista");
-        if (CareerWork.CatalogOf(world) is null) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
+        if (CareerWork.CatalogOf(world) is not { } catalog) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
         for (int i = 0; i < list.Count; i++)
         {
             var at = $"CareerStart[{i}]";
@@ -34,6 +34,10 @@ public static class CareerSeeding
             var hired = CareerWork.Hire(world, npc, career, level, employer, world.CurrentDate.TotalMilliseconds);
             if (!hired.IsSuccess) return Result<Unit>.Fail($"{at}: {hired.Error}");
         }
+
+        if (catalog.Rules.OpeningStaffIsPost && world.Careers is { } ledger) // #1426: o quadro de cada local é a equipe com que ele abre
+            ledger.Posts = [.. ledger.Jobs.Where(j => catalog.Find(j.Career) is { OnSite: true }).GroupBy(j => (j.Employer, j.Career)).OrderBy(g => g.Key.Employer).ThenBy(g => g.Key.Career, StringComparer.Ordinal)
+                .Select(g => new StaffPost { Employer = g.Key.Employer, Career = g.Key.Career, People = g.Count() })];
 
         return Result<Unit>.Ok(Unit.Value);
     }

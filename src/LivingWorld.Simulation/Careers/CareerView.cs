@@ -41,7 +41,7 @@ public sealed record JobView(
     bool CanGo, string? SkillName, double Skill,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnText = null);
 
-public sealed record BillView(string Id, string Name, long Open, long Fee, long DueMs, bool Cut, bool Late, double Usage, string DueText);
+public sealed record BillView(string Id, string Name, long Open, long Fee, long DueMs, bool Cut, bool Late, double Usage, string DueText, long SavingsTax = 0);
 
 public sealed record NoticeView(long Id, long Ms, string Kind, string Text, long Amount, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verb);
 
@@ -72,7 +72,7 @@ public static class CareerViews
         if (npc.Household is { } home)
             foreach (var state in ledger.Bills)
                 if (state.Household == home.Value && state.Open > 0 && catalog.FindBill(state.Bill) is { } bill)
-                    bills.Add(new BillView(bill.Id, bill.Name, state.Open, state.Fee, state.DueMs, state.Cut, nowMs >= state.DueMs, Math.Round(state.Usage, 2), CareerWork.Clock(world, state.DueMs)));
+                    bills.Add(new BillView(bill.Id, bill.Name, state.Open, state.Fee, state.DueMs, state.Cut, nowMs >= state.DueMs, Math.Round(state.Usage, 2), CareerWork.Clock(world, state.DueMs), state.SavingsTax));
 
         List<NoticeView>? houseNotices = null; // #298: os avisos da casa que caíram para outro morador (a ida ao mercado do Rafael, a geladeira que quebrou): o painel da casa os mostra a quem joga
         if (npc.Household is { } houseId)

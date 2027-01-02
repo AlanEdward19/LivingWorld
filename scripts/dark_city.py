@@ -570,7 +570,7 @@ def put_in_the_world(d):
     d["Crime"]["Court"]["GuardPlaces"] = [201, 221]
     d["Owners"] = [{"Member": who, "Workplace": first_job + places.index(kind), "Purse": coins} for who, kind, coins in people.OWNERS]
     for kind, price, ages in people.PUBLIC:
-        jobs["publicServices"].append({"employerType": kind, "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
+        jobs["publicServices"].append({"employerType": kind, "perPerson": price, "everyDays": 7, "keepDays": 360, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     for k in MARKETS:
         d["MarketLocationTypeIds"].append(k)
         d["Recipes"][str(k)] = d["Recipes"]["5"]
