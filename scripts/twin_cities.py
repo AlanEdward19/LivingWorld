@@ -16,9 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent / "scenarios"
 BASE = ROOT / "periods" / "campina-do-poente.json"
 SEED = 1505
-W, H = 1660, 262
-DY = 196  # onde o pedaço começa no mapa do mundo; acima disto, 180 linhas são das cidades que já estavam lá
-OLD = 180
+W, H = 1660, 268
+DY = 220  # onde o pedaço começa no mapa do mundo; acima disto, 204 linhas são das cidades que já estavam lá
+OLD = 204
 ONE = lambda o: json.dumps(o, ensure_ascii=False)
 
 # id: (nome, largura, fundo, andares, de que tipo do mundo-modelo vêm os cômodos e a mobília)
@@ -63,23 +63,29 @@ def span(x, y, w, d):
 BANK = 14  # meia largura do rio, em células
 
 
-def line(widths, start, gap=4):
-    """Onde começa cada rua de uma malha de quadras destas larguras."""
+def line(widths, start, broad=()):
+    """Onde começa cada rua de uma malha de quadras destas larguras; as de `broad` são avenidas (#214), com uma célula de calçada a mais de cada lado."""
     out = [start]
-    for w in widths:
-        out.append(out[-1] + gap + w)
+    for i, w in enumerate(widths):
+        out.append(out[-1] + (9 if i in broad else 4) + w + (i + 1 in broad))
     return out
+
+
+def road(i, broad):
+    """A largura da rua i, e o tipo dela quando é avenida."""
+    return (8, {"Kind": "Avenue"}) if i in broad else (4, {})
 
 
 A_COLS, A_X = [16, 16, 16, 24, 16, 16, 16, 26, 16, 16, 26, 16, 16, 16], 440
 B_COLS = [16, 16, 24, 16, 16, 30, 16, 16]
 ROWS, Y0 = [16, 16, 16, 22, 16, 22, 16, 16, 16, 22, 16], 6
-ax, ys = line(A_COLS, A_X), line(ROWS, Y0)
+MAIN = 5  # a rua que vira avenida, ponte central e rodovia
+BROAD = {"a": (8,), "b": (), "row": (MAIN,)}  # quais ruas de cada cidade são avenida
+ax, ys = line(A_COLS, A_X, BROAD["a"]), line(ROWS, Y0, BROAD["row"])
 A_END = ax[-1] + 4
 RIVER = A_END + BANK + 24
-bx = line(B_COLS, RIVER + BANK + 22)
+bx = line(B_COLS, RIVER + BANK + 22, BROAD["b"])
 B_END, BOTTOM = bx[-1] + 4, ys[-1] + 4
-MAIN = 5  # a rua que vira avenida, ponte central e rodovia
 BRIDGES = (1, 3, MAIN, 7, 10)
 
 
@@ -92,18 +98,19 @@ def quay(side):
     return [[round(river(y) + side * (BANK + 5), 2), y] for y in range(Y0, BOTTOM + 1, 4)]
 
 
-streets_a = [{"X": x, "Y": Y0, "Width": 4, "Depth": BOTTOM - Y0} for x in ax] + [{"Path": quay(-1), "Width": 4}]
-streets_b = [{"X": x, "Y": Y0, "Width": 4, "Depth": BOTTOM - Y0} for x in bx] + [{"Path": quay(1), "Width": 4}]
+streets_a = [{"X": x, "Y": Y0, "Width": wide, "Depth": BOTTOM - Y0, **kind} for i, x in enumerate(ax) for wide, kind in [road(i, BROAD["a"])]] + [{"Path": quay(-1), "Width": 4}]
+streets_b = [{"X": x, "Y": Y0, "Width": wide, "Depth": BOTTOM - Y0, **kind} for i, x in enumerate(bx) for wide, kind in [road(i, BROAD["b"])]] + [{"Path": quay(1), "Width": 4}]
 for i, y in enumerate(ys):
+    deep, kind = road(i, BROAD["row"])
     if i in BRIDGES:
-        streets_a.append({"X": ax[0], "Y": y, "Width": B_END - ax[0], "Depth": 4})
+        streets_a.append({"X": ax[0], "Y": y, "Width": B_END - ax[0], "Depth": deep, **kind})
     else:
         streets_a.append({"X": ax[0], "Y": y, "Width": int(river(y)) - BANK - 4 - ax[0], "Depth": 4})
         left = int(river(y)) + BANK + 5
         streets_b.append({"X": left, "Y": y, "Width": B_END - left, "Depth": 4})
 PLAZA = ("a", 7, 5)  # a praça do Relógio de Sol, no meio do centro cívico
 DIAGONAL = [[ax[7] + 2, ys[6] + 2], [ax[1] + 2, ys[10] + 2]]  # a avenida do Raio desce do centro para o sul
-ROAD_Y = ys[MAIN] + 2
+ROAD_Y = ys[MAIN] + 4
 
 
 def ease(x0, y0, x1, y1):
@@ -113,7 +120,7 @@ def ease(x0, y0, x1, y1):
 
 WEST = [[2, 158], [70, 158]] + ease(70, 158, 240, 124) + ease(240, 124, 410, ROAD_Y) + [[ax[0] + 1, ROAD_Y]]
 EAST = [[B_END - 1, ROAD_Y], [B_END + 30, ROAD_Y]] + ease(B_END + 30, ROAD_Y, B_END + 190, 150) + ease(B_END + 190, 150, 1430, 112) + [[1540, 112]] + \
-       [[round(1540 + 92 * math.sin(a), 2), round(20 + 92 * math.cos(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1632, 172 - DY]]
+       [[round(1540 + 92 * math.sin(a), 2), round(20 + 92 * math.cos(a), 2)] for a in (math.pi * k / 24 for k in range(1, 13))] + [[1632, OLD - 8 - DY]]
 # a estrada que desce de Miudópolis e encontra a rodovia do oeste
 DOWN = [[120, 153 - DY]] + [[round(77 + 43 * math.cos(math.pi * k / 20) , 2), round(-43 + 43 * math.sin(math.pi * k / 20), 2)] for k in range(1, 11)] + \
        [[round(77 - 43 * math.sin(math.pi * k / 20), 2), round(43 - 43 * math.cos(math.pi * k / 20), 2)] for k in range(1, 11)] + [[34, 158]]
@@ -157,7 +164,7 @@ OVAL = [[TRACK[0] - TS + k * TS / 2, TRACK[1] - TR] for k in range(5)] + \
 TRACK_ROAD = {"X": TRACK[0] + 66, "Y": int(way_y(TRACK[0] + 68, WEST)), "Width": 4, "Depth": 242 - int(way_y(TRACK[0] + 68, WEST))}
 TRACK_FRONT = {"X": TRACK[0] + 66, "Y": ys[10], "Width": ax[0] - TRACK[0] - 66, "Depth": 4}
 # o presídio, longe da margem operária
-PRISON = (B_END + 196, 40)
+PRISON = (B_END + 190, 40)
 PRISON_ROAD = {"X": PRISON[0] + 12, "Y": PRISON[1] + 30, "Width": 4, "Depth": int(way_y(PRISON[0] + 14, EAST)) - PRISON[1] - 30}
 PRISON_YARD = {"X": PRISON[0] - 10, "Y": PRISON[1] + 26, "Width": 48, "Depth": 4}
 streets_a += [{"Path": DIAGONAL, "Width": 6}, {"Path": WEST, "Width": 10}, {"Path": RUNWAY, "Width": 10}, {"Path": TAXI, "Width": 6}] + [{"Path": k, "Width": 6} for k in LINKS]
@@ -165,16 +172,16 @@ streets_a += [{"Path": DOWN, "Width": 6}, AIR_ROAD, AIR_FRONT, {"Path": OVAL, "W
 streets_b += [{"Path": EAST, "Width": 10}, PRISON_ROAD, PRISON_YARD]
 # o trem-bala: sai do aeroporto, cruza as duas cidades por cima da rua da estação, salta o rio e sobe até a avenida do norte de Megalópolis
 streets_a.append({"X": 248, "Y": AIR[1] + 56, "Width": 4, "Depth": int(way_y(250, WEST)) - AIR[1] - 56})
-LINE_Y, TURN, INTO = ys[7] + 2, 1600, 30
+LINE_Y, TURN, INTO, NORTH = ys[7] + 2, 1600, 30, 92 - DY  # NORTH: o meio da avenida do norte
 
 
 def round_(cx, cy, r, a, b):
     return [[round(cx + r * math.cos(math.radians(a + (b - a) * k / 12)), 2), round(cy + r * math.sin(math.radians(a + (b - a) * k / 12)), 2)] for k in range(1, 13)]
 
 
-RAIL = [[215, 96], [245, 96]] + ease(245, 96, 365, LINE_Y) + [[1020, LINE_Y]] + ease(1020, LINE_Y, 1130, 178) + [[TURN - 70, 178]] + round_(TURN - 70, 108, 70, 90, 0) + [[TURN, INTO - 116]] + \
-    round_(TURN + INTO, INTO - 116, INTO, 180, 270) + [[1866, -116]]
-STOPS = [("Aeroporto", 250, 94, 6.4), ("Centrolândia", 676, LINE_Y + 2, 6.4), ("Pedra-Chave", 896, LINE_Y + 2, 6.4), ("Megalópolis", 1850, -113, 4.6)]
+RAIL = [[215, 96], [245, 96]] + ease(245, 96, 365, LINE_Y) + [[1020, LINE_Y]] + ease(1020, LINE_Y, 1130, 178) + [[TURN - 70, 178]] + round_(TURN - 70, 108, 70, 90, 0) + [[TURN, INTO + NORTH]] + \
+    round_(TURN + INTO, INTO + NORTH, INTO, 180, 270) + [[1882, NORTH]]
+STOPS = [("Aeroporto", 250, 94, 6.4), ("Centrolândia", 676, LINE_Y + 2, 6.4), ("Pedra-Chave", 896, LINE_Y + 2, 6.4), ("Megalópolis", 1866, NORTH + 5, 7.6)]
 under = {c for _, x, y, _ in STOPS[1:3] for c in span(x - 29, y - 7, 58, 10)}
 taken |= under  # a plataforma passa por cima: ali não há fachada
 
@@ -183,16 +190,23 @@ def cells_of(q):
     return path_cells(q["Path"], q["Width"]) if "Path" in q else set(span(q["X"], q["Y"], q["Width"], q["Depth"]))
 
 
+def edge(q):
+    """A rua com a calçada dela: uma célula, e duas na avenida."""
+    side = range(-2, 3) if "Kind" in q else range(-1, 2)
+    return {(x + a, y + b) for x, y in cells_of(q) for a in side for b in side}
+
+
 def pave(q):
-    paved.update(c := cells_of(q))
-    for x, y in c:
-        walk.update((x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1))
+    paved.update(cells_of(q))
+    walk.update(edge(q))
 
 
 # o passeio de pedra entre a via beira-rio e a água
 PIER = BANK + 1.6
-streets_a.append({"Path": [[round(river(y) - PIER, 2), y] for y in range(Y0, BOTTOM + 1, 4)], "Width": 3, "Surface": "Stone"})
-streets_b.append({"Path": [[round(river(y) + PIER, 2), y] for y in range(Y0, BOTTOM + 1, 4)], "Width": 3, "Surface": "Stone"})
+tops = [Y0] + [ys[i] + road(i, BROAD["row"])[0] + 2 for i in BRIDGES]
+for top, end in zip(tops, [ys[i] - 2 for i in BRIDGES] + [BOTTOM]):  # para no meio-fio das pontes: por cima da rua, a pista viraria calçadão
+    for streets, side in ((streets_a, -1), (streets_b, 1)):
+        streets.append({"Path": [[round(river(y) + side * PIER, 2), y] for y in [*range(top, end, 4), end]], "Width": 3, "Surface": "Stone"})
 for q in streets_a + streets_b:
     pave(q)
 water = {(x, y) for y in range(H) for x in range(RIVER - 40, RIVER + 40) if abs(x + .5 - river(y)) < BANK}
@@ -204,7 +218,7 @@ def creek(x):  # o riacho das lavouras, que a rodovia do oeste cruza de ponte
 
 water |= {(x, y) for x in range(0, 232) for y in range(150, 240) if abs(y - creek(x)) < 2.6}
 def wide(y):  # o rio largo que já passa a oeste de Megalópolis segue para o sul
-    return 1240 + 26 * math.sin((y + DY) * .028 + 1)
+    return 1240 + 26 * math.sin((y + 196) * .028 + 1)
 
 
 water |= {(x, y) for y in range(OLD - DY, H) for x in range(1200, 1280) if abs(x - wide(y)) < 8}
@@ -244,7 +258,7 @@ class Quarter:
     def __init__(self, side, c, r):
         xs, cols = (ax, A_COLS) if side == "a" else (bx, B_COLS)
         self.c, self.r, self.city = c, r, 0 if side == "a" else 1
-        self.x, self.y, self.w, self.d = xs[c] + 5, ys[r] + 5, cols[c] - 2, ROWS[r] - 2
+        self.x, self.y, self.w, self.d = xs[c] + 5 + 5 * (c in BROAD[side]), ys[r] + 5 + 5 * (r in BROAD["row"]), cols[c] - 2, ROWS[r] - 2
 
     def middle(self, kind, turn=0):
         """O prédio sozinho na quadra, no meio, encostado na rua para onde olha."""
@@ -353,8 +367,8 @@ for side, kinds in RIVERSIDE.items():
             continue
         _, w, d, _, _ = KINDS[kind]
         y = ys[row] + 5 + (ROWS[row] - 2 - w) // 2
-        edge = [river(k) for k in range(y, y + w)]
-        x = int(min(edge)) - BANK - 9 - d if side == "a" else int(max(edge)) + BANK + 9
+        shore = [river(k) for k in range(y, y + w)]
+        x = int(min(shore)) - BANK - 9 - d if side == "a" else int(max(shore)) + BANK + 9
         put(kind, x, y, 270 if side == "a" else 90, 0 if side == "a" else 1)
 # a última fila de casas, depois da rua de baixo: a cidade não acaba de repente
 for cols, city in ((ax, 0), (bx, 1)):
@@ -459,8 +473,7 @@ def rows():
 # ---------- os terrenos sem prédio: praça, jardim, estacionamento, quadra, parquinho, horta, pátio e obra
 PX, PY = Q[PLAZA].x + 12, ys[PLAZA[2] + 1] - 6
 plots = [{"kind": "sundial", "x": PX - 5, "y": PY - 13, "width": 11, "depth": 11}]
-driven = {c for q in streets_a + streets_b if q.get("Surface") != "Stone" for c in cells_of(q)}
-kerb = {(x + a, y + b) for x, y in driven for a in (-1, 0, 1) for b in (-1, 0, 1)}
+kerb = {c for q in streets_a + streets_b if q.get("Surface") != "Stone" for c in edge(q)}
 built = (taken - under) | set(span(PX - 7, PY - 14, 15, 20))
 
 
@@ -859,7 +872,7 @@ def put_in_the_world(d):
         d["Recipes"][str(NUMBER[k])] = d["Recipes"]["5"]
         for a in (1, 2):
             d["CapacityByResourceLocation"][f"{a},{NUMBER[k]}"] = 12000
-    d["Emergencies"]["Flights"].append({"Id": "ponte-do-sul", "Name": "O avião de Centrolândia", "From": [int(RUNWAY[1][0]), int(RUNWAY[1][1]) + DY], "To": [1960, 60], "HeightM": 180, "Mps": 70, "Hours": [8, 14, 19], "Aboard": 42,
+    d["Emergencies"]["Flights"].append({"Id": "ponte-do-sul", "Name": "O avião de Centrolândia", "From": [int(RUNWAY[1][0]), int(RUNWAY[1][1]) + DY], "To": [1976, 70], "HeightM": 180, "Mps": 70, "Hours": [8, 14, 19], "Aboard": 42,
                                         "ServicePrice": 40, "ServiceDays": 45, "Workshop": 120, "MassKg": 18000})
     d["Railways"] = {"TripsPerYear": 14, "StayHours": 3, "Spend": 8, "WorthCells": 260, "Lines": [
         {"Id": "trem-bala", "Name": "Trem-bala", "Mps": 90, "Accel": 2.2, "HeightM": 8, "DwellSeconds": 18, "Trains": 2, "Price": 3, "ReachCells": 9, "Colors": ["f3f5f6", "c8321e"],

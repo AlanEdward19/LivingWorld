@@ -69,6 +69,38 @@ func test_the_cover_the_inside_pages_and_the_old_editions() -> void:
 	view.queue_free()
 
 
+func test_every_paper_has_its_own_face_and_all_of_it_can_be_read() -> void:
+	var periods := ProjectSettings.globalize_path("res://").path_join("../../scenarios/periods/")
+	var pack: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(periods.path_join("campina-do-poente.json")))
+	var world := _world()
+	var page: Dictionary = world.outlets[0]
+	world.outlets = pack.Press.Outlets.map(func(o: Dictionary) -> Dictionary:
+		var look := {"serif": o.Look.get("Serif", false), "heavy": o.Look.get("Heavy", false), "rule": o.Look.get("Rule", "thin"), "motto": o.Look.Motto, "mottoEn": o.Look.MottoEn}
+		for side in ["Paper", "Screen"]:
+			look[side.to_lower()] = {"back": o.Look[side].Back, "ink": o.Look[side].Ink, "name": o.Look[side].Name}
+		return page.merged({"id": o.Id, "name": o.Name, "channels": o.Channels, "look": look}, true))
+	var view = _made(world)[0]
+	await view.open()
+	var faces := {}
+	for of in world.outlets:
+		for way in of.channels:
+			view.channel = way
+			view._turn(of.id, -1)
+			var back: Color = view._back.bg_color
+			for label: Label in [view._head, view._motto, view.find_child("title_5", true, false)]:
+				check(PressView.contrast(label.get_theme_color("font_color"), back) >= 4.5, "%s no %s: %s" % [of.name, way, label.text])
+			check(PressView.contrast(view._warning(), back) >= 4.5, "%s no %s: o aviso da chantagem" % [of.name, way])
+			check(_text_of(view).contains(of.look.motto), "o lema")
+			faces["%s%s%s" % [back, view._head.get_theme_color("font_color"), view._rule.get_child_count()]] = of.id
+	check(faces.values().has("gazeta-goteira") and faces.values().has("diario"), str(faces))
+	eq(view._rule.get_child_count(), 1)
+	view.channel = "paper"
+	view._turn("gazeta-goteira", -1)
+	eq(view._rule.get_child_count(), 2)
+	check(view._head.has_theme_font_override("font"), "a letra dela")
+	view.queue_free()
+
+
 func test_a_paper_is_bought_before_it_is_read() -> void:
 	var made := _made(_world(false, ["paper"]))
 	var view = made[0]

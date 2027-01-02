@@ -296,11 +296,15 @@ public sealed class LeavesHome1426Tests
     public void Who_is_building_alone_without_a_roof_takes_the_house_that_falls_empty()
     {
         var (world, clock, home, _) = Housed();
-        foreach (var n in home.Members.Select(m => world.FindNpc(m)!)) Assert.True(n.TryDebitWallet(n.Wallet).IsSuccess); // sem com que alugar: quem aluga segue com a obra
         home.Evict(world.CurrentDate.TotalHours, onItsOwn: true);
         var work = Site(world, home);
-        for (int day = 0; day < 15 && home.Dwelling is null; day++) clock.Run(world, 24);
+        for (int hour = 0; hour < 15 * 24 && home.Dwelling is null; hour++)
+        {
+            foreach (var n in home.Members.Select(m => world.FindNpc(m)!)) Assert.True(n.TryDebitWallet(n.Wallet).IsSuccess); // sem com que alugar, nem com o salário destes dias: quem aluga segue com a obra
+            clock.Run(world, 1);
+        }
         Assert.NotNull(home.Dwelling);
+        Assert.Null(world.Careers?.TenancyOf(home.Id.Value)); // entrou na casa vaga, não alugou
         Assert.DoesNotContain(work, world.Ground!.Builds);
     }
 
