@@ -376,7 +376,7 @@ func _load_calendar(mine: int) -> void:
 
 ## Identidade do mundo (`GET /world/info`) e catálogo do período: nomes de ofício, habilidade, recurso e tipo de prédio.
 func _load_world_info(mine: int) -> void:
-	var identity: Dictionary = await api.world_identity(_on_world_named.bind(mine))
+	var identity: Dictionary = await api.world_identity(_on_world_named.bind(mine), player_hud.player_id)
 	if mine != _starts:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
@@ -449,6 +449,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
 	player_hud.world_id = String(identity.get("world_id", ""))
+	player_hud.note_own(identity.get("own", {})) # #1442
 	_world_named = true
 
 
@@ -1434,7 +1435,7 @@ func _resume_early() -> void:
 	if mine != _starts:
 		job.done = true
 		return
-	var id: int = int(arrival.npcId) if not arrival.is_empty() else settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	var id: int = int(arrival.npcId) if not arrival.is_empty() else _body_to_resume()
 	if not arrival.is_empty() and settings != null and settings.has_method("mark_guide_seen"):
 		settings.mark_guide_seen("guide:" + player_hud.world_key) # #695: quem atravessou já sabe quem é: o guia da primeira posse não abre
 	if id >= 0:
@@ -1446,6 +1447,12 @@ func _resume_early() -> void:
 			# juntos: o nome (a ficha da pessoa), a sessão do jogador e o relógio (o motor só aceita o corpo com o tempo andando)
 			await all_of([_name_of.bind(id), player_hud._ensure_session, _clock_for_play])
 			job.entered = await player_hud.incarnate(id, registry.person_name(id))
+			var own: int = int(player_hud.own_character.get("id", -1))
+			if not job.entered and arrival.is_empty() and own >= 0 and own != id: # #1442: a pessoa possuída já não pode ser: o personagem próprio, sim
+				id = own
+				job.id = own
+				await _name_of(own)
+				job.entered = await player_hud.incarnate(own, registry.person_name(own))
 			if job.entered:
 				mark_entry("incarnate")
 				if session.first_snapshot:
@@ -1459,6 +1466,19 @@ func _resume_early() -> void:
 			else:
 				_seeking_body = false
 	job.done = true
+
+
+## #1442: quem o Continuar devolve: a pessoa que o jogador possuía de propósito ao fechar; senão o personagem dele neste mundo, como o
+## servidor diz; e a lembrança deste computador só quando ele não tem personagem aqui.
+func _body_to_resume() -> int:
+	var kept: Dictionary = settings.world_body(player_hud.world_id) if settings != null and settings.has_method("world_body") else {}
+	if bool(kept.get("chosen", false)):
+		return int(kept.npc)
+	if not player_hud.own_character.is_empty():
+		return int(player_hud.own_character.id)
+	if not kept.is_empty():
+		return int(kept.npc)
+	return settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
 
 
 func _name_of(id: int) -> void:
@@ -1477,6 +1497,8 @@ func _clock_for_play() -> void:
 ## #256: início rápido: entra no corpo da primeira pessoa da família autorada (a de menor id: o motor numera pela ordem em que as
 ## pessoas da casa são criadas), no modo de posse do jogador (plena com o token de admin, comum sem ele). O G troca para a outra.
 func enter_first_of_family() -> bool:
+	if quick_npc < 0 and not player_hud.own_character.is_empty():
+		quick_npc = int(player_hud.own_character.id) # #1442: quem já tem personagem neste mundo entra nele, não em alguém da casa
 	var page: Dictionary = await api.npc_page("", 0, 50, "")
 	var first := -1
 	var first_name := ""
@@ -1727,6 +1749,14 @@ func _take_body(id: int) -> void:
 		body.driven = true
 		body.set_self(true) # AD-197p: sem nome, ação nem anel sobre o próprio corpo
 		rig.follow(body) # já com o corpo na mão: o enquadramento nasce nele
+		_one_figure(id, body)
+
+
+## #1442: na travessia a casa pode abrir antes de o corpo ser desenhado, e então o desenha como morador; quando a figura da rua chega, a casa a
+## adota e desmancha a dela. Sem isto ficavam duas: a segunda seguia o jogador pela casa.
+func _one_figure(id: int, body: Node3D) -> void:
+	if stage != null and stage.active and stage.interior_view.occupant_nodes.has(id) and player_hud.is_active and player_hud.npc_id == id:
+		stage.interior_view.adopt_switched(id, body, player_hud.floor_level)
 
 
 func _load_powers(id: int) -> void:
@@ -1968,6 +1998,8 @@ func _on_player_fine(at: Vector2) -> void:
 		if not node.driven:
 			node.set_self(true) # AD-197q: a pessoa nova chega ao desenho depois de entrar (corpo materializado agora)
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
+			if node == world_view.npc_nodes.get(player_hud.npc_id):
+				_one_figure(player_hud.npc_id, node)
 		node.driven = true
 		if node.seated:
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
@@ -2500,6 +2532,8 @@ func _keep_the_body() -> void:
 				return
 			body_scope.release()
 		if rig.following != own:
+			if own == world_view.npc_nodes.get(player_hud.npc_id):
+				_one_figure(player_hud.npc_id, own)
 			own.driven = true
 			own.set_self(true)
 			own.set_first_person(rig.mode == rig.FIRST)

@@ -97,7 +97,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.StartsWith(name, person.Name);
         Assert.Equal(31, person.AgeYears(world.CurrentDate));
         // #1442: no mundo já salvo é por aqui que se sabe quem é o personagem do jogador
-        Assert.Equal([person.Id.Value], world.Npcs.Where(n => CareerLives.IsLifeOf(world, scenario.ToJsonString(), "a", n.Id.Value)).Select(n => n.Id.Value));
+        Assert.Equal([person.Id.Value], CareerLives.LivesIn(world, scenario.ToJsonString(), "a"));
     }
 
     [Theory]

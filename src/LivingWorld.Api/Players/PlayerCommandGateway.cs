@@ -243,8 +243,25 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>#690: por que um personagem que atravessou para outro universo não volta mais (nulo = volta); quem sabe é o multiverso.</summary>
     public Func<NpcId, string?>? LostAbroad { get; set; }
 
-    /// <summary>#1442: a pessoa é a vida com que este mundo do Modo carreira começou? Quem sabe é o período; nulo = nunca.</summary>
-    public Func<WorldState, long, bool>? ChosenLife { get; set; }
+    /// <summary>#1442: quem pode ser a vida com que este mundo do Modo carreira começou (mais de um só com nomes repetidos). Quem sabe é o período; nulo = ninguém.</summary>
+    public Func<WorldState, IReadOnlyList<long>>? ChosenLife { get; set; }
+
+    /// <summary>#1442: o personagem próprio de quem joga neste mundo, se ele pode voltar a ser dele (também o que espera fora do mundo); nulo se não há.</summary>
+    public object? OwnOf(string playerId)
+    {
+        if (playerId.Length == 0) return null;
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            if (!world.Players.Enabled) return null;
+            bool Returns(Npc npc) => (npc.IsAlive || npc.IsAway) && (npc.ControllerId is null || npc.ControllerId == playerId)
+                && world.Multiverse?.IsAbsent(npc.Id) != true && LostAbroad?.Invoke(npc.Id) is null;
+            // No save de antes, a vida da campanha ainda não estava marcada: vale a mesma regra de quem entra nela
+            var own = world.Npcs.FirstOrDefault(n => n.PlayerCharacterOf == playerId && Returns(n))
+                ?? (ChosenLife?.Invoke(world) is [var life] && world.FindNpc(new NpcId(life)) is { PlayerCharacterOf: null } chosen && Returns(chosen) ? chosen : null);
+            return own is null ? null : new { npcId = own.Id.Value, name = own.Name, away = own.IsAway };
+        }
+    }
 
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
@@ -267,7 +284,7 @@ public sealed partial class PlayerCommandGateway(
             var reply = command.Kind switch
             {
                 PlayerCommandKind.Incarnate => Map(players.Incarnate(world, new NpcId(command.NpcId ?? -1), playerId, command.Mode,
-                        command.NpcId is { } whom && world.FindNpc(new NpcId(whom)) is { PlayerCharacterOf: null } && ChosenLife?.Invoke(world, whom) == true),
+                        command.NpcId is { } whom && world.FindNpc(new NpcId(whom)) is { PlayerCharacterOf: null } && ChosenLife?.Invoke(world).Contains(whom) == true),
                     _ => away is { } a && world.FindNpc(new NpcId(command.NpcId!.Value)) is { } npc
                         ? new { npcId = command.NpcId, playerId, returned = ReturnReport.Of(world, npc, world.CurrentDate.TotalMilliseconds - a.Since, a.Gone) }
                         : (object)new { npcId = command.NpcId, playerId }),

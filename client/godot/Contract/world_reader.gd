@@ -138,14 +138,15 @@ func cached_design(id: int) -> Variant:
 
 ## Identidade do mundo e catálogo do período em uma chamada: {period_id, catalog} (catálogo vazio se não há período).
 ## #563: `on_named` recebe a identidade (sem o catálogo) assim que ela chega: o Continuar já sabe de que mundo é o corpo lembrado.
-func world_identity(on_named: Callable = Callable()) -> Dictionary:
-	var out := {"period_id": "", "name": "", "world_id": "", "catalog": {}, "scale": {}}
-	var info: Dictionary = await world_info()
+func world_identity(on_named: Callable = Callable(), player_id: String = "") -> Dictionary:
+	var out := {"period_id": "", "name": "", "world_id": "", "catalog": {}, "scale": {}, "own": {}}
+	var info: Dictionary = await world_info(player_id)
 	if not info.ok:
 		return out
 	out.period_id = String(info.body.get("periodId", ""))
 	out.name = String(info.body.get("name", ""))
 	out.world_id = str(info.body.get("worldId", "")) # #1447
+	out.own = info.body.get("own") if info.body.get("own") is Dictionary else {} # #1442
 	out.veil = info.body.get("veil") == true # #1371
 	out.scale = info.body.get("scale", {}) if info.body.get("scale") is Dictionary else {} # ADR-0052
 	out.nature = info.body.get("nature") if info.body.get("nature") is Dictionary else {} # #1427: aparência de bicho e planta
