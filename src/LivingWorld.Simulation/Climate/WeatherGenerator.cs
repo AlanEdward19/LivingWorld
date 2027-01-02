@@ -132,7 +132,7 @@ public static class WeatherGenerator
     /// <summary>Avança a linha um dia. <paramref name="first"/> = o primeiro dia do mundo (chuva média e chão meio molhado).</summary>
     public static void Step(
         WeatherRules r, WeatherRegionRow row, Draws shared, Draws local, double dayOfYear, int daysPerMonth, int monthsPerYear,
-        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, double dustCoolingC = 0, PlanetDay? planet = null)
+        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, double dustCoolingC = 0, PlanetDay? planet = null, LivingWorld.Domain.Climate.WeatherPlace? place = null)
     {
         var c = DayClimate(r, dayOfYear, daysPerMonth, monthsPerYear);
         double w = Math.Clamp(r.SharedShare, 0, 1);
@@ -162,7 +162,7 @@ public static class WeatherGenerator
         double mean = clim + anomaly + advection + z * r.RegimeTempC - dustCoolingC; // #688: a poeira de um impacto tapa o sol
 
         // chuva: cadeia de Markov de dois estados; a frequência do mês, mudada pelo regime do ano
-        double normalFreq = c.Freq;
+        double normalFreq = place is null ? c.Freq : Math.Clamp(c.Freq * place.WetDays, 0.02, MaxWetChance); // #1504: o clima do pedaço do mapa
         double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare), 0.02, MaxWetChance);
         double yesterday = freq;
         if (planet is { } sky)
@@ -181,7 +181,7 @@ public static class WeatherGenerator
         }
         double u = shareDraw ? shared.RainU : local.RainU;
         bool wet = u < (row.Wet && !first ? p11 : p01);
-        double normalMm = c.NormalMm;
+        double normalMm = c.NormalMm * (place?.Rain ?? 1); // a normal é a do lugar: onde chove sempre, um mês comum não vira seca nem enchente
         double intensity = Math.Max(1.0, normalMm / normalFreq); // o regime muda quantos dias chovem, não quanto chove por dia
         double amount = 0;
         if (wet)

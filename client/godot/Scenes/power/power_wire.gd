@@ -93,6 +93,7 @@ static func _build(app, catalog) -> void:
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
 	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
 	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
+	director.carried = func(id: int, cells: Vector2, until_ms: float) -> void: _carry(app, id, cells, until_ms)
 	app.world_view.npcs.powers = director
 	var own: Array = [FlightFeel.attach(app, layer), SenseView.attach(app, layer), WeakView.attach(app, layer)] # #1369: o voo e a visão de quem joga
 	director.woke = func(on: bool) -> void:
@@ -104,6 +105,18 @@ static func _build(app, catalog) -> void:
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
 	Indoors.attach(app, layer, director)
+
+
+## #1504: a posição de quem joga vai com o arco, e a câmera com ela; até `until_ms` a pose do motor, ainda no ponto de partida, não o puxa de volta.
+static func _carry(app, id: int, cells: Vector2, until_ms: float) -> void:
+	var hud = app.player_hud
+	if hud == null or id != hud.npc_id or hud.body == null:
+		return
+	hud.led_until_ms = until_ms
+	if until_ms > 0.0:
+		hud.body.place(cells)
+		hud.fine = cells
+		hud.glided.emit(cells)
 
 
 static func detach(app) -> void:

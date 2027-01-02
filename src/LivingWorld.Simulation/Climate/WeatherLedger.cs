@@ -13,6 +13,12 @@ public sealed class WeatherRegionRow
 {
     public int Region { get; set; }
 
+    /// <summary>#1504: o tempo próprio do pedaço do mapa (<see cref="WeatherNow.PlaceOf"/>) e a lista de onde ele saiu: refaz-se igual, não se guarda.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal LivingWorld.Domain.Climate.WeatherPlace? Place { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal object? PlacesRead { get; set; }
+
     /// <summary>Regime do ano (desvio-padrão × 1000): positivo = ano chuvoso e frio.</summary>
     public int RegimeMilli { get; set; }
 

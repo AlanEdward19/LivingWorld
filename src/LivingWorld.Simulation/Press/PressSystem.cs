@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Press;
@@ -141,7 +142,7 @@ public sealed class PressSystem : ISimulationSystem
             }
             if (known.Stage != PressKnown.Heard || world.FindNpc(new NpcId(known.Reporter)) is not { IsAlive: true } reporter) continue;
             PressTalk.Interview(world, ctx, rules, outlet, lead, known, reporter, there: false);
-            if (lead.City != desk.City || trips >= Math.Max(1, staff.Count / 2)) continue;
+            if (lead.City != desk.City || !world.Map.TryGetCell(new CellCoord(lead.X, lead.Y), out _) || trips >= Math.Max(1, staff.Count / 2)) continue;
             trips++;
             PressTrips.Plan(world, ctx, outlet, lead, reporter, day, trips);
         }

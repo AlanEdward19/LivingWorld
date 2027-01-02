@@ -96,7 +96,7 @@ public sealed class WeatherSystem : ISimulationSystem
             ulong localState = world.Rng.StreamStateFor("weather", unchecked(day * 1_000_003L + row.Region));
             ulong localWindState = world.Rng.StreamStateFor("weather-wind", unchecked(day * 1_000_003L + row.Region));
             WeatherGenerator.Step(rules, row, shared, WeatherGenerator.Read(ref localState), doy, cal.DaysPerMonth, cal.MonthsPerYear, first,
-                sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling, planetDay);
+                sharedWind, WeatherGenerator.ReadWind(ref localWindState), dustCooling, planetDay, WeatherNow.PlaceOf(world, row));
             if (windRules is not null && WindDamage.AddedPm(windRules, windBefore, row.WindDecims) is > 0 and var pm)
             {
                 (hurt ??= []).Add(row.Region, pm);

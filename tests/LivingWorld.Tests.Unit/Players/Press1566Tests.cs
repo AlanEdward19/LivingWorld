@@ -268,6 +268,24 @@ public class Press1566Tests
         Assert.False(PressTrips.OnCall(a.Other));
     }
 
+    /// <summary>#1504: o avião caiu fora do mapa: ninguém vai a pé até lá, e o mundo segue.</summary>
+    [Theory]
+    [InlineData(5, -3)]
+    [InlineData(-1, 2)]
+    [InlineData(10_000, 2)]
+    public void Nobody_walks_to_a_place_outside_the_map(int x, int y)
+    {
+        var a = Arena();
+        Is(a.Other);
+        var lead = Lead(a, "power", a.Hero, PressLevel.Face, 8, power: true);
+        (lead.X, lead.Y) = (x, y);
+        a.Other.SetBodyTask(null);
+        a.Other.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, a.Ctx.CurrentMs);
+        PressTrips.Step(a.World, a.Ctx, a.World.PressRules! with { WalkCells = int.MaxValue }, Gazette, lead, a.Other, PressSystem.Trip, a.Ctx.CurrentMs);
+        Assert.False(PressTrips.OnCall(a.Other));
+        Assert.NotEmpty(LivingWorld.Simulation.Fire.FireExit.Path(a.World, a.Other, a.Other.CurrentLocation, new CellCoord(x, y))); // e a rota até lá não quebra
+    }
+
     // ---------------- quem lê ----------------
 
     [Fact]
@@ -400,7 +418,7 @@ public class Press1566Tests
     }
 
     [Fact]
-    public void The_secret_of_a_child_is_never_found_charged_sold_or_printed()
+    public void A_masked_hero_of_fifteen_carries_the_same_weight_found_charged_sold_and_printed()
     {
         var a = Arena();
         Mask(a);
@@ -412,20 +430,78 @@ public class Press1566Tests
             DoubleLife.Clue(a.World, a.Ctx, a.Hero, Apart(a, i), 100, null);
             PressSecrets.Clue(a.World, a.Ctx, rules, Gazette, a.Other, a.Hero, names: true, Apart(a, i).Id.Value);
         }
-        Assert.Empty(a.World.Press!.Deals);
-        Assert.False(DoubleLife.Knows(a.World, a.Hero, a.Other));
+        var found = Assert.Single(a.World.Press!.Deals);
         a.Hero.CreditWallet(new Money(1000));
-        foreach (string path in new[] { PressDeal.Publish, PressDeal.Blackmail, PressDeal.Sale })
-        {
-            var deal = new PressDeal { Id = 77, Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value };
-            PressSecrets.Choose(a.World, a.Ctx, rules, deal, a.Other, a.Hero, path);
-            Assert.Equal((PressDeal.Guard, 0L), (deal.Kind, (long)deal.Amount));
-        }
-        Lead(a, "identity", a.Hero, PressLevel.Name, 0);
-        Lead(a, "fire", null, PressLevel.None, 0, dead: 2);
+        Assert.Null(PressSecrets.Blocked(a.World, rules, found, a.Other, a.Hero, PressDeal.Blackmail));
+        PressSecrets.Choose(a.World, a.Ctx, rules, found, a.Other, a.Hero, PressDeal.Blackmail);
+        Assert.Equal(PressDeal.Blackmail, found.Kind);
+        Assert.True(found.Amount > 0);
+        Lead(a, "power", a.Hero, PressLevel.Suit, 2, power: true);
         Close(a, desk);
-        Assert.Equal(["fire"], desk.Editions[^1].Articles.Select(x => x.Topic));
-        Assert.False(a.World.Press.Exposed(a.Hero.Id.Value));
+        PressSecrets.Choose(a.World, a.Ctx, rules, found, a.Other, a.Hero, PressDeal.Publish);
+        Close(a, desk);
+        var article = desk.Editions[^1].Articles.Single(x => x.Topic == "identity");
+        Assert.Equal((PressLevel.Name, a.Hero.Name), (article.Level, article.Who));
+        Assert.True(article.BeforeMs > 0); // cita o que o jornal já contou do mascarado
+        Assert.Contains(a.Hero.Name, PressWriter.Of(a.World, Gazette, article).Body.Pt);
+        Assert.True(a.World.Press.Exposed(a.Hero.Id.Value));
+    }
+
+    [Fact]
+    public void A_minor_without_a_double_life_is_never_named_and_leaves_no_trail()
+    {
+        var a = Arena();
+        var desk = Desk(a);
+        Young(a.World, a.Hero, 15);
+        PressSecrets.Choose(a.World, a.Ctx, a.World.PressRules!, new PressDeal { Outlet = Gazette.Id, Reporter = a.Other.Id.Value, Actor = a.Hero.Id.Value }, a.Other, a.Hero, PressDeal.Publish);
+        Assert.Empty(a.World.Press!.Leads);
+        for (int i = 0; i < 2; i++)
+        {
+            Lead(a, "power", a.Hero, PressLevel.Name, 2, power: true);
+            Close(a, desk);
+        }
+        foreach (var article in desk.Editions.SelectMany(e => e.Articles))
+        {
+            Assert.Equal((PressLevel.Face, null, 0L), (article.Level, article.Who, article.BeforeMs));
+            Assert.DoesNotContain(a.Hero.Name, PressWriter.Of(a.World, Gazette, article) is var p ? p.Title.Pt + p.Body.Pt : "");
+        }
+        Assert.Equal(2, desk.Editions.Count);
+    }
+
+    [Fact]
+    public void A_kind_reporter_weighs_that_the_hero_is_a_kid_and_a_cold_one_does_not()
+    {
+        var a = Arena();
+        Mask(a);
+        double Guard(int kind)
+        {
+            Is(a.Other, kind: kind);
+            var l = PressSecrets.Of(a.World, new PressVoices(), a.Other, a.Hero, buyer: false);
+            return l.Guard / (l.Guard + l.Publish + l.Blackmail + l.Sale);
+        }
+        var (warm, cold) = (Guard(95), Guard(0));
+        Young(a.World, a.Hero, 15);
+        Assert.InRange(Guard(95), warm * 1.3, 0.95); // pesa, e não impede
+        Assert.Equal(cold, Guard(0), 3);
+    }
+
+    [Fact]
+    public void A_somber_paper_tells_the_same_fact_in_its_own_voice_and_a_look_must_be_readable()
+    {
+        var a = Arena();
+        var somber = Gazette with { Style = PressOutlet.Somber };
+        foreach (var topic in PressWords.Default.Styles[PressOutlet.Somber].Voice.Keys)
+            for (int way = 0; way < PressWords.Default.Ways(somber, topic).Count; way++)
+            {
+                var article = new PressArticle { Topic = topic, Way = way, Level = PressLevel.Name, Who = a.Hero.Name, Actor = a.Hero.Id.Value, City = a.Hero.City.Value, Age = 30, Seers = 2 };
+                var (own, common) = (PressWriter.Of(a.World, somber, article), PressWriter.Of(a.World, Gazette, article));
+                Assert.NotEqual(common.Title.Pt, own.Title.Pt);
+                Assert.DoesNotContain('{', own.Title.Pt + own.Title.En + own.Body.Pt + own.Body.En);
+            }
+        var ok = new PressPage("ffffff", "101010", "1f4e8c");
+        Assert.Null(new PressRules { Outlets = [somber with { Look = new PressLook(ok, ok) }] }.Problem());
+        foreach (var bad in new[] { ok with { Ink = "aaaaaa" }, ok with { Name = "dddddd" }, ok with { Back = "branco" } })
+            Assert.Contains("Look", new PressRules { Outlets = [somber with { Look = new PressLook(ok, bad) }] }.Problem());
     }
 
     [Fact]
