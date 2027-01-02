@@ -484,20 +484,21 @@ public class MealsOut349Tests
     }
 
     /// <summary>#1505: uma casa de comida de verdade (com prédio) a <paramref name="far"/> células do corpo, e a casa com comida a 444.</summary>
-    private static (WorldState World, Npc Body, Workplace Diner) Town(int far, int hour = 12, long wallet = 200, int type = Snack)
+    private static (WorldState World, Npc Body, Workplace Diner) Town(int far, int hour = 12, long wallet = 200, int type = Snack, bool away = false)
     {
         var (run, home, _) = House(hour: hour, body: true);
         var (world, body) = (run.World, run.Marina);
-        home.Deposit(new ResourceType(Food.Id), 20);
+        if (!away) home.Deposit(new ResourceType(Food.Id), 20);
         if (body.Wallet.Amount > wallet) body.TryDebitWallet(new Money(body.Wallet.Amount - wallet)); else body.CreditWallet(new Money(wallet - body.Wallet.Amount));
         SetHunger(world, body, 10);
         var diner = world.Workplaces.Single(w => w.LocationType.Id == type);
         var at = PlayerGround.PoseOf(world, body);
         var shelf = HomeStorage.Of(world, home)?.Cell ?? home.Location;
-        var built = new Workplace(world.NextWorkplaceIdAndAdvance(), diner.LocationType, new CellCoord(shelf.X + 60 + far, shelf.Y), 2, [], new Dictionary<ResourceType, long>(diner.Stock), new Money(0),
-            new Dictionary<ResourceType, long>(diner.Prices), body.City, building: world.Buildings.First().Id);
+        int gone = away ? 600 : 60; // longe de casa, a banca da cidade dele também fica longe
+        var built = new Workplace(world.NextWorkplaceIdAndAdvance(), diner.LocationType, new CellCoord(shelf.X + gone + far, shelf.Y), 2, [], new Dictionary<ResourceType, long>(diner.Stock), new Money(0),
+            new Dictionary<ResourceType, long>(diner.Prices), away ? new CityId(new Guid("00000000-0000-0000-0000-000000000099")) : body.City, building: world.Buildings.First().Id);
         world.AddWorkplace(built);
-        Players.PlayerControlTests.Place(world, body, new CellCoord(shelf.X + 60, shelf.Y));
+        Players.PlayerControlTests.Place(world, body, new CellCoord(shelf.X + gone, shelf.Y));
         Assert.NotEqual(at, PlayerGround.PoseOf(world, body));
         return (world, body, built);
     }
@@ -517,6 +518,15 @@ public class MealsOut349Tests
         Assert.Equal("Despensa de casa", Hungry(sunday.World, sunday.Body).Label);
         var far = Town(far: 50); // a casa está a 60: perto o bastante para a comida de graça
         Assert.Equal("Despensa de casa", Hungry(far.World, far.Body).Label);
+    }
+
+    [Fact]
+    public void A_diner_of_another_city_only_counts_when_it_is_a_walk_away()
+    {
+        var beside = Town(far: 100, away: true);
+        Assert.Equal(beside.Diner.Location.X, Hungry(beside.World, beside.Body).X);
+        var distant = Town(far: 130, away: true);
+        Assert.NotEqual(distant.Diner.Location.X, Hungry(distant.World, distant.Body).X);
     }
 
     [Fact]

@@ -467,10 +467,10 @@ func _aboard(id: Variant) -> bool:
 	return is_instance_valid(body) and view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") == "rail"
 
 
-## Esta pessoa vai num trem que este mundo desenha?
+## Esta pessoa já tem lugar num vagão desenhado? Enquanto não tem, quem a move é a posição do motor.
 static func carries(world, id: int) -> bool:
 	var layer = world.get_node_or_null("Railways")
-	return layer != null and not layer.lines.is_empty() and layer._aboard(id)
+	return layer != null and layer.riders.has(id) and layer._aboard(id)
 
 
 func _board() -> void:

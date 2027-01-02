@@ -127,6 +127,14 @@ var _lines: Array = [] ## o traçado de cada rodovia e os lugares em que se olha
 var _met: Array[PackedByteArray] = [] ## onde encosta: a rua que já se viu fica, mesmo quando a vista passa a trazer só uma cidade
 
 
+var _drawn := false ## a primeira fita já está no chão
+
+
+## Entre contar as células e a primeira fita há um quadro sem trabalho: a tela de entrada não pode sair nele.
+func drawing() -> bool:
+	return _busy or not _drawn and not FrameCost.unbounded_slices
+
+
 func _process(_delta: float) -> void:
 	if view == null or view.store == null or ways.is_empty():
 		return
@@ -162,6 +170,7 @@ func _renew_ways(roads: Dictionary, rivers: Dictionary, bridged: bool) -> void:
 		await _breathe()
 	if found:
 		await draw(roads, rivers)
+	_drawn = true
 	_busy = false
 
 

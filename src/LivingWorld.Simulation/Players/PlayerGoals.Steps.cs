@@ -84,7 +84,7 @@ public static partial class PlayerGoals
         // #1505: come-se no lugar mais perto que serve agora. A despensa, que é de graça, compensa quando fica a até o dobro do caminho ou quando a refeição leva mais de um quarto da carteira
         var pantryAt = c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0
             ? LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location : (CellCoord?)null;
-        var near = world.Workplaces.Select(p => (Shop: p, Serves: LivingWorld.Simulation.Objects.MealsOut.ServesNow(world, npc, p))).Where(p => p.Serves is not null)
+        var near = world.Workplaces.Select(p => (Shop: p, Serves: LivingWorld.Simulation.Objects.MealsOut.ServesNow(world, npc, p))).Where(p => p.Serves is not null && (p.Shop.City == npc.City || Distance(c.Pose, p.Shop.Location) <= AwayCells))
             .OrderBy(p => Distance(c.Pose, p.Shop.Location)).ThenBy(p => p.Shop.Id.Value).FirstOrDefault();
         if (near.Serves is var (_, price) && (pantryAt is not { } at || Distance(c.Pose, at) > 2 * Math.Max(NearCells, Distance(c.Pose, near.Shop.Location)) && price * 4 <= wallet)
             && (pantryAt is not null || Stall() is not { } market || Distance(c.Pose, market.Location) > Distance(c.Pose, near.Shop.Location)))
@@ -101,6 +101,9 @@ public static partial class PlayerGoals
 
     /// <summary>Até o dobro disto, em células, a despensa de casa está sempre perto.</summary>
     private const int NearCells = 20;
+
+    /// <summary>De outra cidade, só o lugar de comer a que se vai andando: a seta não manda ninguém viajar por um almoço.</summary>
+    private const int AwayCells = 120;
 
     /// <summary>Radius (células) em que a consulta procura água ao redor do corpo.</summary>
     private const int WaterRadius = 20;

@@ -118,10 +118,13 @@ func test_asking_again_for_the_same_lines_keeps_the_layer_and_who_rides() -> voi
 	Rails.open(app, {"trains": [_line()], "fields": []})
 	eq(app.world_view.get_node("Railways"), layer)
 	eq(layer.riders.keys(), [7])
+	layer.riders = {}
 	layer.view = World.new()
 	layer.view.npcs.nodes[7] = Body.new()
 	check(not Rails.carries(app.world_view, 7), "na plataforma, quem manda é a posição do motor")
 	layer.view.store.npcs[7] = {"power": {"air": {"kind": "rail"}}}
+	check(not Rails.carries(app.world_view, 7), "sem lugar no vagão ainda, a posição do motor continua valendo")
+	layer.riders[7] = [0, 0, 0]
 	check(Rails.carries(app.world_view, 7), "no trem, quem o põe no lugar é o vagão")
 	layer.view.npcs.nodes[7].free()
 	layer.view.npcs.nodes.clear()
