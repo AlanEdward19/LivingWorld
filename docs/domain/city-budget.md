@@ -28,11 +28,12 @@ Consertar só o posto segura o emprego, mas seca a bolsa: no ano 6 em uma cidade
   - a empresa paga até `companyPerYear` ao ano sobre o caixa que passa de `companyKeepDays` dias de folha (e de `companyKeep`);
   - a casa paga até `housePerYear` ao ano, na conta `houseBill`, sobre a poupança que passa de `houseKeepPerPerson` por morador;
   - a cidade contrata menos fora: as notas de `outsideSales` encolhem até `contractCut`.
+- A aposentadoria que um povoado sem bolsa não paga vem da cidade vizinha de mercado mais perto que pode: até um milésimo da bolsa dela por pessoa.
 - Perto da reserva há uma folga de um passo, para o imposto não subir e descer todo mês.
 - O jogador fica sabendo: a notícia `CityTaxChanged` sai quando o imposto começa, a cada quarto do teto, quando acaba, e quando a bolsa corta o
   serviço público ou volta a pagar. A conta da casa diz quanto dela é imposto sobre a poupança.
 
-A reserva destes mundos é de seis anos de gasto, perto do cofre com que a cidade grande abre: o imposto começa cedo e fica baixo. Com dois
+A reserva de `noite-do-berco` é de seis anos de gasto, perto do cofre com que a cidade grande abre: o imposto começa cedo e fica baixo. Com dois
 anos, a bolsa caía sem parar até a metade antes de alguém pagar.
 
 ## A empresa rica

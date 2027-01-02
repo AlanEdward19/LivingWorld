@@ -461,6 +461,29 @@ public sealed class CityBudget1426Tests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_pension_an_empty_village_cannot_pay_comes_from_the_rich_neighbour(bool budget)
+    {
+        var root = Json();
+        if (!budget) root["Careers"]!["cityBudget"] = null;
+        var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+        var catalog = CareerWork.CatalogOf(world)!;
+        var big = BigCity(world);
+        var old = world.Npcs.First(n => n.Household is { } h && world.FindHousehold(h)!.City != big.Id && n.AgeYears(world.CurrentDate) >= catalog.Pension!.MinAgeYears);
+        var home = world.FindCity(world.FindHousehold(old.Household!.Value)!.City)!;
+        foreach (var city in world.Cities) if (city.Id != big.Id) city.TryDebitTreasury(city.Treasury);
+        var (wallet, rich, all) = (old.Wallet.Amount, big.Treasury.Amount, Coins(world));
+
+        CareerWork.PayPensions(world, Ctx(world), catalog, catalog.Pension!.FirstDay, 0);
+
+        Assert.Equal(budget ? wallet + catalog.Pension.Amount : wallet, old.Wallet.Amount);
+        Assert.Equal(0, home.Treasury.Amount);
+        Assert.Equal(budget, big.Treasury.Amount < rich);
+        Assert.Equal(all, Coins(world));
+    }
+
+    [Theory]
     [InlineData("reserveDays", "0")]
     [InlineData("companyPerYear", "1.5")]
     [InlineData("houseBill", "\"aluguel\"")]

@@ -1620,16 +1620,27 @@ public static class CareerWork
         return reserve;
     }
 
-    private static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)
+    internal static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)
     {
         if (catalog.Pension is not { } p || day < p.FirstDay || (day - p.FirstDay) % p.EveryDays != 0) return;
         foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value))
         {
             if (npc.AgeYears(world.CurrentDate) < p.MinAgeYears || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.FindCity(household.City) is not { } city) continue;
             long pay = Math.Min(p.Amount, city.Treasury.Amount);
-            if (pay <= 0 || !city.TryDebitTreasury(new Money(pay)).IsSuccess) continue;
+            if (pay <= 0 || !city.TryDebitTreasury(new Money(pay)).IsSuccess) pay = 0;
+            else world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: pay);
+            // #1426: onde a prefeitura se ajusta, o que o povoado sem bolsa não paga vem da cidade vizinha que pode, até um milésimo da bolsa dela por pessoa
+            long missing = p.Amount - pay;
+            if (missing > 0 && catalog.CityBudget is not null
+                && LivingWorld.Simulation.Population.Family.MutualAidSystem.NeighbourGiver(world, household, missing, c => c.Treasury.Amount / 1000) is { } giver
+                && Math.Min(missing, giver.Treasury.Amount / 1000) is > 0 and var help && giver.TryDebitTreasury(new Money(help)).IsSuccess)
+            {
+                world.RecordTreasury(giver.Id, ctx.CurrentTick, revenue: 0, spending: help);
+                pay += help;
+            }
+
+            if (pay <= 0) continue;
             npc.CreditWallet(new Money(pay));
-            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: pay);
             Notify(world, world.CareersLedger(), catalog, nowMs, npc, "pension", $"{p.Name}: {pay} entraram na carteira.", pay, null);
             LivingWorld.Simulation.Objects.Shortfall.OnIncome(world, npc, nowMs); // #360: a aposentadoria paga o fiado e o que pediu emprestado no aperto
             world.CareersChanged();
