@@ -173,8 +173,12 @@ public class SavedWorldLibraryTests
         Assert.Same(currentRepository, library.Repository);
         Assert.Same(b, host.Current);
         simulation.SetManualDelta(1_000);
+        var warmed = new List<(WorldState World, bool Paused)>();
+        library.Warming = world => warmed.Add((world, simulation.IsPaused));
         Assert.True(library.Load(WorldIdentity.WorldIdFor(1), host, simulation, _ => clock));
         Assert.Null(simulation.ManualDeltaMs); // #256
+        Assert.True(library.Load(WorldIdentity.WorldIdFor(1), host, simulation, _ => clock)); // o que já está aberto (o Continuar logo depois de ligar o jogo)
+        Assert.Equal([(host.Current, true), (host.Current, true)], warmed); // #1585: antes de responder que abriu, com o relógio parado
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(host.Current));
         Assert.Equal(204, library.Delete(WorldIdentity.WorldIdFor(2)));
         Assert.Equal(404, library.Delete(WorldIdentity.WorldIdFor(2)));
