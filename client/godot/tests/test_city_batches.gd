@@ -177,3 +177,25 @@ func test_a_building_hidden_by_the_house_in_focus_leaves_the_lot() -> void:
 	renderer.batches.flush()
 	eq(renderer.batches.batched_count(), 2, "volta ao sair da casa")
 	renderer.queue_free()
+
+
+## #1616: o modelo completo avisa quando entra na tela e quando sai (a versão simples da cidade troca por ele); redesenhar não avisa.
+func test_the_full_model_tells_when_it_enters_and_leaves_the_screen() -> void:
+	var store := _store(2)
+	var renderer := _renderer(WorldStore.new())
+	var said: Array = []
+	renderer.building_shown.connect(func(id: int): said.append("+%d" % id))
+	renderer.building_hidden.connect(func(id: int): said.append("-%d" % id))
+	renderer.rebuild(store)
+	said.sort()
+	eq(said, ["+1", "+2"], "os dois entraram")
+	renderer.upsert(store.buildings[1], store.building_states[1])
+	eq(said.size(), 2, "redesenhar não avisa")
+	renderer.remove(1)
+	renderer.remove(1)
+	eq(said.slice(2), ["-1"], "sair avisa uma vez")
+	store.kind = "World"
+	renderer.rebuild(store)
+	renderer._reap()
+	eq(said.slice(3), ["-2"], "sair da cidade avisa quando o prédio some de verdade")
+	renderer.queue_free()

@@ -1,0 +1,64 @@
+{
+  "cities": [
+    {
+      "avenues?": {
+        "rows": [
+          "string"
+        ],
+        "x": "number",
+        "y": "number"
+      },
+      "buildings?": [
+        {
+          "burntPm?": "number",
+          "damagePm?": "number",
+          "door?": [
+            "number"
+          ],
+          "floors": "number",
+          "id": "number",
+          "kind": "number",
+          "plan": [
+            [
+              "number"
+            ]
+          ],
+          "wall": "number",
+          "work?": "number",
+          "x": "number",
+          "y": "number"
+        }
+      ],
+      "id": "string",
+      "kinds?": [
+        {
+          "closed": "boolean",
+          "fabric?": [
+            {
+              "doneTick": "number",
+              "level": "number",
+              "look": "string",
+              "part": "string",
+              "tech": "string"
+            }
+          ],
+          "function": "string",
+          "look?": {
+            "color": "string",
+            "form": "string",
+            "windows": "[]"
+          },
+          "name?": "string",
+          "placeName?": "string",
+          "type": "number",
+          "typeName?": "string"
+        }
+      ],
+      "lit": [
+        "number"
+      ],
+      "version": "string"
+    }
+  ],
+  "night": "boolean"
+}

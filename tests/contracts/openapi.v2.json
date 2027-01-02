@@ -10154,6 +10154,39 @@
         ]
       }
     },
+    "/world/far-cities": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "known",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/world/ground": {
       "get": {
         "parameters": [

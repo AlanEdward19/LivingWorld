@@ -263,6 +263,10 @@ app.MapGet("/world/trees", (HttpContext http) => LivingWorld.Api.World.SameAnswe
 LivingWorld.Api.World.ReliefEndpoints.MapReliefEndpoints(app, worldHost, savedWorlds.Gate,
     app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>());
 
+// #1600: o retrato simples de todas as cidades, para vê-las de longe; quem diz as versões que já tem só recebe de novo a cidade que mudou
+app.MapGet("/world/far-cities", (string? known, long? playerNpcId, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+    Results.Ok(LivingWorld.Api.Visual.Far.FarCities.Of(worldHost, savedWorlds.Gate, names, LivingWorld.Api.Visual.Far.FarCities.Known(known), playerNpcId)));
+
 app.MapGet("/world/calendar", () =>
 {
     var calendar = worldHost.Current.CurrentDate.Calendar;

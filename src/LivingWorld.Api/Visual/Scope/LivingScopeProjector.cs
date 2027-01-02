@@ -369,7 +369,7 @@ public static class LivingScopeProjector
         return result;
     }
 
-    private static bool FitsInside(Building building, CellCoord position, int orientation, CityBounds bounds)
+    internal static bool FitsInside(Building building, CellCoord position, int orientation, CityBounds bounds)
     {
         var footprint = BuildingFootprintGenerator.Generate(building.Id, building.BuildingTypeId, orientation, building.Shape);
         for (int i = 0; i < footprint.Count; i++)

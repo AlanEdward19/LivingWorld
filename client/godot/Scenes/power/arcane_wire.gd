@@ -8,6 +8,7 @@ const Rails := preload("res://Scenes/render/arcane_rails.gd")
 static func learn(app, raw: Variant) -> void:
 	var view = app.world_view
 	if Look.learn(raw):
+		view.far.repaint() # #1600
 		for id in view.buildings.nodes.keys():
 			var info: Variant = app.store.buildings.get(id)
 			if info != null and Look.has(info):

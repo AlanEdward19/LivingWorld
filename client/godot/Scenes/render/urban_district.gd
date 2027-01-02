@@ -32,6 +32,7 @@ static func open(app, raw: Variant) -> void:
 	all = found
 	preload("res://Scenes/render/tower_front.gd").forget(FROM)
 	app.world_view.buildings.repaint(app.store)
+	app.world_view.far.repaint() # #1600
 
 
 static func at(cell: Vector2i) -> int:

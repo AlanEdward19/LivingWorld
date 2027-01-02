@@ -4,6 +4,7 @@ extends Node
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
 const VeilSync := preload("res://Scenes/veil_sync.gd")
+const FarSync := preload("res://Scenes/far_sync.gd")
 const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -328,6 +329,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if not Grid.hilly():
 		world_view.mines.show_mines([]) # a mina do mundo de antes não fica no plano
 	refresh_mines()
+	FarSync.start(self) # #1600
 	store.buildings_changed.connect(func(_ids: Array) -> void: refresh_relief())
 	mark_entry("info")
 	await _hold_world_for_body()

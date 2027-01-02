@@ -54,8 +54,13 @@ static func forget(from: int) -> void:
 			_fronts.erase(index)
 
 
+static var night_glow := 0.0
+static var at_night: Array[Callable] = [] ## #1600: quem mais acende com a noite e a torre não carrega (a tela de título lê este arquivo, e não pode ler o desenho da cidade)
+
+
 ## A luz das janelas segue a noite, como a das casas (`day_cycle.gd`).
 static func night(glow: float) -> void:
+	night_glow = glow
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
 	Urban.night(glow)
@@ -63,6 +68,8 @@ static func night(glow: float) -> void:
 	Urban.Gazette.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)
+	for follower in at_night:
+		follower.call(glow)
 	if _globe != null:
 		_globe.set_shader_parameter("glow", glow)
 	for light in [_lamp, _neon, _green]:
@@ -106,12 +113,31 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var skin := front(index, Urban.lofty(floors, kind))
 	var wall: Color = Urban.face(index)[0]
 	var trim := _flat(wall.darkened(0.25))
-	var story := Grid.floor_height()
 	var foot := Urban.ground(floors, kind)
 	var middle := Vector3(corner.x + span.x / 2.0, 0.0, corner.y + span.y / 2.0)
 	var wide := Vector2(span)
-	var luck := absf(float(hash([int(info.id), 5]) % 1000) / 1000.0)
+	var luck := luck_of(int(info.id))
 	_box(root, Vector3(wide.x + 0.14, 0.14, wide.y + 0.14), middle + Vector3(0, foot, 0), trim, "TowerBand") # a cinta em cima do térreo
+	var top := wide
+	for step: Array in steps(kind, floors, luck, height, wide):
+		var from: float = step[0]
+		var to: float = step[1]
+		top = step[2]
+		_box(root, Vector3(top.x, to - from, top.y), middle + Vector3(0, (to + from) / 2.0, 0), skin, "Tower")
+		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
+	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
+	if kind == "gazette":
+		Urban.Gazette.crown(root, info, middle, wide, foot, height, door_out, String(urban.get("name", "")), skin, _flat)
+		return
+	if floors >= 3 and Urban.District.has_gargoyles(info):
+		Urban.District.perch(root, middle, top, height, trim)
+	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))
+
+
+## #1600: as caixas da torre, do primeiro andar ao topo: [de, até, planta]. Só conta: a cidade vista de longe (`far_city_model.gd`) as desenha fora do fio principal.
+static func steps(kind: String, floors: int, luck: float, height: float, wide: Vector2) -> Array:
+	var story := Grid.floor_height()
+	var foot := Urban.ground(floors, kind)
 	var tiers: Array = [[1.0, 1.0]] # [largura, até que parte da altura]
 	if kind in ["press", "stone"]:
 		tiers = [[1.0, 0.34], [0.84, 0.7], [0.68, 1.0]]
@@ -123,27 +149,25 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 		tiers = [[[1.0, 0.62], [0.82, 0.84], [0.62, 1.0]], [[1.0, 1.0]], [[1.0, 0.3], [0.8, 1.0]], [[1.0, 0.75], [0.74, 1.0]], [[1.0, 1.0]], [[1.0, 0.45], [0.88, 0.8], [0.7, 0.93], [0.5, 1.0]]][int(luck * 6.0)]
 	elif floors >= 7 and luck < 0.4:
 		tiers = [[1.0, 0.7], [0.78, 1.0]]
+	var out: Array = []
 	var from := foot
-	var top := wide
 	for tier in tiers:
 		var to := story + roundf((height - story) / story * float(tier[1])) * story
 		if to < height - 0.01 and to < (Urban.LIFTED + 1) * story: # dentro dos andares que cederam altura, o degrau cai na laje deles
 			to += (foot - story) * (1.0 - (to / story - 1.0) / Urban.LIFTED)
 		if to <= from:
 			continue
-		top = wide * float(tier[0])
+		var top := wide * float(tier[0])
 		if float(tier[0]) < 1.0:
 			top = (top / 2.0).round() * 2.0 if minf(top.x, top.y) > 4.0 else top
-		_box(root, Vector3(top.x, to - from, top.y), middle + Vector3(0, (to + from) / 2.0, 0), skin, "Tower")
-		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
+		out.append([from, to, top])
 		from = to
-	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
-	if kind == "gazette":
-		Urban.Gazette.crown(root, info, middle, wide, foot, height, door_out, String(urban.get("name", "")), skin, _flat)
-		return
-	if floors >= 3 and Urban.District.has_gargoyles(info):
-		Urban.District.perch(root, middle, top, height, trim)
-	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))
+	return out
+
+
+## A sorte do prédio, 0 a 1: os degraus e a coroa dele.
+static func luck_of(id: int) -> float:
+	return absf(float(hash([id, 5]) % 1000) / 1000.0)
 
 
 static func _crown(root: Node3D, kind: String, floors: int, luck: float, middle: Vector3, top: Vector2, height: float, wall: Color, out: Vector3, name: String) -> void:

@@ -242,6 +242,28 @@ public class ApiContractTests
         return shape;
     }
 
+    /// <summary>#1600: a cidade inteira, com obra, fogo e rua asfaltada, e a que só diz a versão.</summary>
+    private static JsonNode FarShape(string canonical)
+    {
+        var kind = new LivingWorld.Api.Visual.Far.FarKind(1, "dwelling", "Casa", "Casa", "Casa", false,
+            [new LivingWorld.Api.Visual.Observable.BuildingPartVisual("roof", "telha", 1, "ceramica", 0)],
+            new LivingWorld.Api.Visual.Observable.BuildingLookVisual("gable", "#aa5533", LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WindowLook>.Of([])));
+        var building = new LivingWorld.Api.Visual.Far.FarBuilding(1, 0, 2, 3, 1, 1, [[0, 0, 4, 5]]);
+        var city = new LivingWorld.Api.Visual.Far.FarCity(Guid.Empty, "1", [1]);
+        var view = new LivingWorld.Api.Visual.Far.FarCitiesView(true,
+        [
+            city,
+            city with
+            {
+                Kinds = [kind, kind with { TypeName = null, PlaceName = null, Name = null, Fabric = null, Look = null }],
+                Buildings = [building, building with { Door = [0, 0, 1, 0], DamagePm = 125, BurntPm = 250, Work = 3 }],
+                Avenues = new LivingWorld.Api.Visual.Far.FarAvenues(0, 0, ["#"]),
+            },
+        ]);
+        return ContractShapes.Merge(ContractShapes.Of(JsonNode.Parse(canonical)),
+            ContractShapes.Of(JsonNode.Parse(JsonSerializer.Serialize(view, new JsonSerializerOptions(JsonSerializerDefaults.Web)))));
+    }
+
     private static readonly bool Record = Environment.GetEnvironmentVariable("LW_RECORD_CONTRACT") == "1";
     private readonly LivingWorldApiFactory _factory;
 
@@ -265,6 +287,7 @@ public class ApiContractTests
     [InlineData("advance-options", "/simulation/advance/options")]
     [InlineData("world-calendar", "/world/calendar")]
     [InlineData("world-trees", "/world/trees")] // #243: as árvores cortadas (esparso: só as tocadas)
+    [InlineData("world-far-cities", "/world/far-cities")] // #1600: as cidades vistas de longe
     [InlineData("world-info", "/world/info")]
     [InlineData("packs", "/packs")] // #106: os pacotes de dado do servidor
     [InlineData("extraordinary-primitives", "/authoring/extraordinary/primitives")] // #64
@@ -279,6 +302,7 @@ public class ApiContractTests
         var shape = ShapeOf(JsonNode.Parse(await response.Content.ReadAsStringAsync()));
         if (name == "world-subscribe")
             shape = RunningShape(await response.Content.ReadAsStringAsync(), RunningWorldSamples.ForRecording.WorldShape);
+        if (name == "world-far-cities") shape = FarShape(await response.Content.ReadAsStringAsync());
         if (name == "simulation-status")
         {
             // Quem pausou, por quê, desde quando e até quando só existem com o mundo pausado por admin (ADR-0027).
