@@ -299,7 +299,11 @@ public class PowerGiftSetsTests
     [MemberData(nameof(Everything))]
     public void Each_power_works_for_who_was_given_only_that_one(string id)
     {
-        var a = PowerArena.Of(3, PowerArena.Power("nada"), "nada", apart: 2);
+        bool Does(string effect) => GiftVillage.Packs.Value.SelectMany(p => p.Blocks["Extraordinary"]?["Descriptors"]?.AsArray() ?? []).Any(d => (string)d!["Id"]! == id
+            && d["Effects"]!.AsArray().Any(e => ((string)e!).StartsWith(effect, StringComparison.Ordinal)));
+        bool dark = Does("stealth.shadow"), high = Does("movement.glide"); // #1504: some quem está no escuro, plana quem está no alto
+        var a = PowerArena.Of(3, PowerArena.Power("nada"), "nada", apart: 2,
+            climate: dark ? LivingWorld.Domain.Climate.ClimateRules.Default with { Weather = LivingWorld.Domain.Climate.WeatherRules.Default } : null);
         var here = PlayerGround.PoseOf(a.World, a.Hero);
         PowerClimbTests.Raise(a, new CellCoord(here.X - 1, here.Y - 4), 3, 3, 3); // onde o fio se prende
         a.World.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
@@ -331,11 +335,22 @@ public class PowerGiftSetsTests
         if (power.Effects.Any(e => e.StartsWith(SpellEchoMechanic.Key, StringComparison.Ordinal))) // #1371: só responde a voz de quem a pessoa perdeu
             LivingWorld.Simulation.Cognition.PsycheMechanic.Remember(a.World, a.Hero, LivingWorld.Domain.Cognition.LifeEventKind.FriendDied, a.Other.Id.Value, a.World.CurrentDate.TotalHours, 80);
         bool jumps = power.Effects.Any(e => e.StartsWith("npc.teleport", StringComparison.Ordinal)); // #1505: aparece numa célula livre, não na que já ocupa
+        if (dark)
+        {
+            a.World.UseWeather(new() { Day = 0, DaylightMinutes = 0 });
+            Players.PlayerControlTests.Place(a.World, a.Hero, PowerMobilityTests.Crossing(a, unlit: true).Before);
+            here = PlayerGround.PoseOf(a.World, a.Hero);
+        }
+        if (high)
+        {
+            Realtime.PowerStealth1504Tests.OnARoof(a);
+            here = PlayerGround.PoseOf(a.World, a.Hero);
+        }
         double before = a.Energy;
         bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)
             || e.StartsWith(SpellCompelMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellTormentMechanic.Key, StringComparison.Ordinal));
         bool moves = power.Effects.Any(e => e.StartsWith("movement.", StringComparison.Ordinal));
-        var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : jumps ? here.X + 3 : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
+        var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : jumps ? here.X + 3 : high ? here.X - 2 : here.X, atOther ? null : moves && !high ? here.Y - 2 : here.Y, moves ? 8 : null);
         if (power.Effects.Any(e => e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal))) // #1371: de mãos vazias não há o que tirar; o desarme de fato é de PowerStudyTests
         {
             Assert.Contains("não tem na mão", used.Error ?? used.Value!.Reason);

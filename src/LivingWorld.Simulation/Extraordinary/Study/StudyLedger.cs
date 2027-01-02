@@ -22,6 +22,12 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Breaches { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int LessonHours { get; set; }
 
+    /// <summary>#1504: atacou de dentro da fumaça e está à vista até aqui.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long SeenUntilMs { get; set; }
+
+    /// <summary>#1504: a última conta do poste aceso, para a célula em que está. Só memória.</summary>
+    [JsonIgnore] internal (Domain.Geography.CellCoord At, long AtMs, bool Lit)? LampSeen { get; set; }
+
     /// <summary>O caldeirão no fogo e quando fica pronto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Brewing { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BrewedAtMs { get; set; }
@@ -55,6 +61,9 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RemedyUntilMs { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long VeilUntilMs { get; set; }
+
+    /// <summary>#1504: o que o esconde é a sombra: a luz e o ataque o mostram.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Shadow { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardUntilMs { get; set; }
 
     /// <summary>A veste serve até esta hora do mundo; 0 = não tem.</summary>
@@ -173,6 +182,9 @@ public sealed class StudyLedger
 
     public List<StudySecret> Secrets { get; set; } = [];
 
+    /// <summary>#1504: as nuvens de fumaça no ar agora.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudySmoke>? Smokes { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StudyCommons? Commons { get; set; }
 
     /// <summary>Os vivos que têm pai ou mãe do povo já morto (1 a mãe, 2 o pai): a página do morto sai, e a família do filho não se perde.</summary>
@@ -181,3 +193,6 @@ public sealed class StudyLedger
     /// <summary>As regras do dado com as escolas de agora: conta guardada, refeita quando uma cai ou nasce. Fora do save.</summary>
     internal LivingWorld.Domain.Extraordinary.PowerStudyRules? Effective, EffectiveOf;
 }
+
+/// <summary>#1504: uma nuvem de fumaça: o centro (células), o raio (m), o prédio e o andar em que está (0 = na rua), a altura (m) e quando some.</summary>
+public sealed record StudySmoke(double X, double Y, double RadiusM, long Building, int Floor, double HeightM, long UntilMs);

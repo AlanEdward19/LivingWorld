@@ -9,7 +9,7 @@ public sealed class PressOutlets1566Tests
 {
     private static readonly string Scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
 
-    public static TheoryData<string, int> Worlds => new() { { "campina-do-poente", 3 }, { "noite-do-berco", 2 }, { "vale-da-serra", 1 }, { "ladeira-das-andorinhas", 1 } };
+    public static TheoryData<string, int> Worlds => new() { { "campina-do-poente", 5 }, { "noite-do-berco", 2 }, { "vale-da-serra", 1 }, { "ladeira-das-andorinhas", 1 } };
 
     [Theory]
     [MemberData(nameof(Worlds))]

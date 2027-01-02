@@ -134,6 +134,18 @@ func test_who_enters_the_scene_does_not_replay_what_is_over_and_is_already_in_fo
 	_end()
 
 
+## #1504: o aviso do primeiro uso de quem acabou de mostrar poder chega atrasado: acabou há pouco, ainda toca; há mais tempo, não.
+func test_the_first_short_use_still_plays_when_told_a_little_late() -> void:
+	_setup()
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 5000, 500)]}), 6900.0)
+	eq(layer.active(), 1, "acabou há 1,4 s: toca")
+	_end()
+	_setup()
+	director.observe(1, actor, _power({"casts": [_cast("estouro-solar", 5000, 500)]}), 7100.0)
+	eq(layer.active(), 0, "acabou há 1,6 s: não toca")
+	_end()
+
+
 func test_the_form_changes_when_the_transformation_bursts_and_its_aura_lasts() -> void:
 	_setup()
 	director.observe(1, actor, _power(), 0.0)

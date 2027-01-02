@@ -34,7 +34,8 @@ public static partial class PlayerInteractions
             }
             else if (company && OrganizationMechanic.Ineligible(world, type, organization.City, organization.Profession, npc) is null)
                 uses.Add(new OfferUse("ask", $"Pedir para entrar na {name}", 0, null, false));
-            if (member || company) uses.Add(new OfferUse("news", $"Perguntar como vai a {name}", 0, null, false));
+            // #1504: de quem vive escondido ninguém de fora pergunta: a pergunta já diria quem ele é
+            if (member || company && type is { Racket: null, Side: null }) uses.Add(new OfferUse("news", $"Perguntar como vai a {name}", 0, null, false));
             if (uses.Count > 0) offers.Add(Offer(GuildKind, organization.Id, name, uses.Select(u => u.Id).ToList(), at) with { Uses = uses });
         }
     }

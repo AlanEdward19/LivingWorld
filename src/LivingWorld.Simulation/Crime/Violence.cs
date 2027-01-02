@@ -63,13 +63,28 @@ internal static class Violence
         ledger.Grudges.RemoveAt(weakest);
     }
 
+    /// <summary>#1504: quem assalta quer o dinheiro e a rua livre: de força fora do comum, empurra com a força de gente em vez de matar. Só o cruel (altruísmo no chão e
+    /// impulso no alto) bate com tudo, e todos batem com tudo em quem também é forte demais. Quem leva vida dupla de vigilante já chega de guarda alta: só passa a parte que um bloqueio
+    /// deixa, a não ser que já tenha bloqueado este golpe; quem joga levanta a própria guarda. Devolve quanto da força entra no golpe; 1 para quem não tem poder contra quem não espera briga.</summary>
+    internal static double Held(WorldState world, Npc robber, Npc? against = null, bool blocked = false)
+    {
+        double guard = against is { ControllerId: null } && !blocked && world.DoubleLifeOf(against.Id.Value) is { Side: LivingWorld.Simulation.Players.HiddenLife.Vigilant }
+            ? Math.Clamp(world.Players.BlockPasses / Math.Max(0.1, LivingWorld.Simulation.Players.PlayerCombat.Capacity(world, against)), 0.1, 0.9) : 1;
+        if (against is not null && LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, against) > EvenMatch) return guard;
+        double strong = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, robber);
+        double cruel = Math.Clamp((robber.Personality.Impulsivity - robber.Personality.Altruism - 60) / 40.0, 0, 1);
+        return guard * (strong <= 1 ? 1 : (1 + (strong - 1) * cruel) / strong);
+    }
+
+    private const double EvenMatch = 1.5; // um cinto ou um treino não fazem de ninguém um par para quem dobra aço
+
     /// <summary>Uma agressão: dano pela força relativa (músculo), golpe mortal raro, ferimento ou morte, mágoa em quem apanhou,
     /// vingança dos parentes e o caso para a justiça.</summary>
     /// <summary>#234: devolve o dano dado e se matou. <paramref name="damageFactor"/> (1 = o golpe inteiro) é o que a guarda de quem
     /// apanha deixa passar (bloqueio); <paramref name="defense"/> é o revide ou a ajuda a quem apanhou: fere pelo mesmo caminho, mas
     /// não abre caso na justiça (o crime foi o primeiro golpe).</summary>
     public static (int Harm, bool Lethal) Fight(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, WorldRng rng,
-        double damageFactor = 1.0, bool defense = false, bool victimKnows = false)
+        double damageFactor = 1.0, bool defense = false, bool victimKnows = false, double held = 1.0)
     {
         if (!aggressor.IsAlive || !victim.IsAlive || aggressor.Id == victim.Id) return (0, false);
         var rules = world.CrimeRules!.Violence;
@@ -78,7 +93,7 @@ internal static class Violence
         // ADR-0073: a força e a resistência que um poder (ou a forma) dá valem no golpe; sem poder, as duas são 1
         double passes = LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Passes(world, victim, LivingWorld.Simulation.Extraordinary.Mechanics.ResistMechanic.Impact);
         double gift = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, aggressor);
-        strength *= gift * passes;
+        strength *= gift * passes * held;
         int harm = passes <= 0 ? 0 : Math.Max(1, (int)Math.Round(rules.HarmMean * strength * damageFactor * spread));
         if (gift > 1.5 && harm > rules.HarmMean && LivingWorld.Simulation.Players.Mercy.Measured(world, aggressor, victim, harm, rules.HarmMean) is var measured && measured < harm)
             (harm, strength) = (measured, strength / gift); // #1426: quem conhece a própria força mede o golpe, se não quer matar
