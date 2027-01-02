@@ -15,6 +15,7 @@ O que acontece de relevante vira matéria em qualquer mundo com imprensa. O moto
    Sem gente, não sai edição. Dia fraco publica casamento e posse; dia cheio os deixa de fora. A estreia de alguém com poderes pesa muito, mas
    **disputa** a capa: vale menos se o relato é fraco, se já houve muitas, se foi longe ou se o jornal é sóbrio; uma tragédia a tira de lá. Quem perde sai por dentro e pode subir amanhã.
    Não há mais de duas matérias do mesmo assunto por edição, e o jeito de contar não repete o da última vez.
+   Do quarto assalto do mês em diante (ou do quarto que o mesmo mascarado impede), ele para de contar um a um e, a cada três, faz uma matéria só: a **onda**. Com morte, ou com assaltante mascarado, sai sozinho.
 6. **Quem lê passa a saber.** Horas depois de sair, acordado, solto e com o que ler (papel comprado, aparelho em casa, telefone). Uma passada por edição nos moradores: quem lê guarda o relato (`Psyche.Heard`) e sente; quem não leu só sabe se lhe contarem, pela conversa de sempre (`Gossip`).
 
 ## Continuação

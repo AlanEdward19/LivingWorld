@@ -51,7 +51,7 @@ internal static class PressEditor
 
         var edition = new PressEdition { No = ++desk.No, Ms = now };
         desk.Editions.Add(edition);
-        foreach (var (lead, known, score) in picked) 
+        foreach (var (lead, known, score) in picked)
         {
             edition.Articles.Add(Write(world, desk, lead, known, (int)Math.Round(score), now));
             PressWaves.Told(world, desk, lead);
