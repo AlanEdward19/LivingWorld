@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Press;
 
@@ -13,7 +14,7 @@ public sealed record PressPage(string Back, string Ink, string Name)
     private static double? Light(string hex)
     {
         if (hex is not { Length: 6 } || !int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)) return null;
-        static double Part(int c) => c / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        static double Part(int c) => c / 255.0 is var v && v <= 0.04045 ? v / 12.92 : DeterministicMath.Exp(2.4 * DeterministicMath.Log((v + 0.055) / 1.055));
         return 0.2126 * Part(rgb >> 16) + 0.7152 * Part((rgb >> 8) & 255) + 0.0722 * Part(rgb & 255);
     }
 }
