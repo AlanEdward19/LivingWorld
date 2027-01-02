@@ -11,6 +11,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 var app
@@ -88,9 +89,9 @@ func on_snapshot(envelope: Dictionary) -> void:
 ## a etapa de verdade; depois a cortina abre suave. Sem terreno em montagem (testes, mapa vazio), abre no mesmo quadro.
 func _reveal_when_drawn() -> void:
 	var terrain = app.world_view.terrain
-	if terrain.building() or app.world_view.staging or app.world_view.ground.drawing():
+	if terrain.building() or app.world_view.staging or app.world_view.ground.drawing() or _streets_drawing():
 		app.loading.set_stage(LoadingScreen.DRAWING)
-		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing()):
+		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing() or _streets_drawing()):
 			await app.get_tree().process_frame
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
@@ -98,9 +99,18 @@ func _reveal_when_drawn() -> void:
 		await Prewarm.wait_people(app.warm)
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
+	Avenue.rushed = false
 	app.loading.set_stage(LoadingScreen.OPENING)
 	app.loading.visible = false
 	app.on_world_shown()
+
+
+## #1505: as avenidas e as rodovias vêm aos poucos: a tela de entrada as espera.
+func _streets_drawing() -> bool:
+	for street in [app.world_view.ground.get_node_or_null("Avenues"), app.world_view.get_node_or_null("Highways")]:
+		if street != null and street.drawing():
+			return true
+	return false
 
 
 func _after_snapshot(kind: String, drawn_before: String, city_before: String) -> void:

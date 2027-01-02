@@ -2,6 +2,7 @@ extends Node3D
 ## #1369: as plantações do campo (`Presentation.fields`): talhões inteiros de milho, trigo, soja, girassol ou feno, desenhados pé a pé de perto e em fileiras de longe. Só imagem:
 ## a lavoura que o motor planta e colhe (`crop_renderer.gd`) continua sendo a dele, por cima. O talhão respeita o que já está ali: rua, água, casa e terra de outro tipo ficam limpos.
 
+const Keep := preload("res://Scenes/render/scenery_keep.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
@@ -11,6 +12,8 @@ const CHUNK := 24 ## células de lado de cada pedaço: o que sai da vista nem é
 const NEAR := 70.0 ## daqui para longe, fileiras inteiriças
 const FAR := 900.0
 const SLICE_MS := 4.0
+const LOOK_MS := 1.0 ## quanto de um quadro gasta para ver se alguém construiu sobre um talhão
+const LOOK_EVERY_MS := 2000
 ## cultura -> [passo entre os pés na fileira, altura da fileira de longe, cor dela, quantos em cada cem lugares têm planta, quanto saem da linha]
 const CROPS := {"corn": [0.62, 1.25, Color("6f8a34"), 96, 0.18], "grain": [0.3, 0.5, Color("cfa84c"), 100, 0.8], "soy": [0.6, 0.42, Color("4f7d36"), 97, 0.18], "sunflower": [0.8, 1.1, Color("8f9a35"), 95, 0.2],
 	"hay": [1.0, 0.09, Color("c2a65e"), 1, 0.2]}
@@ -20,6 +23,10 @@ static var _plants: Dictionary = {}
 
 var view ## `world_view.gd`
 var _todo: Array = [] ## [talhão, pedaço]
+var _grown: Array = [] ## [[talhão, pedaço], as células com planta, os nós]
+var _look := 0 ## o próximo de `_grown` que se confere
+var _looked_ms := 0
+var _seen: Array = [] ## as casas e as ruas da última conferida
 var _paints: Dictionary = {}
 var _colors: Dictionary = {}
 var _season := "?"
@@ -37,16 +44,15 @@ static func parse(raw: Variant) -> Array:
 
 ## Põe as plantações no mundo (`app`), no lugar das que havia.
 static func plant(app, raw: Variant) -> void:
-	var old = app.world_view.get_node_or_null("Fields")
-	if old != null:
-		old.name = "OldFields"
-		old.queue_free()
+	if Keep.same(app, "Fields", Keep.part(raw, "fields")) != null:
+		return
 	var fields := parse(raw)
 	if fields.is_empty():
 		return
 	var layer: Node3D = new()
 	layer.name = "Fields"
 	layer.view = app.world_view
+	layer.set_meta("drawn", Keep.part(raw, "fields"))
 	layer.sow(fields)
 	app.world_view.add_child(layer)
 
@@ -67,14 +73,40 @@ func _process(_delta: float) -> void:
 		_season = season
 		for key in _paints:
 			_paints[key].albedo_color = _colors[key] * _tint()
-	if _todo.is_empty():
-		return
-	var until := Time.get_ticks_usec() + int(SLICE_MS * 1000.0)
 	var houses: Dictionary = view._house_cells()
+	if _todo.is_empty() and _look >= _grown.size():
+		if not _built(houses, view.ground.drawn_roads):
+			return
+		_look = 0
+	var until := Time.get_ticks_usec() + int((LOOK_MS if _todo.is_empty() else SLICE_MS) * 1000.0)
 	var free := func(cell: Vector2i, soil: int) -> bool:
 		return (soil < 0 or int(view.store.terrain.get(cell, -1)) == soil) and not view.store.rivers.has(cell) and not view.ground.drawn_roads.has(cell) and not houses.has(cell)
 	while not _todo.is_empty() and Time.get_ticks_usec() < until:
 		grow(_todo.pop_back(), free)
+	while _todo.is_empty() and _look < _grown.size() and Time.get_ticks_usec() < until:
+		_clear(_look, free)
+		_look += 1
+
+
+## Casa ou rua mudou desde a última conferida? No máximo uma vez a cada dois segundos.
+func _built(houses: Dictionary, roads: Dictionary) -> bool:
+	if Time.get_ticks_msec() - _looked_ms < LOOK_EVERY_MS and not _seen.is_empty():
+		return false
+	var changed := _seen.is_empty() or not is_same(_seen[0], houses) or not is_same(_seen[1], roads)
+	_looked_ms = Time.get_ticks_msec()
+	_seen = [houses, roads]
+	return changed
+
+
+## #1505: o que se construiu sobre o talhão tira as plantas dali. A planta não volta: a vista de uma cidade só não traz as casas das outras.
+func _clear(index: int, free: Callable) -> void:
+	var was: Dictionary = _grown[index][1]
+	var soil: int = _grown[index][0][0].soil
+	if was.keys().all(func(cell: Vector2i) -> bool: return free.call(cell, soil)):
+		return
+	for node in _grown[index][2]:
+		node.queue_free()
+	grow(_grown[index][0], func(cell: Vector2i, of: int) -> bool: return was.has(cell) and free.call(cell, of), index)
 
 
 func _tint() -> Color:
@@ -82,7 +114,9 @@ func _tint() -> Color:
 
 
 ## Um pedaço: os pés de perto e as fileiras de longe.
-func grow(piece: Array, free: Callable) -> void:
+func grow(piece: Array, free: Callable, index := -1) -> void:
+	var first := get_child_count()
+	var planted := {}
 	var field: Dictionary = piece[0]
 	var r: Rect2i = piece[1]
 	var crop: Array = CROPS[field.crop]
@@ -94,6 +128,7 @@ func grow(piece: Array, free: Callable) -> void:
 		for at in range(r.position[axis], r.end[axis] + 1):
 			var cell := Vector2i(at, line) if axis == 0 else Vector2i(line, at)
 			if at < r.end[axis] and free.call(cell, field.soil):
+				planted[cell] = true
 				if from < 0:
 					from = at
 				continue
@@ -103,6 +138,11 @@ func grow(piece: Array, free: Callable) -> void:
 	_multi(near, plant_mesh(field.crop), field.crop, Color.WHITE, 0.0, NEAR)
 	var ridge := BoxMesh.new()
 	_multi(far, ridge, "", crop[2], 0.0 if field.crop == "hay" else NEAR, FAR) # a palha cortada forra o chão também de perto
+	var grown := [piece, planted, get_children().slice(first)]
+	if index < 0:
+		_grown.append(grown)
+	else:
+		_grown[index] = grown
 
 
 func _row(near: Array[Transform3D], far: Array[Transform3D], crop: Array, axis: int, line: int, from: int, to: int) -> void:

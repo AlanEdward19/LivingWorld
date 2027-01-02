@@ -33,10 +33,25 @@ internal static class Tills
     {
         double till = 0, stake = Stake(world, rules.TillsOr, npc);
         foreach (var shop in world.Workplaces) till = Math.Max(till, Hope(world, rules, npc, shop, stake));
-        return (till, Net(Pocket(world, npc) * StreetShare, rules.TillsOr.StreetRisk, stake));
+        return (till, Net(StreetTake(world, rules.TillsOr, npc), rules.TillsOr.StreetRisk, stake));
     }
 
-    internal const double StreetShare = 0.7;
+    private const double StreetShare = 0.7;
+
+    /// <summary>O que o assalto na rua leva desta pessoa: o que ela carrega, uns dias do próprio ganho; quem tem muito anda com um pouco mais, até o dobro, e a poupança fica em casa ou no banco.</summary>
+    internal static long Carried(WorldState world, EmergencyRules rules, Npc victim)
+    {
+        long all = victim.Wallet.Amount;
+        if (rules.TillsOr.PocketDays is not { } days) return Math.Max(1, all * 7 / 10);
+        double own = CareerWork.OwnDayPay(world, victim), carried = (own > 0 ? own : CommonDay(world, victim)) * days;
+        double more = all > 100 * carried ? 2 : all > 10 * carried ? 1.5 : 1;
+        return Math.Min(all, Math.Max(1, (long)(carried * more)));
+    }
+
+    /// <summary>O que se imagina que um desconhecido da cidade carregue: os mesmos dias, pelo ganho comum dali. Ninguém vê o saldo.</summary>
+    private static double StreetTake(WorldState world, TillRules rules, Npc npc) => rules.PocketDays is { } days ? CommonDay(world, npc) * days : Pocket(world, npc) * StreetShare;
+
+    private static double CommonDay(WorldState world, Npc npc) => Math.Max(CareerWork.CommonDayPay(world, npc.City), LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world));
 
     /// <summary>Para onde vai quem decidiu roubar um caixa: sorteio semeado entre os lugares da cidade dele, pelo que cada um promete depois do risco. <paramref name="open"/>: os que ele
     /// tem por abertos agora; porta fechada não é roubo a caixa.</summary>
@@ -84,7 +99,7 @@ internal static class Tills
     /// <summary>O que quem é pego deixa para trás: a pena, em dias de salário, para qualquer um; outro tanto para quem perde um emprego e outro para quem tem família em casa.</summary>
     private static double Stake(WorldState world, TillRules rules, Npc npc)
     {
-        double day = Math.Max(CareerWork.CommonDayPay(world, npc.City), LivingWorld.Simulation.Cities.Streets.PavingDecision.DayWage(world)) * rules.StakeDays;
+        double day = CommonDay(world, npc) * rules.StakeDays;
         bool family = npc.Household is { } home && world.FindHousehold(home) is { Members.Count: > 1 };
         return day + (npc.Employer is not null ? day : 0) + (family ? day : 0);
     }

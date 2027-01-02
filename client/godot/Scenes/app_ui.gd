@@ -139,6 +139,7 @@ static func cover(app) -> void:
 
 
 static func _loading(app, theme: Theme) -> void:
+	preload("res://Scenes/render/avenue_layer.gd").rushed = true # #1505: atrás da tela de entrada a rua vem em fatias maiores
 	if app.loading != null and is_instance_valid(app.loading): # #1446: abrir o mundo de novo troca a tela de entrada; a de antes ficava por cima e levava o clique
 		app.loading.get_parent().get_parent().queue_free()
 	var layer := CanvasLayer.new()

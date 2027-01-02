@@ -898,6 +898,16 @@ public static class CareerWork
     internal static double DayPayOf(WorldState world, Workplace shop) =>
         world.Careers is { } ledger && CatalogOf(world) is { } catalog ? WeeklyWages(ledger, catalog, shop.Id.Value) / (double)Math.Max(1, catalog.Rules.WeekDays) : 0;
 
+    /// <summary>#1426: o que esta pessoa ganha por dia nos cargos dela; zero sem cargo.</summary>
+    internal static double OwnDayPay(WorldState world, Npc npc)
+    {
+        if (world.Careers is not { } ledger || CatalogOf(world) is not { } catalog) return 0;
+        double week = 0;
+        foreach (var job in ledger.Jobs)
+            if (job.Npc == npc.Id.Value && Resolve(catalog, job) is { } r) week += WeeklyWage(r.Level);
+        return week / Math.Max(1, catalog.Rules.WeekDays);
+    }
+
     /// <summary>#1426: o que um emprego comum paga por dia nesta cidade, na média dos cargos do livro; zero sem cargos.</summary>
     internal static double CommonDayPay(WorldState world, CityId? city)
     {

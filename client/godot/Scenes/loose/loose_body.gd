@@ -21,6 +21,7 @@ const REST_U := 0.06 ## u/s
 const RISE_MS := 1300.0 ## o que o corpo leva para se pôr de pé, antes do instante do motor
 const RISE_S := 0.3 ## a mistura com a pose de sempre
 const MAX_DT := 1.0 / 30.0
+const MOST_PARTS := 15 ## meio segundo: mais que isso o corpo já está no chão
 
 var actor
 var pts := PackedVector3Array() ## no mundo
@@ -87,10 +88,16 @@ func middle() -> Vector3:
 
 
 ## Um quadro da queda. `root` = onde o motor tem o corpo (mundo, no plano do chão); `height` = a altura dele (u) acima do chão; `air` = no ar.
+## Num quadro comprido a conta anda em partes: o corpo cai no tempo do mundo, e não no dos quadros.
 func fall(dt: float, root: Vector3, height: float, air: bool, gravity: float) -> void:
-	if resting or dt <= 0.0:
+	var parts := clampi(ceili(dt / MAX_DT), 1, MOST_PARTS)
+	for i in parts:
+		_fall(minf(dt / parts, MAX_DT), root, height, air, gravity)
+
+
+func _fall(step: float, root: Vector3, height: float, air: bool, gravity: float) -> void:
+	if resting or step <= 0.0:
 		return
-	var step := minf(dt, MAX_DT)
 	var keep := exp(-DRAG * step) * step / _last_dt
 	_last_dt = step
 	var pull := Vector3(0, -gravity * step * step, 0)
