@@ -2718,7 +2718,7 @@ func _near_buildings() -> Array:
 		if box.size == Vector3.ZERO:
 			continue
 		var center := box.get_center()
-		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
+		var reach: float = (rig.third_distance() + Grid.units(rig.OPEN_M)) * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
 			continue
 		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira

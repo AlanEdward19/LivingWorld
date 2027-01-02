@@ -696,11 +696,13 @@ func test_running_widens_the_fov_a_little_and_walking_does_not() -> void:
 	for i in 60:
 		made[1].position.x += 1.0 / 60.0 * Grid.units(1.4)
 		rig._process(1.0 / 60.0)
-	check(is_equal_approx(rig.camera.fov, rig.BASE_FOV), "andando: fov normal (%s)" % rig.camera.fov)
+	var base: float = rig.BASE_FOV + rig.open_lens() # #214: na rua livre a lente fecha o que o recuo afasta
+	check(is_equal_approx(rig.camera.fov, base), "andando: fov normal (%s)" % rig.camera.fov)
+	base = rig.BASE_FOV + rig.open_lens()
 	for i in 120:
 		made[1].position.x += 1.0 / 60.0 * Grid.units(5.0)
 		rig._process(1.0 / 60.0)
-	check(rig.camera.fov > rig.BASE_FOV + 3.0 and rig.camera.fov <= rig.BASE_FOV + rig.RUN_FOV_BONUS + 0.01, "correndo: fov maior (%s)" % rig.camera.fov)
+	check(rig.camera.fov > base + 3.0 and rig.camera.fov <= base + rig.RUN_FOV_BONUS + 0.01, "correndo: fov maior (%s)" % rig.camera.fov)
 	rig.free()
 
 

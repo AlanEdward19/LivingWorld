@@ -21,6 +21,9 @@ public sealed record HiddenLife(long Npc, string Name, string Side)
     /// <summary>Está com a máscara agora (a da roupa; a da forma de poder é a própria forma).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Masked { get; init; }
 
+    /// <summary>#1426: prometeu não matar: para antes, e segura o golpe que mataria.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Spares { get; init; }
+
     /// <summary>O que já fez de bom e de mau à vista de alguém, mascarado: a fama do nome, não a da pessoa.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Good { get; init; }
 

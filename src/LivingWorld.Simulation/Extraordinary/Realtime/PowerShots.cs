@@ -117,6 +117,7 @@ public static class PowerShots
     /// <summary>Sai agora: mira onde o alvo está.</summary>
     private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot, ShotUse use)
     {
+        PowerElements.Heat(world, npc, shot, shot.Damage); // #1426: o próprio calor derrete o gelo que o prende
         var from = Muzzle(world, npc);
         var target = world.FindNpc(new NpcId(targetId));
         if (target is not { IsAlive: true })

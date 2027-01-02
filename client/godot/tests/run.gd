@@ -75,6 +75,7 @@ func _init() -> void:
 			await _clear("%s::%s" % [name, method.name])
 			instance.after()
 			if _scale() != scale: # #214: a escala do mundo é estática; o teste que abre um mundo inteiro deixava o andar de 3 m para o seguinte
+				print("  escala trocada por %s::%s" % [name, method.name])
 				load("res://Scenes/grid.gd").use_scale(scale)
 			load("res://Scenes/play_prefs.gd").reset() # #1308: teclas trocadas e "o último foi o controle" são estáticos
 			load("res://Scenes/pad_menus.gd").set_on(false)
@@ -109,4 +110,4 @@ func _clear(owner: String) -> void:
 func _scale() -> Dictionary:
 	var grid = load("res://Scenes/grid.gd")
 	return {"cellMeters": grid.cell_meters, "floorMeters": grid.floor_meters, "doorMeters": grid.door_meters, "doorWidthMeters": grid.door_width_meters,
-		"windowSillMeters": grid.window_sill_meters, "windowMeters": grid.window_meters}
+		"windowSillMeters": grid.window_sill_meters, "windowMeters": grid.window_meters, "trees": grid.trees}

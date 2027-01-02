@@ -368,7 +368,7 @@ public static class ScenarioLoaderV2
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
                 foreach (string thing in family.Members[i].Holds ?? [])
                     if (holders.ContainsKey(thing.EndsWith('?') ? thing[..^1] : thing + "?") || !holders.TryAdd(thing, new NpcId(firstId + i))) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Members[{i}].Holds: '{thing}' já está com outra pessoa");
-                if (family.Members[i].Persona is { } other) LivingWorld.Simulation.Players.DoubleLife.Begin(world, world.FindNpc(new NpcId(firstId + i))!, other.Side, other.Name); // #1505
+                if (family.Members[i].Persona is { } other) LivingWorld.Simulation.Players.DoubleLife.Begin(world, world.FindNpc(new NpcId(firstId + i))!, other.Side, other.Name, other.Spares); // #1505
             }
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))

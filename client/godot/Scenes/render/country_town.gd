@@ -91,15 +91,15 @@ static func _shopfront(kit: Kit, long: float, paint: Color) -> void:
 		if size < 0.5:
 			continue
 		var mid: float = (part[0] + part[1]) / 2.0
-		kit.glass.append([kit.base * kit.here * Transform3D(Basis.IDENTITY, Vector3(mid, 0.95, 0.03)), Vector3(size, 1.0, 0.04)])
+		kit.glass.append([kit.base * kit.here * Transform3D(Basis.IDENTITY, Vector3(mid, 1.05, 0.03)), Vector3(size, 1.2, 0.04)])
 		kit.box(Vector3(size, 0.4, 0.1), Vector3(mid, 0.22, 0.05), paint)
 		var bays := maxi(int(size / 0.95), 1)
 		for i in bays + 1:
-			kit.box(Vector3(0.07, 1.15, 0.12), Vector3(part[0] + size * i / bays, 0.95, 0.06), paint)
+			kit.box(Vector3(0.07, 1.35, 0.12), Vector3(part[0] + size * i / bays, 1.05, 0.06), paint)
 		for i in bays:
 			kit.box(Vector3(size / bays - 0.2, 0.22, 0.03), Vector3(part[0] + size * (i + 0.5) / bays, 0.22, 0.11), paint.lightened(0.15))
 		kit.box(Vector3(size + 0.1, 0.07, 0.14), Vector3(mid, 0.44, 0.07), paint.darkened(0.2))
-		kit.box(Vector3(size + 0.1, 0.07, 0.12), Vector3(mid, 1.45, 0.06), paint)
+		kit.box(Vector3(size + 0.1, 0.07, 0.12), Vector3(mid, 1.65, 0.06), paint)
 	for s: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.26, STORY - 0.2, 0.16), Vector3(s * (long / 2.0 - 0.14), STORY / 2.0 - 0.1, 0.07), paint.darkened(0.15))
 		kit.box(Vector3(0.1, 1.5, 0.12), Vector3(kit.door + s * 0.55, 0.75, 0.06), paint)
@@ -110,8 +110,8 @@ static func _awning(kit: Kit, long: float, color: Color, y: float) -> void:
 	for i in count:
 		var x := (i + 0.5) * long / count - long / 2.0
 		var cloth := color if i % 2 == 0 else Color("efe9dc")
-		kit.box(Vector3(long / count, 0.035, 1.0), Vector3(x, y, 0.5), cloth, 0, Vector3(24, 0, 0))
-		kit.box(Vector3(long / count, 0.17, 0.025), Vector3(x, y - 0.27, 0.95), cloth)
+		kit.box(Vector3(long / count, 0.035, 0.72), Vector3(x, y, 0.34), cloth, 0, Vector3(20, 0, 0)) # #214: 1 m de toldo, com a saia acima da cabeça
+		kit.box(Vector3(long / count, 0.12, 0.025), Vector3(x, y - 0.17, 0.67), cloth)
 
 
 static func _store(kit: Kit, it: Dictionary) -> void:
@@ -155,14 +155,14 @@ static func _store(kit: Kit, it: Dictionary) -> void:
 				kit.window(Vector3((i - (int(wall / 2.6) - 1) / 2.0) * 2.6, level * STORY + 1.1, 0), Vector2(0.6, 0.95), trim, null, Vector2i(1, 2))
 	kit.face(0)
 	_cornice(kit, long, 0.75, it.wall, trim, luck > 5)
-	kit.box(Vector3(long * 0.9, 0.42, 0.1), Vector3(0, STORY - 0.24, 0.12), paint)
-	kit.box(Vector3(long * 0.92, 0.04, 0.14), Vector3(0, STORY - 0.46, 0.12), Color("d9b65a"))
-	kit.sign_text(String(it.name).to_upper(), long * 0.84, 0.26, Vector3(0, STORY - 0.24, 0.18))
+	kit.box(Vector3(long * 0.9, 0.42, 0.1), Vector3(0, STORY + 0.12, 0.12), paint)
+	kit.box(Vector3(long * 0.92, 0.04, 0.14), Vector3(0, STORY - 0.1, 0.12), Color("d9b65a"))
+	kit.sign_text(String(it.name).to_upper(), long * 0.84, 0.26, Vector3(0, STORY + 0.12, 0.18))
 	if cloth != "":
-		_awning(kit, long * 0.92, Color(cloth), STORY - 0.62)
+		_awning(kit, long * 0.92, Color(cloth), STORY - 0.25)
 	elif not public: # a placa pendurada
-		kit.box(Vector3(0.04, 0.04, 0.9), Vector3(long / 2.0 - 0.5, STORY + 0.55, 0.45), DARK)
-		kit.box(Vector3(0.06, 0.5, 0.7), Vector3(long / 2.0 - 0.5, STORY + 0.25, 0.5), paint)
+		kit.box(Vector3(0.04, 0.04, 0.9), Vector3(long / 2.0 - 0.5, STORY + 0.95, 0.45), DARK)
+		kit.box(Vector3(0.06, 0.5, 0.7), Vector3(long / 2.0 - 0.5, STORY + 0.65, 0.5), paint)
 	if "barbearia" in said:
 		for i in 7:
 			kit.tube(0.09, 0.09, 0.12, Vector3(kit.door + 0.85, 0.75 + i * 0.12, 0.2), [Color("c23b35"), WHITE, Color("2f5a9a")][i % 3], 0, 12)
@@ -197,7 +197,7 @@ static func _cinema(kit: Kit, it: Dictionary) -> void:
 		kit.window(Vector3(s * long * 0.33, STORY + 1.15, 0.12), Vector2(0.9, 1.0), Color("c9a24a"), null, Vector2i(3, 2))
 		kit.box(Vector3(0.75, 1.05, 0.08), Vector3(s * (long / 2.0 - 0.8), 0.85, 0.16), Color("c9a24a")) # os cartazes
 		kit.box(Vector3(0.62, 0.92, 0.1), Vector3(s * (long / 2.0 - 0.8), 0.85, 0.17), [Color("2f5a78"), Color("8a3a2a")][int(s > 0.0)])
-		kit.dome(0.16, 0.18, Vector3(s * (long / 2.0 - 0.8), 0.95, 0.24), Color("e8c08a"), 0, 10)
+		kit.dome(0.16, 0.18, Vector3(s * (long / 2.0 - 0.8), 0.95, 0.13), Color("e8c08a"), 0, 10)
 	_shopfront(kit, long - 2.6, wine)
 	kit.box(Vector3(long * 0.86, 0.75, 1.7), Vector3(0, STORY - 0.05, 0.95), Color("f7f2e2")) # a marquise de três lados
 	for y: float in [-0.44, 0.36]:

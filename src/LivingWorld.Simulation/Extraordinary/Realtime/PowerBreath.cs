@@ -60,6 +60,15 @@ public static class PowerBreath
         });
     }
 
+    /// <summary>#1426: forçou o corpo parado (preso no gelo): gasta como a corrida de base.</summary>
+    internal static void Strain(WorldState world, Npc npc, long elapsedMs)
+    {
+        if (elapsedMs <= 0 || world.CarrierOf(npc.Id) is not { } carrier || Of(world, carrier) is not { } breath) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        double had = Milli(world, npc, carrier, breath, now, null);
+        world.UpsertExtraordinaryCarrier(carrier with { Runtime = (carrier.Runtime ?? new PowerRuntime()) with { BreathMilli = (long)Math.Clamp(Math.Round(had - breath.SpendPerSecond * elapsedMs), 0, breath.Max * 1000), BreathAtMs = now } });
+    }
+
     /// <summary>Correu por <paramref name="elapsedMs"/> à custa da energia: o fôlego não se gasta, e também não volta.</summary>
     internal static void Held(WorldState world, Npc npc, long elapsedMs)
     {
