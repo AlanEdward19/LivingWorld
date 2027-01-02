@@ -26,7 +26,7 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long SeenUntilMs { get; set; }
 
     /// <summary>#1504: a última conta do poste aceso, para a célula em que está. Só memória.</summary>
-    [JsonIgnore] internal (Domain.Geography.CellCoord At, bool Lit)? LampSeen { get; set; }
+    [JsonIgnore] internal (Domain.Geography.CellCoord At, long AtMs, bool Lit)? LampSeen { get; set; }
 
     /// <summary>O caldeirão no fogo e quando fica pronto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Brewing { get; set; }

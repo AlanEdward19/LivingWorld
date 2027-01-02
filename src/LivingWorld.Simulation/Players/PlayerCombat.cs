@@ -210,7 +210,7 @@ public static class PlayerCombat
         var (harm, lethal) = Violence.Fight(world, ctx, attacker, victim, motive,
             ctx.OneShot($"combat-hit-{attacker.Id.Value}-{victim.Id.Value}-{atMs}"), factor,
             defense: !LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(attacker, victim, atMs),
-            held: attacker.ControllerId is null ? Violence.Held(world, attacker, victim) : 1); // #1504: o forte demais não mata com um tapa quem é só gente
+            held: attacker.ControllerId is null ? Violence.Held(world, attacker, victim, blocked: outcome == CombatOutcome.Blocked) : 1); // #1504: o forte demais não mata com um tapa quem é só gente
         if (victim.IsAlive) NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
         return (outcome, harm, lethal);
     }

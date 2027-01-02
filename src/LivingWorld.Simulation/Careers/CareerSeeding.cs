@@ -53,6 +53,7 @@ public static class CareerSeeding
             if (list[i] is not JsonObject o || o["Member"]?.ToString() is not { Length: > 0 } member || o["Workplace"] is not JsonValue v || !v.TryGetValue(out int index) || index < 0)
                 return Result<Unit>.Fail($"{at}: {{Member, Workplace}}");
             if (world.Npcs.FirstOrDefault(n => n.Name == member) is not { } npc) return Result<Unit>.Fail($"{at}.Member: '{member}' não existe nas famílias autoradas");
+            if (npc.AgeYears(world.CurrentDate) < 18) return Result<Unit>.Fail($"{at}.Member: '{member}' é menor de idade");
             if (world.Workplaces.Skip(index).FirstOrDefault() is not { } shop) return Result<Unit>.Fail($"{at}.Workplace: {index} não existe em Workplaces[]");
             if (shop.Owner is not null) return Result<Unit>.Fail($"{at}.Workplace: {index} já tem dono");
             long purse = 0;

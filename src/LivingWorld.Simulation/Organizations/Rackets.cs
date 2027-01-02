@@ -23,11 +23,12 @@ internal static class Rackets
 
     public static void Month(WorldState world, TickContext ctx, IReadOnlyList<Organization> active)
     {
+        if (world.OrganizationRules?.Types.Any(t => t.Racket is not null) != true) return;
         var families = active.Where(o => o.IsActive && Of(world, o) is not null).OrderBy(o => o.Id).ToList();
-        if (families.Count == 0) return;
         foreach (var family in families) Replace(world, ctx, family);
         foreach (var shop in world.Workplaces.Where(w => !w.Closed).OrderBy(w => w.Id.Value).ToList())
             if (Holder(world, families, shop) is { } family) Charge(world, ctx, family, Of(world, family)!, shop);
+            else if (shop.TakenIn is not null) shop.CountTakings(); // ninguém cobra aqui: o que entrou nestes meses não se deve a quem vier depois
         foreach (var family in families) Share(world, family, Of(world, family)!);
     }
 
@@ -111,41 +112,42 @@ internal static class Rackets
         return true;
     }
 
-    private static (Organization Family, Workplace Shop)? Behind(WorldState world, long collector, long shop)
+    private static (Organization Family, Workplace Shop)? Behind(WorldState world, Npc owner, long collector, long shop)
     {
-        if (world.FindWorkplace(new WorkplaceId(shop)) is not { Closed: false } place || world.Organizations is not { } ledger) return null;
+        if (world.FindWorkplace(new WorkplaceId(shop)) is not { Closed: false } place || place.Owner != owner.Id || world.Organizations is not { } ledger) return null;
         foreach (var family in ledger.Of(collector)) if (family.IsActive && Of(world, family) is not null) return (family, place);
         return null;
     }
 
     /// <summary>O jogador pagou: o erro diz por que não deu.</summary>
-    internal static string? PlayerPays(WorldState world, long collector, long shop, long due) =>
-        Behind(world, collector, shop) is not { } behind ? "quem cobrava já não cobra" : Pay(behind.Shop, behind.Family, due) ? null : "o caixa da loja não tem isso agora";
+    internal static string? PlayerPays(WorldState world, Npc owner, long collector, long shop, long due) =>
+        Behind(world, owner, collector, shop) is not { } behind ? "quem cobrava já não cobra" : Pay(behind.Shop, behind.Family, due) ? null : "o caixa da loja não tem isso agora";
 
     /// <summary>O jogador recusou, ou deixou passar o prazo.</summary>
     internal static void PlayerRefuses(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop)
     {
-        if (Behind(world, collector.Id.Value, shop) is { } behind && collector.IsAlive)
+        if (Behind(world, owner, collector.Id.Value, shop) is { } behind && collector.IsAlive)
             Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, ctx.OneShot($"racket-refused-{collector.Id.Value}-{shop}-{ctx.CurrentTick}"));
     }
 
     /// <summary>O jogador foi à guarda. Anotaram: o caso anda com o nome de quem cobra, e a loja fica em paz. Não anotaram (<see cref="Heard"/>): a família soube, e quebra.</summary>
     internal static bool PlayerReports(WorldState world, TickContext ctx, Npc owner, Npc collector, long shop, long due)
     {
-        if (!world.CrimeOn || Behind(world, collector.Id.Value, shop) is not { } behind) return false;
+        if (!world.CrimeOn || Behind(world, owner, collector.Id.Value, shop) is not { } behind) return false;
         var rng = ctx.OneShot($"racket-report-{collector.Id.Value}-{shop}-{ctx.CurrentTick}");
         var made = Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner.Id.Value, behind.Shop.Location, due, "moeda", Motive, caught: false, rng, victimKnows: true);
-        if (world.Crime!.Cases.Find(c => c.Id == made.CaseId) is { } crime && crime.Accused == collector.Id.Value && rng.NextDouble() < Heard(world, crime))
+        var crime = world.Crime!.Cases.Find(c => c.Id == made.CaseId);
+        if (crime is not null && crime.Accused == collector.Id.Value && rng.NextDouble() < Heard(world, crime))
         {
             Justice.Complain(world, ctx, crime, owner, collector, rng);
             return true;
         }
-        Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, rng);
+        Smash(world, ctx, Of(world, behind.Family)!, behind.Shop, collector, owner, rng, crime);
         return false;
     }
 
     /// <summary>Recusou: quebram parte do que há na loja. Há vítima, há quem viu, e a queixa segue o caminho de qualquer crime.</summary>
-    private static void Smash(WorldState world, TickContext ctx, RacketRules rules, Workplace shop, Npc collector, Npc? owner, WorldRng rng)
+    private static void Smash(WorldState world, TickContext ctx, RacketRules rules, Workplace shop, Npc collector, Npc? owner, WorldRng rng, CrimeCase? known = null)
     {
         long worth = 0;
         foreach (var (good, amount) in shop.Stock.OrderBy(s => s.Key.Id).ToList())
@@ -156,7 +158,12 @@ internal static class Rackets
         }
         if (worth == 0) return; // não havia o que quebrar: ficou na ameaça
         if (owner is not null) PsycheMechanic.Experience(world, owner, LifeEventKind.Robbed, collector.Id.Value, ctx.CurrentTick, place: shop.Location);
-        if (world.CrimeOn) Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner?.Id.Value ?? -1, shop.Location, worth, "moeda", Motive, caught: false, rng, victimKnows: owner is not null);
+        if (known is not null) // a ameaça que ele denunciou e a quebra que veio dela são um caso só, pelo que se perdeu
+        {
+            known.Value = worth;
+            foreach (var knower in known.Knowers) knower.Value = worth;
+        }
+        else if (world.CrimeOn) Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner?.Id.Value ?? -1, shop.Location, worth, "moeda", Motive, caught: false, rng, victimKnows: owner is not null);
     }
 
     /// <summary>A caixa paga os soltos e os guardas que aceitam; o resto fica para o mês ruim.</summary>

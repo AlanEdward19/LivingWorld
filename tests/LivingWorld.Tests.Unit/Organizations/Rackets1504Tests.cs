@@ -223,6 +223,52 @@ public class Rackets1504Tests
     }
 
     [Fact]
+    public void The_guard_bought_by_the_family_does_not_write_it_down_and_the_break_in_is_the_same_case()
+    {
+        var (world, city) = Town(Family("a", Feared with { HushPower = 1, BribeBelow = 100 }));
+        var family = Form(world, city, "a", 5);
+        family.Credit(new Money(500));
+        var guard = AddPerson(world, city);
+        guard.RewritePersonality(guard.Personality with { Conscientiousness = 10, Altruism = 10 });
+        (world.Crime!.Court ??= new CourtLedger()).EnsureCity(city.Id.Value).Guards.Add(guard.Id.Value);
+        var owner = AddPerson(world, city);
+        var shop = Shop(world, city, 6, 1000, owner.Id);
+        owner.Incarnate("alan");
+        Month(world);
+        LifeRequests.Do(world, Ctx(world), owner, LifeRequests.Self, "report-racket");
+        Assert.Equal(70, shop.Stock.Values.Single());
+        var crime = Assert.Single(world.Crime!.Cases);
+        Assert.Equal(30, crime.Value); // o que se quebrou, e não os 120 que pediam
+    }
+
+    [Fact]
+    public void A_shop_that_changed_hands_does_not_pay_for_the_old_owners_answer()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        Form(world, city, "a", 5);
+        var owner = AddPerson(world, city);
+        var shop = Shop(world, city, 6, 1000, owner.Id);
+        owner.Incarnate("alan");
+        Month(world);
+        shop.AssignOwner(AddPerson(world, city).Id);
+        var demand = Assert.Single(LifeOffers.For(world, owner));
+        LifeOffers.Answer(world, Ctx(world), owner, demand.Id, "accept");
+        Assert.Equal(1000, Spare(world, shop));
+    }
+
+    [Fact]
+    public void A_new_family_does_not_collect_for_the_months_when_nobody_ruled()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        var shop = Shop(world, city, 6, 1000);
+        Month(world); // ninguém manda ali
+        Assert.Equal(0, shop.TakenIn);
+        Form(world, city, "a", 5);
+        Month(world);
+        Assert.Equal(1000, Spare(world, shop));
+    }
+
+    [Fact]
     public void The_player_who_belongs_gets_a_share()
     {
         var (world, city) = Town(Family("a", Feared));

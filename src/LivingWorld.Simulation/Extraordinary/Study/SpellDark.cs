@@ -88,15 +88,16 @@ internal static class SpellDark
     private static bool UnderLamp(WorldState world, Npc npc)
     {
         var at = npc.CurrentLocation;
+        long now = world.CurrentDate.TotalMilliseconds; // guarda só para quem olha neste mesmo instante: a obra de um prédio muda a resposta
         var person = StudyPeople.Of(world, npc.Id);
-        if (person?.LampSeen is { } seen && seen.At == at) return seen.Lit;
+        if (person?.LampSeen is { } seen && seen.At == at && seen.AtMs == now) return seen.Lit;
         bool lit = false;
         foreach (var building in world.Buildings)
         {
             if (building.Position is not { } p || building.UnderWork is not null || Math.Abs(p.X - at.X) > 40 || Math.Abs(p.Y - at.Y) > 40 || PlayerGround.DoorOf(building) is not { } door) continue;
             if (Math.Max(Math.Abs(door.Doorstep.X - at.X), Math.Abs(door.Doorstep.Y - at.Y)) <= LampCells) { lit = true; break; }
         }
-        if (person is not null) person.LampSeen = (at, lit);
+        if (person is not null) person.LampSeen = (at, now, lit);
         return lit;
     }
 

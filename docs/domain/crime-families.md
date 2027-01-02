@@ -15,7 +15,7 @@ Código: `RacketRules.cs` e `Rackets.cs`. Serve a qualquer mundo, pelo cenário 
 
 | Campo de `Racket` | Padrão | O que é |
 |---|---|---|
-| `ProtectionShare` | 0,12 | parte do que entrou no caixa no mês |
+| `ProtectionShare` | 0,12 | parte do que entrou no caixa desde a última cobrança. Sem família que mande ali, a conta volta a zero |
 | `MinTill` | 50 | quem tem menos sobra que isto não é cobrado |
 | `Spares` | nada | tipos de lugar que não se cobra, além dos públicos |
 | `RefuseChance` | 0,35 | chance de o dono mais corajoso recusar; com medo, cai até zero |
@@ -49,7 +49,7 @@ O dono que um jogador conduz recebe a cobrança como proposta de vida, com o nom
 ## Quem entra
 
 - **Procura a família** quem está sem emprego e sem moeda, ou já vive fora da lei. Um membro que o conhece precisa confiar nele. Cada família da cidade recruta; se há menos que `Places`, nasce outra no lugar da que caiu.
-- **Não entra** quem tem menos de `MinAge` anos nem quem tem vida dupla do lado da lei, nem o dono de um lugar aberto. Vale para o jogador e para `Founded`.
+- **Não entra** quem tem menos de `MinAge` anos nem quem tem vida dupla do lado da lei, também em `Founded` e no corpo do jogador. O dono de um lugar aberto não procura a família; se um jogador o conduz, pode pedir, e a família não cobra dos seus.
 
 ## Já de pé quando o mundo abre
 

@@ -360,7 +360,7 @@ internal static class LifeOfferActs
         switch (offer.Kind)
         {
             case Racket:
-                return Organizations.Rackets.PlayerPays(world, offer.From!.Value, offer.Subject, offer.Amount); // #1504
+                return Organizations.Rackets.PlayerPays(world, npc, offer.From!.Value, offer.Subject, offer.Amount); // #1504
             case RiteVisits.Offer:
                 return RiteVisits.Accept(world, npc, offer.From!.Value, offer.Subject); // #1279
             case Courtship:

@@ -65,10 +65,10 @@ internal static class Violence
 
     /// <summary>#1504: quem assalta quer o dinheiro e a rua livre: de força fora do comum, empurra com a força de gente em vez de matar. Só o cruel (altruísmo no chão e
     /// impulso no alto) bate com tudo, e todos batem com tudo em quem também é forte demais. Quem leva vida dupla de vigilante já chega de guarda alta: só passa a parte que um bloqueio
-    /// deixa. Devolve quanto da força entra no golpe; 1 para quem não tem poder contra quem não espera briga.</summary>
-    internal static double Held(WorldState world, Npc robber, Npc? against = null)
+    /// deixa, a não ser que já tenha bloqueado este golpe; quem joga levanta a própria guarda. Devolve quanto da força entra no golpe; 1 para quem não tem poder contra quem não espera briga.</summary>
+    internal static double Held(WorldState world, Npc robber, Npc? against = null, bool blocked = false)
     {
-        double guard = against is not null && world.DoubleLifeOf(against.Id.Value) is { Side: LivingWorld.Simulation.Players.HiddenLife.Vigilant }
+        double guard = against is { ControllerId: null } && !blocked && world.DoubleLifeOf(against.Id.Value) is { Side: LivingWorld.Simulation.Players.HiddenLife.Vigilant }
             ? Math.Clamp(world.Players.BlockPasses / Math.Max(0.1, LivingWorld.Simulation.Players.PlayerCombat.Capacity(world, against)), 0.1, 0.9) : 1;
         if (against is not null && LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, against) > EvenMatch) return guard;
         double strong = LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, robber);
