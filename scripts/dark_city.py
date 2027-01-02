@@ -406,8 +406,18 @@ def homes(city, families):
     mine = [b for b in buildings if b["CityIndex"] == city and b["BuildingTypeId"] in (234, 236, 235, 242, 255, 280, 281)]
     step = len(mine) / (len(families) + 1)
     assert step >= 1, (city, len(mine), len(families))
+    fronts = {members[0]: fronts[0] for _, members, _, fronts in people.FAMILIES if fronts}
+    picked = {i: mine[int((i + 1) * step) - 1] for i in range(len(families))}
+    for i, family in enumerate(families):  # quem manda numa família mora na rua do negócio dela
+        front = next((f for f in buildings if f["BuildingTypeId"] == fronts.get(family[0]["Name"])), None)
+        if front:
+            near = min(mine, key=lambda b: (abs(b["X"] - front["X"]) + abs(b["Y"] - front["Y"]), b["X"], b["Y"]))
+            swap = next((k for k, b in picked.items() if b is near), None)
+            if swap is not None:
+                picked[swap] = picked[i]
+            picked[i] = near
     for i, family in enumerate(families):
-        b = mine[int((i + 1) * step) - 1]
+        b = picked[i]
         buildings.remove(b)
         _, w, d, _, _ = KINDS[b["BuildingTypeId"]]
         households.append({"Settlement": SLUGS[city], "Members": family, "Home": {"X": b["X"], "Y": b["Y"], "Orientation": b["Orientation"], "Width": w, "Depth": d, "Floors": 2 if b["BuildingTypeId"] == 281 else 3}})

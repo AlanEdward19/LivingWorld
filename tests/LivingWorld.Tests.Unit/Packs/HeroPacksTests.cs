@@ -164,7 +164,7 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 59 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 os sete de Pedra-Chave (#1505) e os 22 de Goteira e Blefaven (#1504)
+        Assert.Equal(big ? 63 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426 os sete de Pedra-Chave (#1505) e os 26 de Goteira e Blefaven (#1504)
         Assert.Equal(big ? 3 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
         Assert.All(staffed, w => Assert.NotNull(w.Building));
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);

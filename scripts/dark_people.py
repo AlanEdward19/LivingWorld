@@ -75,9 +75,6 @@ goteira = [
     [person("Jeremias Arcano", M, 58, "asilo-goteira", 2, {"Conscientiousness": 46, "Ambition": 76, "EmotionalStability": 40})],
     [person("Lúcio Raposo", M, 54, "ueine-goteira", 2, {"Conscientiousness": 92, "Openness": 88}, {"SkinTone": 74})],
     [person("Leila Tomaz", F, 61, "hospital-goteira", 3, {"Altruism": 96})],
-    # a imprensa: quem corre atrás do vulto de capa
-    [person("Viviane Valle", F, 31, "gazeta-goteira", 1, {"Openness": 90, "Extroversion": 82, "Ambition": 84, "Conscientiousness": 74, "RiskAversion": 22})],
-    [person("Alexandre Nocaute", M, 38, "gazeta-goteira", 0, {"Openness": 78, "Extroversion": 70, "Ambition": 76, "Agreeableness": 62, "RiskAversion": 30})],
     # os que já vivem de máscara
     [rogue("João Ninguém", M, 42, "o Engraçadão", "quimica-goteira", "flor-de-gas", {"EmotionalStability": 4, "Extroversion": 92, "Openness": 94, "Impulsivity": 90, "Altruism": 2}, {"SkinTone": 10, "HairTone": 52, "Build": 36})],
     [rogue("Osvaldo Copa-Pote", M, 48, "o Pinguço", "salao-goteira", "guarda-chuva-de-tiro", {"Ambition": 94}, {"Build": 65, "BodyFrame": 36})],
@@ -97,6 +94,9 @@ goteira = [
     couple(person("Salvador Maronita", M, 51, None, 0, ROGUE | {"Ambition": 92}), person("Pia Maronita", F, 47, "obra-goteira", 1)),
     [person("Tonino Zuco", M, 36, "obra-goteira", 1, ROGUE)],
     [person("Ângelo Maronita", M, 27, "obra-goteira", 0, ROGUE)],
+    # a imprensa: quem corre atrás do vulto de capa
+    [person("Viviane Valle", F, 31, "gazeta-goteira", 1, {"Openness": 90, "Extroversion": 82, "Ambition": 84, "Conscientiousness": 74, "RiskAversion": 22})],
+    [person("Alexandre Nocaute", M, 38, "gazeta-goteira", 0, {"Openness": 78, "Extroversion": 70, "Ambition": 76, "Agreeableness": 62, "RiskAversion": 30})],
 ]
 blefaven = [
     [person("Ricardo Graúna", M, 25, "policia-blefaven", 0, GOOD | {"Extroversion": 84, "Agreeableness": 80}, {"HairTone": 10, "Build": 56}, Holds=["bastoes-do-grauna?"])],
