@@ -35,7 +35,7 @@ O corpo conduzido anda solto, em frações de célula, à velocidade real do cor
 - **Cerca do quintal** (#684): o passo que cruza a cerca é recusado nos dois sentidos (`PlayerGround.GroundRefusal` = terreno + `StreetRoutes.FenceBetween`,
   a cerca que o morador contorna), menos no portão de `lot.gates`; a máscara diz o mesmo. A conversa por cima dela segue valendo. No cliente
   o corpo desliza pela cerca, pelos mourões e pela folha desenhados (`ground_renderer.fence_rects`), sem conta por quadro com a vizinhança parada.
-- **Pulo** (#1441): a altura (`PlayerJump.RiseM`) sai do músculo, do tamanho, do sono, da saúde, da carga e do embalo, que em supervelocidade chega ao triplo; o tempo no ar sai dela.
+- **Pulo** (#1441): a altura (`PlayerJump.RiseM`) sai do músculo, do tamanho, do sono, da saúde, da carga e do embalo, que em supervelocidade chega ao triplo; o tempo no ar sai dela, no relógio de quem pula: o mundo devagar não o segura no alto (#1361).
   No meio do pulo a máscara abre a cerca a quem a alcança (`ReachM`: o que sobe mais as pernas encolhidas, até 0,3 s depois do voo), e o cliente tira essa cerca do desvio; mourão, folha
   do portão, casa e carro continuam barrando. Cansado, ferido ou carregado demais, a cerca barra também no pulo, e a frase da tela manda ao portão.
 - **Quem empurra** (#1448): se o desenho já segura o corpo (cerca, poste, móvel), o cliente manda o rumo pedido com `push`: o corpo não anda, e a pose diz em `barred` o que há ali.

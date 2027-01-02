@@ -83,6 +83,7 @@ static func _build(app, catalog) -> void:
 	layer.bits = func(at: Vector3, out: Vector3, color: Color, size: float) -> void: app.world_view.ground_life.bits(at, out, color, size) # #1320
 	layer.calm_of = func() -> bool: return app.settings != null and app.settings.reduce_flash
 	layer.daylight = func() -> float: return app.day_cycle.daylight()
+	layer.look = func(from: Vector3) -> Variant: return look_point(app, from)
 	app.world_view.add_child(layer)
 	if not catalog.is_empty():
 		var sound := PowerSound.new()
@@ -219,6 +220,51 @@ static func _heard(app, id: int, asking: Dictionary) -> void:
 	asking.on = false
 
 
+const LOOK_M := 70.0 ## até onde vai o raio que se vê sem o motor dizer o alcance
+const EYE_M := 1.2 ## a altura de que o motor mede a inclinação (o peito, `PowerShots.MuzzleM`)
+
+
+## #1361: o ponto sob a mira visto de `from`: o que a câmera acerta dali para a frente (gente, parede, chão) ou o céu naquela direção, até o
+## alcance do poder na mão; parede entre `from` e o ponto segura. Nulo = ninguém conduzido.
+static func look_point(app, from: Vector3) -> Variant:
+	var hud = app.player_hud
+	var camera: Camera3D = app.rig.camera
+	if hud == null or not hud.is_active or not camera.is_inside_tree():
+		return null
+	var at: Vector2 = app.get_viewport().get_visible_rect().size / 2.0 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else app.get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(at)
+	var way := camera.project_ray_normal(at)
+	var reach := Grid.units(LOOK_M)
+	var play = hud.get("power_play")
+	if play != null and is_instance_valid(play) and play.grip != "":
+		var said := float(play.view.find(play.grip).get("range_m", 0.0))
+		reach = Grid.units(said) if said > 0.0 else reach
+	var start := origin + way * maxf((from - origin).dot(way), 0.0) # o que está entre a câmera e o corpo não conta
+	var point := _first_solid(camera, start, start + way * reach * 20.0) # longe: visto do corpo, o céu tem a inclinação da mira
+	var other: int = app.selection.nearest_npc(at)
+	if other >= 0 and other != hud.npc_id:
+		var along: float = (app.world_view.npc_nodes[other].global_position + Vector3(0, 0.6, 0) - origin).dot(way)
+		if along > 0.0 and origin.distance_to(point) > along:
+			point = origin + way * along
+	var line := point - from
+	return _first_solid(camera, from, from + line.limit_length(reach))
+
+
+static func _first_solid(camera: Camera3D, from: Vector3, to: Vector3) -> Vector3:
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
+	return hit.get("position", to)
+
+
+## O feixe pede a célula à frente e quanto a mira sobe: o motor segue essa inclinação, e para o céu não acerta ninguém no chão.
+static func pitched(body: Vector3, muzzle: Vector3, point: Vector3, reach: float) -> Dictionary:
+	var line := point - muzzle
+	var flat := Vector2(line.x, line.z).length()
+	var pitch := rad_to_deg(atan2(line.y, flat))
+	var way := Vector3(line.x, 0, line.z).normalized() if flat > 0.01 else Vector3.FORWARD
+	var far := clampf(reach * cos(deg_to_rad(pitch)), Grid.units(3.0), Grid.units(30.0)) # longe: o centro da célula desvia pouco o rumo
+	return {"cell": cell_toward(body, body + way * far, reach), "pitch": pitch}
+
+
 ## O que o poder mira agora: a pessoa ou o chão sob a mira, sempre dentro do alcance que o motor diz (`power.range_m`).
 static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	var hud = app.player_hud
@@ -235,6 +281,12 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 		var closest := near_aim(app.rig.camera, at, app.world_view.npc_nodes, hud.npc_id)
 		if closest >= 0:
 			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
+	if power.get("aims_pitch", false):
+		var muzzle: Vector3 = body.position + Vector3(0, Grid.units(EYE_M) + (body.power.lift * body.scale.y if body.power != null else 0.0), 0)
+		var seen: Variant = look_point(app, muzzle)
+		if seen != null:
+			var said := float(power.get("range_m", 0.0))
+			return pitched(body.position, muzzle, seen, Grid.units(said if said > 0.0 else LOOK_M))
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))
 

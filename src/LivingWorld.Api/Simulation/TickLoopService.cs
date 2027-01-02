@@ -28,7 +28,8 @@ public sealed class TickLoopService(
     LivingWorld.Api.Players.PlayerCommandGateway playerGateway,
     ILogger<TickLoopService>? log = null,
     LongRunOptions? longRun = null,
-    LivingWorld.Api.Advance.AdvanceService? advance = null) : IHostedService
+    LivingWorld.Api.Advance.AdvanceService? advance = null,
+    LivingWorld.Api.Observation.ObservationHeartbeat? watchers = null) : IHostedService
 {
     private readonly Dictionary<string, LivingScopeState> _lastStates = new();
     private ScopeProjectionFrame? _lastFrame; // AD-172: o NPC que não mudou reaproveita o registro do tick anterior
@@ -97,15 +98,17 @@ public sealed class TickLoopService(
                 catch (OperationCanceledException) { }
                 continue;
             }
+            double beganMs = clock.Elapsed.TotalMilliseconds;
             RunOneCycle();
+            double cycleMs = clock.Elapsed.TotalMilliseconds - beganMs;
 
             // AD-197c: a velocidade do laço é a do ritmo em vigor (tempo real: 20 ticks por segundo; rápido: a do admin)
             double tps = simulationHost.IsPaused ? simulationHost.TicksPerSecond : simulationHost.LastPlan.TicksPerSecond;
             double delayMs = pacer.DelayMs(clock.Elapsed.TotalMilliseconds, tps);
             try
             {
-                if (delayMs > 0) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
-                else await Task.Yield(); // atrasado: o próximo ciclo já, sem prender a thread
+                if (delayMs > 0 && delayMs >= cycleMs * LoopPacer.BreathShare) await Task.Delay(TimeSpan.FromMilliseconds(delayMs), token);
+                else await RestAsync(LoopPacer.RestMs(delayMs, cycleMs), token); // #1597: atrasado, o próximo ciclo quase já: antes, a vez de quem espera o mundo
             }
             catch (OperationCanceledException) { }
         }
@@ -218,6 +221,20 @@ public sealed class TickLoopService(
         lock (library.Gate) RunLockedCycle();
     }
 
+    private bool _someoneHere;
+
+    /// <summary>ADR-0050 (adendo): o último saiu do mundo (voltou ao menu): num servidor de jogo o relógio espera o próximo. Quem só perdeu o sinal (a máquina
+    /// engasgou) não escolheu sair: quando o sinal volta, o tempo volta com ele.</summary>
+    private void NoteWhoIsHere()
+    {
+        if (!simulationHost.WaitsAtMenu) return;
+        bool here = watchers?.Anyone == true || LivingWorld.Simulation.Players.PlayerService.PlayersPresent(worldHost.Current) > 0;
+        if (here == _someoneHere) return;
+        _someoneHere = here;
+        if (!here) simulationHost.Empty();
+        else if (watchers?.Lapsed == true) simulationHost.Enter();
+    }
+
     private void RunLockedCycle()
     {
         Saving(() =>
@@ -225,6 +242,7 @@ public sealed class TickLoopService(
             library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
             library.SaveRefused(worldHost.Current);
         });
+        NoteWhoIsHere();
         if (simulationHost.IsPaused)
         {
             Halt(worldHost.Current);
@@ -249,6 +267,13 @@ public sealed class TickLoopService(
 
         // #1466: o avanço em pausa, ou acabado e com o resumo aberto
         if (advance?.Holds() == true)
+        {
+            Halt(worldHost.Current);
+            return;
+        }
+
+        // ADR-0050 (adendo): no menu, tempo nenhum passa
+        if (simulationHost.AwaitsEntry)
         {
             Halt(worldHost.Current);
             return;

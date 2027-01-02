@@ -320,6 +320,22 @@ public class HighSpeedTests
     }
 
     [Fact]
+    public void In_super_speed_the_held_guard_stays_up_and_its_wait_shrinks_with_the_slow_world()
+    {
+        var a = Arena(Curve(24), Hungry);
+        Field(a);
+        Feed(a, 95);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+        double scale = HighSpeed.ScalePercent(a.World);
+        Assert.InRange(scale, 40, 45);
+        Assert.True(a.Service.Guard(a.World, "alan", CombatGuard.Block, hold: true).IsSuccess);
+        Assert.Equal(CombatOutcome.Blocked, PlayerCombat.Incoming(a.World, a.Ctx, a.Other, a.Hero, a.World.CurrentDate.TotalMilliseconds + 3000, "revide").Outcome);
+        Assert.True(a.Service.Guard(a.World, "alan", CombatGuard.Block, hold: false).IsSuccess);
+        double wait = a.Hero.Combat!.GuardReadyAtMs - a.World.CurrentDate.TotalMilliseconds;
+        Assert.InRange(wait, 1, a.World.Players.GuardCooldownMs / 4.0 * scale / 100 + 1);
+    }
+
+    [Fact]
     public void Without_the_data_hunger_does_not_slow_the_run()
     {
         var a = Arena(Curve(18));

@@ -173,6 +173,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
         }
     }
 
+    /// <summary>#1442: a vida do Modo carreira com que o mundo começou (nulo fora dele).</summary>
+    public string? LifeIdOf(Guid id) { lock (Gate) return _info.GetValueOrDefault(id)?.LifeId; }
+
     public SavedWorldSummary? Summary(Guid id, Func<string, string> periodName) =>
         Summaries(periodName).FirstOrDefault(w => w.WorldId == id);
 
@@ -367,9 +370,8 @@ public sealed partial class SavedWorldLibrary : IDisposable
             RecordInfo(world, PlayerOrigin, life);
             _current = id;
             host.Replace(world, preparedClock);
-            simulation.Resume(); // descarta o teto de pausa pertencente ao mundo anterior
             simulation.ResetRhythmOverrides(); // #256: o Δ manual e o acelerado do admin não passam ao mundo novo
-            simulation.Pause();
+            simulation.Park();
             return true;
         }
     }
@@ -380,7 +382,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (!_info.ContainsKey(id)) return false;
             RefuseIfMoving();
-            if (id == _current) { _keepMark = false; Save(host.Current); simulation.Resume(); simulation.Pause(); return true; }
+            if (id == _current) { _keepMark = false; Save(host.Current); simulation.Park(); Warming?.Invoke(host.Current); return true; }
             var restored = Restore(id); // o que não abre sai daqui, antes de qualquer mudança no mundo aberto
             var preparedClock = clockFor(restored);
             _keepMark = false;
@@ -389,9 +391,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
             RecordInfo(restored);
             _current = id;
             host.Replace(restored, preparedClock);
-            simulation.Resume();
             simulation.ResetRhythmOverrides(); // #256
-            simulation.Pause();
+            simulation.Park();
+            Warming?.Invoke(restored);
             return true;
         }
     }

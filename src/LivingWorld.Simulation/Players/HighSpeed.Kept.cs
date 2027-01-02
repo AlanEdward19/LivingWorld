@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -6,10 +7,10 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
 
-// #1456: a supervelocidade mantida. Quem a segura não se vê correr mais: é o mundo que fica mais lento, na proporção da velocidade. Vale parado, e só a rua aberta, longe das casas, a mostra.
+// #1456: a supervelocidade mantida. Quem a segura tem o mundo sempre no mais devagar que o teto deste corpo dá, parado, no pulo ou correndo; o esforço muda só a velocidade dele (ADR-0089, adendo).
 public static partial class HighSpeed
 {
-    private const double KeptStopM = 2; // no tempo dele é a parada de quem corre, e não pode demorar: enquanto freia, o corpo não atende
+    private const double StopGreenS = 0.16, StopMasterS = 0.06, MostStopM = 6; // segundos da velocidade que ele vê que a parada desliza, de quem mal domina o poder a quem o domina; e o mais longe, no gelo ou na água
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
     internal const double Brisk = 1.3; // perto das casas ele se vê mais ligeiro que o próprio corpo correndo: dá para sentir, e ainda para virar na porta
     internal const double BriskMost = 0.97; // e nunca além desta parte da corrida mais rápida de uma pessoa: quanto mais depressa ele se vê, mais a meia-volta brusca solta o corpo da posição do motor
@@ -21,10 +22,10 @@ public static partial class HighSpeed
     /// <summary>Segura a supervelocidade agora, e o corpo a dá?</summary>
     public static bool Keeps(WorldState world, Npc npc) => npc.Fine?.Hold is not null && Holds(world, npc);
 
-    /// <summary>O corpo dá a supervelocidade a quem a pede agora? Caído, dirigindo, no ar ou usando um objeto, não.</summary>
+    /// <summary>O corpo dá a supervelocidade a quem a pede agora? Caído, dirigindo, num salto, na parede ou usando um objeto, não; voando, sim.</summary>
     private static bool Holds(WorldState world, Npc npc) =>
         world.Players.Fast is { RampS: > 0 } && world.FineTime && npc.IsAlive && npc.Combat?.Thrown is not { How: not (ThrownHow.Step or ThrownHow.Stagger) } && !Objects.ObjectUsage.Active(npc) && !Drives(world, npc)
-        && PowerMobility.AirOf(world, npc) is null && TimeScaleMechanic.Exists(world) && ScaleAt(world, npc, double.MaxValue) < 100 && PowerMobility.SprintOf(world, npc) is { } sprint && sprint.Mps > world.Players.RunMaxMps && PlayerWalk.CanExert(world, npc);
+        && PowerMobility.AirOf(world, npc) is null or { Kind: PowerAir.Flight } && TimeScaleMechanic.Exists(world) && ScaleAt(world, npc, double.MaxValue) < 100 && PowerMobility.SprintOf(world, npc) is { } sprint && sprint.Mps > world.Players.RunMaxMps && PlayerWalk.CanExert(world, npc);
 
     /// <summary>Quanto tempo de mundo sem notícia de quem joga solta a supervelocidade: uns 2 s da tela dele, que com o mundo devagar são poucos milésimos.</summary>
     internal static long KeptIdleMs(WorldState world, Npc npc) =>
@@ -42,7 +43,7 @@ public static partial class HighSpeed
         return PowerMobility.SprintOf(world, npc, pushes: Beyond(world, pose.Hold)) is { } sprint ? Math.Max(run, PowerMobility.Wanted(world, sprint.Mps, pose.Hold)) : run;
     }
 
-    /// <summary>A velocidade (m/s) a que ele se vê ir: um pouco mais que a corrida comum do corpo dele e, longe das casas, um tanto mais, na medida do espaço livre em volta e à frente.</summary>
+    /// <summary>A velocidade (m/s) que pesa na curva, no tropeço e no encosto: a de quem vai devagar entre as casas e, longe delas, um tanto mais, na medida do espaço livre em volta e à frente.</summary>
     internal static double SeemsMps(WorldState world, Npc npc, double mps)
     {
         var pose = npc.Fine!;
@@ -69,8 +70,27 @@ public static partial class HighSpeed
         return room;
     }
 
-    /// <summary>Quantos por cento do tempo de todos o mundo anda para quem segura a supervelocidade.</summary>
-    private static double KeptScale(WorldState world, Npc npc) => KeptMps(world, npc) is var mps && mps > 0 ? Math.Clamp(100 * SeemsMps(world, npc, mps) / mps, 0.5, 100) : 100;
+    /// <summary>Quantos por cento do tempo de todos o mundo anda para quem segura a supervelocidade: o que o poder pede no teto que este corpo tem agora, qualquer que seja o esforço e o lugar.</summary>
+    internal static double KeptScale(WorldState world, Npc npc) =>
+        PowerMobility.SprintOf(world, npc) is { } top ? Math.Clamp(ScaleAt(world, npc, top.Mps), 0.5, 100) : 100;
+
+    /// <summary>O mesmo, sem perguntar pelo passo (o passo pergunta pelo pulo, e o pulo por isto): 100 para quem não a segura, e com outro jogador no mundo.</summary>
+    internal static double KeptPercent(WorldState world, Npc npc) => npc.Fine?.Hold is not null && PlayerService.PlayersPresent(world) == 1 && Keeps(world, npc) ? KeptScale(world, npc) : 100;
+
+    /// <summary>A velocidade (m/s) a que ele se vê ir, no relógio dele.</summary>
+    internal static double SeenMps(WorldState world, Npc npc, double mps) => Keeps(world, npc) ? mps * KeptScale(world, npc) / 100 : mps;
+
+    /// <summary>A freada (em g) de quem segura a supervelocidade: quem domina o poder para quase onde soltou; quem ainda não, no topo ou num chão que não agarra, escorrega mais, até um teto.</summary>
+    private static double KeptBrake(WorldState world, Npc npc, double mps)
+    {
+        double slides = StopGreenS + (StopMasterS - StopGreenS) * Math.Clamp(PowerEnergy.MasteryShare(world.CarrierOf(npc.Id)), 0, 1);
+        double stop = Math.Min(MostStopM, SeenMps(world, npc, mps) * slides / Math.Max(0.05, Grip(world, npc)));
+        return Math.Max(world.Players.Fast!.BrakeG * Grip(world, npc), mps * mps / (2 * 9.81 * Math.Max(0.1, stop)));
+    }
+
+    /// <summary>Quantos metros o corpo desliza se soltar agora em chão livre: a tela freia pelo mesmo tanto, sem esperar a notícia. Nulo para quem não a segura correndo.</summary>
+    public static double? StopMeters(WorldState world, Npc npc) =>
+        Keeps(world, npc) && PowerMobility.AirOf(world, npc) is null && MpsOf(world, npc) is var mps && Fast(world, mps) ? mps * mps / (2 * 9.81 * BrakeOf(world, npc, mps)) : null;
 
     /// <summary>Segura a velocidade dentro do que o corpo aguenta: tem tempo de sentir o pé fugir, e na neve rasa ou na lama freia escorregando em vez de cair.</summary>
     private static bool Minds(WorldState world, Npc npc) => Keeps(world, npc) && !Beyond(world, npc.Fine!.Hold);

@@ -29,7 +29,8 @@ public sealed record ExtraordinaryInvocation(
     ResolutionResult? Resolution = null,
     CellCoord? TargetCell = null,
     ExtraordinaryInvocationOrigin Origin = ExtraordinaryInvocationOrigin.Authored,
-    double? TargetHeightM = null);
+    double? TargetHeightM = null,
+    double? AimPitchDeg = null);
 
 public sealed record ExtraordinaryInvocationResult(
     long InvocationId,
@@ -45,7 +46,7 @@ public static class ExtraordinaryInvocationEngine
 {
     public static Result<ExtraordinaryInvocationResult> InvokeAuthored(
         WorldState world, TickContext ctx, NpcId carrierId, string powerId, NpcId targetId,
-        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null, double? targetHeightM = null)
+        CellCoord? targetCell = null, ResolutionResult? requestedResolution = null, double? targetHeightM = null, double? aimPitchDeg = null)
     {
         // Compatibilidade de contrato: resultados antigos ainda desserializam, mas não têm
         // autoridade. ResolutionCheck sempre é resolvido pelo motor no stream do portador.
@@ -54,7 +55,7 @@ public static class ExtraordinaryInvocationEngine
             world, ctx,
             new ExtraordinaryInvocation(
                 world.NextEventId, carrierId, powerId, targetId, null, targetCell,
-                ExtraordinaryInvocationOrigin.Authored, targetHeightM));
+                ExtraordinaryInvocationOrigin.Authored, targetHeightM, aimPitchDeg));
         // Rejeição de validação é zero-state. Uma resolução declarada como falha já pagou seus
         // custos e, portanto, é uma tentativa causal real que precisa reservar o id.
         if (result.IsSuccess || result.Error?.StartsWith("resolution:", StringComparison.Ordinal) == true)
@@ -112,7 +113,7 @@ public static class ExtraordinaryInvocationEngine
             world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
         if (PowerEffects.Find(world, invocation.PowerId) is { } used
             && PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
-                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell),
+                PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, invocation.AimPitchDeg),
                 paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0), real))
             PowerMastery.Lived(world, ctx, invocation.CarrierId, invocation.PowerId, real ? PowerMarks.Real : PowerMarks.Train, attemptId);
         if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown

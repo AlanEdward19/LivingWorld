@@ -33,7 +33,7 @@ public static class PlayerCommands
     public const double CloseBond = Disappearance.CloseBond;
 
     public static Result<Unit> Incarnate(WorldState world, TickContext ctx, NpcId npcId, string playerId,
-        PossessionMode mode = PossessionMode.Common)
+        PossessionMode mode = PossessionMode.Common, bool chosen = false)
     {
         if (string.IsNullOrWhiteSpace(playerId)) return Result<Unit>.Fail("playerId: obrigatório");
         var npc = world.FindNpc(npcId);
@@ -50,6 +50,11 @@ public static class PlayerCommands
         if (npc.ControllerId is not null) return Result<Unit>.Fail($"{Conflict} NPC já tem controlador");
         if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
 
+        if (chosen && !own && world.Players.Enabled && npc.PlayerCharacterOf is null) // #1442: a vida escolhida no Modo carreira é personagem do jogador, como a que ele cria: não há outra pessoa ali, e ela espera a ordem dele
+        {
+            npc.MarkPlayerCharacter(playerId);
+            own = true;
+        }
         if (mode == PossessionMode.Common && !own && PossessionContest.Prevents(world, npc, ctx.CurrentTick)) // AD-197f: vontade forte não deixa entrar (#63: no próprio personagem não há outra vontade a vencer)
             return Result<Unit>.Fail($"{Refused} a vontade de {npc.Name} impede a posse");
         if (npc.DisappearedAtTick is not null) LateReturn.Apply(world, ctx, npc, LateReturn.ByPlayer); // voltar depois de sumido
@@ -59,6 +64,11 @@ public static class PlayerCommands
         if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
         else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
+        if (own) // #1442: o que ele fazia antes de o jogador chegar (o fogão, a ida) não é ordem do jogador
+        {
+            PlayerTasks.Interrupt(world, ctx, npc);
+            npc.SetUseQueue(null);
+        }
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: a carga que ele fazia sozinho não é ordem do jogador
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
@@ -294,12 +304,12 @@ public static class PlayerCommands
     }
 
     /// <summary>#234: o corpo levanta a guarda (esquiva ou bloqueio) por uma janela curta. Recusa não muda o mundo.</summary>
-    public static Result<Unit> Guard(WorldState world, NpcId npcId, string playerId, CombatGuard guard)
+    public static Result<Unit> Guard(WorldState world, NpcId npcId, string playerId, CombatGuard guard, bool held = false)
     {
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (PossessedByPower(world, npc) is { } taken) return taken;
-        return PlayerCombat.Guard(world, npc, guard);
+        return held ? PlayerCombat.HoldBlock(world, npc) : PlayerCombat.Guard(world, npc, guard);
     }
 
     /// <summary>#271: a sessão do jogador morreu (o hospedeiro ficou sem sinal dele pelo prazo do cenário): o corpo volta à vontade do motor, na casa e no

@@ -19,6 +19,27 @@ public sealed class SimulationHost(WorldHost host)
     public const int SilentClientHours = 1;
 
     public bool IsPaused { get; private set; }
+
+    /// <summary>ADR-0050 (adendo): este servidor foi ligado pelo jogo, e enquanto ninguém está num mundo (o menu) o tempo não passa. Falso num servidor só de
+    /// simulação: lá o mundo anda sem ninguém.</summary>
+    public bool WaitsAtMenu { get; init; }
+
+    /// <summary>O relógio espera alguém entrar (num corpo ou só olhando) ou uma ordem de tempo. Não é pausa: quem entra joga, sem ser recusado.</summary>
+    public bool AwaitsEntry { get; private set; }
+
+    /// <summary>Ninguém está no mundo: num servidor de jogo, o relógio espera.</summary>
+    public void Empty() => AwaitsEntry = WaitsAtMenu;
+
+    /// <summary>Alguém entrou.</summary>
+    public void Enter() => AwaitsEntry = false;
+
+    /// <summary>O mundo acabou de ser aberto ou criado e ainda não se entrou nele: parado, à espera da entrada ou, num servidor sem menu, de quem o solte.</summary>
+    public void Park()
+    {
+        Resume(); // descarta o teto de pausa do mundo anterior
+        if (WaitsAtMenu) Empty();
+        else Pause();
+    }
     public double TicksPerSecond { get; private set; } = 1.0;
 
     /// <summary>Pausa de admin em vigor (quem, por quê, desde quando e por quanto tempo real); nulo na pausa comum.</summary>
@@ -37,7 +58,7 @@ public sealed class SimulationHost(WorldHost host)
 
     public void Resume()
     {
-        IsPaused = false;
+        IsPaused = AwaitsEntry = false;
         AdminPause = null;
         _pausedMs = 0;
     }
@@ -74,6 +95,7 @@ public sealed class SimulationHost(WorldHost host)
         if (ticksPerSecond <= 0)
             throw new ArgumentOutOfRangeException(nameof(ticksPerSecond), ticksPerSecond, "Velocidade deve ser positiva.");
         TicksPerSecond = ticksPerSecond;
+        Enter();
     }
 
     /// <summary>AD-197c: o hospedeiro escolhe o Δ e a velocidade do laço pelo ritmo do mundo (<see cref="RhythmPlan"/>). Falso
@@ -90,7 +112,11 @@ public sealed class SimulationHost(WorldHost host)
     public RhythmPlan LastPlan { get; private set; } = new(RhythmMode.Fast, WorldMillis.HourTick, 1.0);
 
     /// <param name="rung">#1466: o ritmo longo em que o admin acelera (com vários jogadores, só ele pode); <see cref="SkipRung"/> = o do pulo.</param>
-    public void SetAccelerated(bool on, int rung = SkipRung) => (Accelerated, _acceleratedRung) = (on, rung);
+    public void SetAccelerated(bool on, int rung = SkipRung)
+    {
+        (Accelerated, _acceleratedRung) = (on, rung);
+        Enter();
+    }
 
     private int _acceleratedRung = SkipRung;
 
@@ -156,7 +182,11 @@ public sealed class SimulationHost(WorldHost host)
         HeldForCare = true;
     }
 
-    public void SetManualDelta(int? deltaMs, bool followRun = false) => (ManualDeltaMs, _followRun) = (deltaMs, followRun && deltaMs is not null);
+    public void SetManualDelta(int? deltaMs, bool followRun = false)
+    {
+        (ManualDeltaMs, _followRun) = (deltaMs, followRun && deltaMs is not null);
+        Enter();
+    }
 
     /// <summary>#1505: com o Δ fixado, o mundo ainda desacelera para quem corre: a gravação mostra a corrida como o jogo a mostra.</summary>
     private bool _followRun;
@@ -283,6 +313,7 @@ public sealed class SimulationHost(WorldHost host)
     /// primeiro tick (o guia aberto segura o relógio): sem isto o primeiro uso de um móvel via o Δ de uma hora de quando não havia ninguém.</summary>
     public void AdoptRhythm(PlayerService players, Action? beforeRecord = null)
     {
+        Enter();
         if (!host.Current.FineTime) Adopt(host.Current, players, beforeRecord); // já no passo fino, o Δ em vigor fica: quem o troca é o próximo tick
     }
 

@@ -540,6 +540,9 @@ func scene_pitch() -> float:
 
 ## #246: liga/desliga o enquadramento de cena (uso de móvel, interação social); `partner` entra no quadro (ponto médio dos dois).
 func set_scene_framing(on: bool, partner: Node3D = null) -> void:
+	if on and _frame_freed:
+		return # #1504: o jogador mexeu na câmera: é dele até o quadro acabar
+	_frame_freed = _frame_freed and on
 	scene_framing = on
 	framing_with = partner if on else null
 	if framing_with == null and not is_nan(_talk_from): # #665: fechou a conversa: o rumo de antes volta, se o jogador não girou a vista
@@ -550,6 +553,22 @@ func set_scene_framing(on: bool, partner: Node3D = null) -> void:
 		_talk_limit = INF
 		_talk_share = 1.0
 		_talk_step = -1
+
+
+## #1504: o primeiro movimento do mouse solta o quadro, sem voltar ao rumo de antes: o olhar é o do jogador.
+var _frame_freed := false
+
+
+func free_frame() -> void:
+	if not scene_framing and is_nan(_talk_from):
+		return
+	_talk_from = NAN
+	_talk_limit = INF
+	_talk_share = 1.0
+	_talk_step = -1
+	_turn_goal = NAN
+	set_scene_framing(false)
+	_frame_freed = true
 
 
 const TALK_TURN := deg_to_rad(50.0) ## #631: na rua a 3ª pessoa olha o par de lado (50° do eixo entre os dois): nenhum atrás do outro
@@ -576,6 +595,8 @@ static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) 
 ## os retângulos dos painéis), sem se afastar mais do que estava. `again` = o modo mudou (C): refaz tudo do rumo de agora. Se o jogador já
 ## girou a vista nesta conversa, o rumo é dele e só o braço é refeito.
 func frame_talk(partner: Node3D, covers: Callable = Callable(), again: bool = false) -> void:
+	if _frame_freed:
+		return
 	var opening := is_nan(_talk_from)
 	var held := not opening and yaw != _talk_yaw
 	set_scene_framing(true, partner)
@@ -2337,13 +2358,13 @@ func zoom_third(factor: float) -> void:
 	third_scale = clampf(third_scale * factor, THIRD_SCALE_MIN, THIRD_SCALE_MAX)
 
 
-var pace_wheel: Callable = Callable() ## #1361: em supervelocidade a roda segura o ritmo, não o zoom
 
 
 ## Conduzindo um corpo: o mouse olha com o cursor preso (solto, ele é do ponteiro, e o botão direito é só da guarda: #1308).
 func _player_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if cursor_captured:
+			free_frame() # #1504
 			look(event.relative)
 		return
 	if window_open.is_valid() and window_open.call():
@@ -2354,7 +2375,7 @@ func _player_input(event: InputEvent) -> void:
 		return
 	var way := _zoom_way(event)
 	if way != 0:
-		if not (pace_wheel.is_valid() and pace_wheel.call(-way)) and mode == THIRD:
+		if mode == THIRD: # com o Shift na supervelocidade a roda já foi gasta no esforço (`wheel_turn.gd`)
 			zoom_third(pow(0.85 if way < 0 else 1.18, PlayPrefs.zoom_scale))
 	elif PlayPrefs.down(event, "shoulder") and mode == THIRD:
 		swap_shoulder()

@@ -51,7 +51,8 @@ public sealed record PlayerCommandRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Push = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string?>? Slots = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Pitch = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -113,7 +114,11 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
 
     private void Record(WorldState world, string playerId, PlayerCommandKind kind, long? npcId, PlayerCommandRecord? with = null)
     {
-        if (npcId is { } body && BodyCare.IsOrder(kind, with)) BodyCare.Yield(world, world.FindNpc(new NpcId(body))); // #908: a ordem aceita interrompe o cuidado do corpo
+        if (npcId is { } body && BodyCare.IsOrder(kind, with) && world.FindNpc(new NpcId(body)) is { } driven) // #908: a ordem aceita interrompe o cuidado do corpo
+        {
+            if (kind is not (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch)) BodyCare.Drop(world, Context(world), driven); // #1442: entrar em alguém não é ordem: o que a pessoa fazia segue até o jogador mandar
+            BodyCare.Yield(world, driven);
+        }
         Log.Append((with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
         {
             AtMs = world.CurrentDate.TotalMilliseconds,
@@ -127,14 +132,17 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     public static bool IsOrder(PlayerCommandKind kind, bool moved) =>
         kind is PlayerCommandKind.Sleep or PlayerCommandKind.Accelerate || (kind == PlayerCommandKind.Walk ? moved : BodyCare.IsOrder(kind, null));
 
-    public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common)
+    /// <summary>#1442: no registro do <c>Incarnate</c>: a pessoa é a vida que o jogador escolheu no Modo carreira, e passa a ser o personagem dele.</summary>
+    public const string ChosenLife = "chosen-life";
+
+    public Result<Unit> Incarnate(WorldState world, NpcId npcId, string playerId, PossessionMode mode = PossessionMode.Common, bool chosen = false)
     {
-        var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode);
+        var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode, chosen);
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal); // AD-197f
         if (result.IsSuccess && world.FindNpc(npcId) is { } body) Talks.Drop(world, body); // #1450: reabriu o jogo: a janela da conversa já não existe
         if (result.IsSuccess || refused)
             Record(world, playerId, PlayerCommandKind.Incarnate, npcId.Value,
-                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Incarnate, Mode: mode == PossessionMode.Full ? mode : null,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Incarnate, Mode: mode == PossessionMode.Full ? mode : null, Verb: chosen ? ChosenLife : null,
                     Refused: refused, Reason: refused ? result.Error : null));
         return result;
     }
@@ -236,15 +244,23 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>#234: levanta a guarda (esquiva ou bloqueio) por uma janela curta; a recusa (409) não muda o mundo nem entra no registro.</summary>
-    public Result<Unit> Guard(WorldState world, string playerId, CombatGuard guard)
+    /// <param name="hold">#1446, só no bloqueio: verdadeiro = quem joga segura o botão (ergue ou renova); falso = soltou; nulo = a janela curta de sempre.</param>
+    public Result<Unit> Guard(WorldState world, string playerId, CombatGuard guard, bool? hold = null)
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+        if (hold == false)
+        {
+            if (PlayerCombat.LowerBlock(world, npc))
+                Record(world, playerId, PlayerCommandKind.Block, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Block, Held: false));
+            return Result<Unit>.Ok(Unit.Value);
+        }
         bool held = guard == CombatGuard.Block && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.CanBlockHeld(world, npc); // #1426: preso e de pé, ainda apara
         if ((AwayRefusal(world, npc, held ? null : ActionType.Travel) ?? (held ? PlayerBody.Refusal(world, npc, ActionType.Travel) : null)) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
-        var result = PlayerCommands.Guard(world, npc.Id, playerId, guard);
-        if (result.IsSuccess) Record(world, playerId, guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block, npc.Id.Value);
+        var kind = guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block;
+        var result = PlayerCommands.Guard(world, npc.Id, playerId, guard, held: hold == true);
+        if (result.IsSuccess) Record(world, playerId, kind, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, kind, Held: hold));
         return result;
     }
 
@@ -266,7 +282,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal);
         if (result.IsSuccess || refused)
             Record(world, playerId, PlayerCommandKind.Interact, npc.Id.Value,
-                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Interact, TargetId: id, Refused: refused,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Interact, TargetId: kind == PlayerInteractions.WillKind ? npc.Id.Value : id, Refused: refused, // #1442: a troca é sempre do corpo conduzido, diga o pedido o que disser
                     Reason: refused ? result.Error : null, Interaction: kind, Verb: verb, ResourceId: resourceId, Quantity: quantity));
         return result;
     }
@@ -496,7 +512,7 @@ public static class PlayerReplay
             bool applied = record.Kind switch
             {
                 PlayerCommandKind.Incarnate => service.Incarnate(world, new NpcId(record.NpcId!.Value), record.PlayerId,
-                    record.Mode ?? PossessionMode.Common).IsSuccess,
+                    record.Mode ?? PossessionMode.Common, record.Verb == PlayerService.ChosenLife).IsSuccess,
                 PlayerCommandKind.Switch => service.Switch(world, new NpcId(record.NpcId!.Value), record.PlayerId).IsSuccess,
                 PlayerCommandKind.Act => service.Act(world, record.PlayerId, record.Action, record.PowerId).IsSuccess,
                 PlayerCommandKind.Move => service.Move(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0).IsSuccess,
@@ -511,7 +527,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
-                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM, held: record.Held, cancel: record.Verb == PlayerService.HeldCancel, pace: record.Pace ?? 1).IsSuccess, // ADR-0073
+                PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM, held: record.Held, cancel: record.Verb == PlayerService.HeldCancel, pace: record.Pace ?? 1, pitch: record.Pitch).IsSuccess, // ADR-0073
                 PlayerCommandKind.Charge when record.Verb is PlayerService.FocusOn or PlayerService.FocusOff => service.Focus(world, record.PlayerId, record.Verb == PlayerService.FocusOn).IsSuccess, // #1369
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
@@ -524,7 +540,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,
-                PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block).IsSuccess,
+                PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block, record.Held).IsSuccess,
                 PlayerCommandKind.Sample => service.Sample(world, record.PlayerId, new CityId(record.CityId!.Value),
                     record.Filter ?? CharacterFilter.None, record.Count ?? CharacterCreation.DefaultCount, record.SampleNumber).IsSuccess,
                 PlayerCommandKind.Create => service.Create(world, record.PlayerId, new CityId(record.CityId!.Value),

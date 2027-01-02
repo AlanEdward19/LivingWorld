@@ -16,6 +16,7 @@ const SnareMarks := preload("res://Scenes/speed/snare_marks.gd")
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
 const FAR_MPS := 240.0 ## a câmera acaba de abrir
+const EASE_IN := 40.0 ## 1/s: o mundo já está devagar no quadro em que o poder acende
 const EASE := 7.0 ## 1/s: a escala da tela alcança a do motor sem salto
 const REST_S := 1.0
 const LOOK_S := 0.15
@@ -147,7 +148,7 @@ static func _changed(app, scale: float, at_ms: float) -> void:
 ## O corpo do jogador já corre bastante para a tela sentir, com ou sem escala?
 static func wanted(app) -> bool:
 	var hud = app.player_hud
-	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97) # fraco demais para correr também se vê, com o porquê
+	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97 or hud.run.full and hud.run_ceiling > 0.0) # fraco demais para correr também se vê, com o porquê
 
 
 func _init(owner) -> void:
@@ -189,7 +190,7 @@ func step(delta: float) -> void:
 	_due = clampf(_due - STEP_S, -STEP_S, STEP_S * 0.5) # a sobra conta para a próxima vez: a 90 ou a 100 quadros também dá 75
 	delta = _held
 	_held = 0.0
-	share = lerpf(share, target, 1.0 - exp(-EASE * delta))
+	share = lerpf(share, target, 1.0 - exp(-(EASE_IN if target < share else EASE) * delta))
 	if absf(share - target) < 0.004:
 		share = target
 	NpcActor.world_share = share

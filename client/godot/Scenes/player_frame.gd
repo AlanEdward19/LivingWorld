@@ -17,11 +17,11 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 ## aprende sai e dá lugar à seguinte.
 const HINTS_MAX := 4
 const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"],
-	["run", "correr"], ["jump", "pular"], ["slots", "escolher na barra"], ["use", "usar"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
+	["run", "correr"], ["jump", "pular"], ["stance", "posição de combate"], ["slots", "escolher na barra"], ["use", "usar"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
 const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
 const HINTS_GUEST: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]] ## na casa dos outros não se compra
-const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["dodge", "esquivar"], ["move", "andar"]]
+const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["stance", "posição de combate"], ["dodge", "esquivar"], ["move", "andar"]]
 const HINTS_FLY: Array[Array] = [["move", "andar"], ["jump", "subir"], ["descend", "descer"], ["help", "ajuda"]]
 const HINTS_BUSY: Array[Array] = [["jump", "parar"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]]
 const HINTS_OF := {"": HINTS_WALK, "home": HINTS_HOME, "guest": HINTS_GUEST, "fight": HINTS_FIGHT, "fly": HINTS_FLY, "busy": HINTS_BUSY}
@@ -141,6 +141,14 @@ var _all_entries: Array = [] ## a lista inteira da roda; `entries` é a página 
 var _page := 0
 var busy_panel: PanelContainer ## #252: a troca de corpo disponível ("" = ninguém para quem trocar): uma linha discreta sob o nome.
 var will_label: Label ## #268: "Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
+
+
+var back_label: Label ## #1442: possuindo outra pessoa: o personagem próprio espera, e onde voltar a ele
+
+
+func set_way_back(name: String) -> void:
+	back_label.visible = name != ""
+	back_label.text = "Voltar como %s: %s" % [name, PlayPrefs.label("person_menu")]
 
 
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
@@ -300,6 +308,9 @@ func _init() -> void:
 	will_label = _wrap(_label(12, Color(1, 1, 1, 0.55)), TEXT_W) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
 	will_label.visible = false
 	life.add_child(will_label)
+	back_label = _wrap(_label(13, Color("ffe9a6")), TEXT_W) # #1442
+	back_label.visible = false
+	life.add_child(back_label)
 	for spec in BARS:
 		var made := _make_bar_row(String(spec[0]), String(spec[1]), spec[2], String(NeedIcon.DEFAULT_ICONS.get(spec[0], "")), box)
 		bars[spec[0]] = made.bar
@@ -577,7 +588,7 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 		"zoom":
 			return "" if PlayPrefs.on_pad else PlayPrefs.zoom_label()
 		"slots":
-			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9 ou roda" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else "Roda")
+			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else PlayPrefs.fill("{slot_1} a {slot_9}"))
 		"use":
 			return PlayPrefs.label("strike") if PlayPrefs.on_pad else "Clique"
 		"time":
@@ -1145,7 +1156,7 @@ func set_combat(strike_wait_ms: int, guard: String, guard_wait_ms: int) -> void:
 		cooldown.visible = waiting
 	if waiting:
 		cooldown.value = clampf(1.0 - float(strike_wait_ms) / COOLDOWN_MAX_MS, 0.0, 1.0)
-	var text := ("Guarda" if guard == "Block" else "Esquiva") if guard != "" else ("Guarda recarregando" if guard_wait_ms > 0 else "")
+	var text: String = {"Block": "Guarda", "Stance": "Em combate"}.get(guard, "Esquiva") if guard != "" else ("Guarda recarregando" if guard_wait_ms > 0 else "")
 	if guard_label.text != text:
 		guard_label.text = text
 	guard_label.visible = text != "" and not blocked
@@ -1648,11 +1659,14 @@ func inventory_open() -> bool:
 
 
 ## As linhas do menu do E no modo de jogo: sem "Bater" (é o clique), as coisas primeiro e só as pessoas mais perto de `at`.
-static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO) -> Array:
+static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 = Vector2.ZERO, focus: Dictionary = {}) -> Array:
 	var near := {}
 	for offer in offers:
 		if String(offer.get("kind", "")) == "person":
 			near[int(offer.id)] = at.distance_squared_to(Vector2(float(offer.get("x", 0)), float(offer.get("y", 0)))) if at != Vector2.INF else 0.0
+	var who := int(focus.get("id", -1)) # #1504: a pessoa da mira (person_aim.gd): entra mesmo numa multidão, e em primeiro
+	if near.has(who):
+		near[who] = -1.0
 	var people: Array = near.keys()
 	people.sort_custom(func(a, b): return near[a] < near[b] or (near[a] == near[b] and a < b))
 	people = people.slice(0, PEOPLE_MAX)
@@ -1667,7 +1681,11 @@ static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 =
 		else:
 			things.append(entry)
 	persons.sort_custom(func(a, b): return people.find(int(a.id)) < people.find(int(b.id)))
-	return aimed_first(things + persons, offers, at, look)
+	var out := aimed_first(things + persons, offers, at, look)
+	var mine := func(e): return String(e.kind) == "person" and int(e.id) == who
+	if out.any(mine) and (bool(focus.get("strong", false)) or String(out[0].kind) == "person"):
+		out = out.filter(mine) + out.filter(func(e): return not mine.call(e))
+	return out
 
 
 const AIM_CONE := 0.6 ## cosseno mínimo entre o olhar e a direção do alvo (≈53°) para valer como "sob a mira"

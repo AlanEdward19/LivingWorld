@@ -134,7 +134,8 @@ func test_every_entry_opens_its_window_without_closing_the_other_and_the_player_
 		["console", func(): app._toggle_admin()],
 		["relatos", func(): app._toggle_reports()],
 	]
-	app.player_hud.return_button.visible = true # #633: o personagem próprio saiu do mundo: o aviso recolhe com as janelas, a barra com "Voltar como" fica
+	app.player_hud.own_character = {"id": 7, "name": "Ana"}
+	app.player_hud._sync_return() # #633: o personagem próprio saiu do mundo: o aviso recolhe com as janelas, a barra com "Voltar como" fica
 	app.player_hud._lost("Ana saiu do mundo.")
 	for first in entries:
 		for second in entries:

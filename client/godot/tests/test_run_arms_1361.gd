@@ -11,11 +11,11 @@ const Parse := preload("res://Store/observable_parse.gd")
 
 
 ## Um ciclo inteiro: por quadro, `[mão, cotovelo, ombro, tornozelo do mesmo lado]` no tronco, e a fase.
-func _cycle(rush: float, running := true, tool := "") -> Dictionary:
+func _cycle(rush: float, running := true, tool := "", ms := 100.0) -> Dictionary:
 	var actor := NpcActor.new()
 	actor.setup(5, Vector2i(0, 0), 5, ActionLabels.new())
 	actor.set_detail(true)
-	actor.move_to(Vector2i(400, 0), 100.0 if running else 400.0)
+	actor.move_to(Vector2i(400, 0), ms if running else 400.0)
 	actor.running = running
 	if tool != "":
 		actor._set_tool_kind(tool)
@@ -105,7 +105,7 @@ func test_at_extreme_speed_the_arms_are_shorter_and_quicker() -> void:
 	var travel := []
 	var seconds := []
 	for rush: float in [0.0, 1.0]:
-		var cycle := _cycle(rush)
+		var cycle := _cycle(rush, true, "", 100.0 - 50.0 * rush) # #1361: a cadência vem do chão que passa: o pé não patina
 		var zs: Array = cycle.frames.map(func(f): return f.hand.z)
 		travel.append(zs.max() - zs.min())
 		seconds.append(cycle.seconds)

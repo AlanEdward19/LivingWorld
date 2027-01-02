@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -58,7 +59,7 @@ public static class HomeFreight
 
     public static int ReachCells(WorldState world, HomeHaul haul) => Math.Max(1, (int)Math.Ceiling(haul.ReachM / Math.Max(0.1, world.Players.CellM)));
 
-    internal static bool Free(WorldState world, CellCoord cell) => PlayerGround.Walkable(world, cell) && PlayerGround.At(world, cell) is null;
+    internal static bool Free(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out _) && !BuildingGroundIndex.Covered(world, cell);
 
     /// <summary>A soleira do prédio (fora, à frente da porta) e o ponto de parada do carro: o mais perto da frente onde a pegada do carro cabe na rua (<see cref="ParkFor"/>).</summary>
     public static (CellCoord Front, CellCoord Park)? FrontOf(WorldState world, Building building)

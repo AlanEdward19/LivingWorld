@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Simulation.Periods;
 
 namespace LivingWorld.Api.Periods;
 
@@ -69,17 +68,15 @@ public static class PeriodCards
         string? menu = Text(presentation, "Menu") is var place && place is Career or Hidden ? place : null; // o que não se conhece fica no Mundo livre, com aviso no log
         bool quick = presentation?["QuickStart"] is JsonValue q && q.TryGetValue<bool>(out bool quickValue) && quickValue;
 
-        var validation = PeriodDefinitionValidator.Validate(payloadJson);
-        if (!validation.IsSuccess)
+        var period = CheckedPeriods.Of(payloadJson);
+        if (period.Catalog is not { } catalog)
             return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked, menu, lives), false);
 
-        var definition = validation.Value!;
-        var catalog = PeriodCatalog.From(definition);
         int authored = (root?["AuthoredHouseholds"] as JsonArray)?.Sum(f => (f?["Members"] as JsonArray)?.Count ?? 0) ?? 0; // #252: famílias autoradas
-        int population = (int)Math.Min(int.MaxValue, definition.Population.InitialPopulation + authored);
+        int population = (int)Math.Min(int.MaxValue, (long)period.Population + authored);
         // Mesma regra do loader: as cidades autoradas, mais a vila inicial fundada quando nenhuma está na célula dela.
-        int settlements = definition.City.Cities.Count;
-        if (population > 0 && definition.City.Cities.All(c => c.Location != definition.Population.Village)) settlements++;
+        int settlements = period.Cities;
+        if (population > 0 && period.VillageApart) settlements++;
         var professions = catalog.ProfessionIds
             .Where(catalog.ProfessionNames.ContainsKey)
             .Select(id => catalog.ProfessionNames[id])

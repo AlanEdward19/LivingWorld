@@ -69,6 +69,14 @@ func guarding(now_ms: int) -> bool:
 	return guard != "" and now_ms <= _guard_until
 
 
+func guard_left_ms(now_ms: int) -> int:
+	return maxi(0, _guard_until - now_ms)
+
+
+func guard_wait(now_ms: int, wait_ms: int) -> void:
+	_guard_ready_at = now_ms + wait_ms
+
+
 func guard_wait_ms(now_ms: int) -> int:
 	return maxi(0, _guard_ready_at - now_ms)
 

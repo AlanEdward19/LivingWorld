@@ -45,8 +45,9 @@ In a fight:
 
 | Key | What it does |
 |---|---|
-| Hold the right button | Raise your guard and block |
-| Click with your guard up | Strike; once the fight is on, just click someone who is in it |
+| Q | Fighting stance: raises and lowers your fists |
+| Hold the right button | Raise your guard and block for as long as you hold |
+| Click in the fighting stance or with your guard up | Strike; once the fight is on, just click someone who is in it |
 | Ctrl, with a direction | Dodge |
 
 ## Powers

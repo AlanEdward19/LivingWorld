@@ -36,6 +36,9 @@ public sealed partial class SavedWorldLibrary
     /// <summary>#690: um mundo acabou de ser apagado.</summary>
     public Action<Guid>? Deleted { get; set; }
 
+    /// <summary>#1585: faz de antemão as contas que a primeira leitura do mundo aberto faria (com o <see cref="Gate"/> e o relógio parado): quem entra não espera por elas.</summary>
+    public Action<WorldState>? Warming { get; set; }
+
     /// <summary>#691: antes de trocar ou apagar um mundo, espera o trabalho curto que segura o arquivo dele (chamado sem o <see cref="Gate"/>).</summary>
     public Action? Settling { get; set; }
 

@@ -27,6 +27,7 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
 	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
 	["Aproximar e afastar · soltar o cursor", "{zoom} · {cursor}"],
+	["Esforço da corrida por poder", "{run} + roda do mouse"],
 	["Mapa", "{map}"],
 	["Celular", "{phone}", "phone"],
 	["Construir e mobiliar a sua casa", "{buy}, dentro dela"],

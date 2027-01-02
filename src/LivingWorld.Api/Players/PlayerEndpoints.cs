@@ -18,6 +18,9 @@ public sealed record PlayerActionRequest(string? Action, string? PowerId = null)
 public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null, int? Pace = null, bool? Push = null);
 /// <summary>Golpe do jogador (AD-197e) no NPC ao alcance.</summary>
 public sealed record PlayerStrikeRequest(long NpcId);
+
+/// <summary>#1446: <c>Held</c> verdadeiro = quem joga segura o bloqueio; falso = soltou; sem ele, a janela curta.</summary>
+public sealed record PlayerBlockRequest(bool? Held = null);
 /// <summary>AD-197d: interagir com o que está perto (<c>GET /players/{playerId}/reach</c> diz o quê): <c>Kind</c> (door, stock, stall,
 /// bed, person, house), <c>Id</c>, <c>Verb</c>; <c>ResourceId</c> e <c>Quantity</c> no estoque e na banca.</summary>
 public sealed record PlayerInteractRequest(string Kind, long Id, string Verb, int? ResourceId = null, long? Quantity = null);
@@ -145,8 +148,8 @@ public static class PlayerEndpoints
         // #234: esquiva e bloqueio (janela curta, recarga da guarda); 200 = a pose com o combate, 409 com o motivo
         app.MapPost("/players/{playerId}/dodge", (HttpContext http, string playerId) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Dodge)));
-        app.MapPost("/players/{playerId}/block", (HttpContext http, string playerId) =>
-            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Block)));
+        app.MapPost("/players/{playerId}/block", (HttpContext http, string playerId, PlayerBlockRequest? request) =>
+            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Block, Held: request?.Held)));
 
         app.MapPost("/players/{playerId}/strike", (HttpContext http, string playerId, PlayerStrikeRequest request) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Strike, request.NpcId)));

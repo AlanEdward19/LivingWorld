@@ -2779,6 +2779,17 @@
         ],
         "type": "object"
       },
+      "PlayerBlockRequest": {
+        "properties": {
+          "held": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "PlayerCandidatesRequest": {
         "properties": {
           "cityId": {
@@ -3105,6 +3116,15 @@
             "type": [
               "null",
               "integer",
+              "string"
+            ]
+          },
+          "pitch": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
               "string"
             ]
           },
@@ -8293,6 +8313,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PlayerBlockRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -9638,6 +9674,18 @@
         ]
       }
     },
+    "/simulation/enter": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/simulation/observer-speed": {
       "post": {
         "requestBody": {
@@ -10149,6 +10197,15 @@
     "/world/info": {
       "get": {
         "description": "\u0060technologyAxes\u0060 est\u00E1 obsoleto: vem sempre vazio desde a #175 e s\u00F3 fica para n\u00E3o quebrar quem o l\u00EA.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

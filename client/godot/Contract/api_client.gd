@@ -76,8 +76,9 @@ func advance_order(order: String, player_id: String = "") -> Dictionary:
 
 
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
-func world_info() -> Dictionary:
-	return await _fetch("/world/info", "world-info")
+## #1442: com `player_id`, diz também qual é o personagem próprio de quem joga (`own`), mesmo fora do mundo.
+func world_info(player_id: String = "") -> Dictionary:
+	return await _fetch("/world/info" + ("?playerId=" + player_id.uri_encode() if player_id != "" else ""), "world-info", _player_headers())
 
 
 func world_calendar() -> Dictionary:
@@ -434,8 +435,10 @@ func player_dodge(player_id: String) -> Dictionary:
 
 
 ## #234: bloqueio (segurar a guarda): deixa passar só parte do golpe; 409 na recarga.
-func player_block(player_id: String) -> Dictionary:
-	var response: Dictionary = await _player_command({"command": "block"}, "POST", "/players/%s/block" % player_id.uri_encode(), {})
+## #1446: `held` verdadeiro = quem joga segura o botão (ergue ou renova, sem recarga); falso = soltou; nulo = a janela curta.
+func player_block(player_id: String, held = null) -> Dictionary:
+	var said := {} if held == null else {"held": held}
+	var response: Dictionary = await _player_command({"command": "block"}.merged(said), "POST", "/players/%s/block" % player_id.uri_encode(), said)
 	return _checked("/players/block", {"status": response.status, "body": response.body}, "")
 
 
@@ -597,6 +600,11 @@ func admin_create_workplace(actor: String, body: Dictionary) -> Dictionary:
 
 func admin_pause(actor: String, reason: String, max_ticks: int) -> Dictionary:
 	return await _admin("POST", "/admin/world/pause", actor, {"reason": reason, "maxMs": WorldTime.ms(max_ticks)}, "admin-pause")
+
+
+## ADR-0050: entrou no mundo só para olhar; quem entra num corpo já entrou.
+func enter_world() -> Dictionary:
+	return await transport.request("POST", "/simulation/enter", {})
 
 
 func admin_resume(actor: String) -> Dictionary:
@@ -864,8 +872,10 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false, pitch: Variant = null) -> Dictionary:
 	var body := {"powerId": power_id}
+	if pitch != null:
+		body["pitch"] = pitch # #1361: quanto a mira sobe, em graus: o feixe vai para onde se olha
 	if cancel:
 		body["cancel"] = true # #1452: desistiu do que segurava: acaba sem sair
 	if held is bool:
@@ -888,6 +898,11 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1361: desliga o voo: o corpo cai dali.
+func player_power_let_go(player_id: String, power_id: String) -> Dictionary:
+	return await _power_command("power", "use", player_id, {"powerId": power_id, "aloft": true, "cancel": true})
 
 
 ## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.

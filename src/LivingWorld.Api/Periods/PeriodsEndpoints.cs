@@ -117,11 +117,9 @@ public static class PeriodsEndpoints
             // uma regra nova (ex.: token de poder que nenhuma mecânica aceita) deixa de validar:
             // mesmo erro do POST em vez de exceção.
             // #732: `packs` (ids separados por vírgula) = com os pacotes que o jogador marcou no lugar dos do período, como a criação faz
-            var opened = packs.Apply(template.PayloadJson, with?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            var opened = CheckedPeriods.Open(packs, template.PayloadJson, with?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
             if (!opened.IsSuccess) return Results.BadRequest(opened.Error);
-            var validation = PeriodDefinitionValidator.Validate(opened.Value!.Json);
-            if (!validation.IsSuccess) return Results.BadRequest(validation.Error);
-            var catalog = PeriodCatalog.From(validation.Value!);
+            var catalog = opened.Value!.Catalog!;
 
             return Results.Ok(new PeriodCatalogResponse(
                 template.PeriodId, template.Version, catalog.ProfessionIds, catalog.SkillIds,

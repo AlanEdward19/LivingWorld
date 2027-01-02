@@ -286,3 +286,19 @@ func test_the_player_figure_crosses_a_city_to_world_switch_as_the_same_instance(
 	eq(app.world_view.npc_nodes[BODY].get_instance_id(), id, "o mundo reconhece o mesmo corpo")
 	check(not body.has_meta("orphan"), "e ele deixa de ser tratado como sobra")
 	app.queue_free()
+
+
+## #1442: na travessia a casa chega antes do corpo e o desenha como morador; quando a figura da rua nasce, fica uma só (a segunda seguia o jogador).
+func test_the_body_that_arrives_after_the_house_is_still_one_figure() -> void:
+	var app = await _player_app()
+	app.world_view.npc_nodes[BODY].driven = false
+	app.world_view.npcs.on_removed(BODY)
+	eq(app.world_view.npc_nodes.has(BODY), false, "o corpo ainda não foi desenhado")
+	await app._on_player_placed(4, 0)
+	var view = app.stage.interior_view
+	check(view.occupant_nodes.has(BODY), "a casa o desenhou, à falta da figura da rua")
+	app.world_view.npcs.spawn(app.store.npcs[BODY])
+	app._take_body(BODY)
+	eq([view.occupant_nodes.has(BODY), view.guided_id], [false, BODY], "a casa adota a figura da rua e desmancha a dela")
+	eq(app.player_actor(), app.world_view.npc_nodes[BODY])
+	app.queue_free()

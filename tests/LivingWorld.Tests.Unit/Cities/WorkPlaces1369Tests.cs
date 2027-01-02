@@ -17,6 +17,13 @@ public sealed class WorkPlaces1369Tests
 
     private static WorldState Town(Func<WorldState, bool>? until = null)
     {
+        var (world, clock) = Load();
+        for (int h = 0; h < 72 && until?.Invoke(world) == false; h++) clock.Tick(world); // as vagas se preenchem nos primeiros dias
+        return world;
+    }
+
+    internal static (WorldState World, WorldClock Clock) Load()
+    {
         string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(scenarios, "periods", "campina-do-poente.json")))!.AsObject();
         var ids = root["Packs"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray() ?? [];
@@ -24,9 +31,7 @@ public sealed class WorkPlaces1369Tests
         string json = root.ToJsonString();
         foreach (var id in ids)
             json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(scenarios, "packs", id, "pack.json"))).Value!]).Value!.Json;
-        var (world, clock) = ScenarioLoaderV2.LoadWorld(json).Value;
-        for (int h = 0; h < 72 && until?.Invoke(world) == false; h++) clock.Tick(world); // as vagas se preenchem nos primeiros dias
-        return world;
+        return ScenarioLoaderV2.LoadWorld(json).Value;
     }
 
     [Fact]

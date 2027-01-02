@@ -80,13 +80,17 @@ static func unclaimed(app, button: InputEventJoypadButton) -> void:
 ## #1452: com um poder ou uma coisa escolhida na barra, o clique a usa; a guarda erguida vem antes, porque é a mão que bate.
 static func click(app, at: Vector2, strikes := false) -> void:
 	var hud = app.player_hud
-	if not hud.guard_up() and hud.hotbar != null and hud.hotbar.press():
-		return
+	if not hud.guard_up() and not hud.stance.chosen and hud.hotbar != null and hud.hotbar.press():
+		return # #1446: quem armou a posição de combate na tecla quer os punhos; a que se armou na briga deixa o poder escolhido sair
 	var hit: Dictionary = app.selection.hit_at(at)
+	if not strikes and String(hit.get("kind", "")) == app.Registry.PERSON:
+		hud.choose_target("person", int(hit.id)) # #1504: o clique escolhe de quem o E fala
 	if String(hit.get("kind", "")) == app.Registry.PERSON and (strikes or hud.click_strikes(int(hit.id))):
 		if not strikes and app.player_frame != null and app.player_frame.lessons != null:
 			app.player_frame.learn(app.player_frame.lessons.used("strike"))
 		hud.strike(int(hit.id))
+	elif hud.stance.armed and not strikes:
+		hud.swing()
 	elif not strikes and not hud.guard_up() and not hud.fighting():
 		hud.use_in_hand() # o golpe que não acha ninguém não vira outra coisa
 
@@ -144,6 +148,10 @@ static func _play(app, event: InputEvent) -> void:
 		if hud.hotbar != null:
 			hud.hotbar.let_go() # #1452: o poder que se segura para, e o carregado sai
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if hud.is_active and app.rig.mode == app.rig.ISO and not hud.body_keys_off():
+			var seen: Dictionary = app.selection.hit_at(event.position)
+			if String(seen.get("kind", "")) == app.Registry.PERSON:
+				hud.choose_target("person", int(seen.id)) # #1504
 		if not hud.is_active or app.rig.mode == app.rig.ISO:
 			app._pick(event.position, event.double_click)
 		elif not hud.body_keys_off(): # #240: com popup aberto o clique é do popup, nunca golpe

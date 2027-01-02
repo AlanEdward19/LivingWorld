@@ -156,7 +156,7 @@ public class Snares1361Tests
     }
 
     private static LivingWorld.Domain.Objects.WardrobeState Clothes(int pieces) => new(
-        [.. Enumerable.Range(1, pieces).Select(i => new LivingWorld.Domain.Objects.Garment(i, "casual", 100 - i, 0, i == 1 ? LivingWorld.Domain.Objects.GarmentPlace.Worn : LivingWorld.Domain.Objects.GarmentPlace.Closet))], 1, 0, pieces + 1);
+        [.. Enumerable.Range(1, pieces).Select(i => new LivingWorld.Domain.Objects.Garment(i, "casual", 100 - i, 0, i == 1 ? LivingWorld.Domain.Objects.GarmentPlace.Worn : LivingWorld.Domain.Objects.GarmentPlace.Closet))], 1, 0, pieces + 1, Fresh: false, LastBuyDay: -1);
 
     [Fact]
     public void The_material_is_real()

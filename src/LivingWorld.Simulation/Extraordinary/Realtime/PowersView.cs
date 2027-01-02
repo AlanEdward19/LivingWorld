@@ -3,6 +3,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -23,7 +24,8 @@ public sealed record PowerView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxHeightM = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Manner = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WindupMs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WindupMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AimsPitch = false);
 
 /// <summary>Uma forma: se já a sabe, como se aprende, se está ativa, em quanto tempo volta a valer e por que não vale agora.</summary>
 public sealed record PowerFormView(
@@ -116,7 +118,8 @@ public sealed record PowersView(
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
                     words.Label(power.Id)?.Name ?? power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power), PowerHolds.MannerOf(power) is not PowerHolds.Tap and var manner ? manner : null,
-                    PowerHolds.MannerOf(power) == PowerHolds.Charge ? power.Cast!.WindupMs : null);
+                    PowerHolds.MannerOf(power) == PowerHolds.Charge ? power.Cast!.WindupMs : null,
+                    power.Effects.Any(e => PowerShots.TryRead(e, out var shot) && shot.Kind == PowerShotKind.Beam));
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {

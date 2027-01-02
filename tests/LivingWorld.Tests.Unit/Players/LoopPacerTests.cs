@@ -38,6 +38,16 @@ public class LoopPacerTests
         Assert.InRange(stalled, 150, 175);
     }
 
+    /// <summary>#1597: com o ciclo maior que o período o laço não parava, e quem esperava a trava do mundo (o retrato do lugar, o comando) ficava sem ela.</summary>
+    [Fact]
+    public void A_late_loop_still_leaves_the_world_free_for_who_waits_and_an_early_one_waits_as_before()
+    {
+        Assert.Equal(9.5, LoopPacer.RestMs(-200, 95), 3);
+        Assert.Equal(9.5, LoopPacer.RestMs(2, 95), 3);
+        Assert.Equal(40, LoopPacer.RestMs(40, 10), 3);
+        Assert.InRange(LoopPacer.RestMs(0, 0.5), 0.01, 0.1); // o ritmo rápido, de ciclos curtos, perde no máximo um décimo
+    }
+
     [Fact]
     public void A_new_pace_restarts_the_deadline_from_now()
     {

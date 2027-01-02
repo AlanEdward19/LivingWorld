@@ -33,6 +33,24 @@ public sealed class BehaviorPerceptionTests
     }
 
     [Fact]
+    public void The_player_s_order_to_sleep_holds_for_who_senses_people_far_away_and_a_still_step_never_ends_it()
+    {
+        var scene = Scene(["attribute.perception:8"], observer: new CellCoord(0, 0), threat: new CellCoord(6, 0), threatHealth: 100);
+        var players = new LivingWorld.Simulation.Players.PlayerService(new Quiet());
+        Assert.True(players.Incarnate(scene.World, scene.Observer.Id, "alan").IsSuccess);
+        Assert.True(players.Walk(scene.World, "alan", 1000, 0).IsSuccess); // veio andando até a cama
+        Assert.True(players.Act(scene.World, "alan", ActionType.Sleep).IsSuccess);
+
+        Assert.True(players.Walk(scene.World, "alan", 0, 0).IsSuccess); // soltou a tecla
+        Decide(scene);
+        Assert.Equal(ActionType.Sleep, scene.Observer.CurrentAction); // #1504: antes, com alguém ao alcance dos sentidos, virava conversa
+        Assert.True(players.Walk(scene.World, "alan", 0, 0).IsSuccess); // e o cliente pergunta a pose
+        Assert.Equal(ActionType.Sleep, scene.Observer.CurrentAction);
+        Assert.Equal(ActionType.Sleep, scene.Observer.ControlledAction);
+        Assert.Equal((0, 0), (scene.Observer.Fine!.HeadingX, scene.Observer.Fine.HeadingY));
+    }
+
+    [Fact]
     public void Without_perception_power_control_reacts_only_at_adjacency()
     {
         var distant = Scene([], observer: new CellCoord(0, 0), threat: new CellCoord(6, 0));
@@ -104,6 +122,11 @@ public sealed class BehaviorPerceptionTests
         Assert.Equal(1.0, AttributeMechanic.ReactionSpeedMultiplier(scene.World, scene.Observer));
         Assert.Equal(8, NpcWakeScheduler.ComputeNextWakeTick(
             scene.Observer, scene.World.NeedsRules, scene.World.ActionCatalog, 0, scene.World));
+    }
+
+    private sealed class Quiet : IWorldEventSink
+    {
+        public void Record(WorldEvent evt) { }
     }
 
     private static void Decide((WorldState World, TickContext Ctx, Npc Observer, Npc Threat) scene)

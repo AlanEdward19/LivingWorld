@@ -117,36 +117,25 @@ func test_each_f_key_is_a_step_of_the_time() -> void:
 	await _kit._end(made)
 
 
-func test_the_wheel_has_one_owner_at_a_time() -> void:
+func test_the_wheel_leaves_the_bar_alone() -> void:
 	var made := await _play()
 	var app = made[0]
 	var hud = app.player_hud
 	var bar = hud.hotbar
+	var chosen = bar.chosen
 	var paces := [0]
 	hud.wheel.super_turn = func(clicks: int) -> void: paces[0] += clicks
 	await _kit._tap(app, DOWN)
-	eq(bar.chosen, 0, "para baixo, o primeiro")
-	await _kit._tap(app, DOWN)
-	eq(bar.chosen, 1, "o próximo")
 	await _kit._tap(app, UP)
+	eq([bar.chosen, hud.wheel.turn_owner()], [chosen, WheelTurn.CAMERA], "a roda é do zoom (#1504)")
+	hud.wheel.run_held = func() -> bool: return true
+	eq(hud.wheel.turn_owner(), WheelTurn.PACE, "com o Shift é do esforço, mesmo parado")
 	await _kit._tap(app, UP)
-	eq(bar.chosen, 8, "para cima, volta e dá a volta")
-	hud.run_ceiling = 40.0
-	hud.run.full = true
-	eq(hud.wheel.turn_owner(), WheelTurn.PACE, "em supervelocidade é do ritmo")
-	await _kit._tap(app, UP)
-	eq([bar.chosen, paces[0]], [8, 1], "e a barra fica onde está")
+	eq([bar.chosen, paces[0]], [chosen, 1], "e a barra fica onde está")
 	await _kit._tap(app, KEY_3)
 	eq(bar.chosen, 2, "os números escolhem sempre")
-	hud.run.full = false
-	hud.run_ceiling = 0.0
-	hud.wheel.zoom_on = func() -> bool: return true
-	await _kit._tap(app, UP)
-	eq([hud.wheel.turn_owner(), bar.chosen], [WheelTurn.ZOOM, 2], "com a tecla do zoom, é da câmera")
-	hud.wheel.zoom_on = func() -> bool: return false
 	hud.toggle_tab()
-	await _kit._tap(app, DOWN)
-	eq([hud.wheel.turn_owner(), bar.chosen], [WheelTurn.WINDOW, 2], "com a janela aberta, é dela")
+	eq(hud.wheel.turn_owner(), WheelTurn.WINDOW, "com a janela aberta, é dela")
 	hud.toggle_tab()
 	await _kit._end(made)
 
@@ -225,7 +214,7 @@ func test_two_charges_released_in_a_row_both_leave() -> void:
 
 ## Só soltar o botão dispara: o foco, uma janela, R e outro espaço desistem, sem gastar o poder.
 func test_a_charge_interrupted_by_anything_but_the_release_is_given_up() -> void:
-	for way in ["foco", "janela", "R", "outro espaço", "roda do mouse"]:
+	for way in ["foco", "janela", "R", "outro espaço"]:
 		var made := await _play()
 		var app = made[0]
 		await _kit._tap(app, KEY_2)
@@ -240,8 +229,6 @@ func test_a_charge_interrupted_by_anything_but_the_release_is_given_up() -> void
 				await _kit._tap(app, KEY_R)
 			"outro espaço":
 				await _kit._tap(app, KEY_3)
-			"roda do mouse":
-				await _kit._tap(app, DOWN)
 		await _frames(6)
 		await _kit._send(app, _kit._event(LEFT, false)) # e o botão sobe depois: já não há o que disparar
 		await _frames(12)

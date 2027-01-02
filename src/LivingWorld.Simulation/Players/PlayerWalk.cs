@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -103,6 +104,12 @@ public static partial class PlayerWalk
         // #239: quem corta na mata está ocupado (o passo dura segundos; a tarefa, horas): não sai andando antes de acabar
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
+        // #1504: soltar a tecla (ou só perguntar a pose) nunca levanta quem foi dormir, nem tira do caminho da cama: só um passo de verdade
+        if (dx == 0 && dy == 0 && npc.ControlledAction == ActionType.Sleep)
+        {
+            npc.SetFine(FineOf(world, npc, now) with { HeadingX = 0, HeadingY = 0, AtMs = now, Run = false, Pace = null, Hold = null, Seq = seq > 0 ? seq : npc.Fine?.Seq ?? 0, CmdMs = now });
+            return Result<Unit>.Ok(Unit.Value);
+        }
         var pose = FineOf(world, npc, now);
         if ((dx != 0 || dy != 0) && NewSecond(now, pose.CmdMs) && PlayerGround.Barrier(world, npc) is not null && Frees(world, ctx, npc)) pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
@@ -139,6 +146,7 @@ public static partial class PlayerWalk
         if (!running && !(HighSpeed.Soars(world, npc) && (hx != 0 || hy != 0)) || pose.HeadingX == 0 && pose.HeadingY == 0) pose = pose with { Cmps = null, Lean = 0, Boom = null }; // #1361: a corrida começa (ou acaba) aqui
         pose = pose with { HeadingX = hx, HeadingY = hy, AtMs = now, Run = running, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now, Pace = running && pace != 100 ? pace : null };
         npc.SetFine(hx != 0 || hy != 0 || pose.Hold is not null ? Pumped(world, ctx, npc, pose) : pose);
+        if (held is null != holds is null) PowerMobility.Repace(world, ctx, npc);
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -206,7 +214,7 @@ public static partial class PlayerWalk
     /// usa ali, e não a do chão: quem vira o embalo para cima não anda para lado nenhum.</summary>
     public static double TriesMps(WorldState world, Npc npc)
     {
-        if (npc.Fine is { } aloft && PowerMobility.AirOf(world, npc) is { } air) return PowerMobility.RisesByMomentum(world, npc, air) ? 0 : PaceNow(world, npc, aloft);
+        if (npc.Fine is { } aloft && PowerMobility.AirOf(world, npc) is { } air) return PowerMobility.RisesByMomentum(world, npc, air) ? 0 : aloft is { HeadingX: 0, HeadingY: 0 } && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : PaceNow(world, npc, aloft);
         bool running = npc.Fine is { Run: true } and not { HeadingX: 0, HeadingY: 0 };
         if (!running && HighSpeed.Keeps(world, npc)) return HighSpeed.KeptMps(world, npc); // #1456: a do próximo passo
         var at = npc.CurrentLocation;

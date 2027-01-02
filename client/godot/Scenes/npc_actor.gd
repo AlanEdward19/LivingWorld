@@ -1764,7 +1764,9 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
-func set_fine(at: Vector2) -> void:
+const SLIDES := 0.6 ## rad
+## `facing`: o rumo que quem joga pede (células); ZERO = fica virado como está; INF = para onde anda. #1361: a correção do motor o punha de lado ao frear.
+func set_fine(at: Vector2, facing := Vector2.INF) -> void:
 	if routed:
 		return
 	var plane := _on_plane()
@@ -1773,7 +1775,11 @@ func set_fine(at: Vector2) -> void:
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
 	_leave_aside()
 	if heading.length() > 0.001:
-		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 0.35)
+		var way := Vector2(heading.x, heading.z)
+		if facing != Vector2.INF and (facing == Vector2.ZERO or absf(way.angle_to(facing)) < SLIDES): # mais torto que isso, desliza por uma parede: olha para onde vai
+			way = facing
+		if way != Vector2.ZERO:
+			rotation.y = lerp_angle(rotation.y, atan2(way.x, way.y), 0.35)
 		# #222: só marca "andando" (a pose de passo) sem interpolar de volta da posição anterior: antes o _from velho puxava o
 		# corpo para trás a cada quadro e o passo saía em trancos
 		_from = to
@@ -2622,13 +2628,25 @@ func set_combat_reaction(kind: String) -> void:
 
 ## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
 ## `hold_s`: o quanto as mãos na cerca o seguram no alto além do voo.
-func play_jump(air_s: float, hold_s := 0.0) -> void:
-	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+## `pace`: quantos segundos do relógio do corpo passam por segundo real (2×, 3×).
+func play_jump(air_s: float, hold_s := 0.0, pace := NAN) -> void:
+	var fell := air_s * (pace if not is_nan(pace) else (world_rate * 3600.0 if world_rate > 0.0 else 1.0))
 	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
 	_jump_at = position
 	_jump_hold = hold_s
 	_jump_air = maxf(0.15, air_s) + hold_s
+
+
+## #1361: o motor respondeu ao pulo que a tela já começou: outra altura e outra duração, da mesma saída; 0 = não deixou, e o corpo volta ao chão.
+func retime_jump(air_s: float, pace := 1.0) -> void:
+	if _jump_from < 0.0 or _clock >= _jump_from + _jump_air:
+		return
+	var from := _jump_from
+	var at := _jump_at
+	play_jump(air_s if air_s > 0.0 else minf(_jump_air, maxf(2.0 * (_clock - from), 0.15)), _jump_hold if air_s > 0.0 else 0.0, pace)
+	_jump_from = from
+	_jump_at = at
 
 
 ## #224: gesto curto por cima da pose (o verbo que o motor aceitou: pegar, dar, beber, comer, empurrar a porta, subir, conversar,
@@ -2816,6 +2834,14 @@ func _apply_defense() -> void:
 
 
 var _jump_from := -1.0
+var _hop := 0.0
+
+
+## #1361: quanto (u) o corpo está desenhado acima do lugar dele: o pulo e o voo.
+func air_lift() -> float:
+	return (_hop + (power.lift if power != null else 0.0)) * scale.y
+
+
 var _jump_air := 0.0 ## o voo e a parada
 var _jump_hold := 0.0
 var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
@@ -2831,9 +2857,15 @@ func _jump_ahead() -> float:
 
 ## Quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
 func _jump_tuck(t: float) -> float:
+	if not jump_over: # sem cerca: sobe esticado e dobra um pouco ao cair
+		return STRETCH_TUCK * smoothstep(0.45, 0.8, t) * (1.0 - smoothstep(0.85, 1.0, t))
 	return lerpf(HOP_TUCK, clampf(_jump_over(), HOP_TUCK, hip_y * TUCK_MAX), minf(_jump_ahead(), 1.0)) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
+const STRETCH_TUCK := 0.05
+const LAND_S := 0.22 ## quanto o corpo leva para amortecer o pouso
+const LAND_DIP := 0.1 ## em alturas do quadril: um joelho que cede, não um agachamento
+var jump_over := true ## #1361: há cerca à frente: só então as pernas vão ao peito
 const TUCK_MAX := 0.45 ## quanto da altura do quadril a perna encolhe sem o joelho dobrar até amassar
 func _jump_over() -> float:
 	return (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
@@ -2841,6 +2873,8 @@ func _jump_over() -> float:
 
 ## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta.
 func _jump_push(t: float) -> float:
+	if not jump_over:
+		return 0.0
 	return maxf(_jump_over() - hip_y * TUCK_MAX, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
@@ -3069,21 +3103,28 @@ func _animate(dt: float) -> void:
 		else:
 			for i in 2:
 				_arms[i].rotation.x = -1.15
+	_hop = 0.0
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
 		var spent := _clock - _jump_from
 		var t := (spent - clampf(spent - (_jump_air - _jump_hold) * 0.5, 0.0, _jump_hold)) / (_jump_air - _jump_hold)
 		var lift := 4.0 * _jump_rise * t * (1.0 - t) + _jump_push(t)
 		_body.position.y += lift
+		_hop = lift
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
-			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
-			_rig.feet_ahead = smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
+			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25 if jump_over else 0.18, t))
+			_rig.stretch = 0.0 if jump_over else 1.0
+			if not jump_over:
+				_rig.dip(LAND_DIP * hip_y * 0.6 * (1.0 - smoothstep(0.0, 0.18, t))) # o impulso
+			_rig.feet_ahead = 0.0 if not jump_over else smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
 	elif rig_on and _rig.gather > 0.0:
-		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
+		_rig.gather = maxf(0.0, _rig.gather - dt * (6.0 if jump_over else 1.0 / LAND_S))
+		if not jump_over and _jump_from >= 0.0:
+			_rig.dip(LAND_DIP * hip_y * sin(PI * clampf((_clock - _jump_from - _jump_air) / LAND_S, 0.0, 1.0)))
 	if raising: # #1369
 		if rig_on:
 			_rig.raise()

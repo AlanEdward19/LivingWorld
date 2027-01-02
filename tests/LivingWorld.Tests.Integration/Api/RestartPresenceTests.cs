@@ -39,6 +39,9 @@ public class RestartPresenceTests
                 Assert.Equal(HttpStatusCode.OK, character.StatusCode);
                 lia = JsonNode.Parse(await character.Content.ReadAsStringAsync())!["npcId"]!.GetValue<long>();
                 var own = world.FindNpc(new NpcId(lia))!;
+                Assert.Equal((lia, "Lia Torres", false), await OwnOf(client, "bia")); // #1442
+                Assert.Null(await OwnOf(client, "alan")); // quem só possuiu alguém não tem personagem aqui
+                Assert.Null((await client.GetFromJsonAsync<JsonNode>("/world/info"))!["own"]); // sem dizer quem pergunta, nada
                 liaPlace = (own.CurrentLocation, own.Interior);
                 Assert.Equal(2, await PlayersPresent(client));
             } // o processo cai com os dois dentro: o encerramento salva o mundo com os corpos conduzidos
@@ -54,6 +57,7 @@ public class RestartPresenceTests
                 var own = world.FindNpc(new NpcId(lia))!;
                 Assert.NotNull(own.AwaySinceMs); // o personagem próprio saiu do mundo, à espera de quem o criou
                 Assert.False(own.IsAlive);
+                Assert.Equal((lia, "Lia Torres", true), await OwnOf(client, "bia")); // #1442: fora do mundo, segue sendo a quem ela volta
                 var log = factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>().Log.Records;
                 Assert.Contains(log, r => r.Kind == PlayerCommandKind.Release && r.PlayerId == "alan"); // a soltura é comando registrado (replay)
                 Assert.Contains(log, r => r.Kind == PlayerCommandKind.Release && r.PlayerId == "bia");
@@ -105,6 +109,10 @@ public class RestartPresenceTests
         factory.Services.GetRequiredService<SimulationHost>().Resume();
         return factory.Services.GetRequiredService<SavedWorldLibrary>().CurrentId;
     }
+
+    private static async Task<(long Id, string Name, bool Away)?> OwnOf(HttpClient client, string player) =>
+        (await client.GetFromJsonAsync<JsonNode>($"/world/info?playerId={player}"))!["own"] is { } own
+            ? (own["npcId"]!.GetValue<long>(), own["name"]!.GetValue<string>(), own["away"]!.GetValue<bool>()) : null;
 
     private static async Task<int> PlayersPresent(HttpClient client) =>
         JsonNode.Parse(await client.GetStringAsync("/simulation/status"))!["playersPresent"]!.GetValue<int>();

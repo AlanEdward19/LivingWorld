@@ -45,8 +45,9 @@ Numa briga:
 
 | Tecla | O que faz |
 |---|---|
-| Segurar o botão direito | Ergue a guarda e bloqueia |
-| Clique com a guarda erguida | Golpe; com a briga já começada, basta clicar em quem está nela |
+| Q | Posição de combate: arma e desarma os punhos |
+| Segurar o botão direito | Ergue a guarda e bloqueia enquanto você segura |
+| Clique em posição de combate ou com a guarda erguida | Golpe; com a briga já começada, basta clicar em quem está nela |
 | Ctrl, com uma direção | Esquiva |
 
 ## Poderes

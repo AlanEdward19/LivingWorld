@@ -180,7 +180,7 @@ public static class Impacts
     /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
-        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null, double? eases = null, string? element = null)
+        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null, double? eases = null, string? element = null, ThrownHow? falls = null)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -206,6 +206,7 @@ public static class Impacts
         if (how == ThrownHow.Throw && cause == HighSpeed.Slipped) how = ThrownHow.Fall; // #1361: quem tropeça correndo vai ao chão e desliza; nada o joga para cima
         if (brake is not null) how = ThrownHow.Step; // #1163: não foi empurrado: é o próprio corpo que não para de uma vez
         if (riseMps > 0) how = riseMps <= rules.SafeMps ? ThrownHow.Step : ThrownHow.Throw; // #1361: cai da altura a que o embalo o levou na parede; de baixa, cai em pé
+        if (falls is { } chosen) how = chosen; // #1361: desligou o voo: cai de pé ou se estatela, conforme a altura e o corpo
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));
         if (how == ThrownHow.Stagger)
         {
@@ -230,7 +231,7 @@ public static class Impacts
         double passes = PowerCombat.Passes(world, npc, ResistMechanic.Impact), first = cause == Wind ? 0 : Harm(rules, shockMps) * passes; // o choque de agora fere já; os do trajeto, ao parar
         harm *= passes;
         long land = course.Legs.Count == 0 ? now : course.Legs[^1].EndMs;
-        bool faints = worst > rules.FaintMps && ctx.OneShot($"impact-out-{npc.Id.Value}-{now}").NextDouble() < worst / rules.FaintMps - 1;
+        bool faints = falls != ThrownHow.Step && worst > rules.FaintMps && ctx.OneShot($"impact-out-{npc.Id.Value}-{now}").NextDouble() < worst / rules.FaintMps - 1;
         long rest = how == ThrownHow.Step ? 0 : faints ? (long)(rules.FaintSeconds * 1000) : rules.DownMs + (long)(rules.DownMsPerMps * worst);
         if (how != ThrownHow.Step) rest = Math.Max(rest, Math.Max(senseless, lying) - land); // quem já estava no chão não se levanta antes por ter apanhado de novo
         var body = new ThrownBody(how, cause, now, land, land + rest, (long)Math.Round(start.X * FinePose.PerCell), (long)Math.Round(start.Y * FinePose.PerCell), course.Legs)
