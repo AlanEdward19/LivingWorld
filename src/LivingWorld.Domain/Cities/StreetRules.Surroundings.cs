@@ -26,4 +26,13 @@ public sealed partial record StreetRules
     /// área que a gente da cidade ocupa. Vale com <see cref="ClearAroundBuildingsCells"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int[]>? ClearAreas { get; init; }
+
+    /// <summary>O que está errado nos <see cref="ClearAreas"/>, ou nulo.</summary>
+    public string? ClearAreasProblem()
+    {
+        if (ClearAreas is null) return null;
+        for (int i = 0; i < ClearAreas.Count; i++)
+            if (ClearAreas[i] is not [>= 0, >= 0, > 0 and <= 4096, > 0 and <= 4096]) return $"ClearAreas[{i}]: use [x, y, largura, fundo], com largura e fundo de 1 a 4096";
+        return null;
+    }
 }

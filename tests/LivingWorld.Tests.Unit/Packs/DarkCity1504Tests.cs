@@ -38,7 +38,7 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
     {
         foreach (var city in seen.World.ActiveCities())
             if (seen.World.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location) is { Streets.Count: > 0 } drawn)
-                Assert.True(CityStreets.Of(seen.World, city).Count >= drawn.Streets.Count * 0.5, $"{city.Name}: {CityStreets.Of(seen.World, city).Count} de {drawn.Streets.Count}");
+                Assert.True(CityStreets.Of(seen.World, city).Count >= drawn.Streets.Count * 0.69, $"{city.Name}: {CityStreets.Of(seen.World, city).Count} de {drawn.Streets.Count}");
     }
 
     [Fact]

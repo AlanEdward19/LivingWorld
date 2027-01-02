@@ -136,7 +136,7 @@
       {"Id": "planar-com-a-capa", "Name": "Planar com a capa", "Description": "Salte de um telhado e plane com a capa aberta. Sem altura, não funciona.", "Origins": ["objeto"]},
       {"Id": "sumir-na-sombra", "Name": "Sumir na sombra", "Description": "Fique parado no escuro e ninguém vê você. Debaixo de um poste aceso, não funciona.", "Origins": ["treino"]},
       {"Id": "bomba-de-fumaca", "Name": "Bomba de fumaça", "Description": "Jogue uma bomba de fumaça e suma dos olhos de todos em volta por alguns segundos.", "Origins": ["objeto"]},
-      {"Id": "coruja-de-aco", "Name": "Coruja de aço", "Description": "Atire uma lâmina em forma de coruja que acerta de longe sem matar.", "SameAs": "volteio", "Origins": ["objeto"]},
+      {"Id": "coruja-de-aco", "Name": "Coruja de aço", "Description": "Atire uma lâmina em forma de coruja que acerta de longe. Corta: mire bem, porque pode matar.", "SameAs": "volteio", "Origins": ["objeto"]},
       {"Id": "algema-de-cabo", "Name": "Algema de cabo", "Description": "Jogue um cabo que enrola e prende alguém por alguns segundos.", "SameAs": "fio-que-prende", "Origins": ["objeto"]},
       {"Id": "treino-do-corujao", "Name": "Anos de treino", "Description": "Depois de anos de treino, você reage antes, ouve melhor e percebe o perigo chegando.", "Origins": ["treino"]},
       {"Id": "treino-do-tico-tico", "Name": "Anos de circo", "Description": "Quem cresceu no circo reage antes, cai em pé e percebe o perigo chegando.", "SameAs": "treino-do-corujao", "Origins": ["treino"]},

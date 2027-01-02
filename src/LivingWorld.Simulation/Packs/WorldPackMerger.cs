@@ -104,7 +104,7 @@ public static class WorldPackMerger
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
-    private static readonly string[] Seeded = ["CareerStart", "Owners"]; // #1504: quem começa em que emprego e de quem é o lugar: nenhum pacote os escreve, e o cenário inteiro já os confere
+    private static readonly string[] Seeded = ["CareerStart", "Owners"]; // #1504: o emprego de partida e o dono de cada lugar são de quem cria o mundo (NotForPacks): nenhum pacote os muda, e a abertura do mundo os confere inteiros
 
     /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
     private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
