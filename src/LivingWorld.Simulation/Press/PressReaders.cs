@@ -99,7 +99,8 @@ internal static class PressReaders
         if (a.Fact < 0 || !Gossip.On(world, out var rules)) return;
         bool danger = a.Topic is "holdup" or "robbery" or "murder" or "kidnap";
         Gossip.Learn(world, npc, new HeardFact(a.Fact, WorldEventKind.NewsPublished, danger ? KnowledgeKind.Danger : KnowledgeKind.None, a.Who is null ? Knowledge.Nobody : a.Actor,
-            a.Whom is null ? Knowledge.Nobody : a.Victim, WorldMillis.ToHourFloor(a.Ms), Math.Clamp(a.Score, 0, 100), Hops: 1, From: Knowledge.Nobody, tick, danger ? new CellCoord(a.X, a.Y) : null) { Folk = folk, Reveals = a is { Topic: "identity", Who: not null } }, rules);
+            a.Whom is null ? Knowledge.Nobody : a.Victim, WorldMillis.ToHourFloor(a.Ms), Math.Clamp(a.Score, 0, 100), Hops: 1, From: Knowledge.Nobody, tick, danger ? new CellCoord(a.X, a.Y) : null)
+        { Folk = folk, Reveals = a is { Topic: "identity", Who: not null } }, rules);
     }
 
     /// <summary>A notícia como a aprende quem é citado nela ou está ao lado: com a marca do povo escondido, e a de quem revela um nome.</summary>

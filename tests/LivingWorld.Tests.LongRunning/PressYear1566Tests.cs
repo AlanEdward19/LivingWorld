@@ -45,6 +45,13 @@ public class PressYear1566Tests(ITestOutputHelper output)
         var named = new SortedSet<string>(StringComparer.Ordinal);
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick, tally);
         var lines = new List<string>();
+        int written = 0;
+        void Save() // o ano leva horas: cada mês fica gravado quando acaba
+        {
+            if (Env("LW_PRESS_OUT", "") is { Length: > 0 } path) File.AppendAllLines(path, lines.Skip(written));
+            written = lines.Count;
+        }
+
         var seen = new HashSet<long>();
         var watch = Stopwatch.StartNew();
         long npcTicks = 0, bytes = GC.GetTotalAllocatedBytes();
@@ -81,14 +88,15 @@ public class PressYear1566Tests(ITestOutputHelper output)
                         papers[desk.Outlet] = papers.GetValueOrDefault(desk.Outlet) + 1;
                     }
             }
-            lines.Add($"{period} semente {seed} mês {month}: {editions} edições, {topics.Values.Sum()} matérias [{string.Join(", ", topics.Select(t => $"{t.Key} {t.Value}"))}]; capas [{string.Join(", ", covers.Select(t => $"{t.Key} {t.Value}"))}]; decisões {world.Press?.Deals.Count}");
+            lines.Add($"{period} semente {seed} mês {month}: {editions} edições, {topics.Values.Sum()} matérias [{string.Join(", ", topics.Select(t => $"{t.Key} {t.Value}"))}]; capas [{string.Join(", ", covers.Select(t => $"{t.Key} {t.Value}"))}]; decisões {world.Press?.Deals.Count}; identidades até aqui {named.Count} [{string.Join(", ", named)}]");
             lines.AddRange(texts.Take(14));
+            Save();
         }
         lines.Add($"  ao todo: {year.Count} assuntos [{string.Join(", ", year.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value}"))}]; edições por jornal [{string.Join(", ", papers.Select(t => $"{t.Key} {t.Value}"))}]; identidades reveladas {named.Count} [{string.Join(", ", named)}]");
         lines.Add($"  fatos do mundo: {string.Join(", ", tally.Kinds.OrderByDescending(k => k.Value).Take(60).Select(k => $"{k.Key} {k.Value}"))}");
         lines.Add($"{period} semente {seed}{(off ? " sem jornal" : "")}: {watch.Elapsed.TotalMilliseconds * 1000 / npcTicks:0.000} us e {(GC.GetTotalAllocatedBytes() - bytes) / (double)npcTicks:0} bytes por NPC-tick, {world.AliveNpcIndex.Alive.Count} vivos");
         foreach (string line in lines) output.WriteLine(line);
-        if (Env("LW_PRESS_OUT", "") is { Length: > 0 } path) File.AppendAllLines(path, lines);
+        Save();
         if (!off) Assert.NotEmpty(seen);
     }
 
