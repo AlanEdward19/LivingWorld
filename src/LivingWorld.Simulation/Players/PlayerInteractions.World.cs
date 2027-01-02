@@ -330,8 +330,9 @@ public static partial class PlayerInteractions
     {
         if (world.ObjectCatalog?.Rooms is not { ElevatorFrom: not null } rooms || PlayerGround.At(world, at, floor) is not { } here || here.Building.Position is not { } origin
             || !rooms.HasElevator(Cities.BuildingLayoutCache.Of(here.Building).Layout.Floors)) return null;
-        foreach (var cell in BuildingFootprintGenerator.Generate(here.Building))
-            if (cell.Material == BuildingMaterial.Stair && new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y) is var cabin && Chebyshev(cabin, at) <= 1) return (here.Building, cabin);
+        foreach (var cell in Cities.BuildingLayoutCache.Of(here.Building).Layout.FloorLayouts[floor].Cells) // a caixa da escada só existe na planta por andar: a pegada do prédio não a tem
+            if (cell.Material == BuildingMaterial.Stair && new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y) is var cabin && Chebyshev(cabin, at) <= 1
+                && (cabin == at || PlayerGround.TerrainRefusal(world, floor, here.Building.Id, at, cabin, c => PlayerGround.At(world, c, floor)) is null)) return (here.Building, cabin); // não através da parede
         return null;
     }
 
@@ -353,6 +354,7 @@ public static partial class PlayerInteractions
         if (PlayerGround.PersonAt(world, npc, at, to, building.Id) is { } someone) return Fail($"move: {PossessorLore.NameFor(world, npc, someone)} está ali");
         PlayerCommands.TakeTheWheel(world, npc);
         var local = new CellCoord(at.X - origin.X, at.Y - origin.Y);
+        if (npc.CurrentLocation != at) npc.MoveTo(at, world.CurrentDate.TotalHours); // #1369: o elevador chamado de fora: o corpo entra na cabine, e é nela que chega
         if (to == 0) npc.ExitBuilding();
         else npc.EnterBuilding(building.Id, new FloorLevel(to), local);
         return Done(offer, step > 0 ? "up" : "down", 0, 0);
