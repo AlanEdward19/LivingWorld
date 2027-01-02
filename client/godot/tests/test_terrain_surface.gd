@@ -56,6 +56,49 @@ func test_same_terrain_has_no_seam_and_a_type_change_is_a_gradient() -> void:
 	renderer.queue_free()
 
 
+## #214: o chão liso de uma cor só vira leque; a área coberta, a cor e a face são as de antes, nenhum canto da beira do quadrado some (sem fenda), e perto da
+## água e da troca de cor fica célula a célula.
+func test_plain_ground_is_drawn_with_fewer_triangles_and_no_crack() -> void:
+	var rivers := {}
+	for y in 40:
+		rivers[Vector2i(20, y)] = true
+	rivers[Vector2i(21, 12)] = true # com quina e diagonal trocada
+	rivers[Vector2i(22, 13)] = true
+	var data := Surface.build(_field(40, func(x, _y): return 1 if x < 31 else 2), rivers, TerrainRenderer.TERRAIN_COLORS)
+	var less := Surface.fans(data)
+	check(less.size() < data.indices.size() * 0.7, "menos triângulos: %d de %d" % [less.size() / 3, data.indices.size() / 3])
+	var nx: int = data.nx
+	var spot := func(i: int) -> Vector2:
+		if i < nx * int(data.ny):
+			return Vector2(i % nx, i / nx)
+		return Vector2(data.centers.find_key(i)) + Vector2(0.5, 0.5)
+	var area := 0.0
+	var sides := {} # aresta -> quantos triângulos a usam
+	for n in range(0, less.size(), 3):
+		var p: Array = [spot.call(less[n]), spot.call(less[n + 1]), spot.call(less[n + 2])]
+		var turn: float = (p[1] - p[0]).cross(p[2] - p[0])
+		check(turn > 0.0, "a face olha para cima")
+		area += turn / 2.0
+		for k in 3:
+			var a := less[n + k]
+			var b := less[n + (k + 1) % 3]
+			var side := Vector2i(mini(a, b), maxi(a, b))
+			sides[side] = int(sides.get(side, 0)) + 1
+		if (p[0] as Vector2).distance_to(p[1]) > 1.5 or (p[0] as Vector2).distance_to(p[2]) > 1.5:
+			for k in 3:
+				check(data.heights[less[n + k]] == 0.0 and data.colors[less[n + k]].is_equal_approx(data.colors[less[n]]), "o leque é liso e de uma cor")
+	check(is_equal_approx(area, 1600.0), "o mapa inteiro coberto, uma vez só: %.3f" % area)
+	for side: Vector2i in sides: # sem fenda: toda aresta é de dois triângulos, menos a beira do mapa
+		var a: Vector2 = spot.call(side.x)
+		var b: Vector2 = spot.call(side.y)
+		var rim := (a.x == b.x and a.x in [0.0, 40.0]) or (a.y == b.y and a.y in [0.0, 40.0])
+		eq(sides[side], 1 if rim else 2, "a aresta %s-%s" % [a, b])
+	var holed := _field(40, func(_x, _y): return 1)
+	holed.erase(Vector2i(5, 5))
+	var broken := Surface.build(holed, {}, TerrainRenderer.TERRAIN_COLORS)
+	eq(Surface.fans(broken), broken.indices, "com célula faltando, nada muda")
+
+
 func test_season_recolors_with_uniforms_without_rebuilding_the_mesh() -> void:
 	var renderer := _renderer(_store(_field(8, func(_x, _y): return 1), {Vector2i(3, 3): true}))
 	var nodes := renderer.terrain_root.find_children("*", "", true, false).size()
