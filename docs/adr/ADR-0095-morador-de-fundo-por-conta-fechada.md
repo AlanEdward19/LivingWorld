@@ -41,7 +41,7 @@ Três camadas, e a pessoa pertence a uma só de cada vez:
 - **Negativas**: duas descrições de rotina (a completa e a de fundo), que precisam de um teste de coerência na promoção. Quem é de fundo não
   aprende, não adoece e não muda de emprego no meio do dia. Carro de fundo não entra na conta de encontro de `CarTraffic`; precisa de intervalo próprio.
 - **Follow-ups**:
-  - `CityGrowthSystem` mede comida só na despensa das casas completas: com agregado cheio manda embora até uns 10 por dia e esvaziaria a cidade em meses.
-    O bloco declara comida e moradia do fundo, ou o sistema passa a medi-las. Entra junto com a fatia 1.
+  - `CityGrowthSystem` mede comida só na despensa das casas completas e moradia só na receita do prédio, que na Campina é 0 em todas: com
+    agregado cheio mandaria embora até 9 por dia e por cidade (1.500 pessoas em uns seis meses). O bloco declara comida e moradia do fundo. Entra na fatia 1.
   - `PoolNpcIds` é lista explícita: vira faixa de ids com exceções antes de passar de dezenas de milhares por cidade.
   - `MaterializationIdleTicksBeforeEligible` é 1 na Campina: sem a regra do item 4, o promovido voltaria ao agregado no dia seguinte.
