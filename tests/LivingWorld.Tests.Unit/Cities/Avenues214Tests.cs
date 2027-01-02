@@ -87,7 +87,7 @@ public sealed class Avenues214Tests
         bool Paved(CellCoord cell) => world.Ground!.IndexOf(cell) is >= 0 and var i && world.Ground.SurfaceAt(i) != GroundSurface.None;
     }
 
-    /// <summary>A avenida que chega à cidade: a pista pintada está toda sobre a rua, e quem olha para ela tem a porta a até 3 células da rua (mais longe, a loja perde a vitrine). Vale para todo mundo que tem uma.</summary>
+    /// <summary>A avenida que chega à cidade: a pista pintada está toda sobre a rua, e quem olha para ela tem a porta a 2 células da rua, no máximo (mais longe, a loja perde a vitrine). Vale para todo mundo que tem uma.</summary>
     [Fact]
     public void The_shops_by_the_road_into_town_stay_at_its_edge()
     {
@@ -112,7 +112,7 @@ public sealed class Avenues214Tests
                     int First(HashSet<CellCoord> cells) => Enumerable.Range(1, 15).FirstOrDefault(n => cells.Contains(new(door.X + dx * n, door.Y + dy * n)), 99);
                     if (First(band) == 99) continue;
                     shops++;
-                    Assert.True(First(streets) <= 4, $"{period}, {road["name"]}: o prédio {building.Id.Value} (tipo {building.BuildingTypeId}), em {building.Position}, tem a porta a {First(streets) - 1} células da rua");
+                    Assert.True(First(streets) <= 3, $"{period}, {road["name"]}: o prédio {building.Id.Value} (tipo {building.BuildingTypeId}), em {building.Position}, tem a porta a {First(streets) - 1} células da rua");
                 }
             }
         }

@@ -40,6 +40,21 @@ def beside(y, streets):
     return y + sum(MORE if y >= s + LANE + SIDE else MORE // 2 if y >= s - SIDE else 0 for s in streets)
 
 
+def forward(data, edge):
+    """O prédio que a avenida deixou a 3 células da calçada anda uma para a frente: mais longe que 2, a fachada não é mais dela (`urban_front.gd`)."""
+    wide = {(x, y) for p in data["Settlements"] for s in p["Streets"] if s.get("Kind") == "Avenue" and s["X"] >= edge
+            for x in range(s["X"], s["X"] + s["Width"]) for y in range(s["Y"], s["Y"] + s["Depth"])}
+    for o in data["Buildings"] + data["Workplaces"]:
+        shape = data["Rooms"]["shapes"].get(str(o.get("BuildingTypeId", o.get("LocationTypeId"))))
+        if not shape or o.get("X", 0) < edge: continue
+        turn, w, d = o.get("Orientation", 0), shape["width"], shape["depth"]
+        if turn % 180: w, d = d, w
+        dx, dy = {0: (0, 1), 90: (-1, 0), 180: (0, -1), 270: (1, 0)}[turn]
+        face = [(o["X"] + (w - 1 if dx > 0 else 0 if dx else i), o["Y"] + (d - 1 if dy > 0 else 0 if dy else i)) for i in range(w if dy else d)]
+        near = next((n for n in range(1, WALK + 5) if any((x + dx * n, y + dy * n) in wide for x, y in face)), 0)
+        if near == WALK + 4: o["X"], o["Y"] = o["X"] + dx, o["Y"] + dy
+
+
 def write(path, data):
     """Só as linhas que mudaram: o arquivo tem um item por linha, e o resto dele fica como a pessoa escreveu."""
     lines, key, at = open(path, encoding="utf-8", newline="").read().split("\n"), None, 0
@@ -126,6 +141,7 @@ def main():
     for road in (data.get("Presentation") or {}).get("highways") or []:
         road["path"] = bend(road["path"])
 
+    forward(data, edge)
     rows = [expand(r) for r in data["Cells"]["Rows"]]
     columns, lines = line(data["Width"], down), line(data["Height"], over)
     rows += [rows[-1]] * (len(lines) - len(rows))
