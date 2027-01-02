@@ -228,6 +228,7 @@
     "WellAbandoned": {"topic": "cidade", "one": "Um poço sem cuidado desabou[ {onde}]", "many": "{n} poços sem cuidado desabaram"},
     "BuildingClosed": {"topic": "cidade", "one": "Um prédio perigoso foi interditado[ {onde}]", "many": "{n} prédios perigosos foram interditados"},
     "CommonsShared": {"topic": "cidade", "one": "A cidade repartiu dinheiro do cofre entre os moradores[ de {@0}]", "many": "{n} cidades repartiram dinheiro do cofre"},
+    "CityTaxChanged": {"topic": "cidade", "one": "A prefeitura[ de {@0}] {5=comecou:começou a cobrar imposto de quem tem muito guardado: o cofre está abaixo da reserva;subiu:subiu o imposto de quem tem muito guardado: o cofre segue abaixo da reserva;acabou:deixou de cobrar imposto de quem tem muito guardado: o cofre se refez;cortou:cortou o repasse dos serviços públicos: o cofre não cobre a folha deles;repos:voltou a pagar os serviços públicos por inteiro;*:baixou o imposto de quem tem muito guardado: o cofre está se refazendo}", "many": "{n} prefeituras mexeram nas contas"},
     "Minted": {"topic": "cidade", "one": "Novas moedas entraram em circulação", "many": "Novas moedas entraram em circulação {n} vezes"},
     "Destroyed": {"topic": "cidade", "one": "Moedas saíram de circulação", "many": "Moedas saíram de circulação {n} vezes"},
     "FactRecorded": {"topic": "cidade", "one": "Um acontecimento entrou para a história", "many": "{n} acontecimentos entraram para a história"},

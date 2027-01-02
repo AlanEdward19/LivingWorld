@@ -83,7 +83,7 @@ public static class EventPeople
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.HouseClosed or WorldEventKind.BedLeft or WorldEventKind.BuildingImproved // prédio e casa (#186, #218)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
-            or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
+            or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared or WorldEventKind.CityTaxChanged // #168, #1426
             or WorldEventKind.SonicBoom // #1361: o lugar; de quem foi, só sabe quem viu
             or WorldEventKind.PowerCupWon or WorldEventKind.PowerMatchPlayed or WorldEventKind.PowerSchoolFell // #1371: a escola e as casas
             or WorldEventKind.WageChanged => None, // #170
@@ -158,7 +158,7 @@ public static class EventPeople
     private static int CityFieldOf(WorldEventKind kind) => kind switch
     {
         WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted
-            or WorldEventKind.CommonsShared => 0,
+            or WorldEventKind.CommonsShared or WorldEventKind.CityTaxChanged => 0,
         WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.BuildingClosed or WorldEventKind.AuthoredImmigration
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed

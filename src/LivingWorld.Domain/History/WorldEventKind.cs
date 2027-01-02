@@ -927,6 +927,9 @@ public enum WorldEventKind
     /// <summary>#1566: um segredo foi vendido — payload: <c>vendedorId|compradorId|de quem é o segredo|quantia</c>.</summary>
     SecretSold,
 
+    /// <summary>#1426: a prefeitura mudou o aperto do imposto — payload: <c>cidadeId|aperto antes (milésimos)|aperto agora|bolsa|reserva pretendida|subiu ou baixou</c>.</summary>
+    CityTaxChanged,
+
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,
 

@@ -96,6 +96,11 @@ public sealed class BillState
     public string Bill { get; set; } = "";
     public double Usage { get; set; }
     public long Open { get; set; }
+
+    /// <summary>#1426: quanto de <see cref="Open"/> é o imposto sobre a poupança da casa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long SavingsTax { get; set; }
+
     public long Fee { get; set; }
     public long DueMs { get; set; }
     public long NextIssueDay { get; set; }
